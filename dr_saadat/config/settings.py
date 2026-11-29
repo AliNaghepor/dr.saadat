@@ -22,7 +22,7 @@ def _validate_secret(value: str, *, name: str) -> str:
     )
     if invalid_format or known_placeholder or len(set(value)) < 16:
         raise ImproperlyConfigured(
-            f"{name} must be a high-entropy secret of at least 50 printable ASCII characters."
+            f"{name} must be at least 50 printable ASCII characters and must not be a placeholder or low-diversity value."
         )
     return value
 
