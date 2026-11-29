@@ -40,7 +40,7 @@ class RequestIDMiddleware:
 
     def __call__(self, request: HttpRequest) -> HttpResponseBase:
         request_id = _resolve_request_id(request.headers.get(REQUEST_ID_HEADER))
-        setattr(request, "request_id", request_id)
+        setattr(request, "request_id", request_id)  # noqa: B010
         token = set_current_request_id(request_id)
 
         try:

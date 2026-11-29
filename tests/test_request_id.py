@@ -4,13 +4,12 @@ import pytest
 from django.conf import settings
 from django.http import HttpRequest, HttpResponse
 from django.test import RequestFactory
-from rest_framework.test import APIClient
-
 from dr_saadat.apps.core.api.middleware import (
     REQUEST_ID_HEADER,
     RequestIDMiddleware,
 )
 from dr_saadat.apps.core.api.request_context import get_current_request_id
+from rest_framework.test import APIClient
 
 
 def _empty_response(_request: HttpRequest) -> HttpResponse:
@@ -22,7 +21,7 @@ def test_middleware_generates_uuid4_and_exposes_request_context() -> None:
     observed_request_ids: list[str] = []
 
     def get_response(inner_request: HttpRequest) -> HttpResponse:
-        request_id = getattr(inner_request, "request_id")
+        request_id = inner_request.request_id
         assert isinstance(request_id, str)
         observed_request_ids.append(request_id)
         assert get_current_request_id() == request_id
