@@ -97,9 +97,14 @@ class AllowlistedOrderingFilter(BaseFilterBackend):
                 )
             normalized_fields.append(field_name)
 
+        primary_key = queryset.model._meta.pk
+        if primary_key is None:
+            raise TypeError("Ordering requires a model with a primary key.")
+        primary_key_name = primary_key.name
+
         if not ordering:
-            ordering = [queryset.model._meta.pk.name]
-        elif queryset.model._meta.pk.name not in normalized_fields:
-            ordering.append(queryset.model._meta.pk.name)
+            ordering = [primary_key_name]
+        elif primary_key_name not in normalized_fields:
+            ordering.append(primary_key_name)
 
         return queryset.order_by(*ordering)
