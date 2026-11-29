@@ -41,7 +41,7 @@ Rules:
 | `patients` | Patient identity, file number, contacts, medical history, allergies, patient-facing profile | Patient ID and approved patient summary/medical warning query |
 | `scheduling` | Doctor schedules, exceptions, appointments, status/follow-up history, calendar package versions | Appointment ID, schedule availability, appointment events |
 | `clinical` | Treatment sessions/items, dental chart, FDI tooth/surface identifiers, clinical history | Treatment IDs and immutable clinical/tariff snapshots |
-| `insurance` | Insurers, contracts, tariff versions, service mappings, referrals, claims, insurer receivables | Coverage decisions, claim state and insurer settlement facts |
+| `insurance` | Insurers, contracts, tariff versions, service mappings, referrals, claims, insurer receivables, and the four treatment/insurance modes A/B/C/D | Coverage decisions, mode snapshots, claim state and insurer settlement facts |
 | `finance` | Patient ledger, obligations, receipts, discounts, credits, allocations, installments, cash/card accounts | Patient balance, receipt and allocation facts |
 | `workforce` | Doctors, staff, contracts, shifts, payroll, advances, doctor commissions/settlements | Provider/staff IDs and compensation/commission facts |
 | `inventory` | Items, warehouses, stock movements, reservations, balance projections | Availability and immutable stock movement facts |
@@ -57,7 +57,9 @@ Rules:
 - A patient is created/edited only by `patients`; appointments reference a patient ID and do not duplicate or mutate patient identity.
 - `scheduling` owns appointment lifecycle and its immutable status/follow-up history. A treatment references an appointment but does not change appointment state directly.
 - `clinical` owns the actual treatment and the clinical record. It snapshots the tariff/service facts used at treatment time; it does not create patient ledger entries directly.
-- `insurance` owns insurer-side coverage, claim submission, acceptance/rejection, and insurer receivables. A claim rejection cannot silently rewrite clinical history or patient debt.
+- `insurance` owns insurer-side coverage, the A/B/C/D treatment modes, actual-to-insurer service mapping, claim submission, acceptance/rejection, and insurer receivables. A claim rejection cannot silently rewrite clinical history or patient debt.
+- `clinical` always records the actual performed service; an insurance replacement service is a separate insurer-facing mapping and never replaces the clinical fact. `finance` applies the approved patient-liability policy from the immutable mode snapshot.
+- In Mode D, patient liability is exactly zero. Deductible, over-limit, and rejected amounts must not become patient debt, clinic revenue, or clinic discount; only the net claim amount allowed by the insurer limit may become an insurer receivable. Rejection disposition cannot silently transfer the balance to the patient.
 - `finance` owns patient debt/credit and all receipts/allocations/installments. Clinical and insurance modules request financial postings through explicit application commands; they never write ledger tables.
 - Mode D insurance-only treatments must be filtered by the owning clinical/insurance query policy before any receptionist-facing response, export, report, or document is produced. Finance must enforce zero patient liability independently; hiding a UI row is not a security control.
 - `workforce` owns doctor/staff and compensation. Clinical treatment references provider IDs; commission accrual is generated through an explicit application use-case using immutable treatment/claim/payment facts.
