@@ -1,7 +1,7 @@
 from uuid import UUID, uuid4
 
 import pytest
-from django.http import HttpResponse
+from django.http import HttpRequest, HttpResponse
 from django.test import RequestFactory
 
 from dr_saadat.apps.core.api.middleware import (
@@ -11,11 +11,15 @@ from dr_saadat.apps.core.api.middleware import (
 from dr_saadat.apps.core.api.request_context import get_current_request_id
 
 
+def _empty_response(_request: HttpRequest) -> HttpResponse:
+    return HttpResponse()
+
+
 def test_middleware_generates_uuid4_and_exposes_request_context() -> None:
     request = RequestFactory().get("/")
     observed_request_ids: list[str] = []
 
-    def get_response(inner_request: object) -> HttpResponse:
+    def get_response(inner_request: HttpRequest) -> HttpResponse:
         request_id = getattr(inner_request, "request_id")
         assert isinstance(request_id, str)
         observed_request_ids.append(request_id)
@@ -34,7 +38,7 @@ def test_middleware_preserves_valid_incoming_uuid4() -> None:
     incoming_request_id = str(uuid4())
     request = RequestFactory().get("/", HTTP_X_REQUEST_ID=incoming_request_id)
 
-    response = RequestIDMiddleware(HttpResponse)(request)
+    response = RequestIDMiddleware(_empty_response)(request)
 
     assert response.headers[REQUEST_ID_HEADER] == incoming_request_id
 
@@ -50,7 +54,7 @@ def test_middleware_replaces_invalid_incoming_request_id() -> None:
 
 
 def test_middleware_generates_a_new_id_for_each_request() -> None:
-    middleware = RequestIDMiddleware(HttpResponse)
+    middleware = RequestIDMiddleware(_empty_response)
 
     first_response = middleware(RequestFactory().get("/"))
     second_response = middleware(RequestFactory().get("/"))
