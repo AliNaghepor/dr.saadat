@@ -100,6 +100,7 @@ def _database_config() -> dict[str, object]:
             raise ValueError
     except ValueError as exc:
         raise ImproperlyConfigured("DATABASE_URL connect_timeout must be a positive integer.") from exc
+    options["connect_timeout"] = str(connect_timeout)
     options["pool"] = pool_options
 
     return {
