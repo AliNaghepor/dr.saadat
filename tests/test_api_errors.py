@@ -7,6 +7,10 @@ from django.core.exceptions import (
     ValidationError as DjangoValidationError,
 )
 from django.http import Http404
+from dr_saadat.apps.core.api.request_context import (
+    reset_current_request_id,
+    set_current_request_id,
+)
 from dr_saadat.apps.core.api.exceptions import (
     Conflict,
     ServiceUnavailable,
@@ -115,7 +119,12 @@ def test_django_validation_error_is_normalized() -> None:
 
 def test_unexpected_exception_is_sanitized(caplog: pytest.LogCaptureFixture) -> None:
     secret_detail = "postgres://private-user:private-password@db.internal/clinic"
-    response = api_exception_handler(RuntimeError(secret_detail), {})
+    request_id = "d1f6b6c4-a812-4d37-b109-4d4a0b0e9a1f"
+    token = set_current_request_id(request_id)
+    try:
+        response = api_exception_handler(RuntimeError(secret_detail), {})
+    finally:
+        reset_current_request_id(token)
 
     assert response.status_code == 500
     assert response.data == {
@@ -127,6 +136,7 @@ def test_unexpected_exception_is_sanitized(caplog: pytest.LogCaptureFixture) -> 
     }
     assert secret_detail not in str(response.data)
     assert "RuntimeError" in caplog.text
+    assert request_id in caplog.text
     assert secret_detail not in caplog.text
 
 
