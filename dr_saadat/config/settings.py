@@ -166,6 +166,7 @@ INSTALLED_APPS = [
     "drf_spectacular",
     "dr_saadat.apps.core.apps.CoreConfig",
     "dr_saadat.apps.identity.apps.IdentityConfig",
+    "dr_saadat.apps.clinic.apps.ClinicConfig",
 ]
 
 MIDDLEWARE = [
