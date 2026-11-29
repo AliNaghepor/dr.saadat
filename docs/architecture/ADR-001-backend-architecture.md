@@ -54,7 +54,8 @@ Each domain module owns its models, migrations, application services, serializer
 
 ### Data and transaction rules
 
-- PostgreSQL is the only supported production database.
+- PostgreSQL is the only supported production database. Django uses its built-in psycopg 3 connection pool; pool limits are process-local and must be sized together with the backend worker count.
+- When psycopg pooling is enabled, Django `CONN_MAX_AGE` remains `0`; psycopg-pool manages connection lifetime and Django health checks pooled connections on retrieval.
 - Use database constraints for uniqueness and referential integrity; application validation is not a substitute.
 - Use transaction.atomic() for business operations and select_for_update() or advisory locks for proven concurrency boundaries.
 - Sensitive write endpoints must be idempotent and write audit events in the same transaction.
