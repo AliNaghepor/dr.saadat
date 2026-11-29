@@ -21,6 +21,7 @@ dev = [
   "ruff==0.17.6",
   "mypy==2.4.1",
   "django-stubs==6.1.2",
+  "djangorestframework-stubs==3.18.2",
 ]
 
 [tool.setuptools.packages.find]
