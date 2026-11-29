@@ -19,6 +19,31 @@ def _required_secret_key() -> str:
     return value
 
 
+def _boolean(name: str, default: bool) -> bool:
+    raw_value = os.environ.get(name, str(default)).strip().lower()
+    true_values = {"1", "true", "yes", "on"}
+    false_values = {"0", "false", "no", "off"}
+    if raw_value in true_values:
+        return True
+    if raw_value in false_values:
+        return False
+    raise ImproperlyConfigured(f"{name} must be a boolean (true/false, 1/0, yes/no, on/off).")
+
+
+def _allowed_hosts(*, debug: bool) -> list[str]:
+    raw_value = os.environ.get("DJANGO_ALLOWED_HOSTS", "127.0.0.1,localhost")
+    values = [host.strip() for host in raw_value.split(",")]
+    if not raw_value.strip() or any(not host for host in values):
+        raise ImproperlyConfigured("DJANGO_ALLOWED_HOSTS must contain a comma-separated host list.")
+    if any(any(character.isspace() for character in host) for host in values):
+        raise ImproperlyConfigured("DJANGO_ALLOWED_HOSTS entries cannot contain whitespace.")
+    if any("/" in host or "://" in host for host in values):
+        raise ImproperlyConfigured("DJANGO_ALLOWED_HOSTS entries must be host names, not URLs.")
+    if "*" in values and not debug:
+        raise ImproperlyConfigured("DJANGO_ALLOWED_HOSTS cannot contain '*' when DJANGO_DEBUG is false.")
+    return list(dict.fromkeys(values))
+
+
 def _positive_int(name: str, default: int, *, allow_zero: bool = False) -> int:
     raw_value = os.environ.get(name, str(default)).strip()
     try:
@@ -33,17 +58,26 @@ def _positive_int(name: str, default: int, *, allow_zero: bool = False) -> int:
 
 
 def _database_config() -> dict[str, object]:
-    raw_url = os.environ.get("DATABASE_URL", "")
+    raw_url = os.environ.get("DATABASE_URL", "").strip()
     if not raw_url:
         raise ImproperlyConfigured("DATABASE_URL must point to the clinic PostgreSQL database.")
 
-    parsed = urlsplit(raw_url)
+    try:
+        parsed = urlsplit(raw_url)
+        port = parsed.port
+    except ValueError as exc:
+        raise ImproperlyConfigured("DATABASE_URL is malformed; check its host and port.") from exc
+
     if parsed.scheme not in {"postgres", "postgresql"}:
         raise ImproperlyConfigured("Only PostgreSQL DATABASE_URL values are supported.")
+    if parsed.fragment:
+        raise ImproperlyConfigured("DATABASE_URL must not contain a fragment.")
 
     database_name = unquote(parsed.path.lstrip("/"))
-    if not database_name or not parsed.hostname:
-        raise ImproperlyConfigured("DATABASE_URL must include a database name and host.")
+    if not database_name or "/" in database_name or not parsed.hostname:
+        raise ImproperlyConfigured("DATABASE_URL must include one database name and a host.")
+    if port is not None and not 1 <= port <= 65535:
+        raise ImproperlyConfigured("DATABASE_URL port must be between 1 and 65535.")
 
     pool_min_size = _positive_int("DB_POOL_MIN_SIZE", 1, allow_zero=True)
     pool_max_size = _positive_int("DB_POOL_MAX_SIZE", 5)
@@ -58,11 +92,14 @@ def _database_config() -> dict[str, object]:
     }
 
     options: dict[str, object] = {
-        key: values[-1] for key, values in parse_qs(parsed.query).items()
+        key: values[-1] for key, values in parse_qs(parsed.query, keep_blank_values=True).items()
     }
-    options.setdefault("connect_timeout", "5")
-    # Pool configuration is controlled by validated environment variables,
-    # never by arbitrary query parameters in DATABASE_URL.
+    connect_timeout = options.get("connect_timeout", "5")
+    try:
+        if int(str(connect_timeout)) < 1:
+            raise ValueError
+    except ValueError as exc:
+        raise ImproperlyConfigured("DATABASE_URL connect_timeout must be a positive integer.") from exc
     options["pool"] = pool_options
 
     return {
@@ -71,9 +108,7 @@ def _database_config() -> dict[str, object]:
         "USER": unquote(parsed.username or ""),
         "PASSWORD": unquote(parsed.password or ""),
         "HOST": parsed.hostname,
-        "PORT": str(parsed.port or 5432),
-        # Django returns each request's connection to psycopg's pool.
-        # Connection lifetime is managed by psycopg-pool's max_lifetime.
+        "PORT": str(port or 5432),
         "CONN_MAX_AGE": 0,
         "CONN_HEALTH_CHECKS": True,
         "OPTIONS": options,
@@ -81,12 +116,8 @@ def _database_config() -> dict[str, object]:
 
 
 SECRET_KEY = _required_secret_key()
-DEBUG = os.environ.get("DJANGO_DEBUG", "0").strip().lower() in {"1", "true", "yes"}
-ALLOWED_HOSTS = [
-    host.strip()
-    for host in os.environ.get("DJANGO_ALLOWED_HOSTS", "127.0.0.1,localhost").split(",")
-    if host.strip()
-]
+DEBUG = _boolean("DJANGO_DEBUG", False)
+ALLOWED_HOSTS = _allowed_hosts(debug=DEBUG)
 
 INSTALLED_APPS = [
     "django.contrib.auth",
