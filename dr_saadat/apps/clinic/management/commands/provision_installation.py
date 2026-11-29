@@ -1,3 +1,4 @@
+from django.core.exceptions import ValidationError
 from django.core.management.base import BaseCommand, CommandError
 from django.db import IntegrityError, transaction
 
@@ -43,7 +44,7 @@ class Command(BaseCommand):
                 )
                 profile.full_clean()
                 profile.save()
-        except IntegrityError as exc:
+        except (IntegrityError, ValidationError) as exc:
             raise CommandError(
                 "Installation provisioning conflicted with an existing database state."
             ) from exc
