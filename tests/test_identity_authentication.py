@@ -3,7 +3,6 @@ from unittest.mock import patch
 
 import pytest
 from django.contrib.auth import get_user_model
-
 from dr_saadat.apps.identity.infrastructure.authentication import (
     ClinicModelBackend,
     ClinicSessionAuthentication,
