@@ -17,6 +17,18 @@ class InstallationModelTests(TestCase):
         with self.assertRaises(IntegrityError), transaction.atomic():
             Installation.objects.create()
 
+    def test_installation_cannot_be_deleted_through_instance(self) -> None:
+        installation = Installation.objects.create()
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            installation.delete()
+        self.assertTrue(Installation.objects.filter(pk=installation.pk).exists())
+
+    def test_installation_cannot_be_deleted_through_queryset(self) -> None:
+        installation = Installation.objects.create()
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Installation.objects.filter(pk=installation.pk).delete()
+        self.assertTrue(Installation.objects.filter(pk=installation.pk).exists())
+
     def test_database_rejects_non_singleton_key(self) -> None:
         installation = Installation.objects.create()
         with self.assertRaises(IntegrityError), transaction.atomic():
