@@ -7,7 +7,7 @@
 
 A deployed DR database is provisioned for exactly one installation and one clinic. The database boundary is the tenant/security boundary. The initial product does not support multiple clinics in one database.
 
-The `clinic.Installation` table permits **at most one** row: PostgreSQL uniqueness and check constraints prevent a second row or a different singleton key. A PostgreSQL `BEFORE DELETE` trigger also rejects deletion through both model-instance and queryset operations, so application-level callers cannot accidentally remove the installation identity. Provisioning creates the installation and its `ClinicProfile` atomically. The database cannot guarantee that a profile exists for every installation, so readiness must treat an unprovisioned database as not ready. `clinic.ClinicProfile` is a one-to-one profile owned by the installation and contains the clinic's human-readable identity and timezone.
+The `clinic.Installation` table permits **at most one** row: PostgreSQL uniqueness and check constraints prevent a second row or a different singleton key. A PostgreSQL `BEFORE DELETE` trigger also rejects deletion through both model-instance and queryset operations, so application-level callers cannot accidentally remove the installation identity. Provisioning creates the installation and its `ClinicProfile` atomically. The database cannot guarantee that a profile exists for every installation; deployment must complete the provisioning command before routing traffic to the API. `clinic.ClinicProfile` is a one-to-one profile owned by the installation and contains the clinic's human-readable identity and timezone.
 
 ## Data isolation
 
