@@ -1,4 +1,5 @@
 """Environment-driven Django settings for the clinic API."""
+
 from __future__ import annotations
 
 import os
@@ -42,9 +43,7 @@ def _secret_key_fallbacks(current_key: str) -> list[str]:
             "DJANGO_SECRET_KEY_FALLBACKS must be a comma-separated list without empty entries."
         )
 
-    validated = [
-        _validate_secret(value, name="DJANGO_SECRET_KEY_FALLBACKS") for value in values
-    ]
+    validated = [_validate_secret(value, name="DJANGO_SECRET_KEY_FALLBACKS") for value in values]
     if len(set(validated)) != len(validated) or current_key in validated:
         raise ImproperlyConfigured(
             "DJANGO_SECRET_KEY_FALLBACKS must contain unique keys different from DJANGO_SECRET_KEY."
@@ -73,7 +72,9 @@ def _allowed_hosts(*, debug: bool) -> list[str]:
     if any("/" in host or "://" in host for host in values):
         raise ImproperlyConfigured("DJANGO_ALLOWED_HOSTS entries must be host names, not URLs.")
     if "*" in values and not debug:
-        raise ImproperlyConfigured("DJANGO_ALLOWED_HOSTS cannot contain '*' when DJANGO_DEBUG is false.")
+        raise ImproperlyConfigured(
+            "DJANGO_ALLOWED_HOSTS cannot contain '*' when DJANGO_DEBUG is false."
+        )
     return list(dict.fromkeys(values))
 
 
@@ -90,10 +91,10 @@ def _positive_int(name: str, default: int, *, allow_zero: bool = False) -> int:
     return value
 
 
-def _database_config() -> dict[str, object]:
-    raw_url = os.environ.get("DATABASE_URL", "").strip()
+def _database_config(*, url_env: str = "DATABASE_URL") -> dict[str, object]:
+    raw_url = os.environ.get(url_env, "").strip()
     if not raw_url:
-        raise ImproperlyConfigured("DATABASE_URL must point to the clinic PostgreSQL database.")
+        raise ImproperlyConfigured(f"{url_env} must point to the clinic PostgreSQL database.")
 
     try:
         parsed = urlsplit(raw_url)
@@ -132,7 +133,9 @@ def _database_config() -> dict[str, object]:
         if int(str(connect_timeout)) < 1:
             raise ValueError
     except ValueError as exc:
-        raise ImproperlyConfigured("DATABASE_URL connect_timeout must be a positive integer.") from exc
+        raise ImproperlyConfigured(
+            "DATABASE_URL connect_timeout must be a positive integer."
+        ) from exc
     options["connect_timeout"] = str(connect_timeout)
     options["pool"] = pool_options
 

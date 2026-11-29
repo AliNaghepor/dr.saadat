@@ -22,13 +22,14 @@ dev = [
   "mypy==2.4.1",
   "django-stubs==6.1.2",
   "djangorestframework-stubs==3.18.2",
+  "pre-commit==4.7.0",
 ]
 
 [tool.setuptools.packages.find]
 include = ["dr_saadat*"]
 
 [tool.pytest.ini_options]
-DJANGO_SETTINGS_MODULE = "dr_saadat.config.settings"
+DJANGO_SETTINGS_MODULE = "dr_saadat.config.test_settings"
 python_files = ["test_*.py", "*_tests.py"]
 addopts = "-ra --strict-config --strict-markers"
 
