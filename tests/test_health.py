@@ -22,7 +22,7 @@ def test_readiness_endpoint_checks_postgresql() -> None:
 
 def test_readiness_endpoint_returns_503_when_database_is_unavailable() -> None:
     with patch(
-        "dr_saadat.apps.core.views.connection.cursor",
+        "dr_saadat.apps.core.api.health.connection.cursor",
         side_effect=OperationalError("offline"),
     ):
         response = APIClient().get("/api/v1/health/ready/")

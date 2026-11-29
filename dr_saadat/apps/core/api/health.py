@@ -1,4 +1,4 @@
-"""Liveness and readiness endpoints for local and service monitoring."""
+"""Transport-layer health endpoints."""
 from django.db import OperationalError, connection
 from rest_framework.authentication import BaseAuthentication
 from rest_framework.permissions import AllowAny
