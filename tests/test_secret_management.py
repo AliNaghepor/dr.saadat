@@ -57,7 +57,7 @@ def test_secret_key_fallbacks_are_optional_and_ordered(
 def test_secret_key_fallbacks_reject_empty_entries_and_duplicates(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    older_key = "aB3dE6gH9jK2mN5pQ8sT1vW4xY7zC0fG3hJ6kL9mP2rS5uV8"
+    older_key = "aB3dE6gH9jK2mN5pQ8sT1vW4xY7zC0fG3hJ6kL9mP2rS5uV8X1"
     monkeypatch.setenv("DJANGO_SECRET_KEY_FALLBACKS", f"{older_key},")
     with pytest.raises(ImproperlyConfigured, match="without empty entries"):
         _secret_key_fallbacks(VALID_SECRET)
