@@ -10,13 +10,46 @@ from django.core.exceptions import ImproperlyConfigured
 BASE_DIR = Path(__file__).resolve().parents[2]
 
 
-def _required_secret_key() -> str:
-    value = os.environ.get("DJANGO_SECRET_KEY", "")
-    if len(value) < 50:
+def _validate_secret(value: str, *, name: str) -> str:
+    invalid_format = (
+        len(value) < 50
+        or not value.isascii()
+        or not value.isprintable()
+        or any(character.isspace() or character == "," for character in value)
+    )
+    known_placeholder = value.lower().startswith(
+        ("replace-with-", "change-me", "your-secret", "example-secret", "django-insecure")
+    )
+    if invalid_format or known_placeholder or len(set(value)) < 16:
         raise ImproperlyConfigured(
-            "DJANGO_SECRET_KEY must be set to a random value of at least 50 characters."
+            f"{name} must be a high-entropy secret of at least 50 printable ASCII characters."
         )
     return value
+
+
+def _required_secret_key() -> str:
+    return _validate_secret(os.environ.get("DJANGO_SECRET_KEY", ""), name="DJANGO_SECRET_KEY")
+
+
+def _secret_key_fallbacks(current_key: str) -> list[str]:
+    raw_value = os.environ.get("DJANGO_SECRET_KEY_FALLBACKS", "")
+    if not raw_value:
+        return []
+
+    values = raw_value.split(",")
+    if any(not value or value != value.strip() for value in values):
+        raise ImproperlyConfigured(
+            "DJANGO_SECRET_KEY_FALLBACKS must be a comma-separated list without empty entries."
+        )
+
+    validated = [
+        _validate_secret(value, name="DJANGO_SECRET_KEY_FALLBACKS") for value in values
+    ]
+    if len(set(validated)) != len(validated) or current_key in validated:
+        raise ImproperlyConfigured(
+            "DJANGO_SECRET_KEY_FALLBACKS must contain unique keys different from DJANGO_SECRET_KEY."
+        )
+    return validated
 
 
 def _boolean(name: str, default: bool) -> bool:
@@ -117,6 +150,7 @@ def _database_config() -> dict[str, object]:
 
 
 SECRET_KEY = _required_secret_key()
+SECRET_KEY_FALLBACKS = _secret_key_fallbacks(SECRET_KEY)
 DEBUG = _boolean("DJANGO_DEBUG", False)
 ALLOWED_HOSTS = _allowed_hosts(debug=DEBUG)
 
