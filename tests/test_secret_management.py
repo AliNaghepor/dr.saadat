@@ -29,7 +29,7 @@ def test_required_secret_key_accepts_a_strong_environment_value(
     ],
 )
 def test_secret_validation_rejects_missing_weak_or_placeholder_values(value: str) -> None:
-    with pytest.raises(ImproperlyConfigured, match="high-entropy secret") as error:
+    with pytest.raises(ImproperlyConfigured, match="low-diversity value") as error:
         _validate_secret(value, name="DJANGO_SECRET_KEY")
 
     assert value not in str(error.value)
@@ -75,5 +75,5 @@ def test_secret_key_fallbacks_reject_current_key_and_weak_values(
         _secret_key_fallbacks(VALID_SECRET)
 
     monkeypatch.setenv("DJANGO_SECRET_KEY_FALLBACKS", "weak")
-    with pytest.raises(ImproperlyConfigured, match="high-entropy secret"):
+    with pytest.raises(ImproperlyConfigured, match="low-diversity value"):
         _secret_key_fallbacks(VALID_SECRET)
