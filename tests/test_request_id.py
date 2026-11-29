@@ -45,13 +45,19 @@ def test_middleware_preserves_valid_incoming_uuid4() -> None:
     assert response.headers[REQUEST_ID_HEADER] == incoming_request_id
 
 
-def test_middleware_replaces_invalid_incoming_request_id() -> None:
-    request = RequestFactory().get("/", HTTP_X_REQUEST_ID="not-a-valid-request-id")
+@pytest.mark.parametrize(
+    "incoming_request_id",
+    ["not-a-valid-request-id", "a" * 256, "1" * 36],
+)
+def test_middleware_replaces_invalid_incoming_request_id(
+    incoming_request_id: str,
+) -> None:
+    request = RequestFactory().get("/", HTTP_X_REQUEST_ID=incoming_request_id)
 
     response = RequestIDMiddleware(_empty_response)(request)
     response_request_id = response.headers[REQUEST_ID_HEADER]
 
-    assert response_request_id != "not-a-valid-request-id"
+    assert response_request_id != incoming_request_id
     assert UUID(response_request_id).version == 4
 
 
