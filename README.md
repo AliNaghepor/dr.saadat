@@ -14,6 +14,7 @@ Read these documents for the architecture and database rules:
 - `docs/architecture/DJANGO_MIGRATIONS.md`
 - `docs/architecture/ENVIRONMENT_CONFIGURATION.md`
 - `docs/architecture/SECRET_MANAGEMENT.md`
+- `docs/architecture/OPENAPI.md`
 
 ## Development environment
 
@@ -77,6 +78,7 @@ Do not edit or delete migrations that have been shared or applied to an installa
     ruff check .
     mypy dr_saadat
     pytest
+    python manage.py spectacular --validate --file openapi.yml
     python manage.py check
     python manage.py makemigrations --check --dry-run
     python manage.py migrate --check
