@@ -15,7 +15,7 @@ Pinned baseline:
 - Windows 11 x64 for the primary development/target environment
 - Python 3.14.10
 - Django 5.2.19 LTS
-- Django REST Framework 3.18.1
+- Django REST Framework 3.18.3
 - PostgreSQL 18.7
 - Psycopg 3.3.9
 
