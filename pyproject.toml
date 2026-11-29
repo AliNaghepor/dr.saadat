@@ -29,7 +29,7 @@ dev = [
 include = ["dr_saadat*"]
 
 [tool.pytest.ini_options]
-DJANGO_SETTINGS_MODULE = "dr_saadat.config.settings"
+DJANGO_SETTINGS_MODULE = "dr_saadat.config.test_settings"
 python_files = ["test_*.py", "*_tests.py"]
 addopts = "-ra --strict-config --strict-markers"
 

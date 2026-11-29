@@ -91,10 +91,10 @@ def _positive_int(name: str, default: int, *, allow_zero: bool = False) -> int:
     return value
 
 
-def _database_config() -> dict[str, object]:
-    raw_url = os.environ.get("DATABASE_URL", "").strip()
+def _database_config(*, url_env: str = "DATABASE_URL") -> dict[str, object]:
+    raw_url = os.environ.get(url_env, "").strip()
     if not raw_url:
-        raise ImproperlyConfigured("DATABASE_URL must point to the clinic PostgreSQL database.")
+        raise ImproperlyConfigured(f"{url_env} must point to the clinic PostgreSQL database.")
 
     try:
         parsed = urlsplit(raw_url)
