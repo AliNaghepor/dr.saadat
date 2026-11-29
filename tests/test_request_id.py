@@ -3,6 +3,7 @@ from uuid import UUID, uuid4
 import pytest
 from django.http import HttpRequest, HttpResponse
 from django.test import RequestFactory
+from rest_framework.test import APIClient
 
 from dr_saadat.apps.core.api.middleware import (
     REQUEST_ID_HEADER,
@@ -46,7 +47,7 @@ def test_middleware_preserves_valid_incoming_uuid4() -> None:
 def test_middleware_replaces_invalid_incoming_request_id() -> None:
     request = RequestFactory().get("/", HTTP_X_REQUEST_ID="not-a-valid-request-id")
 
-    response = RequestIDMiddleware(HttpResponse)(request)
+    response = RequestIDMiddleware(_empty_response)(request)
     response_request_id = response.headers[REQUEST_ID_HEADER]
 
     assert response_request_id != "not-a-valid-request-id"
@@ -63,7 +64,7 @@ def test_middleware_generates_a_new_id_for_each_request() -> None:
 
 
 def test_middleware_resets_context_when_downstream_raises() -> None:
-    def raise_error(_request: object) -> HttpResponse:
+    def raise_error(_request: HttpRequest) -> HttpResponse:
         raise RuntimeError("downstream failure")
 
     middleware = RequestIDMiddleware(raise_error)
@@ -72,3 +73,17 @@ def test_middleware_resets_context_when_downstream_raises() -> None:
         middleware(RequestFactory().get("/"))
 
     assert get_current_request_id() is None
+
+
+def test_successful_api_response_includes_request_id_header() -> None:
+    response = APIClient().get("/api/v1/health/live/")
+
+    request_id = response.headers[REQUEST_ID_HEADER]
+    assert UUID(request_id).version == 4
+
+
+def test_django_not_found_response_includes_request_id_header() -> None:
+    response = APIClient().get("/api/v1/route-that-does-not-exist/")
+
+    assert response.status_code == 404
+    assert UUID(response.headers[REQUEST_ID_HEADER]).version == 4
