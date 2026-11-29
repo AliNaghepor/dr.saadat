@@ -77,7 +77,7 @@ The PostgreSQL port is never exposed to client machines. Network loss must never
 - PostgreSQL integration tests are required for constraints, row locking, idempotency, and concurrent writes.
 - Unit tests cover pure domain calculations and state transitions.
 - API tests cover permissions, resource scope, validation, pagination, and projections.
-- CI runs lint, type checks, migrations/checks, and tests on Windows and Linux.
+- CI currently runs lint, type checks, Django checks, migration drift checks, and tests on Linux with PostgreSQL service; Windows-specific verification is a separate required release gate.
 - No real patient data, secrets, signing keys, databases, or backups are committed.
 
 ## Consequences
