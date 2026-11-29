@@ -2,9 +2,9 @@ from unittest.mock import patch
 
 import pytest
 from django.db import OperationalError
+from rest_framework.test import APIClient
 
 from dr_saadat.apps.clinic.models import ClinicProfile, Installation
-from rest_framework.test import APIClient
 
 
 def test_liveness_endpoint_is_public() -> None:
