@@ -16,7 +16,7 @@ class LiveHealthView(APIView):
 
 
 class ReadyHealthView(APIView):
-    authentication_classes = []
+    authentication_classes: list[type[BaseAuthentication]] = []
     permission_classes = [AllowAny]
 
     def get(self, request: Request) -> Response:
