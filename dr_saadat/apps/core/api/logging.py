@@ -16,7 +16,7 @@ _REDACTION_PATTERNS = (
     ),
     (
         re.compile(
-            r"""(?i)\b(password|passwd|secret(?:_key)?|token|api[_-]?key|authorization)\b(\s*[=:]\s*)(?:"[^"]*"|'[^']*'|[^\s,;]+)"""
+            r"""(?i)\b(password|passwd|secret(?:_key)?|token|api[_-]?key|authorization)\b(\s*[=:]\s*)(?:Bearer\s+)?(?:"[^"]*"|'[^']*'|[^\s,;]+)"""
         ),
         r"\1\2[REDACTED]",
     ),
