@@ -30,7 +30,7 @@ Rules:
 - `error.message` is a safe, generic summary suitable for display or translation by clients.
 - `error.details` is always an array. It is populated for validation errors and empty for other error classes.
 - Validation detail fields use dotted paths for nested objects and bracketed indexes for list items. A non-field error uses `field: null`.
-- Validation detail `code` is the stable validator code supplied by Django REST Framework where available.
+- Validation detail `code` is the stable validator code supplied by Django REST Framework where available. Shared strict serializers use `unknown` for undeclared or read-only input fields; invalid query and pagination parameters use field-level validation details.
 - Custom validators must not echo raw submitted values in error messages; messages must describe the violated rule without repeating patient identifiers, credentials, or other sensitive input.
 - Error responses must not contain tracebacks, SQL, database URLs, credentials, signing keys, filesystem paths, internal exception messages, or patient data not required to explain a field validation failure.
 - The HTTP response status is authoritative. Do not infer success/failure from the body message.
