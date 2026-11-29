@@ -214,6 +214,10 @@ SPECTACULAR_SETTINGS = {
     "VERSION": "1.0.0",
     "OAS_VERSION": "3.0.3",
     "SERVE_INCLUDE_SCHEMA": False,
+    "ENUM_NAME_OVERRIDES": {
+        "HealthOkEnum": [("ok", "ok")],
+        "HealthReadyStatusEnum": [("ready", "ready")],
+    },
 }
 
 LOGGING = {
