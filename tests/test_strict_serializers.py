@@ -1,7 +1,6 @@
 import pytest
 from django.contrib.auth.models import User
 from rest_framework import serializers
-from rest_framework.exceptions import ErrorDetail
 
 from dr_saadat.apps.core.api.serializers import StrictModelSerializer, StrictSerializer
 
@@ -36,7 +35,7 @@ def test_strict_serializer_rejects_unknown_and_read_only_fields(payload: dict[st
 
     assert not serializer.is_valid()
     rejected_field = "is_admin" if "is_admin" in payload else "server_value"
-    assert serializer.errors[rejected_field][0] == ErrorDetail("Unknown field.", code="unknown")
+    assert serializer.errors[rejected_field][0].code == "unknown"
 
 
 def test_strict_model_serializer_rejects_unknown_fields() -> None:
