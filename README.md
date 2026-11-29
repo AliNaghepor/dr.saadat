@@ -11,6 +11,7 @@ Read these documents for the architecture and database rules:
 - `docs/architecture/ADR-001-backend-architecture.md`
 - `docs/architecture/MODULE_BOUNDARIES.md`
 - `docs/architecture/POSTGRESQL_CONNECTION_POOL.md`
+- `docs/architecture/DJANGO_MIGRATIONS.md`
 
 ## Development environment
 
@@ -40,10 +41,26 @@ Set environment variables before running the service. .env.example documents the
     $env:DB_POOL_MAX_SIZE = "5"
     $env:DB_POOL_TIMEOUT = "10"
     $env:DB_POOL_MAX_LIFETIME = "3600"
-    python manage.py migrate
+    python manage.py migrate --noinput
     python manage.py runserver 127.0.0.1:8000
 
 The psycopg pool is bounded per backend process. The total possible PostgreSQL connections is approximately `DB_POOL_MAX_SIZE × backend process count`, plus maintenance/admin connections. Size the process count and pool together against PostgreSQL's `max_connections`; do not increase the pool independently.
+
+## Database migrations
+
+Use Django's built-in migration framework. Review the migration plan before applying schema changes; apply migrations once from the designated Host/release process, never automatically from every web worker. Follow the immutable migration, data migration, backup, rollout, and recovery rules in `docs/architecture/DJANGO_MIGRATIONS.md`.
+
+For an existing installation, inspect pending work with:
+
+    python manage.py migrate --plan
+    python manage.py showmigrations --plan
+
+After applying a release:
+
+    python manage.py migrate --noinput
+    python manage.py migrate --check
+
+Do not edit or delete migrations that have been shared or applied to an installation. Add a new corrective migration instead.
 
 ## Initial endpoints
 
@@ -59,12 +76,13 @@ The psycopg pool is bounded per backend process. The total possible PostgreSQL c
     pytest
     python manage.py check
     python manage.py makemigrations --check --dry-run
+    python manage.py migrate --check
 
-CI uses synthetic test data and a disposable PostgreSQL service. Never use real patient data in tests or CI.
+CI applies migrations to a disposable PostgreSQL database before running tests. CI uses synthetic test data; never use real patient data in tests or CI.
 
 ## Repository workflow
 
-- Work only on task branches such as `feature/CORE-03-postgres-pool`.
+- Work only on task branches such as `feature/CORE-04-django-migrations`.
 - Open a pull request to main for every task.
 - Do not push directly to main after the initial empty-repository bootstrap commit.
 - Do not commit secrets, patient data, databases, uploads, logs, or backups.
