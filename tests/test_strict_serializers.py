@@ -1,5 +1,5 @@
-from django.contrib.auth.models import User
 import pytest
+from django.contrib.auth.models import User
 from rest_framework import serializers
 from rest_framework.exceptions import ErrorDetail
 
@@ -31,7 +31,7 @@ def test_strict_serializer_accepts_declared_writable_fields() -> None:
         {"name": "Clinic", "server_value": "client-controlled"},
     ],
 )
-def test_strict_serializer_rejects_unknown_and_read_only_fields(payload: dict[str, str]) -> None:
+def test_strict_serializer_rejects_unknown_and_read_only_fields(payload: dict[str, object]) -> None:
     serializer = ExampleSerializer(data=payload)
 
     assert not serializer.is_valid()
