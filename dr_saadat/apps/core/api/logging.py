@@ -11,19 +11,17 @@ from dr_saadat.apps.core.api.request_context import get_current_request_id
 
 _REDACTION_PATTERNS = (
     (
-        re.compile(
-            r"(?i)\\b(postgres(?:ql)?://)[^\\s/@]+(?::[^\\s/@]*)?@"
-        ),
-        r"\\1[REDACTED]@",
+        re.compile(r"(?i)\b(postgres(?:ql)?://)[^\s/@]+(?::[^\s/@]*)?@"),
+        r"\1[REDACTED]@",
     ),
     (
         re.compile(
-            r"""(?i)\\b(password|passwd|secret(?:_key)?|token|api[_-]?key|authorization)\\b(\\s*[=:]\\s*)(?:"[^"]*"|'[^']*'|[^\\s,;]+)"""
+            r"""(?i)\b(password|passwd|secret(?:_key)?|token|api[_-]?key|authorization)\b(\s*[=:]\s*)(?:"[^"]*"|'[^']*'|[^\s,;]+)"""
         ),
-        r"\\1\\2[REDACTED]",
+        r"\1\2[REDACTED]",
     ),
     (
-        re.compile(r"(?i)\\bBearer\\s+[A-Za-z0-9._~+/=-]+"),
+        re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/=-]+"),
         "Bearer [REDACTED]",
     ),
 )
