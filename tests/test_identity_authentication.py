@@ -3,6 +3,7 @@ from unittest.mock import patch
 
 import pytest
 from django.contrib.auth import get_user_model
+
 from dr_saadat.apps.identity.infrastructure.authentication import (
     ClinicModelBackend,
     ClinicSessionAuthentication,
@@ -11,12 +12,6 @@ from dr_saadat.apps.identity.models import IdentityProfile
 from rest_framework.exceptions import AuthenticationFailed
 from rest_framework.request import Request
 from rest_framework.test import APIRequestFactory
-
-from dr_saadat.apps.identity.infrastructure.authentication import (
-    ClinicModelBackend,
-    ClinicSessionAuthentication,
-)
-from dr_saadat.apps.identity.models import IdentityProfile
 
 User = get_user_model()
 
