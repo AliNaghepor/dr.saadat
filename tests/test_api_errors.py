@@ -1,6 +1,9 @@
 import pytest
 from django.conf import settings
-from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
+from django.core.exceptions import (
+    PermissionDenied as DjangoPermissionDenied,
+    ValidationError as DjangoValidationError,
+)
 from django.http import Http404
 from rest_framework import exceptions
 from rest_framework.exceptions import ErrorDetail
@@ -95,6 +98,18 @@ def test_known_exceptions_map_to_stable_codes(
     assert response.status_code == status_code
     assert response.data["error"]["code"] == error_code
     assert response.data["error"]["details"] == []
+
+
+def test_django_validation_error_is_normalized() -> None:
+    exc = DjangoValidationError({"national_code": ["Invalid national code."]})
+
+    response = api_exception_handler(exc, {})
+
+    assert response.status_code == 400
+    assert response.data["error"]["code"] == "VALIDATION_ERROR"
+    assert response.data["error"]["details"] == [
+        {"field": "national_code", "code": "invalid", "message": "Invalid national code."}
+    ]
 
 
 def test_unexpected_exception_is_sanitized() -> None:
