@@ -1,6 +1,6 @@
 """Prevent deletion of the database's installation identity."""
 
-from django.db import migrations
+from django.db import migrations  # noqa: I001
 
 
 FORWARD_SQL = """
