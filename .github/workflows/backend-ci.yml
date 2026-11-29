@@ -58,6 +58,8 @@ jobs:
         run: mypy dr_saadat
       - name: Django system check
         run: python manage.py check
+      - name: Generate and validate OpenAPI schema
+        run: python manage.py spectacular --validate --file /tmp/dr-saadat-openapi.yml
       - name: Migration drift check
         run: python manage.py makemigrations --check --dry-run
       - name: Apply migrations to disposable PostgreSQL

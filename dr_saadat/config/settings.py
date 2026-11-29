@@ -212,7 +212,12 @@ SPECTACULAR_SETTINGS = {
     "TITLE": "DR Saadat Clinic API",
     "DESCRIPTION": "Versioned backend API for the Dr. Saadat clinic management system.",
     "VERSION": "1.0.0",
+    "OAS_VERSION": "3.0.3",
     "SERVE_INCLUDE_SCHEMA": False,
+    "ENUM_NAME_OVERRIDES": {
+        "HealthOkEnum": [("ok", "ok")],
+        "HealthReadyStatusEnum": [("ready", "ready")],
+    },
 }
 
 LOGGING = {
