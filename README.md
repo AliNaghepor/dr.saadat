@@ -6,7 +6,11 @@ Backend for the Dr. Saadat clinic management system.
 
 The approved backend is a modular monolith built with Django REST Framework and PostgreSQL. This repository is API-only at this stage; client UI is intentionally not included.
 
-Read docs/architecture/ADR-001-backend-architecture.md for module boundaries, deployment topology, and engineering rules.
+Read these documents for the architecture and database rules:
+
+- `docs/architecture/ADR-001-backend-architecture.md`
+- `docs/architecture/MODULE_BOUNDARIES.md`
+- `docs/architecture/POSTGRESQL_CONNECTION_POOL.md`
 
 ## Development environment
 
@@ -17,7 +21,7 @@ Pinned baseline:
 - Django 5.2.19 LTS
 - Django REST Framework 3.18.3
 - PostgreSQL 18.7
-- Psycopg 3.3.9
+- Psycopg 3.3.9 with psycopg-pool support
 
 Install Python 3.14.10 and PostgreSQL 18.7, then from PowerShell:
 
@@ -32,8 +36,14 @@ Set environment variables before running the service. .env.example documents the
     $env:DATABASE_URL = "postgresql://dr_saadat:YOUR_LOCAL_PASSWORD@127.0.0.1:5432/dr_saadat"
     $env:DJANGO_DEBUG = "0"
     $env:DJANGO_ALLOWED_HOSTS = "127.0.0.1,localhost"
+    $env:DB_POOL_MIN_SIZE = "1"
+    $env:DB_POOL_MAX_SIZE = "5"
+    $env:DB_POOL_TIMEOUT = "10"
+    $env:DB_POOL_MAX_LIFETIME = "3600"
     python manage.py migrate
     python manage.py runserver 127.0.0.1:8000
+
+The psycopg pool is bounded per backend process. The total possible PostgreSQL connections is approximately `DB_POOL_MAX_SIZE × backend process count`, plus maintenance/admin connections. Size the process count and pool together against PostgreSQL's `max_connections`; do not increase the pool independently.
 
 ## Initial endpoints
 
@@ -54,7 +64,7 @@ CI uses synthetic test data and a disposable PostgreSQL service. Never use real 
 
 ## Repository workflow
 
-- Work only on task branches such as feature/CORE-01-backend-skeleton.
+- Work only on task branches such as `feature/CORE-03-postgres-pool`.
 - Open a pull request to main for every task.
 - Do not push directly to main after the initial empty-repository bootstrap commit.
 - Do not commit secrets, patient data, databases, uploads, logs, or backups.
