@@ -8,7 +8,7 @@
 
 - The middleware runs before the other Django middleware so successful responses, handled API errors, and Django-generated error responses receive the same response header.
 - A missing or invalid inbound `X-Request-ID` is replaced with a newly generated UUIDv4.
-- A canonical UUIDv4 supplied by an upstream caller is preserved. The value is normalized to lowercase before it is used.
+- A UUIDv4 supplied by an upstream caller is preserved only when it uses the canonical hyphenated format (case-insensitive). The value is normalized to lowercase before it is used.
 - Values that are not canonical UUIDv4 strings are never reflected. This prevents arbitrary header content, control characters, and unbounded values from entering response headers or log context.
 - The identifier is attached to the Django request as `request.request_id`.
 - A `ContextVar` exposes the active identifier to code and logging executed during the request. The context is reset in a `finally` block so identifiers cannot leak between requests handled by reused workers.
