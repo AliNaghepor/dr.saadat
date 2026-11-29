@@ -13,6 +13,8 @@ from rest_framework.response import Response
 from rest_framework.settings import api_settings
 from rest_framework.views import exception_handler as drf_exception_handler
 
+from dr_saadat.apps.core.api.request_context import get_current_request_id
+
 logger = logging.getLogger(__name__)
 
 
@@ -146,7 +148,12 @@ def api_exception_handler(exc: Exception, context: dict[str, Any]) -> Response:
     }
 
     if response is None:
-        logger.error("Unhandled API exception type=%s", type(exc).__name__)
+        request_id = get_current_request_id() or "unavailable"
+        logger.error(
+            "Unhandled API exception type=%s request_id=%s",
+            type(exc).__name__,
+            request_id,
+        )
         return Response(payload, status=status_code)
 
     response.data = payload

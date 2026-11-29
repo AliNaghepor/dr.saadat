@@ -28,6 +28,7 @@ def test_readiness_endpoint_returns_standard_error_when_database_is_unavailable(
         response = APIClient().get("/api/v1/health/ready/")
 
     assert response.status_code == 503
+    assert response.headers.get("X-Request-ID")
     assert response.json() == {
         "error": {
             "code": "SERVICE_UNAVAILABLE",
