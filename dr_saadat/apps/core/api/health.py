@@ -90,4 +90,3 @@ class ReadyHealthView(APIView):
                 "clinic": "configured",
             }
         )
-"
