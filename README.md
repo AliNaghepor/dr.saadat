@@ -13,6 +13,7 @@ Read these documents for the architecture and database rules:
 - `docs/architecture/POSTGRESQL_CONNECTION_POOL.md`
 - `docs/architecture/DJANGO_MIGRATIONS.md`
 - `docs/architecture/ENVIRONMENT_CONFIGURATION.md`
+- `docs/architecture/SECRET_MANAGEMENT.md`
 
 ## Development environment
 
@@ -32,9 +33,9 @@ Install Python 3.14.10 and PostgreSQL 18.7, then from PowerShell:
     python -m pip install --upgrade pip
     python -m pip install -e ".[dev]"
 
-Set environment variables before running the service. .env.example documents the names; it is not automatically loaded. Invalid or incomplete configuration fails during Django startup with an actionable `ImproperlyConfigured` error. See `docs/architecture/ENVIRONMENT_CONFIGURATION.md` for accepted values and validation rules.
+Set environment variables before running the service. .env.example documents the names; it is not automatically loaded and its signing-key value is an invalid placeholder. Generate a unique signing key rather than copying the example value. Invalid or incomplete configuration fails during Django startup with an actionable `ImproperlyConfigured` error. See `docs/architecture/ENVIRONMENT_CONFIGURATION.md` and `docs/architecture/SECRET_MANAGEMENT.md` for accepted values, provisioning, and rotation rules.
 
-    $env:DJANGO_SECRET_KEY = "use-a-random-secret-with-at-least-50-characters"
+    $env:DJANGO_SECRET_KEY = (python -c "import secrets; print(secrets.token_urlsafe(64))").Trim()
     $env:DATABASE_URL = "postgresql://dr_saadat:YOUR_LOCAL_PASSWORD@127.0.0.1:5432/dr_saadat"
     $env:DJANGO_DEBUG = "0"
     $env:DJANGO_ALLOWED_HOSTS = "127.0.0.1,localhost"

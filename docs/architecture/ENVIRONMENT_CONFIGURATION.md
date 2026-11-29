@@ -10,7 +10,8 @@ Configuration is parsed while Django settings are imported. Missing or malformed
 
 | Variable | Default | Validation / meaning |
 |---|---|---|
-| `DJANGO_SECRET_KEY` | none | Required; at least 50 characters. Generation, storage, rotation, and production secret delivery are governed separately by CORE-06. |
+| `DJANGO_SECRET_KEY` | none | Required; validated for length, printable ASCII format, placeholder values, whitespace/comma and trivial low-diversity values. Generate and provision it per installation; see `SECRET_MANAGEMENT.md`. |
+| `DJANGO_SECRET_KEY_FALLBACKS` | empty | Optional comma-separated previous signing keys for a planned rotation; each key is validated and must be unique and different from the current key. |
 | `DJANGO_DEBUG` | `0` | Strict boolean: `1/0`, `true/false`, `yes/no`, or `on/off` (case-insensitive). Any other value is rejected. |
 | `DJANGO_ALLOWED_HOSTS` | `127.0.0.1,localhost` | Comma-separated host names; empty entries, URLs, and whitespace are rejected. Duplicates are removed. `*` is allowed only when DEBUG is enabled. |
 | `DATABASE_URL` | none | Required PostgreSQL URL (`postgres://` or `postgresql://`) with a host and exactly one database name. Malformed ports, out-of-range ports, fragments, and invalid `connect_timeout` are rejected. |
@@ -33,8 +34,10 @@ PostgreSQL connection pooling is process-local. Capacity planning must account f
 
 ## Local PowerShell example
 
+Generate a fresh key for the current PowerShell process; this does not write the value to a file:
+
 ```powershell
-$env:DJANGO_SECRET_KEY = "replace-with-a-random-secret-of-at-least-50-characters"
+$env:DJANGO_SECRET_KEY = (python -c "import secrets; print(secrets.token_urlsafe(64))").Trim()
 $env:DJANGO_DEBUG = "0"
 $env:DJANGO_ALLOWED_HOSTS = "127.0.0.1,localhost"
 $env:DATABASE_URL = "postgresql://clinic_user:YOUR_PASSWORD@127.0.0.1:5432/clinic_db"
@@ -45,4 +48,4 @@ $env:DB_POOL_MAX_LIFETIME = "3600"
 python manage.py check
 ```
 
-CORE-06 separately defines secret generation, provisioning, rotation, and storage. This document defines only the environment interface and fail-fast validation behavior.
+Secret generation, provisioning, fallback-key rotation, and incident handling are defined in `docs/architecture/SECRET_MANAGEMENT.md`. This document defines the environment interface and fail-fast validation behavior.
