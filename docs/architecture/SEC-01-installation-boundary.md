@@ -19,7 +19,7 @@ The `clinic.Installation` table permits **at most one** row: PostgreSQL uniquene
 
 ## Scope of this foundation
 
-Implemented fields: installation UUID, an at-most-one-row database constraint, clinic name, responsible doctor name, address, phone number, and IANA timezone. Atomic provisioning and database-level deletion protection are implemented. Mandatory profile existence is enforced operationally by readiness checks; full startup/shutdown lifecycle coverage remains part of CORE-15.
+Implemented fields: installation UUID, an at-most-one-row database constraint, clinic name, responsible doctor name, address, phone number, and IANA timezone. Atomic provisioning and database-level deletion protection are implemented. Mandatory profile existence is guaranteed by the deployment procedure: the API must not receive traffic until the provisioning command succeeds; automated readiness enforcement remains outstanding. Full startup/shutdown lifecycle coverage remains part of CORE-15.
 
 Logo storage, print header, receipt configuration, list settings, and user preferences remain owned by later documents/settings work. No filesystem path is stored in this model.
 
