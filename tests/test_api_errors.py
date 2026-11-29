@@ -58,7 +58,7 @@ def test_validation_error_uses_stable_envelope_and_preserves_codes() -> None:
                     "message": "A valid number is required.",
                 },
                 {
-                    "field": "non_field_errors",
+                    "field": None,
                     "code": "invalid",
                     "message": "The request is inconsistent.",
                 },
