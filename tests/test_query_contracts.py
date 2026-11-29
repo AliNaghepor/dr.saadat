@@ -3,7 +3,6 @@ from types import SimpleNamespace
 import pytest
 from django.contrib.auth.models import User
 from django.test import RequestFactory
-
 from dr_saadat.apps.core.api.filters import (
     AllowlistedFilterBackend,
     AllowlistedOrderingFilter,

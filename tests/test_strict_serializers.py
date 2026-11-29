@@ -1,8 +1,7 @@
 import pytest
 from django.contrib.auth.models import User
-from rest_framework import serializers
-
 from dr_saadat.apps.core.api.serializers import StrictModelSerializer, StrictSerializer
+from rest_framework import serializers
 
 
 class ExampleSerializer(StrictSerializer):
