@@ -1,0 +1,48 @@
+# Environment configuration policy
+
+## Scope
+
+Django settings are configured exclusively from process environment variables. The application does not load `.env` files itself; `.env.example` is documentation for operators and local developers. Deployment tooling or the service manager is responsible for injecting environment values before the Django process starts.
+
+Configuration is parsed while Django settings are imported. Missing or malformed required values raise `django.core.exceptions.ImproperlyConfigured` and prevent the application from starting with a partially valid configuration. Error messages identify the variable or field but must never include credential values or the complete database URL.
+
+## Supported variables
+
+| Variable | Default | Validation / meaning |
+|---|---|---|
+| `DJANGO_SECRET_KEY` | none | Required; at least 50 characters. Generation, storage, rotation, and production secret delivery are governed separately by CORE-06. |
+| `DJANGO_DEBUG` | `0` | Strict boolean: `1/0`, `true/false`, `yes/no`, or `on/off` (case-insensitive). Any other value is rejected. |
+| `DJANGO_ALLOWED_HOSTS` | `127.0.0.1,localhost` | Comma-separated host names; empty entries, URLs, and whitespace are rejected. Duplicates are removed. `*` is allowed only when DEBUG is enabled. |
+| `DATABASE_URL` | none | Required PostgreSQL URL (`postgres://` or `postgresql://`) with a host and exactly one database name. Malformed ports, out-of-range ports, fragments, and invalid `connect_timeout` are rejected. |
+| `DB_POOL_MIN_SIZE` | `1` | Integer greater than or equal to zero. |
+| `DB_POOL_MAX_SIZE` | `5` | Positive integer and greater than or equal to the minimum pool size. |
+| `DB_POOL_TIMEOUT` | `10` | Positive integer seconds. |
+| `DB_POOL_MAX_LIFETIME` | `3600` | Positive integer seconds. |
+
+PostgreSQL connection pooling is process-local. Capacity planning must account for `DB_POOL_MAX_SIZE × backend process count`, in addition to administrative and maintenance connections. Pool values are controlled by their dedicated environment variables; a `pool` query parameter in `DATABASE_URL` cannot override them. `connect_timeout` defaults to 5 seconds and, when supplied in the URL query, must be a positive integer.
+
+## Startup and deployment rules
+
+- Set environment values in the service manager, container runtime, or deployment secret store before starting Django.
+- Never commit `.env`, credentials, production secret values, or real database URLs.
+- Do not print or log `DATABASE_URL`, `DJANGO_SECRET_KEY`, or their parsed credentials.
+- Use explicit production host names. A wildcard host is rejected when DEBUG is false.
+- Keep DEBUG disabled outside local development.
+- Run `python manage.py check` in the deployment validation stage; settings validation occurs before the check can complete.
+- Configuration changes require a process restart; do not mutate global settings at request time.
+
+## Local PowerShell example
+
+```powershell
+$env:DJANGO_SECRET_KEY = "replace-with-a-random-secret-of-at-least-50-characters"
+$env:DJANGO_DEBUG = "0"
+$env:DJANGO_ALLOWED_HOSTS = "127.0.0.1,localhost"
+$env:DATABASE_URL = "postgresql://clinic_user:YOUR_PASSWORD@127.0.0.1:5432/clinic_db"
+$env:DB_POOL_MIN_SIZE = "1"
+$env:DB_POOL_MAX_SIZE = "5"
+$env:DB_POOL_TIMEOUT = "10"
+$env:DB_POOL_MAX_LIFETIME = "3600"
+python manage.py check
+```
+
+CORE-06 separately defines secret generation, provisioning, rotation, and storage. This document defines only the environment interface and fail-fast validation behavior.
