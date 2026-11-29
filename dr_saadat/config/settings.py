@@ -19,6 +19,19 @@ def _required_secret_key() -> str:
     return value
 
 
+def _positive_int(name: str, default: int, *, allow_zero: bool = False) -> int:
+    raw_value = os.environ.get(name, str(default)).strip()
+    try:
+        value = int(raw_value)
+    except ValueError as exc:
+        raise ImproperlyConfigured(f"{name} must be an integer.") from exc
+
+    minimum = 0 if allow_zero else 1
+    if value < minimum:
+        raise ImproperlyConfigured(f"{name} must be greater than or equal to {minimum}.")
+    return value
+
+
 def _database_config() -> dict[str, object]:
     raw_url = os.environ.get("DATABASE_URL", "")
     if not raw_url:
@@ -32,8 +45,25 @@ def _database_config() -> dict[str, object]:
     if not database_name or not parsed.hostname:
         raise ImproperlyConfigured("DATABASE_URL must include a database name and host.")
 
-    options = {key: values[-1] for key, values in parse_qs(parsed.query).items()}
+    pool_min_size = _positive_int("DB_POOL_MIN_SIZE", 1, allow_zero=True)
+    pool_max_size = _positive_int("DB_POOL_MAX_SIZE", 5)
+    if pool_max_size < pool_min_size:
+        raise ImproperlyConfigured("DB_POOL_MAX_SIZE cannot be smaller than DB_POOL_MIN_SIZE.")
+
+    pool_options = {
+        "min_size": pool_min_size,
+        "max_size": pool_max_size,
+        "timeout": _positive_int("DB_POOL_TIMEOUT", 10),
+        "max_lifetime": _positive_int("DB_POOL_MAX_LIFETIME", 3600),
+    }
+
+    options: dict[str, object] = {
+        key: values[-1] for key, values in parse_qs(parsed.query).items()
+    }
     options.setdefault("connect_timeout", "5")
+    # Pool configuration is controlled by validated environment variables,
+    # never by arbitrary query parameters in DATABASE_URL.
+    options["pool"] = pool_options
 
     return {
         "ENGINE": "django.db.backends.postgresql",
@@ -42,7 +72,9 @@ def _database_config() -> dict[str, object]:
         "PASSWORD": unquote(parsed.password or ""),
         "HOST": parsed.hostname,
         "PORT": str(parsed.port or 5432),
-        "CONN_MAX_AGE": 60,
+        # Django returns each request's connection to psycopg's pool.
+        # Connection lifetime is managed by psycopg-pool's max_lifetime.
+        "CONN_MAX_AGE": 0,
         "CONN_HEALTH_CHECKS": True,
         "OPTIONS": options,
     }
