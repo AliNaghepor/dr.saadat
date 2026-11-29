@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
+from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import exceptions
 from rest_framework.exceptions import ErrorDetail
 from rest_framework.response import Response
@@ -115,16 +116,21 @@ def _error_code(exc: Exception, status_code: int) -> str:
 def api_exception_handler(exc: Exception, context: dict[str, Any]) -> Response:
     """Return one stable error envelope and never expose unexpected exception text."""
 
-    response = drf_exception_handler(exc, context)
+    normalized_exc = exc
+    if isinstance(exc, DjangoValidationError):
+        detail = exc.message_dict if hasattr(exc, "message_dict") else exc.messages
+        normalized_exc = exceptions.ValidationError(detail)
+
+    response = drf_exception_handler(normalized_exc, context)
     if response is not None and isinstance(
-        exc, (exceptions.NotAuthenticated, exceptions.AuthenticationFailed)
+        normalized_exc, (exceptions.NotAuthenticated, exceptions.AuthenticationFailed)
     ):
         response.status_code = 401
     status_code = response.status_code if response is not None else 500
-    code = _error_code(exc, status_code)
+    code = _error_code(normalized_exc, status_code)
     details = (
         _flatten_validation_errors(response.data)
-        if response is not None and isinstance(exc, exceptions.ValidationError)
+        if response is not None and isinstance(normalized_exc, exceptions.ValidationError)
         else []
     )
 
