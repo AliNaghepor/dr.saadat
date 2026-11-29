@@ -1,13 +1,6 @@
-from zoneinfo import available_timezones
-
-from django.core.exceptions import ValidationError
 from django.db import models
 
-
-def validate_clinic_timezone(value: str) -> None:
-    """Accept only known IANA timezone identifiers."""
-    if value not in available_timezones():
-        raise ValidationError("Enter a valid IANA timezone identifier.")
+from dr_saadat.apps.clinic.validators import validate_clinic_timezone
 
 
 class ClinicProfile(models.Model):

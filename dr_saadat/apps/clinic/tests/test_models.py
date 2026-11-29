@@ -3,7 +3,7 @@ from django.db import IntegrityError, transaction
 from django.test import TestCase
 
 from dr_saadat.apps.clinic.models import ClinicProfile, Installation
-from dr_saadat.apps.clinic.models.profile import validate_clinic_timezone
+from dr_saadat.apps.clinic.validators import validate_clinic_timezone
 
 
 class InstallationModelTests(TestCase):

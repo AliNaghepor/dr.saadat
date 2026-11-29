@@ -5,7 +5,7 @@ import uuid
 import django.db.models.deletion
 from django.db import migrations, models
 
-from dr_saadat.apps.clinic.models.profile import validate_clinic_timezone
+from dr_saadat.apps.clinic.validators import validate_clinic_timezone
 
 
 class Migration(migrations.Migration):
