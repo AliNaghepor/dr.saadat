@@ -16,7 +16,7 @@ Build a **Modular Monolith** using:
 
 - Python 3.14.10
 - Django 5.2.19 LTS
-- Django REST Framework 3.18.1
+- Django REST Framework 3.18.3
 - PostgreSQL 18.7
 - Psycopg 3.3.9
 - drf-spectacular 0.30.0 for OpenAPI
