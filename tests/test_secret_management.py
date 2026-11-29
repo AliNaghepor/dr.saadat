@@ -7,7 +7,7 @@ from dr_saadat.config.settings import (
     _validate_secret,
 )
 
-VALID_SECRET = "xK9mP2vR7qW4nT8zB5cH1jL6sD3fG0aY9uE2iO7pA4kM8wN5"
+VALID_SECRET = "xK9mP2vR7qW4nT8zB5cH1jL6sD3fG0aY9uE2iO7pA4kM8wN5Q7"
 
 
 def test_required_secret_key_accepts_a_strong_environment_value(
@@ -32,7 +32,7 @@ def test_secret_validation_rejects_missing_weak_or_placeholder_values(value: str
     with pytest.raises(ImproperlyConfigured, match="low-diversity value") as error:
         _validate_secret(value, name="DJANGO_SECRET_KEY")
 
-    assert value not in str(error.value)
+    if value:\n        assert value not in str(error.value)
 
 
 def test_required_secret_key_rejects_missing_environment_value(
@@ -49,7 +49,7 @@ def test_secret_key_fallbacks_are_optional_and_ordered(
     monkeypatch.delenv("DJANGO_SECRET_KEY_FALLBACKS", raising=False)
     assert _secret_key_fallbacks(VALID_SECRET) == []
 
-    older_key = "aB3dE6gH9jK2mN5pQ8sT1vW4xY7zC0fG3hJ6kL9mP2rS5uV8"
+    older_key = "aB3dE6gH9jK2mN5pQ8sT1vW4xY7zC0fG3hJ6kL9mP2rS5uV8X1"
     monkeypatch.setenv("DJANGO_SECRET_KEY_FALLBACKS", f"{older_key},{VALID_SECRET[::-1]}")
     assert _secret_key_fallbacks(VALID_SECRET) == [older_key, VALID_SECRET[::-1]]
 
