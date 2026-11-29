@@ -32,7 +32,8 @@ def test_secret_validation_rejects_missing_weak_or_placeholder_values(value: str
     with pytest.raises(ImproperlyConfigured, match="low-diversity value") as error:
         _validate_secret(value, name="DJANGO_SECRET_KEY")
 
-    if value:\n        assert value not in str(error.value)
+    if value:
+        assert value not in str(error.value)
 
 
 def test_required_secret_key_rejects_missing_environment_value(
