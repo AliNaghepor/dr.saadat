@@ -59,5 +59,9 @@ jobs:
         run: python manage.py check
       - name: Migration drift check
         run: python manage.py makemigrations --check --dry-run
+      - name: Apply migrations to disposable PostgreSQL
+        run: python manage.py migrate --noinput
+      - name: Verify database migration state
+        run: python manage.py migrate --check
       - name: Test
         run: pytest -q
