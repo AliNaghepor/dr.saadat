@@ -33,7 +33,7 @@ class AllowlistedFilterBackend(BaseFilterBackend):
                 continue
 
             lookup = configured_fields.get(parameter)
-            if not isinstance(lookup, str):
+            if not isinstance(lookup, str) or not lookup or "__" in lookup:
                 raise ValidationError(
                     {
                         "query": ErrorDetail(
@@ -50,7 +50,7 @@ class AllowlistedFilterBackend(BaseFilterBackend):
                 )
 
             try:
-                queryset = queryset.filter(**{lookup: value})
+                queryset = queryset.filter(**{f"{lookup}__exact": value})
             except (DjangoValidationError, FieldError, TypeError, ValueError) as exc:
                 raise ValidationError(
                     {parameter: ErrorDetail("Invalid filter value.", code="invalid")}
@@ -72,7 +72,10 @@ class AllowlistedOrderingFilter(BaseFilterBackend):
 
         if raw_ordering is None:
             configured_ordering = getattr(view, "ordering", None)
-            ordering = list(configured_ordering or ())
+            if isinstance(configured_ordering, str):
+                ordering = [configured_ordering]
+            else:
+                ordering = list(configured_ordering or ())
         else:
             ordering = raw_ordering.split(",")
             if any(not field for field in ordering):
