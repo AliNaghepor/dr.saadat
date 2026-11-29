@@ -18,7 +18,9 @@ _RESERVED_QUERY_PARAMETERS = {"page", "page_size", "ordering", "format"}
 class AllowlistedFilterBackend(BaseFilterBackend):
     """Apply exact filters declared by a view; reject all other query parameters."""
 
-    def filter_queryset(self, request: Request, queryset: QuerySet[Any], view: Any) -> QuerySet[Any]:
+    def filter_queryset(
+        self, request: Request, queryset: QuerySet[Any], view: Any
+    ) -> QuerySet[Any]:
         configured_fields = getattr(view, "filter_fields", {})
         if not isinstance(configured_fields, Mapping):
             raise TypeError("view.filter_fields must be a mapping of query names to ORM lookups.")
@@ -62,7 +64,9 @@ class AllowlistedFilterBackend(BaseFilterBackend):
 class AllowlistedOrderingFilter(BaseFilterBackend):
     """Apply only explicitly allowed ordering fields and append a stable PK tie-breaker."""
 
-    def filter_queryset(self, request: Request, queryset: QuerySet[Any], view: Any) -> QuerySet[Any]:
+    def filter_queryset(
+        self, request: Request, queryset: QuerySet[Any], view: Any
+    ) -> QuerySet[Any]:
         configured_fields = getattr(view, "ordering_fields", ())
         if isinstance(configured_fields, str) or not isinstance(configured_fields, Sequence):
             raise TypeError("view.ordering_fields must be a sequence of field names.")

@@ -96,6 +96,4 @@ def test_django_not_found_response_includes_request_id_header() -> None:
 
 
 def test_request_id_middleware_is_outermost() -> None:
-    assert settings.MIDDLEWARE[0] == (
-        "dr_saadat.apps.core.api.middleware.RequestIDMiddleware"
-    )
+    assert settings.MIDDLEWARE[0] == ("dr_saadat.apps.core.api.middleware.RequestIDMiddleware")

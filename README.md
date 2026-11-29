@@ -33,6 +33,7 @@ Install Python 3.14.10 and PostgreSQL 18.7, then from PowerShell:
     .\.venv\Scripts\Activate.ps1
     python -m pip install --upgrade pip
     python -m pip install -e ".[dev]"
+    pre-commit install
 
 Set environment variables before running the service. .env.example documents the names; it is not automatically loaded and its signing-key value is an invalid placeholder. Generate a unique signing key rather than copying the example value. Invalid or incomplete configuration fails during Django startup with an actionable `ImproperlyConfigured` error. See `docs/architecture/ENVIRONMENT_CONFIGURATION.md` and `docs/architecture/SECRET_MANAGEMENT.md` for accepted values, provisioning, and rotation rules.
 
@@ -75,7 +76,16 @@ Do not edit or delete migrations that have been shared or applied to an installa
 
 ## Quality checks
 
+Run the local commit hooks after installing the development dependencies:
+
+    pre-commit run --all-files
+
+The hooks run Ruff linting, Ruff formatting validation, and mypy. They are check-only and do not rewrite files.
+
+The complete validation commands are:
+
     ruff check .
+    ruff format --check .
     mypy dr_saadat
     pytest
     python manage.py spectacular --validate --file openapi.yml
