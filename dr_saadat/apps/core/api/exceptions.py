@@ -60,7 +60,10 @@ def _flatten_validation_errors(
 
     if isinstance(detail, (list, tuple)):
         for index, value in enumerate(detail):
-            nested_field = f"{field}[{index}]" if field else f"[{index}]"
+            if isinstance(value, (Mapping, list, tuple)):
+                nested_field = f"{field}[{index}]" if field else f"[{index}]"
+            else:
+                nested_field = field
             errors.extend(_flatten_validation_errors(value, field=nested_field))
         return errors
 
