@@ -1,3 +1,4 @@
+from typing import Any
 from unittest.mock import patch
 
 import pytest
@@ -15,15 +16,18 @@ from dr_saadat.apps.identity.models import IdentityProfile
 User = get_user_model()
 
 
-def _request_for_user(user: object) -> Request:
+def _request_for_user(user: Any) -> Request:
     request = APIRequestFactory().get("/api/v1/protected/")
-    request.user = user
+    setattr(request, "user", user)
     return Request(request)
 
 
 @pytest.mark.django_db
 def test_existing_session_is_rejected_after_account_is_locked() -> None:
-    user = User.objects.create_user(username="locked-session", password="Strong-test-password-123")
+    user = User.objects.create_user(
+        username="locked-session",
+        password="Strong-test-password-123",
+    )
     IdentityProfile.objects.create(user=user, is_locked=True)
 
     with patch.object(ClinicSessionAuthentication, "enforce_csrf"):
@@ -33,7 +37,10 @@ def test_existing_session_is_rejected_after_account_is_locked() -> None:
 
 @pytest.mark.django_db
 def test_session_authentication_requires_profile_for_regular_users() -> None:
-    user = User.objects.create_user(username="missing-profile", password="Strong-test-password-123")
+    user = User.objects.create_user(
+        username="missing-profile",
+        password="Strong-test-password-123",
+    )
 
     with patch.object(ClinicSessionAuthentication, "enforce_csrf"):
         with pytest.raises(AuthenticationFailed, match="Invalid session authentication"):
@@ -54,7 +61,10 @@ def test_session_authentication_allows_superuser_without_profile() -> None:
 
 @pytest.mark.django_db
 def test_locked_user_cannot_use_domain_permissions() -> None:
-    user = User.objects.create_user(username="locked-permissions", password="Strong-test-password-123")
+    user = User.objects.create_user(
+        username="locked-permissions",
+        password="Strong-test-password-123",
+    )
     IdentityProfile.objects.create(user=user, is_locked=True)
 
     assert not ClinicModelBackend().has_perm(user, "patients.read")
