@@ -112,6 +112,10 @@ def api_exception_handler(exc: Exception, context: dict[str, Any]) -> Response:
     """Return one stable error envelope and never expose unexpected exception text."""
 
     response = drf_exception_handler(exc, context)
+    if response is not None and isinstance(
+        exc, (exceptions.NotAuthenticated, exceptions.AuthenticationFailed)
+    ):
+        response.status_code = 401
     status_code = response.status_code if response is not None else 500
     code = _error_code(exc, status_code)
     details = (
