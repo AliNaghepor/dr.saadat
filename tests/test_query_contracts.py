@@ -3,14 +3,14 @@ from types import SimpleNamespace
 import pytest
 from django.contrib.auth.models import User
 from django.test import RequestFactory
-from rest_framework.exceptions import ValidationError
-from rest_framework.request import Request
 
 from dr_saadat.apps.core.api.filters import (
     AllowlistedFilterBackend,
     AllowlistedOrderingFilter,
 )
 from dr_saadat.apps.core.api.pagination import BoundedPageNumberPagination
+from rest_framework.exceptions import ValidationError
+from rest_framework.request import Request
 
 
 def _request(path: str) -> Request:
@@ -18,7 +18,7 @@ def _request(path: str) -> Request:
 
 
 def test_filter_backend_applies_only_declared_exact_filters() -> None:
-    queryset = User.objects.none()
+    queryset = User.objects.all()
     view = SimpleNamespace(filter_fields={"username": "username"})
 
     result = AllowlistedFilterBackend().filter_queryset(
