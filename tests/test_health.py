@@ -20,12 +20,19 @@ def test_readiness_endpoint_checks_postgresql() -> None:
     assert response.json() == {"status": "ready", "database": "ok"}
 
 
-def test_readiness_endpoint_returns_503_when_database_is_unavailable() -> None:
+def test_readiness_endpoint_returns_standard_error_when_database_is_unavailable() -> None:
     with patch(
         "dr_saadat.apps.core.api.health.connection.cursor",
-        side_effect=OperationalError("offline"),
+        side_effect=OperationalError("sensitive database detail"),
     ):
         response = APIClient().get("/api/v1/health/ready/")
 
     assert response.status_code == 503
-    assert response.json() == {"status": "not_ready"}
+    assert response.json() == {
+        "error": {
+            "code": "SERVICE_UNAVAILABLE",
+            "message": "The service is temporarily unavailable.",
+            "details": [],
+        }
+    }
+    assert "sensitive database detail" not in response.content.decode()
