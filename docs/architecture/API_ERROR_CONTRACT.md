@@ -31,6 +31,7 @@ Rules:
 - `error.details` is always an array. It is populated for validation errors and empty for other error classes.
 - Validation detail fields use dotted paths for nested objects and bracketed indexes for list items. A non-field error uses `field: null`.
 - Validation detail `code` is the stable validator code supplied by Django REST Framework where available.
+- Custom validators must not echo raw submitted values in error messages; messages must describe the violated rule without repeating patient identifiers, credentials, or other sensitive input.
 - Error responses must not contain tracebacks, SQL, database URLs, credentials, signing keys, filesystem paths, internal exception messages, or patient data not required to explain a field validation failure.
 - The HTTP response status is authoritative. Do not infer success/failure from the body message.
 - A request/correlation identifier is intentionally deferred to CORE-08; it will be added without changing the meaning of the existing fields.
@@ -59,7 +60,7 @@ Rules:
 - The transport-level exception handler lives in `dr_saadat.apps.core.api.exceptions`.
 - Domain/application code must not depend on DRF or HTTP status codes. API adapters translate application/domain outcomes into transport exceptions.
 - `Conflict` and `ServiceUnavailable` are transport exceptions for API adapters; do not raise them from domain entities or policies.
-- Known DRF exceptions are translated to the registry above. Unexpected exceptions return a generic `500 INTERNAL_ERROR` envelope and their original message is not returned to the client.
+- Known DRF and Django validation exceptions are translated to the registry above. Unexpected exceptions return a generic `500 INTERNAL_ERROR` envelope and their original message is not returned to the client; only the exception class is logged until the structured-logging work in CORE-09.
 - Health/readiness failures use the same error envelope when the endpoint returns a failure status.
 - Successful response shapes are not changed by this task.
 
