@@ -199,6 +199,11 @@ REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [],
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+    "DEFAULT_FILTER_BACKENDS": [
+        "dr_saadat.apps.core.api.filters.AllowlistedFilterBackend",
+        "dr_saadat.apps.core.api.filters.AllowlistedOrderingFilter",
+    ],
+    "DEFAULT_PAGINATION_CLASS": "dr_saadat.apps.core.api.pagination.BoundedPageNumberPagination",
     "EXCEPTION_HANDLER": "dr_saadat.apps.core.api.exceptions.api_exception_handler",
     "UNAUTHENTICATED_USER": None,
 }
@@ -214,10 +219,12 @@ LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
     "formatters": {
-        "plain": {"format": "%(asctime)s %(levelname)s %(name)s %(message)s"},
+        "json": {
+            "()": "dr_saadat.apps.core.api.logging.SafeJSONFormatter",
+        },
     },
     "handlers": {
-        "console": {"class": "logging.StreamHandler", "formatter": "plain"},
+        "console": {"class": "logging.StreamHandler", "formatter": "json"},
     },
     "root": {"handlers": ["console"], "level": "INFO"},
 }

@@ -12,7 +12,7 @@
 - Values that are not canonical UUIDv4 strings are never reflected. This prevents arbitrary header content, control characters, and unbounded values from entering response headers or log context.
 - The identifier is attached to the Django request as `request.request_id`.
 - A `ContextVar` exposes the active identifier to code and logging executed during the request. The context is reset in a `finally` block so identifiers cannot leak between requests handled by reused workers.
-- Unexpected API exception logs include both the exception class and the active request ID. CORE-09 will add structured log formatting and make this context available consistently to log records.
+- Unexpected API exception logs include only the exception class and active request ID; the exception message and traceback are omitted. The structured JSON formatter adds the active request ID to every formatted record. See [STRUCTURED_LOGGING.md](STRUCTURED_LOGGING.md).
 
 ## Trust and security boundary
 
