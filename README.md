@@ -12,6 +12,7 @@ Read these documents for the architecture and database rules:
 - `docs/architecture/MODULE_BOUNDARIES.md`
 - `docs/architecture/POSTGRESQL_CONNECTION_POOL.md`
 - `docs/architecture/DJANGO_MIGRATIONS.md`
+- `docs/architecture/ENVIRONMENT_CONFIGURATION.md`
 
 ## Development environment
 
@@ -31,7 +32,7 @@ Install Python 3.14.10 and PostgreSQL 18.7, then from PowerShell:
     python -m pip install --upgrade pip
     python -m pip install -e ".[dev]"
 
-Set environment variables before running the service. .env.example documents the names; it is not automatically loaded.
+Set environment variables before running the service. .env.example documents the names; it is not automatically loaded. Invalid or incomplete configuration fails during Django startup with an actionable `ImproperlyConfigured` error. See `docs/architecture/ENVIRONMENT_CONFIGURATION.md` for accepted values and validation rules.
 
     $env:DJANGO_SECRET_KEY = "use-a-random-secret-with-at-least-50-characters"
     $env:DATABASE_URL = "postgresql://dr_saadat:YOUR_LOCAL_PASSWORD@127.0.0.1:5432/dr_saadat"
@@ -41,6 +42,7 @@ Set environment variables before running the service. .env.example documents the
     $env:DB_POOL_MAX_SIZE = "5"
     $env:DB_POOL_TIMEOUT = "10"
     $env:DB_POOL_MAX_LIFETIME = "3600"
+    python manage.py check
     python manage.py migrate --noinput
     python manage.py runserver 127.0.0.1:8000
 
@@ -82,7 +84,7 @@ CI applies migrations to a disposable PostgreSQL database before running tests. 
 
 ## Repository workflow
 
-- Work only on task branches such as `feature/CORE-04-django-migrations`.
+- Work only on task branches such as `feature/CORE-05-environment-config`.
 - Open a pull request to main for every task.
 - Do not push directly to main after the initial empty-repository bootstrap commit.
 - Do not commit secrets, patient data, databases, uploads, logs, or backups.

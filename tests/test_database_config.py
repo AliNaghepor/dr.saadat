@@ -1,6 +1,6 @@
 import pytest
 from django.core.exceptions import ImproperlyConfigured
-from dr_saadat.config.settings import _database_config
+from dr_saadat.config.settings import _allowed_hosts, _boolean, _database_config
 
 
 def _set_database_environment(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -102,3 +102,82 @@ def test_database_config_rejects_negative_pool_timeout(
 
     with pytest.raises(ImproperlyConfigured, match="DB_POOL_TIMEOUT must be greater than"):
         _database_config()
+
+
+def test_database_config_rejects_malformed_port(monkeypatch: pytest.MonkeyPatch) -> None:
+    _set_database_environment(monkeypatch)
+    monkeypatch.setenv("DATABASE_URL", "postgresql://user:pass@localhost:not-a-port/clinic")
+
+    with pytest.raises(ImproperlyConfigured, match="DATABASE_URL is malformed"):
+        _database_config()
+
+
+def test_database_config_rejects_invalid_connect_timeout(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _set_database_environment(monkeypatch)
+    monkeypatch.setenv("DATABASE_URL", "postgresql://user:pass@localhost/clinic?connect_timeout=0")
+
+    with pytest.raises(ImproperlyConfigured, match="connect_timeout must be a positive integer"):
+        _database_config()
+
+
+def test_database_config_rejects_fragment_and_multiple_database_path(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _set_database_environment(monkeypatch)
+    monkeypatch.setenv("DATABASE_URL", "postgresql://user:pass@localhost/clinic/extra")
+
+    with pytest.raises(ImproperlyConfigured, match="one database name and a host"):
+        _database_config()
+
+    monkeypatch.setenv("DATABASE_URL", "postgresql://user:pass@localhost/clinic#fragment")
+    with pytest.raises(ImproperlyConfigured, match="must not contain a fragment"):
+        _database_config()
+
+
+@pytest.mark.parametrize("value", ["1", "true", "YES", "on"])
+def test_boolean_accepts_true_values(monkeypatch: pytest.MonkeyPatch, value: str) -> None:
+    monkeypatch.setenv("DJANGO_DEBUG", value)
+    assert _boolean("DJANGO_DEBUG", False) is True
+
+
+@pytest.mark.parametrize("value", ["0", "false", "NO", "off"])
+def test_boolean_accepts_false_values(monkeypatch: pytest.MonkeyPatch, value: str) -> None:
+    monkeypatch.setenv("DJANGO_DEBUG", value)
+    assert _boolean("DJANGO_DEBUG", True) is False
+
+
+def test_boolean_rejects_ambiguous_values(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DJANGO_DEBUG", "sometimes")
+    with pytest.raises(ImproperlyConfigured, match="must be a boolean"):
+        _boolean("DJANGO_DEBUG", False)
+
+
+def test_allowed_hosts_rejects_empty_entries(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DJANGO_ALLOWED_HOSTS", "localhost,,clinic.example")
+    with pytest.raises(ImproperlyConfigured, match="comma-separated host list"):
+        _allowed_hosts(debug=False)
+
+
+def test_allowed_hosts_rejects_urls_and_whitespace(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DJANGO_ALLOWED_HOSTS", "https://clinic.example")
+    with pytest.raises(ImproperlyConfigured, match="host names, not URLs"):
+        _allowed_hosts(debug=False)
+
+    monkeypatch.setenv("DJANGO_ALLOWED_HOSTS", "clinic .example")
+    with pytest.raises(ImproperlyConfigured, match="cannot contain whitespace"):
+        _allowed_hosts(debug=False)
+
+
+def test_allowed_hosts_rejects_wildcard_outside_debug(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DJANGO_ALLOWED_HOSTS", "*")
+    with pytest.raises(ImproperlyConfigured, match="cannot contain '\\*'"):
+        _allowed_hosts(debug=False)
+
+
+def test_allowed_hosts_deduplicates_and_allows_debug_wildcard(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("DJANGO_ALLOWED_HOSTS", "localhost, localhost, *")
+    assert _allowed_hosts(debug=True) == ["localhost", "*"]
