@@ -10,7 +10,7 @@ Configuration is parsed while Django settings are imported. Missing or malformed
 
 | Variable | Default | Validation / meaning |
 |---|---|---|
-| `DJANGO_SECRET_KEY` | none | Required; at least 50 characters. Generation, storage, rotation, and production secret delivery are governed separately by CORE-06. |
+| `DJANGO_SECRET_KEY` | none | Required; validated for length, printable ASCII format, placeholder values, whitespace/comma and trivial low-diversity values. Generate and provision it per installation; see `SECRET_MANAGEMENT.md`. |\n| `DJANGO_SECRET_KEY_FALLBACKS` | empty | Optional comma-separated previous signing keys for a planned rotation; each key is validated and must be unique and different from the current key. |
 | `DJANGO_DEBUG` | `0` | Strict boolean: `1/0`, `true/false`, `yes/no`, or `on/off` (case-insensitive). Any other value is rejected. |
 | `DJANGO_ALLOWED_HOSTS` | `127.0.0.1,localhost` | Comma-separated host names; empty entries, URLs, and whitespace are rejected. Duplicates are removed. `*` is allowed only when DEBUG is enabled. |
 | `DATABASE_URL` | none | Required PostgreSQL URL (`postgres://` or `postgresql://`) with a host and exactly one database name. Malformed ports, out-of-range ports, fragments, and invalid `connect_timeout` are rejected. |
@@ -45,4 +45,4 @@ $env:DB_POOL_MAX_LIFETIME = "3600"
 python manage.py check
 ```
 
-CORE-06 separately defines secret generation, provisioning, rotation, and storage. This document defines only the environment interface and fail-fast validation behavior.
+Secret generation, provisioning, fallback-key rotation, and incident handling are defined in `docs/architecture/SECRET_MANAGEMENT.md`. This document defines the environment interface and fail-fast validation behavior.
