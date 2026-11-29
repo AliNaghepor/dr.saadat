@@ -1,6 +1,7 @@
 from uuid import UUID, uuid4
 
 import pytest
+from django.conf import settings
 from django.http import HttpRequest, HttpResponse
 from django.test import RequestFactory
 from rest_framework.test import APIClient
@@ -87,3 +88,9 @@ def test_django_not_found_response_includes_request_id_header() -> None:
 
     assert response.status_code == 404
     assert UUID(response.headers[REQUEST_ID_HEADER]).version == 4
+
+
+def test_request_id_middleware_is_outermost() -> None:
+    assert settings.MIDDLEWARE[0] == (
+        "dr_saadat.apps.core.api.middleware.RequestIDMiddleware"
+    )
