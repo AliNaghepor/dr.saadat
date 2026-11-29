@@ -1,0 +1,119 @@
+import pytest
+from django.conf import settings
+from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
+from django.http import Http404
+from rest_framework import exceptions
+from rest_framework.exceptions import ErrorDetail
+
+from dr_saadat.apps.core.api.exceptions import (
+    Conflict,
+    ServiceUnavailable,
+    api_exception_handler,
+)
+
+
+def test_validation_error_uses_stable_envelope_and_preserves_codes() -> None:
+    exc = exceptions.ValidationError(
+        {
+            "phone_number": [
+                ErrorDetail("Enter a valid phone number.", code="invalid"),
+                ErrorDetail("This field is required.", code="required"),
+            ],
+            "profile": {
+                "name": [ErrorDetail("This field is required.", code="required")],
+            },
+            "items": [
+                {"amount": [ErrorDetail("A valid number is required.", code="invalid")]},
+            ],
+            "non_field_errors": [ErrorDetail("The request is inconsistent.", code="invalid")],
+        }
+    )
+
+    response = api_exception_handler(exc, {})
+
+    assert response.status_code == 400
+    assert response.data == {
+        "error": {
+            "code": "VALIDATION_ERROR",
+            "message": "Request validation failed.",
+            "details": [
+                {
+                    "field": "phone_number",
+                    "code": "invalid",
+                    "message": "Enter a valid phone number.",
+                },
+                {
+                    "field": "phone_number",
+                    "code": "required",
+                    "message": "This field is required.",
+                },
+                {
+                    "field": "profile.name",
+                    "code": "required",
+                    "message": "This field is required.",
+                },
+                {
+                    "field": "items[0].amount",
+                    "code": "invalid",
+                    "message": "A valid number is required.",
+                },
+                {
+                    "field": "non_field_errors",
+                    "code": "invalid",
+                    "message": "The request is inconsistent.",
+                },
+            ],
+        }
+    }
+
+
+@pytest.mark.parametrize(
+    ("exc", "status_code", "error_code"),
+    [
+        (exceptions.NotAuthenticated(), 401, "AUTHENTICATION_REQUIRED"),
+        (exceptions.AuthenticationFailed(), 401, "AUTHENTICATION_FAILED"),
+        (exceptions.PermissionDenied(), 403, "PERMISSION_DENIED"),
+        (exceptions.NotFound(), 404, "RESOURCE_NOT_FOUND"),
+        (exceptions.ParseError(), 400, "REQUEST_PARSE_ERROR"),
+        (exceptions.MethodNotAllowed("POST"), 405, "METHOD_NOT_ALLOWED"),
+        (exceptions.NotAcceptable(), 406, "NOT_ACCEPTABLE"),
+        (Conflict(), 409, "CONFLICT"),
+        (exceptions.UnsupportedMediaType("text/plain"), 415, "UNSUPPORTED_MEDIA_TYPE"),
+        (exceptions.Throttled(), 429, "RATE_LIMITED"),
+        (ServiceUnavailable(), 503, "SERVICE_UNAVAILABLE"),
+        (Http404(), 404, "RESOURCE_NOT_FOUND"),
+        (DjangoPermissionDenied(), 403, "PERMISSION_DENIED"),
+    ],
+)
+def test_known_exceptions_map_to_stable_codes(
+    exc: Exception,
+    status_code: int,
+    error_code: str,
+) -> None:
+    response = api_exception_handler(exc, {})
+
+    assert response.status_code == status_code
+    assert response.data["error"]["code"] == error_code
+    assert response.data["error"]["details"] == []
+
+
+def test_unexpected_exception_is_sanitized() -> None:
+    secret_detail = "postgres://private-user:private-password@db.internal/clinic"
+    response = api_exception_handler(RuntimeError(secret_detail), {})
+
+    assert response.status_code == 500
+    assert response.data == {
+        "error": {
+            "code": "INTERNAL_ERROR",
+            "message": "An unexpected server error occurred.",
+            "details": [],
+        }
+    }
+    assert secret_detail not in str(response.data)
+
+
+def test_shared_exception_handler_is_configured() -> None:
+    assert (
+        settings.REST_FRAMEWORK["EXCEPTION_HANDLER"]
+        == "dr_saadat.apps.core.api.exceptions.api_exception_handler"
+    )
