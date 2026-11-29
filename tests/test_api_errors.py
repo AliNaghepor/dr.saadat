@@ -2,17 +2,18 @@ import pytest
 from django.conf import settings
 from django.core.exceptions import (
     PermissionDenied as DjangoPermissionDenied,
+)
+from django.core.exceptions import (
     ValidationError as DjangoValidationError,
 )
 from django.http import Http404
-from rest_framework import exceptions
-from rest_framework.exceptions import ErrorDetail
-
 from dr_saadat.apps.core.api.exceptions import (
     Conflict,
     ServiceUnavailable,
     api_exception_handler,
 )
+from rest_framework import exceptions
+from rest_framework.exceptions import ErrorDetail
 
 
 def test_validation_error_uses_stable_envelope_and_preserves_codes() -> None:
