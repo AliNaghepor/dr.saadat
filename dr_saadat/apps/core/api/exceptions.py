@@ -8,6 +8,7 @@ from typing import Any
 from rest_framework import exceptions
 from rest_framework.exceptions import ErrorDetail
 from rest_framework.response import Response
+from rest_framework.settings import api_settings
 from rest_framework.views import exception_handler as drf_exception_handler
 
 
@@ -54,7 +55,10 @@ def _flatten_validation_errors(
 
     if isinstance(detail, Mapping):
         for key, value in detail.items():
-            nested_field = f"{field}.{key}" if field else str(key)
+            if str(key) == api_settings.NON_FIELD_ERRORS_KEY:
+                nested_field = field
+            else:
+                nested_field = f"{field}.{key}" if field else str(key)
             errors.extend(_flatten_validation_errors(value, field=nested_field))
         return errors
 
