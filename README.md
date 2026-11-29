@@ -1,7 +1,60 @@
-# dr.saadat
+# dr.saadat — Backend/API
 
-Backend/API for the Dr. Saadat clinic management system.
+Backend for the Dr. Saadat clinic management system.
 
-This repository is intentionally bootstrapped with a minimal root commit because it was empty. All implementation work must happen on task branches and be merged through pull requests; direct pushes to `main` are not part of the development workflow.
+## Architecture
 
-The approved backend architecture and development setup will be documented in the first implementation pull request.
+The approved backend is a modular monolith built with Django REST Framework and PostgreSQL. This repository is API-only at this stage; client UI is intentionally not included.
+
+Read docs/architecture/ADR-001-backend-architecture.md for module boundaries, deployment topology, and engineering rules.
+
+## Development environment
+
+Pinned baseline:
+
+- Windows 11 x64 for the primary development/target environment
+- Python 3.14.10
+- Django 5.2.19 LTS
+- Django REST Framework 3.18.1
+- PostgreSQL 18.7
+- Psycopg 3.3.9
+
+Install Python 3.14.10 and PostgreSQL 18.7, then from PowerShell:
+
+    py -3.14 -m venv .venv
+    .\.venv\Scripts\Activate.ps1
+    python -m pip install --upgrade pip
+    python -m pip install -e ".[dev]"
+
+Set environment variables before running the service. .env.example documents the names; it is not automatically loaded.
+
+    $env:DJANGO_SECRET_KEY = "use-a-random-secret-with-at-least-50-characters"
+    $env:DATABASE_URL = "postgresql://dr_saadat:YOUR_LOCAL_PASSWORD@127.0.0.1:5432/dr_saadat"
+    $env:DJANGO_DEBUG = "0"
+    $env:DJANGO_ALLOWED_HOSTS = "127.0.0.1,localhost"
+    python manage.py migrate
+    python manage.py runserver 127.0.0.1:8000
+
+## Initial endpoints
+
+- GET /api/v1/health/live/ — process liveness
+- GET /api/v1/health/ready/ — PostgreSQL readiness
+- GET /api/schema/ — OpenAPI schema
+- GET /api/docs/ — Swagger UI
+
+## Quality checks
+
+    ruff check .
+    mypy dr_saadat
+    pytest
+    python manage.py check
+    python manage.py makemigrations --check --dry-run
+
+CI uses synthetic test data and a disposable PostgreSQL service. Never use real patient data in tests or CI.
+
+## Repository workflow
+
+- Work only on task branches such as feature/CORE-01-backend-skeleton.
+- Open a pull request to main for every task.
+- Do not push directly to main after the initial empty-repository bootstrap commit.
+- Do not commit secrets, patient data, databases, uploads, logs, or backups.
