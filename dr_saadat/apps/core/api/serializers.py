@@ -20,7 +20,7 @@ def _reject_unknown_fields(serializer: serializers.Serializer, data: Any) -> Non
     if unknown_fields:
         raise serializers.ValidationError(
             {
-                field: ErrorDetail("Unknown field.", code="unknown")
+                field: [ErrorDetail("Unknown field.", code="unknown")]
                 for field in unknown_fields
             }
         )
