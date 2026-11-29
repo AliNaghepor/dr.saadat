@@ -27,12 +27,12 @@ The backend is API-only in this phase. React/Next.js/Electron UI work is a later
 
 Each domain module owns its models, migrations, application services, serializers, API views, and tests. Initial module boundaries:
 
-1. identity, users, roles, permissions, sessions, and device trust
-2. clinic installation and licensing
+1. clinic installation and configuration
+2. identity, users, roles, permissions, sessions, and device trust
 3. patients and medical history
 4. scheduling and calendar packages
 5. clinical treatments and dental chart
-6. tariffs, insurers, contracts, referrals, and claims
+6. insurers, contracts, tariffs, referrals, and claims
 7. patient finance, payments, installments, and insurer receivables
 8. doctors, staff, payroll, and commissions
 9. inventory and stock movements
@@ -41,6 +41,7 @@ Each domain module owns its models, migrations, application services, serializer
 12. reporting
 13. audit and operational logs
 14. backup, restore, and recovery
+15. licensing, device binding, and support challenges
 
 ### Dependency rules
 
