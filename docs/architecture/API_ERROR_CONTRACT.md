@@ -34,7 +34,7 @@ Rules:
 - Custom validators must not echo raw submitted values in error messages; messages must describe the violated rule without repeating patient identifiers, credentials, or other sensitive input.
 - Error responses must not contain tracebacks, SQL, database URLs, credentials, signing keys, filesystem paths, internal exception messages, or patient data not required to explain a field validation failure.
 - The HTTP response status is authoritative. Do not infer success/failure from the body message.
-- A request/correlation identifier is intentionally deferred to CORE-08; it will be added without changing the meaning of the existing fields.
+- Every HTTP response carries an `X-Request-ID` header. The identifier is also available in request context and is included in unexpected-exception logs; see [REQUEST_ID.md](REQUEST_ID.md). It does not change the error envelope.
 
 ## Standard error registry
 
@@ -60,7 +60,7 @@ Rules:
 - The transport-level exception handler lives in `dr_saadat.apps.core.api.exceptions`.
 - Domain/application code must not depend on DRF or HTTP status codes. API adapters translate application/domain outcomes into transport exceptions.
 - `Conflict` and `ServiceUnavailable` are transport exceptions for API adapters; do not raise them from domain entities or policies.
-- Known DRF and Django validation exceptions are translated to the registry above. Unexpected exceptions return a generic `500 INTERNAL_ERROR` envelope and their original message is not returned to the client; only the exception class is logged until the structured-logging work in CORE-09.
+- Known DRF and Django validation exceptions are translated to the registry above. Unexpected exceptions return a generic `500 INTERNAL_ERROR` envelope and their original message is not returned to the client; the exception class and request ID are logged. CORE-09 will make request context available to structured log records.
 - Health/readiness failures use the same error envelope when the endpoint returns a failure status.
 - Successful response shapes are not changed by this task.
 
