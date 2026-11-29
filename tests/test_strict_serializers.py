@@ -1,4 +1,5 @@
 import pytest
+from django.contrib.auth.models import User
 from rest_framework import serializers
 from rest_framework.exceptions import ErrorDetail
 
@@ -12,7 +13,7 @@ class ExampleSerializer(StrictSerializer):
 
 class ExampleModelSerializer(StrictModelSerializer):
     class Meta:
-        model = __import__("django.contrib.auth.models", fromlist=["User"]).User
+        model = User
         fields = ("username",)
 
 
