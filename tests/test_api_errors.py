@@ -112,7 +112,7 @@ def test_django_validation_error_is_normalized() -> None:
     ]
 
 
-def test_unexpected_exception_is_sanitized() -> None:
+def test_unexpected_exception_is_sanitized(caplog: pytest.LogCaptureFixture) -> None:
     secret_detail = "postgres://private-user:private-password@db.internal/clinic"
     response = api_exception_handler(RuntimeError(secret_detail), {})
 
@@ -125,6 +125,8 @@ def test_unexpected_exception_is_sanitized() -> None:
         }
     }
     assert secret_detail not in str(response.data)
+    assert "RuntimeError" in caplog.text
+    assert secret_detail not in caplog.text
 
 
 def test_shared_exception_handler_is_configured() -> None:
