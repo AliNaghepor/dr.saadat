@@ -1,7 +1,7 @@
 from types import SimpleNamespace
 
 import pytest
-from django.contrib.auth.models import User
+from django.contrib.auth import get_user_model
 from django.test import RequestFactory
 from dr_saadat.apps.core.api.filters import (
     AllowlistedFilterBackend,
@@ -17,7 +17,7 @@ def _request(path: str) -> Request:
 
 
 def test_filter_backend_applies_only_declared_exact_filters() -> None:
-    queryset = User.objects.all()
+    queryset = get_user_model().objects.all()
     view = SimpleNamespace(filter_fields={"username": "username"})
 
     result = AllowlistedFilterBackend().filter_queryset(
@@ -31,7 +31,7 @@ def test_filter_backend_applies_only_declared_exact_filters() -> None:
 
 def test_filter_backend_rejects_unknown_and_repeated_parameters() -> None:
     backend = AllowlistedFilterBackend()
-    queryset = User.objects.none()
+    queryset = get_user_model().objects.none()
     view = SimpleNamespace(filter_fields={"username": "username"})
 
     with pytest.raises(ValidationError, match="Unsupported query parameter"):
@@ -42,7 +42,7 @@ def test_filter_backend_rejects_unknown_and_repeated_parameters() -> None:
 
 
 def test_ordering_backend_validates_fields_and_appends_primary_key() -> None:
-    queryset = User.objects.none()
+    queryset = get_user_model().objects.none()
     view = SimpleNamespace(ordering_fields=("username", "date_joined"))
 
     result = AllowlistedOrderingFilter().filter_queryset(
@@ -58,7 +58,7 @@ def test_ordering_backend_rejects_unlisted_fields() -> None:
     with pytest.raises(ValidationError, match="Unsupported ordering field"):
         AllowlistedOrderingFilter().filter_queryset(
             _request("/users/?ordering=password"),
-            User.objects.none(),
+            get_user_model().objects.none(),
             SimpleNamespace(ordering_fields=("username",)),
         )
 
@@ -66,7 +66,7 @@ def test_ordering_backend_rejects_unlisted_fields() -> None:
 def test_ordering_backend_uses_primary_key_when_no_order_is_declared() -> None:
     result = AllowlistedOrderingFilter().filter_queryset(
         _request("/users/"),
-        User.objects.none(),
+        get_user_model().objects.none(),
         SimpleNamespace(ordering_fields=()),
     )
 

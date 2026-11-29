@@ -165,6 +165,7 @@ INSTALLED_APPS = [
     "rest_framework",
     "drf_spectacular",
     "dr_saadat.apps.core.apps.CoreConfig",
+    "dr_saadat.apps.identity.apps.IdentityConfig",
 ]
 
 MIDDLEWARE = [
@@ -183,6 +184,15 @@ ASGI_APPLICATION = "dr_saadat.config.asgi.application"
 
 DATABASES = {"default": _database_config()}
 
+AUTHENTICATION_BACKENDS = [
+    "dr_saadat.apps.identity.infrastructure.authentication.ClinicModelBackend",
+]
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = "Lax"
+SESSION_COOKIE_SECURE = not DEBUG
+CSRF_COOKIE_SAMESITE = "Lax"
+CSRF_COOKIE_SECURE = not DEBUG
+
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
     {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
@@ -199,7 +209,9 @@ STATIC_URL = "static/"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 REST_FRAMEWORK = {
-    "DEFAULT_AUTHENTICATION_CLASSES": [],
+    "DEFAULT_AUTHENTICATION_CLASSES": [
+        "rest_framework.authentication.SessionAuthentication",
+    ],
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
     "DEFAULT_FILTER_BACKENDS": [
