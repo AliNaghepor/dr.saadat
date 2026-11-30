@@ -10,7 +10,7 @@ from rest_framework.test import APIClient
 
 from dr_saadat.apps.identity.models import IdentityProfile, PermissionCode, Role
 from dr_saadat.apps.patients.application.patient_numbers import create_patient
-from dr_saadat.apps.patients.models import Patient, PatientAllergy
+from dr_saadat.apps.patients.models import Patient, PatientAllergy, PatientNumberSequence
 from dr_saadat.apps.workforce.models import Doctor
 
 User = get_user_model()
@@ -628,3 +628,23 @@ def test_patient_update_cannot_reassign_primary_doctor_without_assignment_permis
     patient.refresh_from_db()
     assert patient.primary_doctor_id is None
     assert not patient.primary_doctor_history.exists()
+
+
+@pytest.mark.django_db
+def test_patient_number_sequence_is_recreated_when_missing() -> None:
+    admin = User.objects.create_user(
+        username="patient-sequence-recovery-admin",
+        password="Strong-test-password-123",
+    )
+    PatientNumberSequence.objects.filter(pk=1).delete()
+
+    patient = create_patient(
+        actor=admin,
+        values={
+            "alternate_identifier": "SEQUENCE-RECOVERY",
+            "first_name": "Sequence",
+            "last_name": "Recovery",
+        },
+    )
+
+    assert patient.file_number == "00000001"
