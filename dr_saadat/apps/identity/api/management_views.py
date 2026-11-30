@@ -8,13 +8,12 @@ from django.db import transaction
 from django.http import Http404
 from drf_spectacular.utils import extend_schema
 from rest_framework import serializers
-from rest_framework.exceptions import PermissionDenied
-from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import BasePermission, IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from dr_saadat.apps.core.api.pagination import BoundedPageNumberPagination
 from dr_saadat.apps.identity.api.management_serializers import (
     PasswordResetSerializer,
     RoleAssignmentSerializer,
@@ -34,12 +33,6 @@ class HasClinicPermission(BasePermission):
     def has_permission(self, request: Request, view: APIView) -> bool:
         code = getattr(view, "required_permission", None)
         return bool(code and request.user.has_perm(code))
-
-
-class ManagementPagination(PageNumberPagination):
-    page_size = 20
-    page_size_query_param = "page_size"
-    max_page_size = 50
 
 
 def _user_payload(user: Any) -> dict[str, Any]:
@@ -89,7 +82,7 @@ class UserListCreateView(APIView):
     @extend_schema(operation_id="identity_admin_users_list", tags=["Identity administration"])
     def get(self, request: Request) -> Response:
         queryset = User.objects.order_by("username", "pk")
-        paginator = ManagementPagination()
+        paginator = BoundedPageNumberPagination()
         page = paginator.paginate_queryset(queryset, request, view=self) or []
         return paginator.get_paginated_response([_user_payload(user) for user in page])
 
@@ -199,7 +192,7 @@ class RoleListCreateView(APIView):
     @extend_schema(operation_id="identity_admin_roles_list", tags=["Identity administration"])
     def get(self, request: Request) -> Response:
         queryset = Role.objects.prefetch_related("permissions").order_by("code", "pk")
-        paginator = ManagementPagination()
+        paginator = BoundedPageNumberPagination()
         page = paginator.paginate_queryset(queryset, request, view=self) or []
         data = [
             {
