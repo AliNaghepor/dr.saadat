@@ -23,6 +23,8 @@ from dr_saadat.apps.appointments.api.serializers import (
     AppointmentUpdateSerializer,
     appointment_read_context,
 )
+from dr_saadat.apps.appointments.application.schedule_rules import AppointmentScheduleConflict
+from dr_saadat.apps.appointments.application.schedule_rules import AppointmentScheduleConflict
 from dr_saadat.apps.appointments.application.commands import (
     AppointmentReferenceUnavailable,
     AppointmentStateConflict,
@@ -31,7 +33,6 @@ from dr_saadat.apps.appointments.application.commands import (
     create_appointment,
     update_appointment,
 )
-from dr_saadat.apps.appointments.application.schedule_rules import AppointmentScheduleConflict
 from dr_saadat.apps.appointments.models import Appointment
 from dr_saadat.apps.audit.application.record import record_event
 from dr_saadat.apps.core.api.exceptions import Conflict
