@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import re
 from datetime import date
-from uuid import UUID
 from typing import Any
+from uuid import UUID
 
 from rest_framework import serializers
 

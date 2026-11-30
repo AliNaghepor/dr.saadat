@@ -36,7 +36,6 @@ from dr_saadat.apps.patients.api.serializers import (
     PatientWriteSerializer,
 )
 from dr_saadat.apps.patients.application.patient_numbers import create_patient
-from dr_saadat.apps.workforce.application.doctors import get_doctor_summaries
 from dr_saadat.apps.patients.application.primary_doctor import (
     get_primary_doctor_history,
     synchronize_primary_doctor,
@@ -49,6 +48,7 @@ from dr_saadat.apps.patients.models import (
     PatientMedication,
     PatientOption,
 )
+from dr_saadat.apps.workforce.application.doctors import get_doctor_summaries
 
 
 def _get_patient(patient_id: UUID) -> Patient:
