@@ -93,8 +93,6 @@ class Tooth(models.Model):
 
 
 class TreatmentSessionSequence(models.Model):
-    def __str__(self) -> str:
-        return f"Treatment session sequence ({self.next_number})"
 
     id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
     next_number = models.PositiveBigIntegerField(default=1)
@@ -109,10 +107,10 @@ class TreatmentSessionSequence(models.Model):
             ),
         ]
 
+def __str__(self) -> str:
+        return f"Treatment session sequence ({self.next_number})"
 
 class TreatmentSession(models.Model):
-    def __str__(self) -> str:
-        return self.session_number
 
     class Status(models.TextChoices):
         OPEN = "open", "Open"
@@ -151,10 +149,10 @@ class TreatmentSession(models.Model):
             models.Index(fields=("status", "-session_date"), name="trm_session_status_date_idx"),
         ]
 
+def __str__(self) -> str:
+        return self.session_number
 
 class TreatmentSessionHistory(models.Model):
-    def __str__(self) -> str:
-        return f"{self.session.session_number}: {self.change_type}"
 
     class ChangeType(models.TextChoices):
         CREATED = "created", "Created"
@@ -180,10 +178,10 @@ class TreatmentSessionHistory(models.Model):
         ordering = ("changed_at", "id")
         indexes = [models.Index(fields=("session", "changed_at"), name="trm_sess_hist_time_idx")]
 
+def __str__(self) -> str:
+        return f"{self.session.session_number}: {self.change_type}"
 
 class TreatmentItem(models.Model):
-    def __str__(self) -> str:
-        return self.treatment_name_snapshot
 
     class Status(models.TextChoices):
         PLANNED = "planned", "Planned"
@@ -268,10 +266,10 @@ class TreatmentItem(models.Model):
     def is_manual(self) -> bool:
         return self.tariff_id is None
 
+def __str__(self) -> str:
+        return self.treatment_name_snapshot
 
 class TreatmentItemTooth(models.Model):
-    def __str__(self) -> str:
-        return f"{self.tooth.fdi_code} {self.surface_code}".strip()
 
     class Surface(models.TextChoices):
         MESIAL = "M", "Mesial"
@@ -308,10 +306,10 @@ class TreatmentItemTooth(models.Model):
             )
         ]
 
+def __str__(self) -> str:
+        return f"{self.tooth.fdi_code} {self.surface_code}".strip()
 
 class TreatmentItemHistory(models.Model):
-    def __str__(self) -> str:
-        return f"{self.treatment_item_id}: {self.change_type}"
 
     class ChangeType(models.TextChoices):
         CREATED = "created", "Created"
@@ -341,10 +339,10 @@ class TreatmentItemHistory(models.Model):
             )
         ]
 
+def __str__(self) -> str:
+        return f"{self.treatment_item_id}: {self.change_type}"
 
 class PatientToothStatus(models.Model):
-    def __str__(self) -> str:
-        return f"{self.patient_id}: {self.tooth.fdi_code} ({self.status})"
 
     class Status(models.TextChoices):
         HEALTHY = "healthy", "Healthy"
@@ -386,10 +384,10 @@ class PatientToothStatus(models.Model):
         ]
         indexes = [models.Index(fields=("patient_id", "tooth"), name="trm_patient_tooth_idx")]
 
+def __str__(self) -> str:
+        return f"{self.patient_id}: {self.tooth.fdi_code} ({self.status})"
 
 class PatientToothStatusHistory(models.Model):
-    def __str__(self) -> str:
-        return f"{self.patient_id}: {self.tooth.fdi_code} ({self.old_status} → {self.new_status})"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     patient_id = models.UUIDField(db_index=True)
@@ -414,10 +412,10 @@ class PatientToothStatusHistory(models.Model):
             )
         ]
 
+def __str__(self) -> str:
+        return f"{self.patient_id}: {self.tooth.fdi_code} ({self.old_status} → {self.new_status})"
 
 class DentalNotationPreference(models.Model):
-    def __str__(self) -> str:
-        return f"{self.user_id}: {self.notation}"
 
     class Notation(models.TextChoices):
         FDI = "fdi", "FDI"
@@ -433,3 +431,6 @@ class DentalNotationPreference(models.Model):
         max_length=8, choices=Notation.choices, default=Notation.FDI
     )
     updated_at = models.DateTimeField(auto_now=True)
+
+def __str__(self) -> str:
+        return f"{self.user_id}: {self.notation}"
