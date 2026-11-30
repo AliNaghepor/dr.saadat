@@ -145,6 +145,10 @@ class DoctorWeeklySchedule(models.Model):
         constraints = [
             models.UniqueConstraint(fields=("doctor_id", "weekday"), name="appt_doc_weekday_uniq"),
             models.CheckConstraint(
+                condition=models.Q(weekday__gte=0, weekday__lte=6),
+                name="appt_weekday_range_valid",
+            ),
+            models.CheckConstraint(
                 condition=(
                     models.Q(
                         is_working=False,
