@@ -1,5 +1,7 @@
 """Request and response contracts for identity endpoints."""
 
+from typing import Any
+
 from rest_framework import serializers
 
 
@@ -12,7 +14,7 @@ class LoginRequestSerializer(serializers.Serializer):
         style={"input_type": "password"},
     )
 
-    def to_internal_value(self, data):
+    def to_internal_value(self, data: Any) -> dict[str, Any]:
         unknown_fields = set(data) - set(self.fields)
         if unknown_fields:
             raise serializers.ValidationError(
