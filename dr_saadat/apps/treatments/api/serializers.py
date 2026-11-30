@@ -209,6 +209,9 @@ class TreatmentItemToothReadSerializer(serializers.ModelSerializer):
 
 
 class TreatmentItemReadSerializer(serializers.ModelSerializer):
+    session_id = serializers.UUIDField(read_only=True)
+    created_by_id = serializers.IntegerField(read_only=True)
+    updated_by_id = serializers.IntegerField(read_only=True)
     tooth_links = TreatmentItemToothReadSerializer(many=True, read_only=True)
     is_manual = serializers.BooleanField(read_only=True)
 
@@ -241,6 +244,8 @@ class TreatmentItemReadSerializer(serializers.ModelSerializer):
 
 
 class TreatmentSessionReadSerializer(serializers.ModelSerializer):
+    created_by_id = serializers.IntegerField(read_only=True)
+    updated_by_id = serializers.IntegerField(read_only=True)
     items = TreatmentItemReadSerializer(many=True, read_only=True)
 
     class Meta:
@@ -262,6 +267,8 @@ class TreatmentSessionReadSerializer(serializers.ModelSerializer):
 
 
 class TreatmentSessionHistorySerializer(serializers.ModelSerializer):
+    changed_by_id = serializers.IntegerField(read_only=True)
+
     class Meta:
         model = TreatmentSessionHistory
         fields = (
@@ -276,6 +283,8 @@ class TreatmentSessionHistorySerializer(serializers.ModelSerializer):
 
 
 class TreatmentItemHistorySerializer(serializers.ModelSerializer):
+    changed_by_id = serializers.IntegerField(read_only=True)
+
     class Meta:
         model = TreatmentItemHistory
         fields = (
@@ -311,6 +320,7 @@ class PatientToothChartItemSerializer(serializers.Serializer):
 
 class PatientToothStatusHistorySerializer(serializers.ModelSerializer):
     fdi_code = serializers.CharField(source="tooth.fdi_code", read_only=True)
+    changed_by_id = serializers.IntegerField(read_only=True)
 
     class Meta:
         model = PatientToothStatusHistory
