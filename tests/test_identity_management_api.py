@@ -75,7 +75,7 @@ def test_user_creation_rejects_privileged_fields() -> None:
 
 @pytest.mark.django_db
 def test_role_management_and_permission_assignment() -> None:
-    _, client = _manager("roles.manage")
+    _, client = _manager("roles.manage", "patients.read")
     permission = PermissionCode.objects.get(code="patients.read")
 
     created = client.post(
