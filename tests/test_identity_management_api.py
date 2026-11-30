@@ -138,9 +138,9 @@ def test_role_manager_can_assign_active_role_to_user() -> None:
 
 @pytest.mark.django_db
 def test_user_cannot_deactivate_own_account() -> None:
-    _, client = _manager("users.manage")
+    manager, client = _manager("users.manage")
 
-    response = client.post(f"{BASE}users/1/deactivate/", {}, format="json")
+    response = client.post(f"{BASE}users/{manager.pk}/deactivate/", {}, format="json")
 
     assert response.status_code == 400
 
