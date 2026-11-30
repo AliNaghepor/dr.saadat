@@ -545,7 +545,7 @@ def test_treatment_history_and_archived_patient_visibility_are_separately_protec
     )
     hidden_session = hidden.get(f"/api/v1/treatments/sessions/{session['id']}/")
     archive_access = _limited_client(
-        "patients.read", "patients.archive", "treatments.read", "treatments.history.read"
+        "patients.read", "patients.archive", "treatments.read", "treatments.update", "treatments.history.read"
     )
     visible_session = archive_access.get(
         f"/api/v1/treatments/sessions/{session['id']}/"
