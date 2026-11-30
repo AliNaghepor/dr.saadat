@@ -221,13 +221,13 @@ class PatientMedicalView(APIView):
             counts["allergies"] = len(values["allergies"])
 
         if "conditions" in values:
-            PatientCondition.objects.filter(patient=patient, is_active=True).update(is_active=False)
+            PatientCondition.objects.filter(patient=patient, is_active=True).update(is_active=False, updated_at=timezone.now())
             for item in values["conditions"]:
                 PatientCondition.objects.create(patient=patient, created_by=request.user, **item)
             counts["conditions"] = len(values["conditions"])
 
         if "medications" in values:
-            PatientMedication.objects.filter(patient=patient, is_active=True).update(is_active=False)
+            PatientMedication.objects.filter(patient=patient, is_active=True).update(is_active=False, updated_at=timezone.now())
             for item in values["medications"]:
                 PatientMedication.objects.create(patient=patient, created_by=request.user, **item)
             counts["medications"] = len(values["medications"])
