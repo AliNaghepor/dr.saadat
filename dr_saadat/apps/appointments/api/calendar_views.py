@@ -88,7 +88,7 @@ class CalendarDateConversionView(CalendarPermissionView):
                 raise ValidationError({"gregorian_date": "Use YYYY-MM-DD."})
             try:
                 gregorian = date.fromisoformat(value)
-                jalali = JalaliDate.fromgregorian(date=gregorian)
+                jalali = JalaliDate.to_jalali(gregorian)
             except (TypeError, ValueError) as exc:
                 raise ValidationError({"gregorian_date": "Use a valid YYYY-MM-DD date."}) from exc
         return Response({
