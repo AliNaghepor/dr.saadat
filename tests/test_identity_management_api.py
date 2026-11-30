@@ -1,0 +1,177 @@
+"""Security and contract tests for identity administration APIs."""
+
+import pytest
+from django.contrib.auth import get_user_model
+from dr_saadat.apps.identity.models import IdentityProfile, PermissionCode, Role
+from rest_framework.test import APIClient
+
+User = get_user_model()
+BASE = "/api/v1/admin/identity/"
+
+
+def _manager(*permissions: str) -> tuple[object, APIClient]:
+    user = User.objects.create_user(username="manager", password="Strong-test-password-123")
+    profile = IdentityProfile.objects.create(user=user)
+    role = Role.objects.create(code="test_manager", name="Test manager")
+    role.permissions.set(PermissionCode.objects.filter(code__in=permissions))
+    profile.roles.add(role)
+    client = APIClient()
+    client.force_authenticate(user=user)
+    return user, client
+
+
+@pytest.mark.django_db
+def test_user_management_requires_explicit_permission() -> None:
+    user = User.objects.create_user(username="ordinary", password="Strong-test-password-123")
+    IdentityProfile.objects.create(user=user)
+    client = APIClient()
+    client.force_authenticate(user=user)
+
+    response = client.get(f"{BASE}users/")
+
+    assert response.status_code == 403
+
+
+@pytest.mark.django_db
+def test_user_creation_hashes_password_and_creates_identity_profile() -> None:
+    _, client = _manager("users.manage")
+
+    response = client.post(
+        f"{BASE}users/",
+        {
+            "username": "new_staff",
+            "first_name": "New",
+            "last_name": "Staff",
+            "password": "Another-Strong-password-456",
+        },
+        format="json",
+    )
+
+    assert response.status_code == 201
+    created = User.objects.get(username="new_staff")
+    assert created.check_password("Another-Strong-password-456")
+    assert created.password != "Another-Strong-password-456"
+    assert IdentityProfile.objects.filter(user=created).exists()
+    assert response.data["is_active"] is True
+
+
+@pytest.mark.django_db
+def test_user_creation_rejects_privileged_fields() -> None:
+    _, client = _manager("users.manage")
+
+    response = client.post(
+        f"{BASE}users/",
+        {
+            "username": "attacker",
+            "password": "Another-Strong-password-456",
+            "is_superuser": True,
+        },
+        format="json",
+    )
+
+    assert response.status_code == 400
+    assert not User.objects.filter(username="attacker").exists()
+
+
+@pytest.mark.django_db
+def test_role_management_and_permission_assignment() -> None:
+    _, client = _manager("roles.manage")
+    permission = PermissionCode.objects.get(code="patients.read")
+
+    created = client.post(
+        f"{BASE}roles/",
+        {
+            "code": "reception",
+            "name": "Reception",
+            "permission_ids": [permission.pk],
+        },
+        format="json",
+    )
+
+    assert created.status_code == 201
+    role_id = created.data["id"]
+    assert created.data["permissions"] == ["patients.read"]
+
+    updated = client.patch(
+        f"{BASE}roles/{role_id}/",
+        {"name": "Front desk"},
+        format="json",
+    )
+
+    assert updated.status_code == 200
+    assert updated.data["name"] == "Front desk"
+
+
+@pytest.mark.django_db
+def test_user_roles_can_only_be_assigned_with_role_permission() -> None:
+    _, client = _manager("users.manage")
+    target = User.objects.create_user(username="staff", password="Strong-test-password-123")
+    IdentityProfile.objects.create(user=target)
+    role = Role.objects.create(code="reception", name="Reception")
+
+    response = client.put(
+        f"{BASE}users/{target.pk}/roles/",
+        {"role_ids": [role.pk]},
+        format="json",
+    )
+
+    assert response.status_code == 403
+    assert not target.identity_profile.roles.exists()
+
+
+@pytest.mark.django_db
+def test_role_manager_can_assign_active_role_to_user() -> None:
+    _, client = _manager("roles.manage")
+    target = User.objects.create_user(username="staff", password="Strong-test-password-123")
+    profile = IdentityProfile.objects.create(user=target)
+    role = Role.objects.create(code="reception", name="Reception")
+
+    response = client.put(
+        f"{BASE}users/{target.pk}/roles/",
+        {"role_ids": [role.pk]},
+        format="json",
+    )
+
+    assert response.status_code == 200
+    assert list(profile.roles.values_list("code", flat=True)) == ["reception"]
+
+
+@pytest.mark.django_db
+def test_user_cannot_deactivate_own_account() -> None:
+    _, client = _manager("users.manage")
+
+    response = client.post(f"{BASE}users/1/deactivate/", {}, format="json")
+
+    assert response.status_code == 400
+
+
+@pytest.mark.django_db
+def test_user_status_change_revokes_existing_session_access() -> None:
+    manager, client = _manager("users.manage")
+    target = User.objects.create_user(username="staff", password="Strong-test-password-123")
+    IdentityProfile.objects.create(user=target)
+    target_client = APIClient()
+    target_client.force_authenticate(user=target)
+
+    response = client.post(f"{BASE}users/{target.pk}/lock/", {}, format="json")
+
+    assert response.status_code == 200
+    assert target_client.get("/api/v1/auth/me/").status_code == 401
+    assert manager.is_active
+
+
+@pytest.mark.django_db
+def test_admin_password_reset_uses_django_password_validators() -> None:
+    _, client = _manager("users.manage")
+    target = User.objects.create_user(username="staff", password="Strong-test-password-123")
+    IdentityProfile.objects.create(user=target)
+
+    response = client.post(
+        f"{BASE}users/{target.pk}/password/",
+        {"password": "12345678"},
+        format="json",
+    )
+
+    assert response.status_code == 400
+    target.refresh_from_db()
+    assert target.check_password("Strong-test-password-123")
