@@ -47,9 +47,7 @@ def _user_payload(user: Any) -> dict[str, Any]:
     except IdentityProfile.DoesNotExist:
         profile = None
     roles = (
-        list(
-            profile.roles.filter(is_active=True).order_by("code").values_list("code", flat=True)
-        )
+        list(profile.roles.filter(is_active=True).order_by("code").values_list("code", flat=True))
         if profile is not None
         else []
     )
@@ -231,6 +229,7 @@ class UserStatusView(APIView):
     @extend_schema(
         operation_id="identity_admin_user_status",
         tags=["Identity administration"],
+        request=None,
         responses=UserAdminSerializer,
     )
     @transaction.atomic
