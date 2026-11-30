@@ -4,10 +4,12 @@ from typing import Any
 
 from rest_framework import serializers
 
+from dr_saadat.apps.core.api.serializers import StrictModelSerializer
+
 from dr_saadat.apps.workforce.models import Doctor
 
 
-class DoctorSerializer(serializers.ModelSerializer):
+class DoctorSerializer(StrictModelSerializer):
     class Meta:
         model = Doctor
         fields = [

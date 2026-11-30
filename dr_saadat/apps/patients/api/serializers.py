@@ -9,6 +9,8 @@ from uuid import UUID
 
 from rest_framework import serializers
 
+from dr_saadat.apps.core.api.serializers import StrictModelSerializer, StrictSerializer
+
 from dr_saadat.apps.organizations.application.assign_patient_organization import (
     get_active_organizations,
 )
@@ -77,7 +79,7 @@ class PatientReadSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
-class PatientWriteSerializer(serializers.ModelSerializer):
+class PatientWriteSerializer(StrictModelSerializer):
     organization_id = serializers.PrimaryKeyRelatedField(
         source="organization",
         queryset=get_active_organizations(),
@@ -187,27 +189,27 @@ class PatientWriteSerializer(serializers.ModelSerializer):
         return attrs
 
 
-class AllergyInputSerializer(serializers.Serializer):
+class AllergyInputSerializer(StrictSerializer):
     substance = serializers.CharField(max_length=150)
     reaction = serializers.CharField(max_length=250, required=False, allow_blank=True)
     severity = serializers.ChoiceField(choices=PatientAllergy.Severity.choices, default="unknown")
     notes = serializers.CharField(required=False, allow_blank=True)
 
 
-class ConditionInputSerializer(serializers.Serializer):
+class ConditionInputSerializer(StrictSerializer):
     name = serializers.CharField(max_length=150)
     description = serializers.CharField(required=False, allow_blank=True)
     diagnosed_on = serializers.DateField(required=False, allow_null=True)
 
 
-class MedicationInputSerializer(serializers.Serializer):
+class MedicationInputSerializer(StrictSerializer):
     name = serializers.CharField(max_length=150)
     dose = serializers.CharField(max_length=100, required=False, allow_blank=True)
     frequency = serializers.CharField(max_length=100, required=False, allow_blank=True)
     notes = serializers.CharField(required=False, allow_blank=True)
 
 
-class PatientMedicalUpdateSerializer(serializers.Serializer):
+class PatientMedicalUpdateSerializer(StrictSerializer):
     has_opg = serializers.BooleanField(required=False)
     allergies = AllergyInputSerializer(many=True, required=False)
     conditions = ConditionInputSerializer(many=True, required=False)
@@ -235,7 +237,7 @@ class PatientMedicationReadSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
-class PatientOptionSerializer(serializers.ModelSerializer):
+class PatientOptionSerializer(StrictModelSerializer):
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         category = attrs.get("category", getattr(self.instance, "category", ""))
         value = attrs.get("value", getattr(self.instance, "value", ""))

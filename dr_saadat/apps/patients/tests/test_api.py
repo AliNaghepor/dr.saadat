@@ -394,3 +394,76 @@ def test_concurrent_patient_creation_allocates_unique_file_numbers() -> None:
 
     assert sorted(file_numbers) == ["00000001", "00000002"]
     assert Patient.objects.filter(file_number__in=file_numbers).count() == 2
+
+
+@pytest.mark.django_db
+def test_patient_write_rejects_server_managed_and_unknown_fields() -> None:
+    admin = User.objects.create_superuser(
+        username="patient-overpost-admin", password="Strong-test-password-123"
+    )
+    client = APIClient()
+    client.force_authenticate(user=admin)
+
+    created = client.post(
+        "/api/v1/patients/",
+        {
+            "alternate_identifier": "OVERPOST-PAT-1",
+            "first_name": "Test",
+            "last_name": "Patient",
+            "file_number": "99999999",
+            "is_archived": True,
+            "created_by": admin.pk,
+        },
+        format="json",
+    )
+    assert created.status_code == 400
+    assert not Patient.objects.filter(alternate_identifier="OVERPOST-PAT-1").exists()
+
+    patient = Patient.objects.create(
+        file_number="00000001",
+        alternate_identifier="OVERPOST-PAT-2",
+        first_name="Existing",
+        last_name="Patient",
+        created_by=admin,
+        updated_by=admin,
+    )
+    updated = client.patch(
+        f"/api/v1/patients/{patient.pk}/",
+        {"is_archived": True, "updated_by": admin.pk},
+        format="json",
+    )
+    assert updated.status_code == 400
+    patient.refresh_from_db()
+    assert patient.is_archived is False
+
+
+@pytest.mark.django_db
+def test_medical_write_rejects_unknown_top_level_and_nested_fields() -> None:
+    admin = User.objects.create_superuser(
+        username="patient-medical-overpost-admin", password="Strong-test-password-123"
+    )
+    patient = Patient.objects.create(
+        file_number="00000001",
+        alternate_identifier="MED-OVERPOST-1",
+        first_name="Test",
+        last_name="Patient",
+        created_by=admin,
+        updated_by=admin,
+    )
+    client = APIClient()
+    client.force_authenticate(user=admin)
+
+    top_level = client.put(
+        f"/api/v1/patients/{patient.pk}/medical/",
+        {"is_archived": True},
+        format="json",
+    )
+    nested = client.put(
+        f"/api/v1/patients/{patient.pk}/medical/",
+        {"allergies": [{"substance": "Penicillin", "is_active": False}]},
+        format="json",
+    )
+
+    assert top_level.status_code == 400
+    assert nested.status_code == 400
+    assert PatientAllergy.objects.filter(patient=patient).count() == 0
