@@ -52,10 +52,6 @@ class DoctorWeeklyScheduleView(APIView):
         operation_id="doctor_weekly_schedule_retrieve",
         responses=DoctorWeeklyScheduleReadSerializer(many=True),
     )
-    @extend_schema(
-        operation_id="doctor_schedule_exceptions_list",
-        responses=DoctorScheduleExceptionReadSerializer(many=True),
-    )
     def get(self, request: Request, doctor_id: UUID) -> Response:
         if get_doctor_summary(doctor_id) is None:
             raise Http404
@@ -105,6 +101,10 @@ class DoctorScheduleExceptionListCreateView(APIView):
         )
         return super().get_permissions()
 
+    @extend_schema(
+        operation_id="doctor_schedule_exceptions_list",
+        responses=DoctorScheduleExceptionReadSerializer(many=True),
+    )
     def get(self, request: Request, doctor_id: UUID) -> Response:
         if get_doctor_summary(doctor_id) is None:
             raise Http404
