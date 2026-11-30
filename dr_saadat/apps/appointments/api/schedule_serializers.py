@@ -54,9 +54,11 @@ class DoctorWeeklyDaySerializer(ScheduleIntervalSerializer):
 
 
 class DoctorWeeklyScheduleReplaceSerializer(StrictSerializer):
-    days = DoctorWeeklyDaySerializer(many=True, min_length=7, max_length=7)
+    days = DoctorWeeklyDaySerializer(many=True)
 
     def validate_days(self, value: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        if len(value) != 7:
+            raise serializers.ValidationError("Provide exactly seven weekday entries.")
         weekdays = [item["weekday"] for item in value]
         if sorted(weekdays) != list(range(7)):
             raise serializers.ValidationError("Provide exactly one entry for every weekday (0-6).")
@@ -69,8 +71,16 @@ class DoctorWeeklyScheduleReadSerializer(serializers.ModelSerializer):
     class Meta:
         model = DoctorWeeklySchedule
         fields = [
-            "id", "doctor_id", "weekday", "is_working", "start_time", "end_time",
-            "break_start", "break_end", "updated_by_id", "updated_at",
+            "id",
+            "doctor_id",
+            "weekday",
+            "is_working",
+            "start_time",
+            "end_time",
+            "break_start",
+            "break_end",
+            "updated_by_id",
+            "updated_at",
         ]
         read_only_fields = fields
 
@@ -88,9 +98,19 @@ class DoctorScheduleExceptionReadSerializer(serializers.ModelSerializer):
     class Meta:
         model = DoctorScheduleException
         fields = [
-            "id", "doctor_id", "exception_date", "is_working", "start_time", "end_time",
-            "break_start", "break_end", "reason", "created_by_id", "updated_by_id",
-            "created_at", "updated_at",
+            "id",
+            "doctor_id",
+            "exception_date",
+            "is_working",
+            "start_time",
+            "end_time",
+            "break_start",
+            "break_end",
+            "reason",
+            "created_by_id",
+            "updated_by_id",
+            "created_at",
+            "updated_at",
         ]
         read_only_fields = fields
 
@@ -113,7 +133,10 @@ class AppointmentSchedulingPolicyReadSerializer(serializers.ModelSerializer):
     class Meta:
         model = AppointmentSchedulingPolicy
         fields = [
-            "allow_outside_working_hours", "allow_on_non_working_days",
-            "default_duration_minutes", "updated_by_id", "updated_at",
+            "allow_outside_working_hours",
+            "allow_on_non_working_days",
+            "default_duration_minutes",
+            "updated_by_id",
+            "updated_at",
         ]
         read_only_fields = fields
