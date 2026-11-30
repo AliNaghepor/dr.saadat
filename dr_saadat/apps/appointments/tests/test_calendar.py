@@ -37,7 +37,7 @@ def _signed_package(
     days: list[dict[str, Any]] = []
     for offset in range((end - first).days):
         gregorian = first + timedelta(days=offset)
-        jalali = JalaliDate.fromgregorian(date=gregorian)
+        jalali = JalaliDate.to_jalali(gregorian)
         event = [{
             "title": "New year",
             "category": "national",
