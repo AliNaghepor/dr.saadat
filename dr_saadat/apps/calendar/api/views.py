@@ -21,6 +21,7 @@ from dr_saadat.apps.calendar.application.packages import (
 from dr_saadat.apps.calendar.models import (
     ActiveIranCalendarPackage,
     IranCalendarHoliday,
+    IranCalendarPackage,
 )
 from dr_saadat.apps.core.domain.jalali import (
     format_jalali_date,
@@ -101,8 +102,9 @@ class CalendarHolidayListView(APIView):
 
     @extend_schema(operation_id="calendar_holidays_list")
     def get(self, request: Request) -> Response:
-        if set(request.query_params) != {"year"}:
-            raise ValidationError({"query": "Provide exactly the Jalali year parameter."})
+        query_keys = set(request.query_params)
+        if "year" not in query_keys or not query_keys <= {"year", "version"}:
+            raise ValidationError({"query": "Provide year and optional package version only."})
         year_text = normalize_date_digits(request.query_params["year"].strip())
         if not year_text.isdecimal() or len(year_text) != 4:
             raise ValidationError({"year": "Enter a four-digit Jalali year."})
@@ -114,10 +116,18 @@ class CalendarHolidayListView(APIView):
             raise ValidationError(
                 {"year": "Jalali year is outside the supported range."}
             ) from exc
-        active = _active_package()
-        if active is None:
-            raise Http404("No signed Iranian calendar package is installed.")
-        package = active.package
+        if "version" in request.query_params:
+            version = request.query_params["version"].strip()
+            if not version:
+                raise ValidationError({"version": "Package version cannot be blank."})
+            package = IranCalendarPackage.objects.filter(version=version).first()
+            if package is None:
+                raise Http404("The requested calendar package does not exist.")
+        else:
+            active = _active_package()
+            if active is None:
+                raise Http404("No signed Iranian calendar package is installed.")
+            package = active.package
         if start < package.valid_from or end - timedelta(days=1) > package.valid_until:
             raise ValidationError({"year": "The active package does not cover this Jalali year."})
         holidays = IranCalendarHoliday.objects.filter(

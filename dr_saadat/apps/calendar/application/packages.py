@@ -69,7 +69,11 @@ def _validated_package(
 
     payload = {key: document[key] for key in _PAYLOAD_KEYS}
     schema_version = payload["schema_version"]
-    if isinstance(schema_version, bool) or schema_version != 1:
+    if (
+        isinstance(schema_version, bool)
+        or not isinstance(schema_version, int)
+        or schema_version != 1
+    ):
         raise CalendarPackageError("Unsupported calendar package schema version.")
     sequence = payload["release_sequence"]
     if (

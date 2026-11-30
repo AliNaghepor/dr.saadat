@@ -29,11 +29,11 @@ No real holiday dataset is bundled in this change: it must be obtained from a ve
 ## API
 
 - `GET /api/v1/calendar/convert/?date=...&calendar=jalali|gregorian` — `calendar.read`
-- `GET /api/v1/calendar/holidays/?year=1405` — `calendar.read`
+- `GET /api/v1/calendar/holidays/?year=1405` — `calendar.read`; optional `version` selects a historical package
 - `GET /api/v1/calendar/package/` — `calendar.read`
 - `POST /api/v1/calendar/admin/packages/` — `calendar.manage`; body is the signed package JSON
 
-The holiday endpoint returns only the active package's entries within the requested Jalali year, alongside package provenance and SHA-256 digest. It rejects requests for years not fully covered by the active package and returns 404 if no package is installed.
+The holiday endpoint returns the active package by default, or an explicitly requested historical package version, within the requested Jalali year. It includes package provenance and SHA-256 digest, rejects years not fully covered by the selected package, and returns 404 if the package does not exist.
 
 ## Operations
 

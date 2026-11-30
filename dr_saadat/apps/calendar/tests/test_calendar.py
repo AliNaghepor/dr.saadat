@@ -178,12 +178,23 @@ def test_signed_package_install_api_and_holiday_read_api() -> None:
             format="json",
         )
         assert installed.status_code == 201
+        newer = client.post(
+            "/api/v1/calendar/admin/packages/",
+            _signed_package(private_key=private_key, sequence=2),
+            format="json",
+        )
         holidays = client.get("/api/v1/calendar/holidays/?year=1405")
+        historical = client.get(
+            "/api/v1/calendar/holidays/?year=1405&version=1405.1"
+        )
 
+    assert newer.status_code == 201
     assert holidays.status_code == 200
-    assert holidays.data["package"]["version"] == "1405.1"
+    assert holidays.data["package"]["version"] == "1405.2"
     assert len(holidays.data["results"]) == 2
     assert holidays.data["results"][0]["jalali_date"] == "1405/01/01"
+    assert historical.status_code == 200
+    assert historical.data["package"]["version"] == "1405.1"
     assert AuditEvent.objects.filter(
         action="calendar.package.installed", object_id=str(installed.data["id"])
     ).exists()
