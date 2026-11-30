@@ -506,6 +506,13 @@ def test_doctor_weekly_schedule_requires_all_seven_days_and_has_manage_permissio
     assert updated.status_code == 200
     assert len(updated.data) == 7
     assert not DoctorWeeklySchedule.objects.get(doctor_id=doctor.pk, weekday=4).is_working
+    audit = AuditEvent.objects.get(
+        action="appointments.schedule.weekly_replaced", object_id=str(doctor.pk)
+    )
+    before_data = audit.before_data if isinstance(audit.before_data, dict) else {}
+    after_data = audit.after_data if isinstance(audit.after_data, dict) else {}
+    assert len(before_data["days"]) == 7
+    assert len(after_data["days"]) == 7
 
     reader = _client_with_permissions("appointments.schedule.read")
     assert reader.get(f"/api/v1/appointments/schedules/{doctor.pk}/").status_code == 200
