@@ -9,8 +9,9 @@ from typing import Any
 
 from django.db import transaction
 from django.db.models import QuerySet
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import extend_schema, inline_serializer
 from persiantools.jdatetime import JalaliDate
+from rest_framework import serializers
 from rest_framework.exceptions import APIException, PermissionDenied, ValidationError
 from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.permissions import BasePermission, IsAuthenticated
@@ -66,7 +67,16 @@ class CalendarPermissionView(APIView):
 
 
 class CalendarDateConversionView(CalendarPermissionView):
-    @extend_schema(operation_id="appointment_calendar_convert")
+    @extend_schema(
+        operation_id="appointment_calendar_convert",
+        responses=inline_serializer(
+            name="AppointmentCalendarDateConversionResponse",
+            fields={
+                "jalali_date": serializers.CharField(),
+                "gregorian_date": serializers.DateField(),
+            },
+        ),
+    )
     def get(self, request: Request) -> Response:
         jalali_value = request.query_params.get("jalali_date")
         gregorian_value = request.query_params.get("gregorian_date")
@@ -98,7 +108,26 @@ class CalendarDateConversionView(CalendarPermissionView):
 
 
 class CalendarMonthView(CalendarPermissionView):
-    @extend_schema(operation_id="appointment_calendar_month")
+    @extend_schema(
+        operation_id="appointment_calendar_month",
+        responses=inline_serializer(
+            name="AppointmentCalendarMonthResponse",
+            fields={
+                "package": CalendarPackageReadSerializer(allow_null=True),
+                "days": serializers.ListField(
+                    child=inline_serializer(
+                        name="AppointmentCalendarDay",
+                        fields={
+                            "date": serializers.DateField(),
+                            "jalali_date": serializers.CharField(),
+                            "is_official_holiday": serializers.BooleanField(),
+                            "events": serializers.ListField(child=serializers.DictField()),
+                        },
+                    )
+                ),
+            },
+        ),
+    )
     def get(self, request: Request) -> Response:
         try:
             year = int(request.query_params["year"].translate(DIGIT_TRANSLATION))
@@ -136,7 +165,10 @@ class CalendarMonthView(CalendarPermissionView):
 class CalendarPackageListImportView(CalendarPermissionView):
     parser_classes = [MultiPartParser, FormParser]
 
-    @extend_schema(operation_id="appointment_calendar_packages_list")
+    @extend_schema(
+        operation_id="appointment_calendar_packages_list",
+        responses=CalendarPackageReadSerializer(many=True),
+    )
     def get(self, request: Request) -> Response:
         packages: QuerySet[CalendarPackage] = CalendarPackage.objects.order_by(
             "-calendar_year", "-received_at"
