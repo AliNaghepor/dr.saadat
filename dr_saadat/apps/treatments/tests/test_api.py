@@ -167,6 +167,25 @@ def test_fdi_catalog_and_palmer_preference_are_complete_and_user_specific() -> N
     assert teeth["61"]["palmer_code"] == "└A"
     assert teeth["71"]["palmer_code"] == "┌A"
     assert teeth["81"]["palmer_code"] == "A┐"
+    quadrant_symbols = {
+        "1": ("┘", True),
+        "2": ("└", False),
+        "3": ("┌", False),
+        "4": ("┐", True),
+        "5": ("┘", True),
+        "6": ("└", False),
+        "7": ("┌", False),
+        "8": ("┐", True),
+    }
+    for fdi_code, tooth in teeth.items():
+        symbol, position_first = quadrant_symbols[fdi_code[0]]
+        position = (
+            chr(ord("A") + int(fdi_code[1]) - 1)
+            if fdi_code[0] in {"5", "6", "7", "8"}
+            else fdi_code[1]
+        )
+        expected = f"{position}{symbol}" if position_first else f"{symbol}{position}"
+        assert tooth["palmer_code"] == expected
     assert teeth["11"]["display_code"] == "11"
 
     changed = client.put(
@@ -192,6 +211,37 @@ def test_fdi_catalog_and_palmer_preference_are_complete_and_user_specific() -> N
     ).data["notation"] == DentalNotationPreference.Notation.FDI
     assert admin.pk != other.pk
 
+
+@pytest.mark.parametrize(
+    ("fdi_code", "surface"),
+    [
+        ("16", "I"),
+        ("11", "B"),
+        ("16", "F"),
+        ("41", "P"),
+        ("11", "L"),
+    ],
+)
+@pytest.mark.django_db
+def test_tooth_surface_must_match_anatomical_location(
+    fdi_code: str, surface: str
+) -> None:
+    admin, client = _admin()
+    patient = _patient(admin)
+    doctor = _doctor(admin)
+    session = _create_session(client, patient)
+    response = client.post(
+        f"/api/v1/treatments/sessions/{session['id']}/items/",
+        {
+            "treatment_name_snapshot": "Surface validation",
+            "treatment_price_snapshot": "1000.00",
+            "doctor_id": str(doctor.pk),
+            "tooth_links": [{"fdi_code": fdi_code, "surfaces": [surface]}],
+        },
+        format="json",
+    )
+    assert response.status_code == 400
+    assert TreatmentItem.objects.filter(session_id=session["id"]).count() == 0
 
 @pytest.mark.django_db
 def test_session_can_hold_multiple_treatment_items_and_multiple_tooth_surfaces() -> None:
