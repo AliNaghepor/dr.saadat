@@ -72,10 +72,22 @@ class AppointmentReadSerializer(serializers.ModelSerializer):
     class Meta:
         model = Appointment
         fields = [
-            "id", "appointment_number", "patient_id", "temporary_patient_info",
-            "doctor_id", "doctor", "appointment_date", "start_time", "duration_minutes",
-            "reason", "status", "followup_status", "created_by_id", "updated_by_id",
-            "created_at", "updated_at",
+            "id",
+            "appointment_number",
+            "patient_id",
+            "temporary_patient_info",
+            "doctor_id",
+            "doctor",
+            "appointment_date",
+            "start_time",
+            "duration_minutes",
+            "reason",
+            "status",
+            "followup_status",
+            "created_by_id",
+            "updated_by_id",
+            "created_at",
+            "updated_at",
         ]
         read_only_fields = fields
 
@@ -89,7 +101,15 @@ class AppointmentHistorySerializer(serializers.ModelSerializer):
 
     class Meta:
         model = AppointmentHistory
-        fields = ["id", "change_type", "old_value", "new_value", "changed_by_id", "changed_at", "note"]
+        fields = [
+            "id",
+            "change_type",
+            "old_value",
+            "new_value",
+            "changed_by_id",
+            "changed_at",
+            "note",
+        ]
         read_only_fields = fields
 
 

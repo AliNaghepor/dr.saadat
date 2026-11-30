@@ -15,6 +15,7 @@ from dr_saadat.apps.workforce.models import Doctor
 
 User = get_user_model()
 
+
 def _client_with_permissions(*codes: str) -> APIClient:
     user = User.objects.create_user(
         username=f"user-{User.objects.count()}",
@@ -28,6 +29,7 @@ def _client_with_permissions(*codes: str) -> APIClient:
     client = APIClient()
     client.force_authenticate(user=user)
     return client
+
 
 @pytest.mark.django_db
 def test_patient_create_generates_separate_uuid_and_file_number() -> None:
@@ -75,6 +77,7 @@ def test_patient_create_generates_separate_uuid_and_file_number() -> None:
     assert second.status_code == 201
     assert second.data["file_number"] == "00000002"
 
+
 @pytest.mark.django_db
 def test_patient_requires_exactly_one_national_or_alternate_identifier() -> None:
     client = APIClient()
@@ -91,6 +94,7 @@ def test_patient_requires_exactly_one_national_or_alternate_identifier() -> None
 
     assert response.status_code == 400
     assert "alternate_identifier" in response.data["error"]["details"][0]["field"]
+
 
 @pytest.mark.django_db
 def test_invalid_national_id_checksum_is_rejected() -> None:
@@ -112,6 +116,7 @@ def test_invalid_national_id_checksum_is_rejected() -> None:
 
     assert response.status_code == 400
     assert response.data["error"]["details"][0]["field"] == "national_id"
+
 
 @pytest.mark.django_db
 def test_patient_without_national_id_can_use_unique_alternate_identifier() -> None:
@@ -135,6 +140,7 @@ def test_patient_without_national_id_can_use_unique_alternate_identifier() -> No
     patient = Patient.objects.get(pk=response.data["id"])
     assert patient.alternate_identifier == "FOREIGN-123"
 
+
 @pytest.mark.django_db
 def test_duplicate_national_id_is_rejected() -> None:
     client = APIClient()
@@ -154,6 +160,7 @@ def test_duplicate_national_id_is_rejected() -> None:
         format="json",
     )
     assert duplicate.status_code == 400
+
 
 @pytest.mark.django_db
 def test_patient_search_normalizes_persian_letters_and_digits() -> None:
@@ -175,6 +182,7 @@ def test_patient_search_normalizes_persian_letters_and_digits() -> None:
 
     assert response.status_code == 200
     assert [item["id"] for item in response.data["results"]] == [str(patient.pk)]
+
 
 @pytest.mark.django_db
 def test_patient_list_caps_page_size_at_fifty() -> None:
@@ -198,6 +206,7 @@ def test_patient_list_caps_page_size_at_fifty() -> None:
     assert response.status_code == 200
     assert len(response.data["results"]) == 50
     assert response.data["count"] == 55
+
 
 @pytest.mark.django_db
 def test_medical_records_are_not_available_without_confidential_permission() -> None:
@@ -224,6 +233,7 @@ def test_medical_records_are_not_available_without_confidential_permission() -> 
     response = client.get(f"/api/v1/patients/{patient.pk}/medical/")
 
     assert response.status_code == 403
+
 
 @pytest.mark.django_db
 def test_medical_update_preserves_history_and_requires_confidential_permission() -> None:
@@ -267,6 +277,7 @@ def test_medical_update_preserves_history_and_requires_confidential_permission()
     assert PatientAllergy.objects.filter(patient=patient).count() == 2
     assert PatientAllergy.objects.filter(patient=patient, is_active=True).count() == 1
 
+
 @pytest.mark.django_db
 def test_patient_medical_write_requires_confidential_permission() -> None:
     admin = User.objects.create_superuser(
@@ -290,6 +301,7 @@ def test_patient_medical_write_requires_confidential_permission() -> None:
 
     assert response.status_code == 403
     assert PatientAllergy.objects.filter(patient=patient).count() == 0
+
 
 @pytest.mark.django_db
 def test_patient_options_can_be_created_updated_and_deactivated() -> None:
@@ -315,11 +327,14 @@ def test_patient_options_can_be_created_updated_and_deactivated() -> None:
     assert updated.data["is_active"] is False
     assert client.get("/api/v1/patients/options/").data == []
 
+
 @pytest.mark.django_db
 def test_anonymous_patient_api_request_is_rejected() -> None:
     assert APIClient().get("/api/v1/patients/").status_code == 401
 
+
 @pytest.mark.django_db
+
 @pytest.mark.parametrize(
     "birth_date",
     ["1402/13/01", "1402/01/32", "1402/12/30", "1402-1-01"],
@@ -346,7 +361,9 @@ def test_invalid_jalali_birth_date_is_rejected(birth_date: str) -> None:
     assert response.status_code == 400
     assert "birth_date_jalali" in response.data["error"]["details"][0]["field"]
 
+
 @pytest.mark.django_db(transaction=True)
+
 @pytest.mark.skipif(
     connection.vendor != "postgresql",
     reason="Row-lock concurrency guarantees are verified on PostgreSQL.",
@@ -380,6 +397,7 @@ def test_concurrent_patient_creation_allocates_unique_file_numbers() -> None:
 
     assert sorted(file_numbers) == ["00000001", "00000002"]
     assert Patient.objects.filter(file_number__in=file_numbers).count() == 2
+
 
 @pytest.mark.django_db
 def test_patient_write_rejects_server_managed_and_unknown_fields() -> None:
@@ -421,6 +439,7 @@ def test_patient_write_rejects_server_managed_and_unknown_fields() -> None:
     patient.refresh_from_db()
     assert patient.is_archived is False
 
+
 @pytest.mark.django_db
 def test_medical_write_rejects_unknown_top_level_and_nested_fields() -> None:
     admin = User.objects.create_superuser(
@@ -452,7 +471,9 @@ def test_medical_write_rejects_unknown_top_level_and_nested_fields() -> None:
     assert nested.status_code == 400
     assert PatientAllergy.objects.filter(patient=patient).count() == 0
 
+
 @pytest.mark.django_db
+
 @pytest.mark.parametrize(
     ("method", "suffix", "payload"),
     [
@@ -497,6 +518,7 @@ def test_archived_patient_is_hidden_from_users_without_archive_permission(
     assert patient.first_name == "Archived"
     assert patient.has_opg is False
 
+
 @pytest.mark.django_db
 def test_archived_patient_is_visible_to_user_with_archive_permission() -> None:
     admin = User.objects.create_superuser(
@@ -517,6 +539,7 @@ def test_archived_patient_is_visible_to_user_with_archive_permission() -> None:
 
     assert response.status_code == 200
     assert response.data["id"] == str(patient.pk)
+
 
 @pytest.mark.django_db
 def test_archived_patient_list_requires_explicit_archive_permission() -> None:
@@ -546,6 +569,7 @@ def test_archived_patient_list_requires_explicit_archive_permission() -> None:
     assert visible_on_request.status_code == 200
     assert [item["id"] for item in visible_on_request.data["results"]] == [str(patient.pk)]
 
+
 @pytest.mark.django_db
 def test_patient_create_cannot_assign_primary_doctor_without_assignment_permission() -> None:
     admin = User.objects.create_superuser(
@@ -573,6 +597,7 @@ def test_patient_create_cannot_assign_primary_doctor_without_assignment_permissi
 
     assert response.status_code == 403
     assert not Patient.objects.filter(alternate_identifier="DOCTOR-ASSIGN-CREATE-1").exists()
+
 
 @pytest.mark.django_db
 def test_patient_update_cannot_reassign_primary_doctor_without_assignment_permission() -> None:
@@ -606,6 +631,7 @@ def test_patient_update_cannot_reassign_primary_doctor_without_assignment_permis
     patient.refresh_from_db()
     assert patient.primary_doctor_id is None
     assert not patient.primary_doctor_history.exists()
+
 
 @pytest.mark.django_db
 def test_patient_number_sequence_is_recreated_when_missing() -> None:

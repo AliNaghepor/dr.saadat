@@ -70,7 +70,9 @@ class AppointmentListCreateView(APIView):
     serializer_class = AppointmentCreateSerializer
 
     def get_permissions(self) -> Sequence[Any]:
-        self.required_permission = "appointments.read" if self.request.method in {"GET", "HEAD"} else "appointments.create"
+        self.required_permission = (
+            "appointments.read" if self.request.method in {"GET", "HEAD"} else "appointments.create"
+        )
         return super().get_permissions()
 
     @extend_schema(operation_id="appointments_list")
@@ -164,8 +166,10 @@ class AppointmentDetailView(APIView):
     permission_classes = [IsAuthenticated, HasAppointmentPermission]
     serializer_class = AppointmentReadSerializer
 
-    def get_permissions(self) -> list[BasePermission]:
-        self.required_permission = "appointments.read" if self.request.method in {"GET", "HEAD"} else "appointments.update"
+    def get_permissions(self) -> Sequence[Any]:
+        self.required_permission = (
+            "appointments.read" if self.request.method in {"GET", "HEAD"} else "appointments.update"
+        )
         return super().get_permissions()
 
     @extend_schema(operation_id="appointments_retrieve")
