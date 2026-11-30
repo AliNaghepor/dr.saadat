@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from datetime import date
 from typing import Any
+from uuid import UUID
 
 from rest_framework import serializers
 
@@ -24,9 +25,22 @@ from dr_saadat.apps.patients.models import (
     PatientMedication,
     PatientOption,
 )
+from dr_saadat.apps.workforce.application.doctors import (
+    get_doctor_summary,
+    is_active_doctor,
+)
 
 
 class PatientReadSerializer(serializers.ModelSerializer):
+    primary_doctor = serializers.SerializerMethodField()
+    primary_doctor_id = serializers.UUIDField(read_only=True)
+
+    def get_primary_doctor(self, obj: Patient) -> dict[str, str] | None:
+        summaries = self.context.get("doctor_summaries", {})
+        if obj.primary_doctor_id is not None and str(obj.primary_doctor_id) in summaries:
+            return summaries[str(obj.primary_doctor_id)]
+        return get_doctor_summary(obj.primary_doctor_id)
+
     organization_id = serializers.IntegerField(read_only=True)
     organization_name = serializers.CharField(
         source="organization.name", read_only=True, allow_null=True
@@ -54,6 +68,8 @@ class PatientReadSerializer(serializers.ModelSerializer):
             "referral_source",
             "organization_id",
             "organization_name",
+            "primary_doctor_id",
+            "primary_doctor",
             "is_archived",
             "created_at",
             "updated_at",
@@ -69,6 +85,7 @@ class PatientWriteSerializer(serializers.ModelSerializer):
         allow_null=True,
     )
     _birth_date: date | None = None
+    primary_doctor_id = serializers.UUIDField(required=False, allow_null=True)
     birth_date_jalali = serializers.CharField(required=False, allow_blank=True, max_length=10)
 
     class Meta:
@@ -89,7 +106,13 @@ class PatientWriteSerializer(serializers.ModelSerializer):
             "marital_status",
             "referral_source",
             "organization_id",
+            "primary_doctor_id",
         ]
+
+    def validate_primary_doctor_id(self, value: UUID | None) -> UUID | None:
+        if value is not None and not is_active_doctor(value):
+            raise serializers.ValidationError("Select an existing active doctor.")
+        return value
 
     def validate_birth_date_jalali(self, value: str) -> str:
         normalized = normalize_digits(value.strip()).replace("-", "/")
