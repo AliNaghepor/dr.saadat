@@ -11,6 +11,10 @@ urlpatterns = [
     path("api/v1/health/ready/", ReadyHealthView.as_view(), name="health-ready"),
     path("api/v1/auth/", include("dr_saadat.apps.identity.api.urls")),
     path(
+        "api/v1/admin/identity/",
+        include("dr_saadat.apps.identity.api.management_urls"),
+    ),
+    path(
         "api/schema/", SpectacularAPIView.as_view(permission_classes=[AllowAny]), name="api-schema"
     ),
     path(
