@@ -62,7 +62,10 @@ class DoctorWeeklyScheduleView(APIView):
         days = serializer.validated_data["days"]
         DoctorWeeklySchedule.objects.filter(doctor_id=doctor_id).delete()
         DoctorWeeklySchedule.objects.bulk_create(
-            [DoctorWeeklySchedule(doctor_id=doctor_id, updated_by=request.user, **day) for day in days]
+            [
+                DoctorWeeklySchedule(doctor_id=doctor_id, updated_by=request.user, **day)
+                for day in days
+            ]
         )
         record_event(
             actor=request.user,
