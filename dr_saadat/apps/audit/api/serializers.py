@@ -1,0 +1,29 @@
+from rest_framework import serializers
+
+from dr_saadat.apps.audit.models import AuditEvent
+
+
+class AuditEventSerializer(serializers.ModelSerializer):
+    actor_username = serializers.SerializerMethodField()
+
+    class Meta:
+        model = AuditEvent
+        fields = [
+            "event_id",
+            "actor_id",
+            "actor_username",
+            "action",
+            "module",
+            "object_type",
+            "object_id",
+            "occurred_at",
+            "before_data",
+            "after_data",
+            "description",
+            "outcome",
+            "request_id",
+        ]
+        read_only_fields = fields
+
+    def get_actor_username(self, obj: AuditEvent) -> str | None:
+        return obj.actor.get_username() if obj.actor_id else None

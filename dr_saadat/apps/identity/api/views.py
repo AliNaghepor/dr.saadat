@@ -21,6 +21,7 @@ from dr_saadat.apps.identity.api.serializers import (
     LoginResponseSerializer,
     PermissionsResponseSerializer,
 )
+from dr_saadat.apps.audit.application.record import record_event
 from dr_saadat.apps.identity.models import IdentityProfile, PermissionCode
 
 
@@ -104,9 +105,25 @@ class LoginView(APIView):
             password=serializer.validated_data["password"],
         )
         if user is None:
+            record_event(
+                action="identity.login.failed",
+                module="identity",
+                outcome="failure",
+                description="Credential authentication failed.",
+                request=request._request,
+            )
             raise AuthenticationFailed("Invalid username or password.")
 
         login(request._request, user)
+        record_event(
+            actor=user,
+            action="identity.login.succeeded",
+            module="identity",
+            object_type="user",
+            object_id=str(user.pk),
+            after_data={"username": user.get_username()},
+            request=request._request,
+        )
         return Response({"user": _user_payload(user), "csrf_token": get_token(request._request)})
 
 
@@ -123,6 +140,14 @@ class LogoutView(APIView):
         responses={204: None},
     )
     def post(self, request: Request) -> Response:
+        record_event(
+            actor=request.user,
+            action="identity.logout",
+            module="identity",
+            object_type="user",
+            object_id=str(request.user.pk),
+            request=request._request,
+        )
         logout(request._request)
         return Response(status=204)
 
