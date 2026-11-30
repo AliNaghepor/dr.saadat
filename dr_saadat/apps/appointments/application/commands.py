@@ -303,7 +303,9 @@ def link_temporary_patient(
 def reschedule_appointment(
     *, appointment_id: UUID, actor: Any, values: dict[str, Any]
 ) -> tuple[Appointment, Appointment, dict[str, Any]] | None:
-    snapshot = Appointment.objects.filter(pk=appointment_id).only("doctor_id", "patient_id", "updated_at").first()
+    snapshot = Appointment.objects.filter(pk=appointment_id).only(
+        "doctor_id", "patient_id", "updated_at"
+    ).first()
     if snapshot is None:
         return None
     target_doctor_id = values.get("doctor_id", snapshot.doctor_id)
