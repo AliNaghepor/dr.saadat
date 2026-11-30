@@ -34,10 +34,8 @@ _DATE_PATTERN = re.compile(r"^(\d{4})([-/])(\d{1,2})\2(\d{1,2})$")
 
 
 def _jalali_calculation(year: int) -> tuple[int, int, int]:
-    if not JALALI_MIN_YEAR <= year <= JALALI_MAX_YEAR:
-        raise ValueError(
-            f"Jalali year must be between {JALALI_MIN_YEAR} and {JALALI_MAX_YEAR}."
-        )
+    if not 1204 <= year <= 1499:
+        raise ValueError("Date is outside the supported Jalali conversion range.")
 
     gregorian_year = year + 621
     leap_jalali = -14
@@ -73,10 +71,18 @@ def _jalali_calculation(year: int) -> tuple[int, int, int]:
 
 def is_jalali_leap_year(year: int) -> bool:
     """Return leap status using the official-calendar-aligned cycle."""
+    if not JALALI_MIN_YEAR <= year <= JALALI_MAX_YEAR:
+        raise ValueError(
+            f"Jalali year must be between {JALALI_MIN_YEAR} and {JALALI_MAX_YEAR}."
+        )
     return _jalali_calculation(year)[2] == 0
 
 
 def jalali_to_gregorian(year: int, month: int, day: int) -> date:
+    if not JALALI_MIN_YEAR <= year <= JALALI_MAX_YEAR:
+        raise ValueError(
+            f"Jalali year must be between {JALALI_MIN_YEAR} and {JALALI_MAX_YEAR}."
+        )
     gregorian_year, march_day, leap = _jalali_calculation(year)
     if not 1 <= month <= 12:
         raise ValueError("Jalali month must be between 1 and 12.")
@@ -116,10 +122,14 @@ def gregorian_to_jalali(value: date) -> tuple[int, int, int]:
         day_of_year -= 186
         month = day_of_year // 30 + 7
         day = day_of_year % 30 + 1
+    if not JALALI_MIN_YEAR <= jalali_year <= JALALI_MAX_YEAR:
+        raise ValueError("Gregorian date is outside the supported Jalali range.")
     return jalali_year, month, day
 
 
 def parse_jalali_date(value: str) -> date:
+    if not isinstance(value, str):
+        raise ValueError("Use Jalali date format YYYY-MM-DD.")
     normalized = value.translate(_DIGIT_TRANSLATION).strip()
     match = _DATE_PATTERN.fullmatch(normalized)
     if match is None:

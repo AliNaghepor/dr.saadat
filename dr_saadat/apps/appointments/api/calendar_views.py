@@ -1,6 +1,6 @@
 """Official Iranian calendar read and offline package import endpoints."""
 
-from django.db import IntegrityError
+from django.db import IntegrityError, transaction
 from django.http import Http404
 from drf_spectacular.utils import extend_schema
 from rest_framework import serializers, status
@@ -97,6 +97,7 @@ class IranianCalendarPackageImportView(APIView):
         operation_id="appointments_iranian_calendar_package_import",
         request=CalendarPackageImportSerializer,
     )
+    @transaction.atomic
     def post(self, request: Request) -> Response:
         serializer = CalendarPackageImportSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)

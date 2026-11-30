@@ -27,6 +27,11 @@ def test_jalali_gregorian_conversion_and_persian_digits() -> None:
     assert jalali_to_gregorian(1403, 12, 30) == date(2025, 3, 20)
 
 
+def test_supported_range_includes_last_day_of_official_table() -> None:
+    assert jalali_to_gregorian(1498, 12, 30) == date(2120, 3, 20)
+    assert gregorian_to_jalali(date(2120, 3, 20)) == (1498, 12, 30)
+
+
 def test_non_leap_jalali_year_rejects_day_30_of_esfand() -> None:
     with pytest.raises(ValueError, match="outside"):
         jalali_to_gregorian(1404, 12, 30)
