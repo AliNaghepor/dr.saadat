@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
@@ -12,7 +11,6 @@ from dr_saadat.apps.appointments.application.references import appointment_match
 from dr_saadat.apps.identity.application.references import lock_active_staff_user
 from dr_saadat.apps.patients.application.references import lock_active_patient
 from dr_saadat.apps.treatments.models import (
-    DentalNotationPreference,
     PatientToothStatus,
     PatientToothStatusHistory,
     Tooth,
@@ -24,7 +22,6 @@ from dr_saadat.apps.treatments.models import (
     TreatmentSessionSequence,
 )
 from dr_saadat.apps.workforce.application.doctors import (
-    is_active_doctor,
     lock_active_doctor,
     lock_doctor,
 )
