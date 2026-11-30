@@ -136,7 +136,9 @@ class TreatmentSession(models.Model):
     class Meta:
         ordering = ("-session_date", "-created_at")
         indexes = [
-            models.Index(fields=("patient_id", "-session_date"), name="trm_session_patient_date_idx"),
+            models.Index(
+                fields=("patient_id", "-session_date"), name="trm_session_patient_date_idx"
+            ),
             models.Index(fields=("status", "-session_date"), name="trm_session_status_date_idx"),
         ]
 
@@ -312,7 +314,11 @@ class TreatmentItemHistory(models.Model):
 
     class Meta:
         ordering = ("changed_at", "id")
-        indexes = [models.Index(fields=("treatment_item", "changed_at"), name="trm_item_hist_time_idx")]
+        indexes = [
+            models.Index(
+                fields=("treatment_item", "changed_at"), name="trm_item_hist_time_idx"
+            )
+        ]
 
 
 class PatientToothStatus(models.Model):
@@ -375,7 +381,11 @@ class PatientToothStatusHistory(models.Model):
 
     class Meta:
         ordering = ("changed_at", "id")
-        indexes = [models.Index(fields=("patient_id", "tooth", "changed_at"), name="trm_pt_status_hist_idx")]
+        indexes = [
+            models.Index(
+                fields=("patient_id", "tooth", "changed_at"), name="trm_pt_status_hist_idx"
+            )
+        ]
 
 
 class DentalNotationPreference(models.Model):
