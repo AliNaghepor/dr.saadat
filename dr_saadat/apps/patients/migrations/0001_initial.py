@@ -31,16 +31,23 @@ class Migration(migrations.Migration):
             fields=[
                 (
                     "id",
-                    models.BigAutoField(
-                        auto_created=True,
+                    models.PositiveSmallIntegerField(
+                        default=1,
+                        editable=False,
                         primary_key=True,
                         serialize=False,
-                        verbose_name="ID",
                     ),
                 ),
                 ("next_value", models.PositiveBigIntegerField(default=1)),
             ],
             options={"verbose_name": "patient number sequence"},
+        ),
+        migrations.AddConstraint(
+            model_name="patientnumbersequence",
+            constraint=models.CheckConstraint(
+                condition=models.Q(id=1),
+                name="patients_sequence_singleton",
+            ),
         ),
         migrations.RunPython(create_patient_sequence, delete_patient_sequence),
         migrations.CreateModel(
