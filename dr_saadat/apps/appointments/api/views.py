@@ -373,6 +373,12 @@ class PatientUpcomingAppointmentsView(APIView):
     def get(self, request: Request, patient_id: UUID) -> Response:
         if not request.user.has_perm("patients.read"):
             raise PermissionDenied("You do not have permission to read patient records.")
+        allowed = {"page", "page_size"}
+        unknown = set(request.query_params) - allowed
+        if unknown:
+            raise ValidationError(
+                {"query": f"Unsupported parameters: {', '.join(sorted(unknown))}."}
+            )
         if not is_active_patient(patient_id):
             raise Http404
         today = timezone.localdate()
@@ -384,8 +390,10 @@ class PatientUpcomingAppointmentsView(APIView):
             Q(appointment_date__gt=today)
             | Q(appointment_date=today, start_time__gt=current_time)
         ).order_by("appointment_date", "start_time", "pk")
-        items = list(appointments)
+        paginator = BoundedPageNumberPagination()
+        page = paginator.paginate_queryset(appointments, request, view=self)
+        items = list(page or [])
         serializer = AppointmentReadSerializer(
             items, many=True, context=appointment_read_context(items)
         )
-        return Response(serializer.data)
+        return paginator.get_paginated_response(serializer.data)
