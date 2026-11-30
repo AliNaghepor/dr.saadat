@@ -30,7 +30,7 @@ from dr_saadat.apps.appointments.models import CalendarDay, CalendarPackage
 from dr_saadat.apps.audit.application.record import record_event
 
 DIGIT_TRANSLATION = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
-DATE_PATTERN = re.compile(r"^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}$")
+DATE_PATTERN = re.compile(r"^([0-9]{4})([-/])([0-9]{1,2})\\2([0-9]{1,2})$")
 
 
 def _permission_actor(request: Request) -> Any:
@@ -69,7 +69,7 @@ class CalendarDateConversionView(CalendarPermissionView):
             if not DATE_PATTERN.fullmatch(value):
                 raise ValidationError({"jalali_date": "Use YYYY-MM-DD or YYYY/MM/DD."})
             try:
-                year, month, day = (int(part) for part in re.split("[-/]", value))
+                year, month, day = (int(value) for value in re.split("[-/]", value))
                 jalali = JalaliDate(year, month, day)
                 gregorian = jalali.to_gregorian()
             except (TypeError, ValueError) as exc:
@@ -99,7 +99,7 @@ class CalendarMonthView(CalendarPermissionView):
                 if month == 12 else JalaliDate(year, month + 1, 1).to_gregorian()
             )
         except (KeyError, TypeError, ValueError) as exc:
-            raise ValidationError({"calendar": "Provide a valid Jalali year and month (1-12)."}) from exc
+            raise ValidationError(\n                {"calendar": "Provide a valid Jalali year and month (1-12)."}\n            ) from exc
         if not 1300 <= year <= 1500:
             raise ValidationError({"year": "Supported Jalali years are 1300 through 1500."})
         package = CalendarPackage.objects.filter(calendar_year=year, is_active=True).first()
@@ -112,7 +112,7 @@ class CalendarMonthView(CalendarPermissionView):
             "package": CalendarPackageReadSerializer(package).data,
             "days": [{
                 "date": item.date.isoformat(),
-                "jalali_date": f"{item.jalali_year:04d}-{item.jalali_month:02d}-{item.jalali_day:02d}",
+                "jalali_date": (\n                    f"{item.jalali_year:04d}-{item.jalali_month:02d}-{item.jalali_day:02d}"\n                ),
                 "is_official_holiday": item.is_official_holiday,
                 "events": item.events,
             } for item in days],
