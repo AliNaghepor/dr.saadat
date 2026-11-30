@@ -30,7 +30,7 @@ from dr_saadat.apps.appointments.models import CalendarDay, CalendarPackage
 from dr_saadat.apps.audit.application.record import record_event
 
 DIGIT_TRANSLATION = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
-DATE_PATTERN = re.compile(r"^([0-9]{4})([-/])([0-9]{1,2})\\2([0-9]{1,2})$")
+DATE_PATTERN = re.compile(r"^([0-9]{4})([-/])([0-9]{1,2})\2([0-9]{1,2})$")
 
 
 def _permission_actor(request: Request) -> Any:
