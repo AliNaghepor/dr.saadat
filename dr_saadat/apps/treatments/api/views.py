@@ -26,6 +26,7 @@ from dr_saadat.apps.treatments.api.serializers import (
     DentalNotationPreferenceSerializer,
     PatientToothChartItemSerializer,
     PatientToothStatusHistorySerializer,
+    PatientToothStatusReadSerializer,
     PatientToothStatusUpdateSerializer,
     ToothReadSerializer,
     TreatmentItemCreateSerializer,
@@ -441,10 +442,14 @@ class PatientToothStatusView(APIView):
     @extend_schema(
         operation_id="treatments_update_patient_tooth_status",
         request=PatientToothStatusUpdateSerializer,
-        responses=PatientToothChartItemSerializer,
+        responses=PatientToothStatusReadSerializer,
     )
     def patch(self, request: Request, patient_id: UUID, fdi_code: str) -> Response:
         _require_patient_read(request)
+        if not is_visible_patient(patient_id):
+            raise Http404
+        if not Tooth.objects.filter(fdi_code=fdi_code).exists():
+            raise Http404
         serializer = PatientToothStatusUpdateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         values = serializer.validated_data
@@ -484,14 +489,7 @@ class PatientToothStatusView(APIView):
             before_data=before,
             after_data=after,
         )
-        return Response(
-            {
-                "fdi_code": record.tooth.fdi_code,
-                "status": record.status,
-                "recorded_on": record.recorded_on,
-                "note": record.note,
-            }
-        )
+        return Response(PatientToothStatusReadSerializer(record).data)
 
 
 class PatientToothStatusHistoryView(APIView):
@@ -504,7 +502,10 @@ class PatientToothStatusHistoryView(APIView):
             patient_id, include_archived=request.user.has_perm("patients.archive")
         ):
             raise Http404
+        tooth = Tooth.objects.filter(fdi_code=fdi_code).first()
+        if tooth is None:
+            raise Http404
         history = PatientToothStatusHistory.objects.filter(
-            patient_id=patient_id, tooth__fdi_code=fdi_code
+            patient_id=patient_id, tooth=tooth
         ).select_related("tooth", "changed_by")
         return Response(PatientToothStatusHistorySerializer(history, many=True).data)
