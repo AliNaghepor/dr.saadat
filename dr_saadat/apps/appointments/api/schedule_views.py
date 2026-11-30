@@ -141,6 +141,8 @@ class DoctorScheduleExceptionDeleteView(APIView):
 
     @transaction.atomic
     def delete(self, request: Request, doctor_id: UUID, exception_id: int) -> Response:
+        if not lock_doctor(doctor_id):
+            raise Http404
         exception = DoctorScheduleException.objects.filter(
             pk=exception_id, doctor_id=doctor_id
         ).first()
