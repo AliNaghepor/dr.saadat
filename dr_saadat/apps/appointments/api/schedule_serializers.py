@@ -106,7 +106,8 @@ class AppointmentSchedulingPolicySerializer(StrictSerializer):
 
 
 class AppointmentSchedulingPolicyReadSerializer(serializers.ModelSerializer):
-    updated_by_id = serializers.IntegerField(read_only=True)
+    updated_by_id = serializers.IntegerField(read_only=True, allow_null=True)
+    updated_at = serializers.DateTimeField(read_only=True, allow_null=True)
 
     class Meta:
         model = AppointmentSchedulingPolicy
