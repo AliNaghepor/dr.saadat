@@ -1,14 +1,13 @@
-"""Patient visibility and lifecycle contracts for other bounded contexts."""
-
-from uuid import UUID
+"""Patient visibility contracts for the treatments bounded context."""
 
 from typing import Any
+from uuid import UUID
 
+from dr_saadat.apps.patients.application.appointment_references import (
+    is_active_patient,
+    lock_active_patient,
+)
 from dr_saadat.apps.patients.models import Patient
-
-
-def is_active_patient(patient_id: UUID) -> bool:
-    return Patient.objects.filter(pk=patient_id, is_archived=False).exists()
 
 
 def is_visible_patient(patient_id: UUID, *, include_archived: bool = False) -> bool:
@@ -25,11 +24,9 @@ def visible_patient_ids(*, include_archived: bool = False) -> Any:
     return queryset.values_list("pk", flat=True)
 
 
-def lock_active_patient(patient_id: UUID) -> bool:
-    return (
-        Patient.objects.select_for_update()
-        .filter(pk=patient_id, is_archived=False)
-        .only("pk")
-        .first()
-        is not None
-    )
+__all__ = [
+    "is_active_patient",
+    "is_visible_patient",
+    "lock_active_patient",
+    "visible_patient_ids",
+]
