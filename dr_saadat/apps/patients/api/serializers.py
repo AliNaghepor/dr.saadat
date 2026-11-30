@@ -27,11 +27,27 @@ class PatientReadSerializer(serializers.ModelSerializer):
     class Meta:
         model = Patient
         fields = [
-            "id", "file_number", "national_id", "alternate_identifier",
-            "first_name", "last_name", "gender", "birth_date", "birth_date_jalali",
-            "father_name", "address", "landline", "mobile", "occupation", "education",
-            "marital_status", "referral_source", "organization_name", "is_archived",
-            "created_at", "updated_at",
+            "id",
+            "file_number",
+            "national_id",
+            "alternate_identifier",
+            "first_name",
+            "last_name",
+            "gender",
+            "birth_date",
+            "birth_date_jalali",
+            "father_name",
+            "address",
+            "landline",
+            "mobile",
+            "occupation",
+            "education",
+            "marital_status",
+            "referral_source",
+            "organization_name",
+            "is_archived",
+            "created_at",
+            "updated_at",
         ]
         read_only_fields = fields
 
@@ -43,9 +59,20 @@ class PatientWriteSerializer(serializers.ModelSerializer):
     class Meta:
         model = Patient
         fields = [
-            "national_id", "alternate_identifier", "first_name", "last_name", "gender",
-            "birth_date_jalali", "father_name", "address", "landline", "mobile",
-            "occupation", "education", "marital_status", "referral_source",
+            "national_id",
+            "alternate_identifier",
+            "first_name",
+            "last_name",
+            "gender",
+            "birth_date_jalali",
+            "father_name",
+            "address",
+            "landline",
+            "mobile",
+            "occupation",
+            "education",
+            "marital_status",
+            "referral_source",
             "organization_name",
         ]
 
