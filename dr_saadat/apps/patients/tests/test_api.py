@@ -1,10 +1,15 @@
 """Patient identity, search, pagination, audit and medical privacy tests."""
 
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+
 import pytest
 from django.contrib.auth import get_user_model
+from django.db import close_old_connections, connection, connections
 from rest_framework.test import APIClient
 
 from dr_saadat.apps.identity.models import IdentityProfile, PermissionCode, Role
+from dr_saadat.apps.patients.application.patient_numbers import create_patient
 from dr_saadat.apps.patients.models import Patient, PatientAllergy
 
 User = get_user_model()
@@ -325,3 +330,67 @@ def test_patient_options_can_be_created_updated_and_deactivated() -> None:
 @pytest.mark.django_db
 def test_anonymous_patient_api_request_is_rejected() -> None:
     assert APIClient().get("/api/v1/patients/").status_code == 401
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "birth_date",
+    ["1402/13/01", "1402/01/32", "1402/12/30", "1402-1-01"],
+)
+def test_invalid_jalali_birth_date_is_rejected(birth_date: str) -> None:
+    admin = User.objects.create_superuser(
+        username="patient-invalid-date-admin",
+        password="Strong-test-password-123",
+    )
+    client = APIClient()
+    client.force_authenticate(user=admin)
+
+    response = client.post(
+        "/api/v1/patients/",
+        {
+            "alternate_identifier": "INVALID-DATE-1",
+            "first_name": "Test",
+            "last_name": "Patient",
+            "birth_date_jalali": birth_date,
+        },
+        format="json",
+    )
+
+    assert response.status_code == 400
+    assert "birth_date_jalali" in response.data["error"]["details"][0]["field"]
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.skipif(
+    connection.vendor != "postgresql",
+    reason="Row-lock concurrency guarantees are verified on PostgreSQL.",
+)
+def test_concurrent_patient_creation_allocates_unique_file_numbers() -> None:
+    admin = User.objects.create_user(
+        username="patient-concurrency-admin",
+        password="Strong-test-password-123",
+    )
+    barrier = Barrier(2)
+
+    def create_one(index: int) -> str:
+        close_old_connections()
+        try:
+            actor = User.objects.get(pk=admin.pk)
+            barrier.wait(timeout=10)
+            patient = create_patient(
+                actor=actor,
+                values={
+                    "alternate_identifier": f"CONCURRENT-{index}",
+                    "first_name": "Concurrent",
+                    "last_name": "Patient",
+                },
+            )
+            return patient.file_number
+        finally:
+            connections.close_all()
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        file_numbers = list(executor.map(create_one, (1, 2)))
+
+    assert sorted(file_numbers) == ["00000001", "00000002"]
+    assert Patient.objects.filter(file_number__in=file_numbers).count() == 2
