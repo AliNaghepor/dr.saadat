@@ -1,12 +1,13 @@
 """Permission-checked APIs for doctor schedules and appointment policy."""
 
 from collections.abc import Sequence
-from typing import Any
+from typing import Any, cast
 from uuid import UUID
 
 from django.db import transaction
 from django.http import Http404
 from drf_spectacular.utils import extend_schema
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import BasePermission, IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -27,6 +28,12 @@ from dr_saadat.apps.appointments.models import (
 )
 from dr_saadat.apps.audit.application.record import record_event
 from dr_saadat.apps.workforce.application.doctors import get_doctor_summary, lock_doctor
+
+
+def _authenticated_actor(request: Request) -> Any:
+    if not request.user.is_authenticated:
+        raise PermissionDenied
+    return cast(Any, request.user)
 
 
 def _time_value(value: Any) -> str | None:
@@ -75,7 +82,7 @@ class HasSchedulePermission(BasePermission):
 
     def has_permission(self, request: Request, view: APIView) -> bool:
         required = getattr(view, "required_permission", "")
-        return bool(required) and request.user.has_perm(required)
+        return bool(required) and _authenticated_actor(request).has_perm(required)
 
 
 class DoctorWeeklyScheduleView(APIView):
@@ -116,12 +123,12 @@ class DoctorWeeklyScheduleView(APIView):
         DoctorWeeklySchedule.objects.filter(doctor_id=doctor_id).delete()
         DoctorWeeklySchedule.objects.bulk_create(
             [
-                DoctorWeeklySchedule(doctor_id=doctor_id, updated_by=request.user, **day)
+                DoctorWeeklySchedule(doctor_id=doctor_id, updated_by=_authenticated_actor(request), **day)
                 for day in days
             ]
         )
         record_event(
-            actor=request.user,
+            actor=_authenticated_actor(request),
             action="appointments.schedule.weekly_replaced",
             module="appointments",
             object_type="doctor_schedule",
@@ -178,17 +185,17 @@ class DoctorScheduleExceptionListCreateView(APIView):
             exception_date=values["exception_date"],
             defaults={
                 **values,
-                "created_by": request.user,
-                "updated_by": request.user,
+                "created_by": _authenticated_actor(request),
+                "updated_by": _authenticated_actor(request),
             },
         )
         if not created:
             for field, value in values.items():
                 setattr(exception, field, value)
-            exception.updated_by = request.user
+            exception.updated_by = _authenticated_actor(request)
             exception.save()
         record_event(
-            actor=request.user,
+            actor=_authenticated_actor(request),
             action="appointments.schedule.exception_saved",
             module="appointments",
             object_type="doctor_schedule_exception",
@@ -224,7 +231,7 @@ class DoctorScheduleExceptionDeleteView(APIView):
         exception_date = exception.exception_date.isoformat()
         exception.delete()
         record_event(
-            actor=request.user,
+            actor=_authenticated_actor(request),
             action="appointments.schedule.exception_deleted",
             module="appointments",
             object_type="doctor_schedule_exception",
@@ -279,17 +286,17 @@ class AppointmentSchedulingPolicyView(APIView):
                 "allow_outside_working_hours": False,
                 "allow_on_non_working_days": False,
                 "default_duration_minutes": 1,
-                "updated_by": request.user,
+                "updated_by": _authenticated_actor(request),
             },
         )
         policy = AppointmentSchedulingPolicy.objects.select_for_update().get(pk=1)
         before_data = _policy_data(policy)
         for field, value in serializer.validated_data.items():
             setattr(policy, field, value)
-        policy.updated_by = request.user
+        policy.updated_by = _authenticated_actor(request)
         policy.save()
         record_event(
-            actor=request.user,
+            actor=_authenticated_actor(request),
             action="appointments.schedule.policy_updated",
             module="appointments",
             object_type="appointment_scheduling_policy",
