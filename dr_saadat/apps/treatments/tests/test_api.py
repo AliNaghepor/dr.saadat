@@ -396,9 +396,11 @@ def test_treatment_item_requires_active_doctor_and_active_assistant() -> None:
         payload(inactive_doctor, None),
         format="json",
     )
+    missing_user_id = User.objects.order_by("-pk").values_list("pk", flat=True).first() + 1
+    assert not User.objects.filter(pk=missing_user_id).exists()
     missing_assistant = client.post(
         f"/api/v1/treatments/sessions/{session['id']}/items/",
-        payload(active_doctor, User.objects.count() + 100),
+        payload(active_doctor, missing_user_id),
         format="json",
     )
     valid = client.post(
