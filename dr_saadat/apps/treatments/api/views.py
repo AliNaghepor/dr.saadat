@@ -5,6 +5,7 @@ from datetime import date
 from typing import Any
 from uuid import UUID
 
+from django.db import transaction
 from django.http import Http404
 from django.utils import timezone
 from drf_spectacular.utils import extend_schema
@@ -35,6 +36,7 @@ from dr_saadat.apps.treatments.api.serializers import (
     TreatmentItemUpdateSerializer,
     TreatmentSessionCreateSerializer,
     TreatmentSessionHistorySerializer,
+    TreatmentSessionPageSerializer,
     TreatmentSessionReadSerializer,
     TreatmentSessionUpdateSerializer,
 )
@@ -122,7 +124,7 @@ class TreatmentSessionListCreateView(APIView):
 
     @extend_schema(
         operation_id="treatments_list_sessions",
-        responses={200: TreatmentSessionReadSerializer(many=True)},
+        responses=TreatmentSessionPageSerializer,
     )
     def get(self, request: Request) -> Response:
         _require_patient_read(request)
@@ -463,6 +465,7 @@ class PatientToothStatusView(APIView):
         request=PatientToothStatusUpdateSerializer,
         responses=PatientToothStatusReadSerializer,
     )
+    @transaction.atomic
     def patch(self, request: Request, patient_id: UUID, fdi_code: str) -> Response:
         _require_patient_read(request)
         if not is_visible_patient(patient_id):
@@ -472,18 +475,6 @@ class PatientToothStatusView(APIView):
         serializer = PatientToothStatusUpdateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         values = serializer.validated_data
-        existing = PatientToothStatus.objects.select_related("tooth").filter(
-            patient_id=patient_id, tooth__fdi_code=fdi_code
-        ).first()
-        before = (
-            {
-                "status": existing.status,
-                "recorded_on": existing.recorded_on.isoformat(),
-                "note": existing.note,
-            }
-            if existing is not None
-            else None
-        )
         try:
             record = update_patient_tooth_status(
                 patient_id=patient_id,
@@ -495,18 +486,18 @@ class PatientToothStatusView(APIView):
             )
         except TreatmentReferenceUnavailable as exc:
             raise ValidationError(str(exc)) from exc
-        after = {
-            "status": record.status,
-            "recorded_on": record.recorded_on.isoformat(),
-            "note": record.note,
-        }
+        history_entry = PatientToothStatusHistory.objects.filter(
+            patient_id=patient_id, tooth=record.tooth
+        ).order_by("-changed_at", "-id").first()
+        if history_entry is None:
+            raise RuntimeError("Patient tooth status history was not recorded.")
         record_event(
             actor=request.user,
             action="treatments.patient_tooth_status.updated",
             object_type="patient_tooth_status",
             object_id=str(record.pk),
-            before_data=before,
-            after_data=after,
+            before_data=history_entry.before_data,
+            after_data=history_entry.after_data,
         )
         return Response(PatientToothStatusReadSerializer(record).data)
 
