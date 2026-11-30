@@ -221,6 +221,11 @@ class TreatmentSessionDetailView(APIView):
         session = _get_session(session_id, request.user)
         serializer = TreatmentSessionUpdateSerializer(data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
+        if (
+            serializer.validated_data.get("status") == TreatmentSession.Status.COMPLETED
+            and not request.user.has_perm("treatments.approve")
+        ):
+            raise PermissionDenied("You do not have permission to approve treatment sessions.")
         before = _session_audit_data(session)
         try:
             updated = update_treatment_session(
@@ -319,6 +324,11 @@ class TreatmentItemDetailView(APIView):
             instance=item, data=request.data, partial=True
         )
         serializer.is_valid(raise_exception=True)
+        if (
+            serializer.validated_data.get("status") == TreatmentItem.Status.COMPLETED
+            and not request.user.has_perm("treatments.approve")
+        ):
+            raise PermissionDenied("You do not have permission to approve treatment items.")
         before = _item_audit_data(item)
         try:
             updated = update_treatment_item(
