@@ -5,9 +5,10 @@ from typing import Any
 
 from django.contrib.auth import get_user_model
 from django.core.validators import RegexValidator
-from dr_saadat.apps.identity.models import PermissionCode, Role
 from rest_framework import serializers
 from rest_framework.validators import UniqueValidator
+
+from dr_saadat.apps.identity.models import PermissionCode, Role
 
 User = get_user_model()
 
