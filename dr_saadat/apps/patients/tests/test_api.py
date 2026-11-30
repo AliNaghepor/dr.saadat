@@ -467,3 +467,71 @@ def test_medical_write_rejects_unknown_top_level_and_nested_fields() -> None:
     assert top_level.status_code == 400
     assert nested.status_code == 400
     assert PatientAllergy.objects.filter(patient=patient).count() == 0
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("method", "suffix", "payload"),
+    [
+        ("get", "", None),
+        ("patch", "", {"first_name": "Unauthorized change"}),
+        ("get", "medical/", None),
+        ("put", "medical/", {"has_opg": True}),
+        ("get", "organization-history/", None),
+        ("get", "primary-doctor-history/", None),
+    ],
+)
+def test_archived_patient_is_hidden_from_users_without_archive_permission(
+    method: str, suffix: str, payload: dict[str, object] | None
+) -> None:
+    admin = User.objects.create_superuser(
+        username="archived-patient-owner", password="Strong-test-password-123"
+    )
+    patient = Patient.objects.create(
+        file_number="00000001",
+        alternate_identifier="ARCHIVED-ACCESS-1",
+        first_name="Archived",
+        last_name="Patient",
+        is_archived=True,
+        created_by=admin,
+        updated_by=admin,
+    )
+    client = _client_with_permissions(
+        "patients.read",
+        "patients.update",
+        "clinical.confidential.read",
+        "doctors.read",
+    )
+
+    url = f"/api/v1/patients/{patient.pk}/{suffix}"
+    if method == "get":
+        response = client.get(url)
+    else:
+        response = getattr(client, method)(url, payload, format="json")
+
+    assert response.status_code == 404
+    patient.refresh_from_db()
+    assert patient.first_name == "Archived"
+    assert patient.has_opg is False
+
+
+@pytest.mark.django_db
+def test_archived_patient_is_visible_to_user_with_archive_permission() -> None:
+    admin = User.objects.create_superuser(
+        username="archived-patient-owner-2", password="Strong-test-password-123"
+    )
+    patient = Patient.objects.create(
+        file_number="00000001",
+        alternate_identifier="ARCHIVED-ACCESS-2",
+        first_name="Archived",
+        last_name="Patient",
+        is_archived=True,
+        created_by=admin,
+        updated_by=admin,
+    )
+    client = _client_with_permissions("patients.read", "patients.archive")
+
+    response = client.get(f"/api/v1/patients/{patient.pk}/")
+
+    assert response.status_code == 200
+    assert response.data["id"] == str(patient.pk)
