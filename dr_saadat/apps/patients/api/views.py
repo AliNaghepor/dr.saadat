@@ -19,10 +19,10 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from dr_saadat.apps.audit.application.record import record_event
-from dr_saadat.apps.organizations.application.assign_patient_organization import synchronize_patient_organization
-from dr_saadat.apps.organizations.models import PatientOrganizationHistory
 from dr_saadat.apps.core.api.exceptions import Conflict
 from dr_saadat.apps.core.api.pagination import BoundedPageNumberPagination
+from dr_saadat.apps.organizations.application.assign_patient_organization import synchronize_patient_organization
+from dr_saadat.apps.organizations.models import PatientOrganizationHistory
 from dr_saadat.apps.patients.api.permissions import HasPatientPermissions
 from dr_saadat.apps.patients.api.serializers import (
     PatientAllergyReadSerializer,

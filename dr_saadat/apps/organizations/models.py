@@ -23,7 +23,7 @@ class Organization(models.Model):
         ]
         indexes = [models.Index(fields=("is_active", "name"), name="org_active_name_idx")]
 
-    def __str__(self):
+    def __str__(self) -> str:
         return self.name
 
 class PatientOrganizationHistory(models.Model):

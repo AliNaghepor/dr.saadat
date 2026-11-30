@@ -27,6 +27,7 @@ from dr_saadat.apps.patients.models import (
 class PatientReadSerializer(serializers.ModelSerializer):
     organization_id = serializers.IntegerField(read_only=True)
     organization_name = serializers.CharField(source="organization.name", read_only=True, allow_null=True)
+
     class Meta:
         model = Patient
         fields = [
@@ -48,7 +49,7 @@ class PatientReadSerializer(serializers.ModelSerializer):
             "marital_status",
             "referral_source",
             "organization_id",
-            "organization_id",
+            "organization_name",
             "is_archived",
             "created_at",
             "updated_at",
@@ -57,7 +58,7 @@ class PatientReadSerializer(serializers.ModelSerializer):
 
 
 class PatientWriteSerializer(serializers.ModelSerializer):
-    organization_id = serializers.PrimaryKeyRelatedField(source="organization", queryset=Organization.objects.filter(is_active=True), required=False, allow_null=True)
+    organization_id = serializers.PrimaryKeyRelatedField(\n        source="organization",\n        queryset=Organization.objects.filter(is_active=True),\n        required=False,\n        allow_null=True,\n    )
     _birth_date: date | None = None
     birth_date_jalali = serializers.CharField(required=False, allow_blank=True, max_length=10)
 
@@ -78,7 +79,7 @@ class PatientWriteSerializer(serializers.ModelSerializer):
             "education",
             "marital_status",
             "referral_source",
-            "organization_name",
+            "organization_id",
         ]
 
     def validate_birth_date_jalali(self, value: str) -> str:

@@ -1,4 +1,4 @@
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Count, Q
 from django.http import Http404
 from drf_spectacular.utils import extend_schema
@@ -8,7 +8,9 @@ from rest_framework.permissions import BasePermission, IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
+
 from dr_saadat.apps.audit.application.record import record_event
+from dr_saadat.apps.core.api.exceptions import Conflict
 from dr_saadat.apps.core.api.pagination import BoundedPageNumberPagination
 from dr_saadat.apps.organizations.api.serializers import OrganizationSerializer
 from dr_saadat.apps.organizations.models import Organization
@@ -45,7 +47,7 @@ class OrganizationListCreateView(APIView):
     def post(self, request: Request) -> Response:
         serializer = OrganizationSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        obj = serializer.save(created_by=request.user, updated_by=request.user)
+        try:\n            with transaction.atomic():\n                obj = serializer.save(created_by=request.user, updated_by=request.user)\n        except IntegrityError as exc:\n            raise Conflict("An organization with this name or code already exists.") from exc
         record_event(actor=request.user, action="organizations.organization.created", module="organizations", object_type="organization", object_id=str(obj.pk), after_data={"code": obj.code}, request=request._request)
         return Response(OrganizationSerializer(obj).data, status=status.HTTP_201_CREATED)
 
@@ -54,7 +56,7 @@ class OrganizationDetailView(APIView):
     serializer_class = OrganizationSerializer
 
     @staticmethod
-    def _get(pk):
+    def _get(pk: int) -> Organization:
         try:
             return Organization.objects.annotate(patient_count=Count("patients")).get(pk=pk)
         except Organization.DoesNotExist as exc:
@@ -74,7 +76,7 @@ class OrganizationDetailView(APIView):
         serializer = OrganizationSerializer(obj, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         changed = sorted(serializer.validated_data)
-        obj = serializer.save(updated_by=request.user)
+        try:\n            with transaction.atomic():\n                obj = serializer.save(updated_by=request.user)\n        except Exception as exc:\n            if exc.__class__.__name__ != "IntegrityError":\n                raise\n            raise Conflict("An organization with this name or code already exists.") from exc
         if changed:
             record_event(actor=request.user, action="organizations.organization.updated", module="organizations", object_type="organization", object_id=str(obj.pk), before_data=before, after_data={"changed_fields": changed, "is_active": obj.is_active}, request=request._request)
         return Response(OrganizationSerializer(self._get(obj.pk)).data)

@@ -1,6 +1,8 @@
 from typing import Any
+
 from django.db import transaction
 from django.utils import timezone
+
 from dr_saadat.apps.organizations.models import PatientOrganizationHistory
 
 @transaction.atomic
