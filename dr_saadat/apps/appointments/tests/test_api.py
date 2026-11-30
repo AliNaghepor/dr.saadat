@@ -629,11 +629,9 @@ def test_scheduling_policy_controls_default_duration_and_closed_day_override() -
         format="json",
     )
     assert policy.status_code == 200
-    created = client.post(
-        "/api/v1/appointments/",
-        _payload(doctor, patient, start_time="10:00:00"),
-        format="json",
-    )
+    payload = _payload(doctor, patient, start_time="10:00:00")
+    payload.pop("duration_minutes")
+    created = client.post("/api/v1/appointments/", payload, format="json")
     assert created.status_code == 201
     assert created.data["duration_minutes"] == 45
     assert AppointmentSchedulingPolicy.objects.get(pk=1).default_duration_minutes == 45
