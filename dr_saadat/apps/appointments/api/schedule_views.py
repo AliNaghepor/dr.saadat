@@ -190,15 +190,16 @@ class AppointmentSchedulingPolicyView(APIView):
     def patch(self, request: Request) -> Response:
         serializer = AppointmentSchedulingPolicySerializer(data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
-        policy = AppointmentSchedulingPolicy.objects.filter(pk=1).first()
-        if policy is None:
-            policy = AppointmentSchedulingPolicy(
-                pk=1,
-                allow_outside_working_hours=False,
-                allow_on_non_working_days=False,
-                default_duration_minutes=1,
-                updated_by=request.user,
-            )
+        AppointmentSchedulingPolicy.objects.get_or_create(
+            pk=1,
+            defaults={
+                "allow_outside_working_hours": False,
+                "allow_on_non_working_days": False,
+                "default_duration_minutes": 1,
+                "updated_by": request.user,
+            },
+        )
+        policy = AppointmentSchedulingPolicy.objects.select_for_update().get(pk=1)
         for field, value in serializer.validated_data.items():
             setattr(policy, field, value)
         policy.updated_by = request.user
