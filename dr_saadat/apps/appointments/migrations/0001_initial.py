@@ -42,9 +42,7 @@ class Migration(migrations.Migration):
             ],
             options={
                 "constraints": [
-                    models.CheckConstraint(
-                        condition=models.Q(("id", 1)), name="appt_seq_singleton"
-                    )
+                    models.CheckConstraint(condition=models.Q(("id", 1)), name="appt_seq_singleton")
                 ]
             },
         ),
@@ -57,7 +55,10 @@ class Migration(migrations.Migration):
                         default=uuid.uuid4, editable=False, primary_key=True, serialize=False
                     ),
                 ),
-                ("appointment_number", models.CharField(editable=False, max_length=10, unique=True)),
+                (
+                    "appointment_number",
+                    models.CharField(editable=False, max_length=10, unique=True),
+                ),
                 ("patient_id", models.UUIDField(blank=True, db_index=True, null=True)),
                 ("temporary_patient_info", models.JSONField(blank=True, default=dict)),
                 ("doctor_id", models.UUIDField(db_index=True)),
@@ -161,7 +162,10 @@ class Migration(migrations.Migration):
                 (
                     "change_type",
                     models.CharField(
-                        choices=[("status", "Appointment status"), ("followup", "Follow-up status")],
+                        choices=[
+                            ("status", "Appointment status"),
+                            ("followup", "Follow-up status"),
+                        ],
                         max_length=16,
                     ),
                 ),

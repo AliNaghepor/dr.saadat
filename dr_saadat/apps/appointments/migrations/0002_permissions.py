@@ -2,7 +2,6 @@ from typing import Any
 
 from django.db import migrations
 
-
 PERMISSIONS = [
     ("appointments.read", "Can read appointments"),
     ("appointments.create", "Can create appointments"),

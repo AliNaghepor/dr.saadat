@@ -71,10 +71,7 @@ class Appointment(models.Model):
             models.CheckConstraint(
                 condition=(
                     models.Q(patient_id__isnull=False, temporary_patient_info={})
-                    | (
-                        models.Q(patient_id__isnull=True)
-                        & ~models.Q(temporary_patient_info={})
-                    )
+                    | (models.Q(patient_id__isnull=True) & ~models.Q(temporary_patient_info={}))
                 ),
                 name="appt_exactly_one_patient_source",
             ),
@@ -96,9 +93,7 @@ class AppointmentHistory(models.Model):
         STATUS = "status", "Appointment status"
         FOLLOWUP = "followup", "Follow-up status"
 
-    appointment = models.ForeignKey(
-        Appointment, on_delete=models.PROTECT, related_name="history"
-    )
+    appointment = models.ForeignKey(Appointment, on_delete=models.PROTECT, related_name="history")
     change_type = models.CharField(max_length=16, choices=ChangeType.choices)
     old_value = models.CharField(max_length=24, blank=True)
     new_value = models.CharField(max_length=24)
