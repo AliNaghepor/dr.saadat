@@ -427,18 +427,26 @@ class RoleDetailView(APIView):
         serializer.is_valid(raise_exception=True)
         values = dict(serializer.validated_data)
         permission_ids = values.pop("permission_ids", None)
+        will_be_active = values.get("is_active", role.is_active)
+        if will_be_active and (not role.is_active or permission_ids is not None):
+            effective_permission_ids = (
+                permission_ids
+                if permission_ids is not None
+                else role.permissions.values_list("pk", flat=True)
+            )
+            requested_codes = set(
+                PermissionCode.objects.filter(
+                    pk__in=effective_permission_ids,
+                    is_active=True,
+                ).values_list("code", flat=True)
+            )
+            _ensure_permission_delegation(request.user, requested_codes)
+
         for field, value in values.items():
             setattr(role, field, value)
         if values:
             role.save(update_fields=list(values))
         if permission_ids is not None:
-            requested_codes = set(
-                PermissionCode.objects.filter(
-                    pk__in=permission_ids,
-                    is_active=True,
-                ).values_list("code", flat=True)
-            )
-            _ensure_permission_delegation(request.user, requested_codes)
             role.permissions.set(permission_ids)
         record_event(
             actor=request.user,
