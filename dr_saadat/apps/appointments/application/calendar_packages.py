@@ -20,6 +20,8 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 from persiantools.jdatetime import JalaliDate
 
+from dr_saadat.apps.appointments.application.calendar_locks import lock_calendar_year
+
 from dr_saadat.apps.appointments.models import CalendarDay, CalendarPackage
 
 MAX_PACKAGE_BYTES = 5 * 1024 * 1024
@@ -281,6 +283,7 @@ def install_calendar_package(
         days_bytes, year=year, expected_count=manifest["day_count"],
         expected_events=manifest["event_count"],
     )
+    lock_calendar_year(year)
     existing = CalendarPackage.objects.select_for_update().filter(calendar_year=year)
     active = existing.filter(is_active=True).first()
     before = (
