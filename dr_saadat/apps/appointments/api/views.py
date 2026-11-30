@@ -31,7 +31,8 @@ from dr_saadat.apps.appointments.application.commands import (
     create_appointment,
     update_appointment,
 )
-from dr_saadat.apps.appointments.models import Appointment\nfrom dr_saadat.apps.appointments.application.schedule_rules import AppointmentScheduleConflict
+from dr_saadat.apps.appointments.application.schedule_rules import AppointmentScheduleConflict
+from dr_saadat.apps.appointments.models import Appointment
 from dr_saadat.apps.audit.application.record import record_event
 from dr_saadat.apps.core.api.exceptions import Conflict
 from dr_saadat.apps.core.api.pagination import BoundedPageNumberPagination
