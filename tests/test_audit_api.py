@@ -39,9 +39,7 @@ def test_login_and_logout_are_audited() -> None:
     ).exists()
 
     csrf = client.get("/api/v1/auth/csrf/").data["csrf_token"]
-    logout_response = client.post(
-        "/api/v1/auth/logout/", {}, format="json", HTTP_X_CSRFTOKEN=csrf
-    )
+    logout_response = client.post("/api/v1/auth/logout/", {}, format="json", HTTP_X_CSRFTOKEN=csrf)
     assert logout_response.status_code == 204
     assert AuditEvent.objects.filter(actor=user, action="identity.logout").exists()
 
@@ -79,9 +77,7 @@ def test_user_creation_and_lock_are_audited_without_password_data() -> None:
     assert created.status_code == 201
     target = User.objects.get(username="audited_staff")
 
-    locked = admin_client.post(
-        f"/api/v1/admin/identity/users/{target.pk}/lock/", {}, format="json"
-    )
+    locked = admin_client.post(f"/api/v1/admin/identity/users/{target.pk}/lock/", {}, format="json")
     assert locked.status_code == 200
 
     create_event = AuditEvent.objects.get(action="identity.user.created", object_id=str(target.pk))
