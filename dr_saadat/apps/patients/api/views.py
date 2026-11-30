@@ -12,7 +12,7 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.exceptions import ValidationError
-from rest_framework.permissions import BasePermission, IsAuthenticated
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -133,7 +133,7 @@ class PatientDetailView(APIView):
                 serializer.is_valid(raise_exception=True)
                 request_fields = request.data.keys() if isinstance(request.data, dict) else ()
                 changed_fields = sorted(set(request_fields) & set(serializer.fields.keys()))
-                patient = serializer.save(updated_by=request.user)
+                patient = serializer.save(updated_by=cast(Any, request.user))
                 if changed_fields:
                     record_event(
                         actor=request.user,
@@ -161,7 +161,7 @@ class PatientArchiveView(APIView):
             raise Http404
         if not patient.is_archived:
             patient.is_archived = True
-            patient.updated_by = request.user
+            patient.updated_by = cast(Any, request.user)
             patient.save(update_fields=["is_archived", "updated_by", "updated_at"])
             record_event(
                 actor=request.user,
@@ -233,7 +233,7 @@ class PatientMedicalView(APIView):
         if "conditions" in values:
             PatientCondition.objects.filter(patient=patient, is_active=True).update(is_active=False, updated_at=timezone.now())
             for item in values["conditions"]:
-                PatientCondition.objects.create(patient=patient, created_by=request.user, **item)
+                PatientCondition.objects.create(patient=patient, created_by=cast(Any, request.user), **item)
             counts["conditions"] = len(values["conditions"])
 
         if "medications" in values:
