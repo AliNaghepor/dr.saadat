@@ -26,7 +26,10 @@ class OrganizationListCreateView(APIView):
     permission_classes = [IsAuthenticated, HasOrganizationPermission]
     serializer_class = OrganizationSerializer
 
-    @extend_schema(operation_id="organizations_list", responses=OrganizationSerializer(many=True))
+    @extend_schema(
+        operation_id="organizations_list",
+        responses=OrganizationSerializer(many=True),
+    )
     def get(self, request: Request) -> Response:
         unknown = set(request.query_params) - {"q", "page", "page_size", "include_inactive"}
         if unknown:
@@ -91,7 +94,10 @@ class OrganizationDetailView(APIView):
         except Organization.DoesNotExist as exc:
             raise Http404 from exc
 
-    @extend_schema(operation_id="organizations_retrieve", responses=OrganizationSerializer)
+    @extend_schema(
+        operation_id="organizations_retrieve",
+        responses=OrganizationSerializer,
+    )
     def get(self, request: Request, organization_id: int) -> Response:
         return Response(OrganizationSerializer(self._get(organization_id)).data)
 

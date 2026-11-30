@@ -367,15 +367,19 @@ class PatientOrganizationHistoryView(APIView):
     @extend_schema(operation_id="patient_organization_history")
     def get(self, request: Request, patient_id: UUID) -> Response:
         _get_patient(patient_id)
-        rows = PatientOrganizationHistory.objects.filter(patient_id=patient_id).select_related("organization")
-        return Response([
-            {
-                "id": row.pk,
-                "organization_id": row.organization_id,
-                "organization_name": row.organization.name,
-                "assigned_at": row.assigned_at,
-                "ended_at": row.ended_at,
-                "changed_by_id": row.changed_by_id,
-            }
-            for row in rows
-        ])
+        rows = PatientOrganizationHistory.objects.filter(patient_id=patient_id).select_related(
+            "organization"
+        )
+        return Response(
+            [
+                {
+                    "id": row.pk,
+                    "organization_id": row.organization_id,
+                    "organization_name": row.organization.name,
+                    "assigned_at": row.assigned_at,
+                    "ended_at": row.ended_at,
+                    "changed_by_id": row.changed_by_id,
+                }
+                for row in rows
+            ]
+        )
