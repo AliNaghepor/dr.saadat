@@ -20,8 +20,13 @@ from dr_saadat.apps.identity.api.management_serializers import (
     RoleAssignmentSerializer,
     RoleCreateSerializer,
     RoleUpdateSerializer,
+    UserAdminPageSerializer,
+    UserAdminSerializer,
     UserCreateSerializer,
     UserUpdateSerializer,
+    RoleAdminPageSerializer,
+    RoleAdminSerializer,
+    PermissionCatalogItemSerializer,
 )
 from dr_saadat.apps.identity.models import IdentityProfile, PermissionCode, Role
 
@@ -107,7 +112,11 @@ class UserListCreateView(APIView):
     permission_classes = [IsAuthenticated, HasClinicPermission]
     required_permission = "users.manage"
 
-    @extend_schema(operation_id="identity_admin_users_list", tags=["Identity administration"])
+    @extend_schema(
+        operation_id="identity_admin_users_list",
+        tags=["Identity administration"],
+        responses=UserAdminPageSerializer,
+    )
     def get(self, request: Request) -> Response:
         queryset = User.objects.prefetch_related("identity_profile__roles").order_by(
             "username", "pk"
@@ -116,7 +125,12 @@ class UserListCreateView(APIView):
         page = paginator.paginate_queryset(queryset, request, view=self) or []
         return paginator.get_paginated_response([_user_payload(user) for user in page])
 
-    @extend_schema(operation_id="identity_admin_users_create", tags=["Identity administration"])
+    @extend_schema(
+        operation_id="identity_admin_users_create",
+        tags=["Identity administration"],
+        request=UserCreateSerializer,
+        responses={201: UserAdminSerializer},
+    )
     @transaction.atomic
     def post(self, request: Request) -> Response:
         serializer = UserCreateSerializer(data=request.data)
@@ -133,11 +147,20 @@ class UserDetailView(APIView):
     permission_classes = [IsAuthenticated, HasClinicPermission]
     required_permission = "users.manage"
 
-    @extend_schema(operation_id="identity_admin_user_detail", tags=["Identity administration"])
+    @extend_schema(
+        operation_id="identity_admin_user_detail",
+        tags=["Identity administration"],
+        responses=UserAdminSerializer,
+    )
     def get(self, request: Request, user_id: int) -> Response:
         return Response(_user_payload(_get_managed_user(user_id)))
 
-    @extend_schema(operation_id="identity_admin_user_update", tags=["Identity administration"])
+    @extend_schema(
+        operation_id="identity_admin_user_update",
+        tags=["Identity administration"],
+        request=UserUpdateSerializer,
+        responses=UserAdminSerializer,
+    )
     def patch(self, request: Request, user_id: int) -> Response:
         user = _get_managed_user(user_id)
         serializer = UserUpdateSerializer(data=request.data, partial=True)
@@ -154,7 +177,10 @@ class UserRoleAssignmentView(APIView):
     required_permission = "roles.manage"
 
     @extend_schema(
-        operation_id="identity_admin_user_roles_replace", tags=["Identity administration"]
+        operation_id="identity_admin_user_roles_replace",
+        tags=["Identity administration"],
+        request=RoleAssignmentSerializer,
+        responses=UserAdminSerializer,
     )
     @transaction.atomic
     def put(self, request: Request, user_id: int) -> Response:
@@ -185,7 +211,10 @@ class UserPasswordResetView(APIView):
     required_permission = "users.manage"
 
     @extend_schema(
-        operation_id="identity_admin_user_password_reset", tags=["Identity administration"]
+        operation_id="identity_admin_user_password_reset",
+        tags=["Identity administration"],
+        request=PasswordResetSerializer,
+        responses={204: None},
     )
     def post(self, request: Request, user_id: int) -> Response:
         user = _get_managed_user(user_id)
@@ -199,7 +228,11 @@ class UserStatusView(APIView):
     permission_classes = [IsAuthenticated, HasClinicPermission]
     required_permission = "users.manage"
 
-    @extend_schema(operation_id="identity_admin_user_status", tags=["Identity administration"])
+    @extend_schema(
+        operation_id="identity_admin_user_status",
+        tags=["Identity administration"],
+        responses=UserAdminSerializer,
+    )
     @transaction.atomic
     def post(self, request: Request, user_id: int, action: str) -> Response:
         user = _get_managed_user(user_id)
@@ -231,7 +264,11 @@ class RoleListCreateView(APIView):
     permission_classes = [IsAuthenticated, HasClinicPermission]
     required_permission = "roles.manage"
 
-    @extend_schema(operation_id="identity_admin_roles_list", tags=["Identity administration"])
+    @extend_schema(
+        operation_id="identity_admin_roles_list",
+        tags=["Identity administration"],
+        responses=RoleAdminPageSerializer,
+    )
     def get(self, request: Request) -> Response:
         queryset = Role.objects.prefetch_related("permissions").order_by("code", "pk")
         paginator = BoundedPageNumberPagination()
@@ -252,7 +289,12 @@ class RoleListCreateView(APIView):
         ]
         return paginator.get_paginated_response(data)
 
-    @extend_schema(operation_id="identity_admin_roles_create", tags=["Identity administration"])
+    @extend_schema(
+        operation_id="identity_admin_roles_create",
+        tags=["Identity administration"],
+        request=RoleCreateSerializer,
+        responses={201: RoleAdminSerializer},
+    )
     @transaction.atomic
     def post(self, request: Request) -> Response:
         serializer = RoleCreateSerializer(data=request.data)
@@ -296,11 +338,20 @@ class RoleDetailView(APIView):
         except Role.DoesNotExist as exc:
             raise Http404 from exc
 
-    @extend_schema(operation_id="identity_admin_role_detail", tags=["Identity administration"])
+    @extend_schema(
+        operation_id="identity_admin_role_detail",
+        tags=["Identity administration"],
+        responses=RoleAdminSerializer,
+    )
     def get(self, request: Request, role_id: int) -> Response:
         return Response(RoleListCreateView._payload(self._get_role(role_id)))
 
-    @extend_schema(operation_id="identity_admin_role_update", tags=["Identity administration"])
+    @extend_schema(
+        operation_id="identity_admin_role_update",
+        tags=["Identity administration"],
+        request=RoleUpdateSerializer,
+        responses=RoleAdminSerializer,
+    )
     @transaction.atomic
     def patch(self, request: Request, role_id: int) -> Response:
         role = self._get_role(role_id)
@@ -329,7 +380,9 @@ class PermissionCatalogView(APIView):
     required_permission = "roles.manage"
 
     @extend_schema(
-        operation_id="identity_admin_permission_catalog", tags=["Identity administration"]
+        operation_id="identity_admin_permission_catalog",
+        tags=["Identity administration"],
+        responses=PermissionCatalogItemSerializer(many=True),
     )
     def get(self, request: Request) -> Response:
         permissions = PermissionCode.objects.filter(is_active=True).order_by("code")
