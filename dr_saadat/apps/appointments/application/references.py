@@ -11,5 +11,9 @@ def appointment_matches_patient(appointment_id: UUID, patient_id: UUID) -> bool:
         pk=appointment_id,
         patient_id=patient_id,
     ).exclude(
-        status__in=[Appointment.Status.CANCELLED, Appointment.Status.RESCHEDULED]
+        status__in=[
+            Appointment.Status.CANCELLED,
+            Appointment.Status.RESCHEDULED,
+            Appointment.Status.NO_SHOW,
+        ]
     ).exists()
