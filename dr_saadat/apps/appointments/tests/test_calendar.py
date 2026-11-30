@@ -23,8 +23,8 @@ from dr_saadat.apps.appointments.models import (
     DoctorScheduleException,
     DoctorWeeklySchedule,
 )
-from dr_saadat.apps.workforce.models import Doctor
 from dr_saadat.apps.audit.models import AuditEvent
+from dr_saadat.apps.workforce.models import Doctor
 
 User = get_user_model()
 
