@@ -262,12 +262,12 @@ class TreatmentItem(models.Model):
             models.Index(fields=("doctor_id", "created_at"), name="trm_item_doctor_created_idx"),
         ]
 
+    def __str__(self) -> str:
+        return self.treatment_name_snapshot
+
     @property
     def is_manual(self) -> bool:
         return self.tariff_id is None
-
-    def __str__(self) -> str:
-        return self.treatment_name_snapshot
 
 class TreatmentItemTooth(models.Model):
 
