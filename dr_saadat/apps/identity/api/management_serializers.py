@@ -84,9 +84,7 @@ class RoleUpdateSerializer(StrictSerializer):
         )
         missing = sorted(set(value) - found)
         if missing:
-            raise serializers.ValidationError(
-                "Every assigned permission must exist and be active."
-            )
+            raise serializers.ValidationError("Every assigned permission must exist and be active.")
         return sorted(set(value))
 
 
