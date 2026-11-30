@@ -77,7 +77,9 @@ def _assert_slot_available(
 
 
 @transaction.atomic
-def create_appointment(*, actor: Any, values: dict[str, Any]) -> Appointment:
+def create_appointment(
+    *, actor: Any, values: dict[str, Any], exclude_appointment_id: UUID | None = None
+) -> Appointment:
     doctor_id = values["doctor_id"]
     patient_id = values.get("patient_id")
     # Lock order is doctor -> patient -> sequence. Every booking for a doctor
@@ -93,6 +95,7 @@ def create_appointment(*, actor: Any, values: dict[str, Any]) -> Appointment:
         start_time=values["start_time"],
         duration_minutes=values["duration_minutes"],
         patient_id=patient_id,
+        exclude_appointment_id=exclude_appointment_id,
     )
     assert_within_doctor_schedule(
         doctor_id=doctor_id,
@@ -139,12 +142,14 @@ def update_appointment(
     snapshot = Appointment.objects.filter(pk=appointment_id).only("doctor_id", "patient_id").first()
     if snapshot is None:
         return None
-    if not lock_doctor(snapshot.doctor_id):
-        raise AppointmentReferenceUnavailable("The appointment doctor no longer exists.")
-    schedule_fields = {"appointment_date", "start_time", "duration_minutes"}
+    target_doctor_id = values.get("doctor_id", snapshot.doctor_id)
+    for doctor_id in sorted({snapshot.doctor_id, target_doctor_id}, key=str):
+        if not lock_doctor(doctor_id):
+            raise AppointmentReferenceUnavailable("The appointment doctor no longer exists.")
+    schedule_fields = {"doctor_id", "appointment_date", "start_time", "duration_minutes"}
     if values.keys() & schedule_fields:
-        if not is_active_doctor(snapshot.doctor_id):
-            raise AppointmentReferenceUnavailable("The appointment doctor is no longer active.")
+        if not is_active_doctor(target_doctor_id):
+            raise AppointmentReferenceUnavailable("The selected doctor is no longer active.")
         if snapshot.patient_id is not None and not lock_active_patient(snapshot.patient_id):
             raise AppointmentReferenceUnavailable("The appointment patient is no longer active.")
     appointment = Appointment.objects.select_for_update().filter(pk=appointment_id).first()
@@ -157,7 +162,7 @@ def update_appointment(
         Appointment.Status.RESCHEDULED,
         Appointment.Status.ATTENDED,
         Appointment.Status.NO_SHOW,
-    } and any(field in values for field in ("appointment_date", "start_time", "duration_minutes")):
+    } and any(field in values for field in ("doctor_id", "appointment_date", "start_time", "duration_minutes")):
         raise AppointmentStateConflict("A closed appointment cannot be rescheduled or edited.")
 
     next_status = values.get("status", appointment.status)
@@ -184,7 +189,7 @@ def update_appointment(
     duration = values.get("duration_minutes", appointment.duration_minutes)
     if any(field in values for field in ("appointment_date", "start_time", "duration_minutes")):
         _assert_slot_available(
-            doctor_id=appointment.doctor_id,
+            doctor_id=target_doctor_id,
             appointment_date=appointment_date,
             start_time=start_time,
             duration_minutes=duration,
@@ -192,13 +197,14 @@ def update_appointment(
             exclude_appointment_id=appointment.pk,
         )
         assert_within_doctor_schedule(
-            doctor_id=appointment.doctor_id,
+            doctor_id=target_doctor_id,
             appointment_date=appointment_date,
             start_time=start_time,
             duration_minutes=duration,
         )
 
     before = {
+        "doctor_id": str(appointment.doctor_id),
         "appointment_date": appointment.appointment_date.isoformat(),
         "start_time": appointment.start_time.isoformat(),
         "duration_minutes": appointment.duration_minutes,
@@ -206,8 +212,10 @@ def update_appointment(
         "followup_status": appointment.followup_status,
     }
     old_status, old_followup = appointment.status, appointment.followup_status
+    followup_note = values.get("followup_note", "")
     for field, value in values.items():
-        setattr(appointment, field, value)
+        if field != "followup_note":
+            setattr(appointment, field, value)
     appointment.updated_by = actor
     appointment.save()
     history = []
@@ -221,7 +229,7 @@ def update_appointment(
                 changed_by=actor,
             )
         )
-    if appointment.followup_status != old_followup:
+    if appointment.followup_status != old_followup or followup_note:
         history.append(
             AppointmentHistory(
                 appointment=appointment,
@@ -229,11 +237,124 @@ def update_appointment(
                 old_value=old_followup,
                 new_value=appointment.followup_status,
                 changed_by=actor,
+                note=followup_note,
             )
         )
     if history:
         AppointmentHistory.objects.bulk_create(history)
     return appointment, before
+
+
+@transaction.atomic
+def link_temporary_patient(
+    *, appointment_id: UUID, patient_id: UUID, actor: Any, note: str = ""
+) -> Appointment | None:
+    snapshot = Appointment.objects.filter(pk=appointment_id).only("doctor_id").first()
+    if snapshot is None:
+        return None
+    if not lock_doctor(snapshot.doctor_id):
+        raise AppointmentReferenceUnavailable("The appointment doctor no longer exists.")
+    if not lock_active_patient(patient_id):
+        raise AppointmentReferenceUnavailable("Select an existing, non-archived patient.")
+    appointment = Appointment.objects.select_for_update().filter(pk=appointment_id).first()
+    if appointment is None:
+        return None
+    if appointment.patient_id is not None or not appointment.temporary_patient_info:
+        raise AppointmentStateConflict("Only an appointment with temporary patient details can be linked.")
+    temporary_snapshot = dict(appointment.temporary_patient_info)
+    _assert_slot_available(
+        doctor_id=appointment.doctor_id,
+        appointment_date=appointment.appointment_date,
+        start_time=appointment.start_time,
+        duration_minutes=appointment.duration_minutes,
+        patient_id=patient_id,
+        exclude_appointment_id=appointment.pk,
+    )
+    appointment.patient_id = patient_id
+    appointment.temporary_patient_info = {}
+    appointment.updated_by = actor
+    appointment.save(
+        update_fields=["patient_id", "temporary_patient_info", "updated_by", "updated_at"]
+    )
+    AppointmentHistory.objects.create(
+        appointment=appointment,
+        change_type=AppointmentHistory.ChangeType.PATIENT_LINK,
+        old_value="temporary",
+        new_value=str(patient_id),
+        temporary_patient_snapshot=temporary_snapshot,
+        changed_by=actor,
+        note=note,
+    )
+    return appointment
+
+
+@transaction.atomic
+def reschedule_appointment(
+    *, appointment_id: UUID, actor: Any, values: dict[str, Any]
+) -> tuple[Appointment, Appointment, dict[str, Any]] | None:
+    snapshot = Appointment.objects.filter(pk=appointment_id).only("doctor_id", "patient_id").first()
+    if snapshot is None:
+        return None
+    target_doctor_id = values.get("doctor_id", snapshot.doctor_id)
+    for doctor_id in sorted({snapshot.doctor_id, target_doctor_id}, key=str):
+        if not lock_doctor(doctor_id):
+            raise AppointmentReferenceUnavailable("The selected doctor no longer exists.")
+    appointment = Appointment.objects.select_for_update().filter(pk=appointment_id).first()
+    if appointment is None:
+        return None
+    if appointment.status not in {Appointment.Status.SCHEDULED, Appointment.Status.CONFIRMED}:
+        raise AppointmentStateConflict("Only scheduled or confirmed appointments can be rescheduled.")
+    if appointment.rescheduled_to_id is not None:
+        raise AppointmentStateConflict("This appointment already has a replacement.")
+    if not is_active_doctor(target_doctor_id):
+        raise AppointmentReferenceUnavailable("Select an existing active doctor.")
+    if appointment.patient_id is not None and not lock_active_patient(appointment.patient_id):
+        raise AppointmentReferenceUnavailable("The appointment patient is no longer active.")
+
+    appointment_date = values["appointment_date"]
+    start_time = values["start_time"]
+    duration = values.get("duration_minutes", appointment.duration_minutes)
+    if (
+        target_doctor_id == appointment.doctor_id
+        and appointment_date == appointment.appointment_date
+        and start_time == appointment.start_time
+        and duration == appointment.duration_minutes
+    ):
+        raise AppointmentStateConflict("The replacement must change the date, time, doctor, or duration.")
+
+    before = {
+        "doctor_id": str(appointment.doctor_id),
+        "appointment_date": appointment.appointment_date.isoformat(),
+        "start_time": appointment.start_time.isoformat(),
+        "duration_minutes": appointment.duration_minutes,
+        "status": appointment.status,
+    }
+    replacement_values: dict[str, Any] = {
+        "patient_id": appointment.patient_id,
+        "temporary_patient_info": dict(appointment.temporary_patient_info),
+        "doctor_id": target_doctor_id,
+        "appointment_date": appointment_date,
+        "start_time": start_time,
+        "duration_minutes": duration,
+        "reason": values.get("reason", appointment.reason),
+    }
+    replacement = create_appointment(
+        actor=actor, values=replacement_values, exclude_appointment_id=appointment.pk
+    )
+    previous_status = appointment.status
+    appointment.status = Appointment.Status.RESCHEDULED
+    appointment.rescheduled_to = replacement
+    appointment.updated_by = actor
+    appointment.save(update_fields=["status", "rescheduled_to", "updated_by", "updated_at"])
+    AppointmentHistory.objects.create(
+        appointment=appointment,
+        change_type=AppointmentHistory.ChangeType.STATUS,
+        old_value=previous_status,
+        new_value=Appointment.Status.RESCHEDULED,
+        changed_by=actor,
+        note=values.get("note", ""),
+    )
+    return appointment, replacement, before
 
 
 @transaction.atomic
