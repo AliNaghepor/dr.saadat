@@ -6,12 +6,12 @@ from uuid import UUID
 
 from django.db import transaction
 
+from dr_saadat.apps.appointments.application.schedule_rules import assert_within_doctor_schedule
 from dr_saadat.apps.appointments.models import (
     Appointment,
     AppointmentHistory,
     AppointmentNumberSequence,
 )
-from dr_saadat.apps.appointments.application.schedule_rules import assert_within_doctor_schedule
 from dr_saadat.apps.patients.application.appointment_references import lock_active_patient
 from dr_saadat.apps.workforce.application.doctors import (
     is_active_doctor,
