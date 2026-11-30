@@ -1,8 +1,10 @@
 """Session-based authentication endpoints for clinic users."""
 
+from typing import Any
+
 from django.contrib.auth import authenticate, login, logout
-from django.utils.decorators import method_decorator
 from django.middleware.csrf import get_token
+from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import csrf_protect, ensure_csrf_cookie
 from drf_spectacular.utils import extend_schema
 from rest_framework.authentication import BaseAuthentication
@@ -22,7 +24,7 @@ from dr_saadat.apps.identity.api.serializers import (
 from dr_saadat.apps.identity.models import IdentityProfile, PermissionCode
 
 
-def _user_permissions(user) -> list[str]:
+def _user_permissions(user: Any) -> list[str]:
     """Return active clinic permission codes effective for this account."""
     active_codes = PermissionCode.objects.filter(is_active=True)
     if user.is_superuser:
@@ -41,7 +43,7 @@ def _user_permissions(user) -> list[str]:
     return list(codes.order_by("code").values_list("code", flat=True).distinct())
 
 
-def _user_payload(user) -> dict[str, object]:
+def _user_payload(user: Any) -> dict[str, object]:
     """Build the deliberately limited public representation of an authenticated user."""
     try:
         profile = user.identity_profile
@@ -62,13 +64,13 @@ def _user_payload(user) -> dict[str, object]:
     }
 
 
+@method_decorator(ensure_csrf_cookie, name="dispatch")
 class CSRFTokenView(APIView):
     """Issue a CSRF cookie and return its masked token for browser clients."""
 
     authentication_classes: list[type[BaseAuthentication]] = []
     permission_classes = [AllowAny]
 
-    @method_decorator(ensure_csrf_cookie)
     @extend_schema(
         operation_id="identity_csrf_token",
         tags=["Identity"],
