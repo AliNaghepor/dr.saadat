@@ -541,12 +541,12 @@ def test_discount_share_rules_and_tariff_snapshots_are_enforced() -> None:
             "note": "Reviewed",
             "discount_amount": "150.00",
             "discount_reason": "Revised discount",
-            "patient_share": "450.00",
         },
         format="json",
     )
     assert edited.status_code == 200
     assert edited.data["treatment_name_snapshot"] == "Crown"
+    assert edited.data["patient_share"] == "450.00"
     history = client.get(f"/api/v1/treatments/sessions/{session['id']}/history/")
     assert history.status_code == 200
     item_history = history.data["item_history"][0]["history"]
