@@ -7,10 +7,10 @@ import pytest
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.test import Client, override_settings
-from rest_framework.test import APIClient
 
 from dr_saadat.apps.core.api.logging import SafeJSONFormatter
 from dr_saadat.apps.identity.models import IdentityProfile
+from rest_framework.test import APIClient
 
 User = get_user_model()
 
@@ -128,10 +128,10 @@ def test_log_formatter_redacts_patient_and_clinical_values() -> None:
         __file__,
         20,
         (
-            'patient_name="Test Patient" national_code=0012345678 '
-            'phone_number=09120000000 diagnosis=Sensitive diagnosis '
-            'clinical_note=Private note medication=Sensitive medicine '
-            'password=plain-secret token=access-token'
+            "patient_name=\"Test Patient\" national_code=0012345678 "
+            "phone_number=09120000000 diagnosis=Sensitive diagnosis "
+            "clinical_note=Private note medication=Sensitive medicine "
+            "password=plain-secret token=access-token"
         ),
         (),
         None,
