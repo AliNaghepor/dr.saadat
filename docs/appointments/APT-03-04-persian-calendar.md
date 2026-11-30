@@ -13,7 +13,7 @@
 - `GET /api/v1/appointments/calendar/convert/?gregorian_date=2026-03-21`
 - `GET /api/v1/appointments/calendar/month/?year=1405&month=1`
 - `GET /api/v1/appointments/calendar/packages/`
-- `POST /api/v1/appointments/calendar/packages/import/` (multipart field: `package_file`)
+- `POST /api/v1/appointments/calendar/packages/` (multipart field: `package_file`)
 
 Permissions: `appointments.calendar.read` and `appointments.calendar.manage`.
 
