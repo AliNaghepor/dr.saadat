@@ -11,7 +11,6 @@ from dr_saadat.apps.appointments.models import (
     AppointmentHistory,
     AppointmentNumberSequence,
 )
-from dr_saadat.apps.core.api.exceptions import Conflict
 from dr_saadat.apps.patients.application.appointment_references import lock_active_patient
 from dr_saadat.apps.workforce.application.doctors import lock_active_doctor, lock_doctor
 
@@ -22,6 +21,10 @@ class AppointmentReferenceUnavailable(Exception):
 
 class AppointmentStateConflict(Exception):
     """An appointment cannot undergo the requested state transition."""
+
+
+class AppointmentTimeConflict(Exception):
+    """The requested slot conflicts with an existing booking."""
 
 
 def _appointment_interval(appointment: Appointment) -> tuple[datetime, datetime]:
@@ -49,7 +52,7 @@ def _assert_slot_available(
     for appointment in existing.only("id", "start_time", "duration_minutes", "appointment_date"):
         existing_start, existing_end = _appointment_interval(appointment)
         if start < existing_end and existing_start < end:
-            raise Conflict("The selected doctor already has an appointment in this time range.")
+            raise AppointmentTimeConflict("The selected doctor already has an appointment in this time range.")
 
     if patient_id is not None:
         duplicate = Appointment.objects.filter(
@@ -58,7 +61,7 @@ def _assert_slot_available(
         if exclude_appointment_id is not None:
             duplicate = duplicate.exclude(pk=exclude_appointment_id)
         if duplicate.exists():
-            raise Conflict("This patient already has an appointment at the selected date and time.")
+            raise AppointmentTimeConflict("This patient already has an appointment at the selected date and time.")
 
 
 @transaction.atomic
@@ -113,7 +116,7 @@ def create_appointment(*, actor: Any, values: dict[str, Any]) -> Appointment:
 @transaction.atomic
 def update_appointment(
     *, appointment_id: UUID, actor: Any, values: dict[str, Any]
-) -> Appointment | None:
+) -> tuple[Appointment, dict[str, Any]] | None:
     snapshot = Appointment.objects.filter(pk=appointment_id).only("doctor_id").first()
     if snapshot is None:
         return None
@@ -162,6 +165,13 @@ def update_appointment(
             exclude_appointment_id=appointment.pk,
         )
 
+    before = {
+        "appointment_date": appointment.appointment_date.isoformat(),
+        "start_time": appointment.start_time.isoformat(),
+        "duration_minutes": appointment.duration_minutes,
+        "status": appointment.status,
+        "followup_status": appointment.followup_status,
+    }
     old_status, old_followup = appointment.status, appointment.followup_status
     for field, value in values.items():
         setattr(appointment, field, value)
@@ -190,11 +200,11 @@ def update_appointment(
         )
     if history:
         AppointmentHistory.objects.bulk_create(history)
-    return appointment
+    return appointment, before
 
 
 @transaction.atomic
-def cancel_appointment(*, appointment_id: UUID, actor: Any) -> Appointment | None:
+def cancel_appointment(*, appointment_id: UUID, actor: Any) -> tuple[Appointment, str] | None:
     snapshot = Appointment.objects.filter(pk=appointment_id).only("doctor_id").first()
     if snapshot is None:
         return None
@@ -204,7 +214,7 @@ def cancel_appointment(*, appointment_id: UUID, actor: Any) -> Appointment | Non
     if appointment is None:
         return None
     if appointment.status == Appointment.Status.CANCELLED:
-        return appointment
+        return appointment, Appointment.Status.CANCELLED
     if appointment.status not in {Appointment.Status.SCHEDULED, Appointment.Status.CONFIRMED}:
         raise AppointmentStateConflict("Only scheduled or confirmed appointments can be cancelled.")
     previous = appointment.status
@@ -218,4 +228,4 @@ def cancel_appointment(*, appointment_id: UUID, actor: Any) -> Appointment | Non
         new_value=appointment.status,
         changed_by=actor,
     )
-    return appointment
+    return appointment, previous

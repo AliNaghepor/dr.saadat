@@ -2,6 +2,8 @@
 
 from uuid import UUID
 
+from django.db.models import QuerySet
+
 from dr_saadat.apps.patients.models import Patient
 
 
@@ -19,3 +21,9 @@ def lock_active_patient(patient_id: UUID) -> bool:
         .first()
         is not None
     )
+
+
+
+def visible_appointment_patient_ids() -> QuerySet[UUID]:
+    """Query active patient IDs for appointment visibility without exposing patient ORM models."""
+    return Patient.objects.filter(is_archived=False).values_list("pk", flat=True)
