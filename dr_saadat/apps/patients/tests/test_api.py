@@ -628,4 +628,4 @@ def test_patient_update_cannot_reassign_primary_doctor_without_assignment_permis
     assert response.status_code == 403
     patient.refresh_from_db()
     assert patient.primary_doctor_id is None
-    assert not patient.doctor_history.exists()
+    assert not patient.primary_doctor_history.exists()
