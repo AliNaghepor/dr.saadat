@@ -135,10 +135,7 @@ def test_primary_doctor_assignment_preserves_effective_dated_history() -> None:
     )
     assert cleared.status_code == 200
     assert cleared.data["primary_doctor_id"] is None
-    assert (
-        PatientDoctorHistory.objects.filter(patient=patient, ended_at__isnull=True).count()
-        == 0
-    )
+    assert PatientDoctorHistory.objects.filter(patient=patient, ended_at__isnull=True).count() == 0
 
 
 @pytest.mark.django_db

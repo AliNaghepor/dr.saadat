@@ -232,9 +232,7 @@ class PatientDoctorHistory(models.Model):
                 name="patients_doctor_valid_period",
             ),
         ]
-        indexes = [
-            models.Index(fields=("patient", "-assigned_at"), name="patients_doc_hist_idx")
-        ]
+        indexes = [models.Index(fields=("patient", "-assigned_at"), name="patients_doc_hist_idx")]
 
     def __str__(self) -> str:
         return f"{self.patient_id} — {self.doctor_id} ({self.assigned_at:%Y-%m-%d})"
