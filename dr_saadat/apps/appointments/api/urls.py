@@ -1,5 +1,11 @@
 from django.urls import path
 
+from dr_saadat.apps.appointments.api.calendar_views import (
+    CalendarDateConversionView,
+    CalendarMonthView,
+    CalendarPackageListImportView,
+)
+
 from dr_saadat.apps.appointments.api.schedule_views import (
     AppointmentSchedulingPolicyView,
     DoctorScheduleExceptionDeleteView,
@@ -14,6 +20,9 @@ from dr_saadat.apps.appointments.api.views import (
 )
 
 urlpatterns = [
+    path("calendar/convert/", CalendarDateConversionView.as_view(), name="calendar-convert"),
+    path("calendar/month/", CalendarMonthView.as_view(), name="calendar-month"),
+    path("calendar/packages/", CalendarPackageListImportView.as_view(), name="calendar-packages"),
     path(
         "scheduling-policy/",
         AppointmentSchedulingPolicyView.as_view(),
