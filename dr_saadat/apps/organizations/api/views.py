@@ -107,7 +107,10 @@ class OrganizationDetailView(APIView):
         responses=OrganizationSerializer,
     )
     def get(self, request: Request, organization_id: int) -> Response:
-        return Response(OrganizationSerializer(self._get(organization_id)).data)
+        organization = self._get(organization_id)
+        if not organization.is_active and not request.user.has_perm("organizations.manage"):
+            raise Http404
+        return Response(OrganizationSerializer(organization).data)
 
     @extend_schema(
         operation_id="organizations_update",

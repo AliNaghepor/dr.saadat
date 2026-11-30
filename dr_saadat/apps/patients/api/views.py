@@ -167,7 +167,11 @@ class PatientDetailView(APIView):
                         module="patients",
                         object_type="patient",
                         object_id=str(patient.pk),
-                        after_data={"changed_fields": changed_fields},
+                        before_data={"organization_id": previous_organization_id},
+                        after_data={
+                            "changed_fields": changed_fields,
+                            "organization_id": patient.organization_id,
+                        },
                         request=request._request,
                     )
         except IntegrityError as exc:
