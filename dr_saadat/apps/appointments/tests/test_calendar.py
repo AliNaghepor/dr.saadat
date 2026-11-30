@@ -199,3 +199,21 @@ def test_failed_new_calendar_version_keeps_previous_active_package() -> None:
         calendar_year=1405, package_version="1.0.0", is_active=True
     ).exists()
     assert CalendarPackage.objects.filter(calendar_year=1405).count() == 1
+
+
+@pytest.mark.django_db
+def test_calendar_package_import_requires_a_provisioned_trust_anchor() -> None:
+    client, _ = _client()
+    private_key = Ed25519PrivateKey.generate()
+    from django.test import override_settings
+
+    with override_settings(APPOINTMENT_CALENDAR_PUBLIC_KEYS={}):
+        response = client.post(
+            "/api/v1/appointments/calendar/packages/",
+            {"package_file": _upload(_signed_package(
+                year=1405, version="1.0.0", private_key=private_key
+            ))},
+            format="multipart",
+        )
+    assert response.status_code == 503
+    assert CalendarPackage.objects.count() == 0
