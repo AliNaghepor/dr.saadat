@@ -48,7 +48,7 @@ class PatientListCreateView(APIView):
 
     def get_permissions(self) -> list[BasePermission]:
         self.required_permissions = (
-            ("patients.read",) if self.request.method == "GET" else ("patients.create",)
+            ("patients.read",) if self.request.method in {"GET", "HEAD"} else ("patients.create",)
         )
         return super().get_permissions()
 
@@ -108,7 +108,7 @@ class PatientDetailView(APIView):
 
     def get_permissions(self) -> list[BasePermission]:
         self.required_permissions = (
-            ("patients.read",) if self.request.method == "GET" else ("patients.update",)
+            ("patients.read",) if self.request.method in {"GET", "HEAD"} else ("patients.update",)
         )
         return super().get_permissions()
 
@@ -168,7 +168,7 @@ class PatientMedicalView(APIView):
     def get_permissions(self) -> list[BasePermission]:
         self.required_permissions = (
             ("clinical.confidential.read",)
-            if self.request.method == "GET"
+            if self.request.method in {"GET", "HEAD"}
             else ("patients.update", "clinical.confidential.read")
         )
         return super().get_permissions()
@@ -241,7 +241,7 @@ class PatientOptionListCreateView(APIView):
 
     def get_permissions(self) -> list[BasePermission]:
         self.required_permissions = (
-            ("patients.read",) if self.request.method == "GET" else ("settings.manage",)
+            ("patients.read",) if self.request.method in {"GET", "HEAD"} else ("settings.manage",)
         )
         return super().get_permissions()
 
@@ -273,7 +273,6 @@ class PatientOptionListCreateView(APIView):
             request=request._request,
         )
         return Response(PatientOptionSerializer(option).data, status=status.HTTP_201_CREATED)
-
 
 
 class PatientOptionDetailView(APIView):
