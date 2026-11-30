@@ -476,9 +476,20 @@ def test_one_minute_is_the_default_and_minimum_appointment_duration() -> None:
         },
         format="json",
     )
+    replacement = client.post(
+        f"/api/v1/appointments/{explicit_minimum.data['id']}/reschedule/",
+        {
+            "appointment_date": (day + timedelta(days=1)).isoformat(),
+            "start_time": "09:00:00",
+            "duration_minutes": 1,
+        },
+        format="json",
+    )
 
     assert explicit_minimum.status_code == 201
     assert explicit_minimum.data["duration_minutes"] == 1
     assert defaulted.status_code == 201
     assert defaulted.data["duration_minutes"] == 1
     assert invalid.status_code == 400
+    assert replacement.status_code == 201
+    assert replacement.data["replacement"]["duration_minutes"] == 1
