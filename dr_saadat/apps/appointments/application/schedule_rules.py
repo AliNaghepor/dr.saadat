@@ -22,7 +22,7 @@ def assert_within_doctor_schedule(
     start_time: Any,
     duration_minutes: int,
 ) -> None:
-    policy = AppointmentSchedulingPolicy.objects.filter(pk=1).first()
+    policy = AppointmentSchedulingPolicy.objects.select_for_update().filter(pk=1).first()
     allow_outside = bool(policy and policy.allow_outside_working_hours)
     allow_closed_day = bool(policy and policy.allow_on_non_working_days)
 
