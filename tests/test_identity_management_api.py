@@ -228,3 +228,32 @@ def test_admin_password_reset_invalidates_existing_user_session() -> None:
 
     assert reset.status_code == 204
     assert target_client.get("/api/v1/auth/me/").status_code == 401
+
+
+@pytest.mark.django_db
+def test_role_manager_cannot_reactivate_role_with_unheld_permissions() -> None:
+    manager, client = _manager("roles.manage")
+    target = User.objects.create_user(
+        username="privileged_target", password="Strong-test-password-123"
+    )
+    target_profile = IdentityProfile.objects.create(user=target)
+    privileged_permission = PermissionCode.objects.get(code="users.manage")
+    privileged_role = Role.objects.create(
+        code="temporarily_disabled_admin",
+        name="Temporarily disabled admin",
+        is_active=False,
+    )
+    privileged_role.permissions.add(privileged_permission)
+    target_profile.roles.add(privileged_role)
+
+    response = client.patch(
+        f"{BASE}roles/{privileged_role.pk}/",
+        {"is_active": True},
+        format="json",
+    )
+
+    assert response.status_code == 403
+    privileged_role.refresh_from_db()
+    assert privileged_role.is_active is False
+    assert not target.has_perm("users.manage")
+    assert manager.has_perm("roles.manage")
