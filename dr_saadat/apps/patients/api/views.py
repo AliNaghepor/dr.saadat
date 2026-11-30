@@ -76,16 +76,22 @@ class PatientListCreateView(APIView):
 
     @extend_schema(operation_id="patients_list")
     def get(self, request: Request) -> Response:
-        allowed = {"q", "gender", "ordering", "page", "page_size"}
+        allowed = {"q", "gender", "ordering", "page", "page_size", "include_archived"}
         unknown = set(request.query_params) - allowed
         if unknown:
             raise ValidationError(
                 {"query": f"Unsupported parameters: {', '.join(sorted(unknown))}."}
             )
 
-        queryset: QuerySet[Patient] = Patient.objects.filter(is_archived=False).select_related(
-            "organization"
-        )
+        include_archived = request.query_params.get("include_archived", "false")
+        if include_archived not in {"true", "false"}:
+            raise ValidationError({"include_archived": "Use true or false."})
+        if include_archived == "true" and not request.user.has_perm("patients.archive"):
+            raise PermissionDenied("You do not have permission to view archived patients.")
+
+        queryset: QuerySet[Patient] = Patient.objects.select_related("organization")
+        if include_archived != "true":
+            queryset = queryset.filter(is_archived=False)
         query = request.query_params.get("q", "")
         if query:
             for term in normalize_text(query).split():
@@ -185,7 +191,12 @@ class PatientDetailView(APIView):
     def patch(self, request: Request, patient_id: UUID) -> Response:
         try:
             with transaction.atomic():
-                patient = _patient_queryset_for_user(request.user).select_for_update().filter(pk=patient_id).first()
+                patient = (
+                    _patient_queryset_for_user(request.user)
+                    .select_for_update()
+                    .filter(pk=patient_id)
+                    .first()
+                )
                 if patient is None:
                     raise Http404
                 previous_organization_id = patient.organization_id
