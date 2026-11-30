@@ -36,3 +36,15 @@ def get_doctor_summaries(doctor_ids: Iterable[UUID]) -> dict[str, dict[str, str]
         }
         for doctor in doctors
     }
+
+
+def lock_doctor(doctor_id: UUID) -> bool:
+    """Lock an existing doctor row regardless of active state.
+
+    Appointment cancellation uses this lock to serialize slot release with
+    concurrent booking, even after a doctor has been deactivated.
+    """
+    return (
+        Doctor.objects.select_for_update().filter(pk=doctor_id).only("pk").first()
+        is not None
+    )

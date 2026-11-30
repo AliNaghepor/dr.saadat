@@ -1,0 +1,304 @@
+"""Appointment API regression tests."""
+
+import pytest
+from django.contrib.auth import get_user_model
+from rest_framework.test import APIClient
+
+from dr_saadat.apps.appointments.models import Appointment, AppointmentHistory
+from dr_saadat.apps.audit.models import AuditEvent
+from dr_saadat.apps.identity.models import IdentityProfile, PermissionCode, Role
+from dr_saadat.apps.patients.models import Patient
+from dr_saadat.apps.workforce.models import Doctor
+
+User = get_user_model()
+
+
+def _client_with_permissions(*codes: str) -> APIClient:
+    user = User.objects.create_user(
+        username=f"appointment-user-{User.objects.count()}",
+        password="Strong-test-password-123",
+    )
+    profile = IdentityProfile.objects.create(user=user)
+    role = Role.objects.create(
+        code=f"appointment_test_{User.objects.count()}", name="Appointment test"
+    )
+    role.permissions.set(PermissionCode.objects.filter(code__in=codes))
+    profile.roles.add(role)
+    client = APIClient()
+    client.force_authenticate(user=user)
+    return client
+
+
+def _doctor(actor, *, active: bool = True) -> Doctor:
+    return Doctor.objects.create(
+        first_name="Sara",
+        last_name=f"Doctor{Doctor.objects.count()}",
+        is_active=active,
+        created_by=actor,
+        updated_by=actor,
+    )
+
+
+def _patient(actor, *, archived: bool = False) -> Patient:
+    number = Patient.objects.count() + 1
+    return Patient.objects.create(
+        file_number=f"{number:08d}",
+        alternate_identifier=f"APT-PAT-{number}",
+        first_name="Ali",
+        last_name="Patient",
+        is_archived=archived,
+        created_by=actor,
+        updated_by=actor,
+    )
+
+
+def _payload(doctor: Doctor, patient: Patient, **overrides):
+    return {
+        "patient_id": str(patient.pk),
+        "doctor_id": str(doctor.pk),
+        "appointment_date": "2027-01-15",
+        "start_time": "09:00:00",
+        "duration_minutes": 30,
+        **overrides,
+    }
+
+
+@pytest.mark.django_db
+def test_appointment_create_generates_number_and_audits_without_contact_data():
+    admin = User.objects.create_superuser(
+        username="appointment-admin", password="Strong-test-password-123"
+    )
+    doctor, patient = _doctor(admin), _patient(admin)
+    client = APIClient()
+    client.force_authenticate(user=admin)
+
+    response = client.post("/api/v1/appointments/", _payload(doctor, patient), format="json")
+
+    assert response.status_code == 201
+    appointment = Appointment.objects.get(pk=response.data["id"])
+    assert appointment.appointment_number == "0000000001"
+    assert appointment.created_by == admin
+    assert appointment.patient_id == patient.pk
+    assert response.data["doctor"]["id"] == str(doctor.pk)
+    assert appointment.history.count() == 2
+    event = AuditEvent.objects.get(action="appointments.created", object_id=str(appointment.pk))
+    assert "patient_id" in event.after_data
+    assert "temporary_patient_info" not in event.after_data
+
+
+@pytest.mark.django_db
+def test_temporary_patient_can_be_booked_without_creating_patient_record():
+    admin = User.objects.create_superuser(
+        username="temporary-appointment-admin", password="Strong-test-password-123"
+    )
+    doctor = _doctor(admin)
+    client = APIClient()
+    client.force_authenticate(user=admin)
+    response = client.post(
+        "/api/v1/appointments/",
+        {
+            "doctor_id": str(doctor.pk),
+            "appointment_date": "2027-01-15",
+            "start_time": "10:00:00",
+            "temporary_patient_info": {
+                "first_name": "Temporary",
+                "last_name": "Visitor",
+                "mobile": "09120000000",
+            },
+        },
+        format="json",
+    )
+    assert response.status_code == 201
+    appointment = Appointment.objects.get(pk=response.data["id"])
+    assert appointment.patient_id is None
+    assert appointment.temporary_patient_info["first_name"] == "Temporary"
+    assert Patient.objects.count() == 0
+
+
+@pytest.mark.django_db
+def test_overlapping_slots_conflict_but_adjacent_and_other_doctor_slots_are_allowed():
+    admin = User.objects.create_superuser(
+        username="appointment-overlap-admin", password="Strong-test-password-123"
+    )
+    doctor, other_doctor = _doctor(admin), _doctor(admin)
+    first_patient, second_patient = _patient(admin), _patient(admin)
+    client = APIClient()
+    client.force_authenticate(user=admin)
+
+    first = client.post("/api/v1/appointments/", _payload(doctor, first_patient), format="json")
+    assert first.status_code == 201
+    overlap = client.post(
+        "/api/v1/appointments/",
+        _payload(doctor, second_patient, start_time="09:29:00"),
+        format="json",
+    )
+    assert overlap.status_code == 409
+    assert Appointment.objects.count() == 1
+
+    adjacent = client.post(
+        "/api/v1/appointments/",
+        _payload(doctor, second_patient, start_time="09:30:00"),
+        format="json",
+    )
+    assert adjacent.status_code == 201
+    other_slot = client.post(
+        "/api/v1/appointments/",
+        _payload(other_doctor, first_patient, start_time="09:00:00"),
+        format="json",
+    )
+    assert other_slot.status_code == 201
+
+
+@pytest.mark.django_db
+def test_cancellation_releases_the_doctor_time_slot():
+    admin = User.objects.create_superuser(
+        username="appointment-cancel-admin", password="Strong-test-password-123"
+    )
+    doctor = _doctor(admin)
+    first_patient, second_patient = _patient(admin), _patient(admin)
+    client = APIClient()
+    client.force_authenticate(user=admin)
+    created = client.post("/api/v1/appointments/", _payload(doctor, first_patient), format="json")
+
+    cancelled = client.post(f"/api/v1/appointments/{created.data['id']}/cancel/")
+    assert cancelled.status_code == 200
+    assert cancelled.data["status"] == Appointment.Status.CANCELLED
+    replacement = client.post(
+        "/api/v1/appointments/", _payload(doctor, second_patient), format="json"
+    )
+    assert replacement.status_code == 201
+
+
+@pytest.mark.django_db
+def test_followup_and_appointment_status_have_separate_history():
+    admin = User.objects.create_superuser(
+        username="appointment-history-admin", password="Strong-test-password-123"
+    )
+    doctor, patient = _doctor(admin), _patient(admin)
+    client = APIClient()
+    client.force_authenticate(user=admin)
+    created = client.post("/api/v1/appointments/", _payload(doctor, patient), format="json")
+    appointment_id = created.data["id"]
+
+    followup = client.patch(
+        f"/api/v1/appointments/{appointment_id}/",
+        {"followup_status": Appointment.FollowupStatus.CONTACTED},
+        format="json",
+    )
+    assert followup.status_code == 200
+    confirmed = client.patch(
+        f"/api/v1/appointments/{appointment_id}/",
+        {"status": Appointment.Status.CONFIRMED},
+        format="json",
+    )
+    assert confirmed.status_code == 200
+
+    history = list(AppointmentHistory.objects.filter(appointment_id=appointment_id))
+    assert {item.change_type for item in history} == {
+        AppointmentHistory.ChangeType.STATUS,
+        AppointmentHistory.ChangeType.FOLLOWUP,
+    }
+    assert AppointmentHistory.objects.filter(
+        appointment_id=appointment_id,
+        change_type=AppointmentHistory.ChangeType.FOLLOWUP,
+        old_value=Appointment.FollowupStatus.NOT_CONTACTED,
+        new_value=Appointment.FollowupStatus.CONTACTED,
+    ).exists()
+    assert AppointmentHistory.objects.filter(
+        appointment_id=appointment_id,
+        change_type=AppointmentHistory.ChangeType.STATUS,
+        old_value=Appointment.Status.SCHEDULED,
+        new_value=Appointment.Status.CONFIRMED,
+    ).exists()
+
+
+@pytest.mark.django_db
+def test_cancellation_requires_its_own_permission():
+    admin = User.objects.create_superuser(
+        username="appointment-permission-admin", password="Strong-test-password-123"
+    )
+    doctor, patient = _doctor(admin), _patient(admin)
+    creator = APIClient()
+    creator.force_authenticate(user=admin)
+    created = creator.post("/api/v1/appointments/", _payload(doctor, patient), format="json")
+
+    updater = _client_with_permissions("appointments.update")
+    denied = updater.post(f"/api/v1/appointments/{created.data['id']}/cancel/")
+    assert denied.status_code == 403
+    assert Appointment.objects.get(pk=created.data["id"]).status == Appointment.Status.SCHEDULED
+
+
+@pytest.mark.django_db
+def test_inactive_doctor_and_archived_patient_cannot_be_used_for_new_booking():
+    admin = User.objects.create_superuser(
+        username="appointment-reference-admin", password="Strong-test-password-123"
+    )
+    inactive_doctor, active_doctor = _doctor(admin, active=False), _doctor(admin)
+    archived_patient = _patient(admin, archived=True)
+    client = APIClient()
+    client.force_authenticate(user=admin)
+
+    inactive = client.post(
+        "/api/v1/appointments/",
+        _payload(inactive_doctor, archived_patient),
+        format="json",
+    )
+    archived = client.post(
+        "/api/v1/appointments/",
+        _payload(active_doctor, archived_patient),
+        format="json",
+    )
+    assert inactive.status_code == 400
+    assert archived.status_code == 400
+    assert Appointment.objects.count() == 0
+
+
+@pytest.mark.django_db
+def test_patient_duplicate_same_time_is_rejected_even_for_another_doctor():
+    admin = User.objects.create_superuser(
+        username="appointment-duplicate-admin", password="Strong-test-password-123"
+    )
+    first_doctor, second_doctor = _doctor(admin), _doctor(admin)
+    patient = _patient(admin)
+    client = APIClient()
+    client.force_authenticate(user=admin)
+    assert client.post(
+        "/api/v1/appointments/", _payload(first_doctor, patient), format="json"
+    ).status_code == 201
+    duplicate = client.post(
+        "/api/v1/appointments/", _payload(second_doctor, patient), format="json"
+    )
+    assert duplicate.status_code == 409
+
+
+@pytest.mark.django_db
+def test_invalid_duration_and_unknown_fields_are_rejected():
+    admin = User.objects.create_superuser(
+        username="appointment-validation-admin", password="Strong-test-password-123"
+    )
+    doctor, patient = _doctor(admin), _patient(admin)
+    client = APIClient()
+    client.force_authenticate(user=admin)
+    invalid_duration = client.post(
+        "/api/v1/appointments/",
+        _payload(doctor, patient, duration_minutes=0),
+        format="json",
+    )
+    unknown_field = client.post(
+        "/api/v1/appointments/",
+        _payload(doctor, patient, created_by=admin.pk),
+        format="json",
+    )
+    assert invalid_duration.status_code == 400
+    assert unknown_field.status_code == 400
+    assert Appointment.objects.count() == 0
+
+
+@pytest.mark.django_db
+def test_appointment_permissions_are_explicit():
+    reader = _client_with_permissions("appointments.read")
+    assert reader.get("/api/v1/appointments/").status_code == 200
+    assert reader.post("/api/v1/appointments/", {}).status_code == 403
+
+    no_permissions = _client_with_permissions("patients.read")
+    assert no_permissions.get("/api/v1/appointments/").status_code == 403
