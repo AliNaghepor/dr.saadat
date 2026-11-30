@@ -382,12 +382,26 @@ def test_discount_share_rules_and_tariff_snapshots_are_enforced() -> None:
         },
         format="json",
     )
+    missing_alternative_snapshot = client.post(
+        url,
+        {
+            **base,
+            "insurance_alternative_id": "c1b2f3e4-0000-4000-8000-000000000002",
+        },
+        format="json",
+    )
     valid = client.post(
         url,
         {
             **base,
             "tariff_id": "c1b2f3e4-0000-4000-8000-000000000001",
             "treatment_code_snapshot": "CRN-01",
+            "insurance_alternative_id": "c1b2f3e4-0000-4000-8000-000000000002",
+            "insurance_alternative_snapshot": {
+                "code": "INS-CRN-01",
+                "name": "Covered crown alternative",
+                "price": "800.00",
+            },
             "discount_amount": "100.00",
             "discount_reason": "Clinic discount",
             "insurance_share": "400.00",
@@ -399,7 +413,9 @@ def test_discount_share_rules_and_tariff_snapshots_are_enforced() -> None:
     assert too_large.status_code == 400
     assert missing_reason.status_code == 400
     assert over_allocated.status_code == 400
+    assert missing_alternative_snapshot.status_code == 400
     assert valid.status_code == 201
+    assert valid.data["insurance_alternative_snapshot"]["code"] == "INS-CRN-01"
     immutable = client.patch(
         f"/api/v1/treatments/items/{valid.data['id']}/",
         {"treatment_name_snapshot": "Changed snapshot", "treatment_price_snapshot": "1.00"},
