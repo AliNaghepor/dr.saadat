@@ -6,6 +6,8 @@ from uuid import UUID
 
 from persiantools.jdatetime import JalaliDate
 
+from dr_saadat.apps.appointments.application.calendar_locks import lock_calendar_year
+
 from dr_saadat.apps.appointments.models import (
     AppointmentSchedulingPolicy,
     CalendarDay,
@@ -34,6 +36,7 @@ def assert_within_doctor_schedule(
         doctor_id=doctor_id, exception_date=appointment_date
     ).first()
     jalali_year = JalaliDate.to_jalali(appointment_date).year
+    lock_calendar_year(jalali_year)
     calendar_package = CalendarPackage.objects.select_for_update().filter(
         calendar_year=jalali_year, is_active=True
     ).first()
