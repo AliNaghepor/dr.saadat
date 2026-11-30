@@ -5,7 +5,7 @@ import hashlib
 import io
 import json
 import zipfile
-from datetime import timedelta
+from datetime import date, time, timedelta
 from typing import Any
 from unittest.mock import patch
 
@@ -368,8 +368,6 @@ def test_invalid_configured_public_key_is_reported_as_service_unavailable() -> N
 
 @pytest.mark.django_db
 def test_booking_serializes_with_calendar_package_activation() -> None:
-    from datetime import date, time
-
     from dr_saadat.apps.appointments.application.schedule_rules import (
         assert_within_doctor_schedule,
     )
