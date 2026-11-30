@@ -69,7 +69,7 @@ class CalendarDateConversionView(CalendarPermissionView):
             if not DATE_PATTERN.fullmatch(value):
                 raise ValidationError({"jalali_date": "Use YYYY-MM-DD or YYYY/MM/DD."})
             try:
-                year, month, day = (int(value) for value in re.split("[-/]", value))
+                year, month, day = (int(part) for part in re.split("[-/]", value))
                 jalali = JalaliDate(year, month, day)
                 gregorian = jalali.to_gregorian()
             except (TypeError, ValueError) as exc:
