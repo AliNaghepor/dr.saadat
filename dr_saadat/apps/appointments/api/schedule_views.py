@@ -6,6 +6,7 @@ from uuid import UUID
 
 from django.db import transaction
 from django.http import Http404
+from drf_spectacular.utils import extend_schema
 from rest_framework.permissions import BasePermission, IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -47,12 +48,25 @@ class DoctorWeeklyScheduleView(APIView):
         )
         return super().get_permissions()
 
+    @extend_schema(
+        operation_id="doctor_weekly_schedule_retrieve",
+        responses=DoctorWeeklyScheduleReadSerializer(many=True),
+    )
+    @extend_schema(
+        operation_id="doctor_schedule_exceptions_list",
+        responses=DoctorScheduleExceptionReadSerializer(many=True),
+    )
     def get(self, request: Request, doctor_id: UUID) -> Response:
         if get_doctor_summary(doctor_id) is None:
             raise Http404
         schedules = DoctorWeeklySchedule.objects.filter(doctor_id=doctor_id)
         return Response(DoctorWeeklyScheduleReadSerializer(schedules, many=True).data)
 
+    @extend_schema(
+        operation_id="doctor_weekly_schedule_replace",
+        request=DoctorWeeklyScheduleReplaceSerializer,
+        responses=DoctorWeeklyScheduleReadSerializer(many=True),
+    )
     @transaction.atomic
     def put(self, request: Request, doctor_id: UUID) -> Response:
         if not lock_doctor(doctor_id):
@@ -97,6 +111,11 @@ class DoctorScheduleExceptionListCreateView(APIView):
         exceptions = DoctorScheduleException.objects.filter(doctor_id=doctor_id)
         return Response(DoctorScheduleExceptionReadSerializer(exceptions, many=True).data)
 
+    @extend_schema(
+        operation_id="doctor_schedule_exception_save",
+        request=DoctorScheduleExceptionSerializer,
+        responses=DoctorScheduleExceptionReadSerializer,
+    )
     @transaction.atomic
     def post(self, request: Request, doctor_id: UUID) -> Response:
         if not lock_doctor(doctor_id):
@@ -142,6 +161,7 @@ class DoctorScheduleExceptionDeleteView(APIView):
     permission_classes = [IsAuthenticated, HasSchedulePermission]
     required_permission = "appointments.schedule.manage"
 
+    @extend_schema(operation_id="doctor_schedule_exception_delete", responses=None)
     @transaction.atomic
     def delete(self, request: Request, doctor_id: UUID, exception_id: int) -> Response:
         if not lock_doctor(doctor_id):
@@ -177,6 +197,10 @@ class AppointmentSchedulingPolicyView(APIView):
         )
         return super().get_permissions()
 
+    @extend_schema(
+        operation_id="appointment_scheduling_policy_retrieve",
+        responses=AppointmentSchedulingPolicyReadSerializer,
+    )
     def get(self, request: Request) -> Response:
         policy = AppointmentSchedulingPolicy.objects.filter(pk=1).first()
         if policy is None:
@@ -191,6 +215,11 @@ class AppointmentSchedulingPolicyView(APIView):
             )
         return Response(AppointmentSchedulingPolicyReadSerializer(policy).data)
 
+    @extend_schema(
+        operation_id="appointment_scheduling_policy_update",
+        request=AppointmentSchedulingPolicySerializer,
+        responses=AppointmentSchedulingPolicyReadSerializer,
+    )
     @transaction.atomic
     def patch(self, request: Request) -> Response:
         serializer = AppointmentSchedulingPolicySerializer(data=request.data, partial=True)
