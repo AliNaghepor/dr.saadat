@@ -196,6 +196,7 @@ class TreatmentSessionListCreateView(APIView):
         record_event(
             actor=request.user,
             action="treatments.session.created",
+            module="treatments",
             object_type="treatment_session",
             object_id=str(session.pk),
             before_data=None,
@@ -257,6 +258,7 @@ class TreatmentSessionDetailView(APIView):
         record_event(
             actor=request.user,
             action="treatments.session.updated",
+            module="treatments",
             object_type="treatment_session",
             object_id=str(updated.pk),
             before_data=before,
@@ -308,6 +310,7 @@ class TreatmentItemListCreateView(APIView):
         record_event(
             actor=request.user,
             action="treatments.item.created",
+            module="treatments",
             object_type="treatment_item",
             object_id=str(item.pk),
             before_data=None,
@@ -362,6 +365,7 @@ class TreatmentItemDetailView(APIView):
         record_event(
             actor=request.user,
             action="treatments.item.updated",
+            module="treatments",
             object_type="treatment_item",
             object_id=str(updated.pk),
             before_data=before,
@@ -502,6 +506,7 @@ class PatientToothStatusView(APIView):
         record_event(
             actor=request.user,
             action="treatments.patient_tooth_status.updated",
+            module="treatments",
             object_type="patient_tooth_status",
             object_id=str(record.pk),
             before_data=history_entry.before_data,
