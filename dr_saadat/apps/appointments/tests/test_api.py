@@ -516,13 +516,17 @@ def test_doctor_weekly_schedule_requires_all_seven_days_and_has_manage_permissio
 
     reader = _client_with_permissions("appointments.schedule.read")
     assert reader.get(f"/api/v1/appointments/schedules/{doctor.pk}/").status_code == 200
-    assert reader.put(
-        f"/api/v1/appointments/schedules/{doctor.pk}/", {"days": days}, format="json"
-    ).status_code == 403
+    assert (
+        reader.put(
+            f"/api/v1/appointments/schedules/{doctor.pk}/", {"days": days}, format="json"
+        ).status_code
+        == 403
+    )
     no_schedule_permission = _client_with_permissions("patients.read")
-    assert no_schedule_permission.get(
-        f"/api/v1/appointments/schedules/{doctor.pk}/"
-    ).status_code == 403
+    assert (
+        no_schedule_permission.get(f"/api/v1/appointments/schedules/{doctor.pk}/").status_code
+        == 403
+    )
 
 
 @pytest.mark.django_db
