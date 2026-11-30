@@ -11,6 +11,7 @@ from dr_saadat.apps.appointments.models import (
     AppointmentHistory,
     AppointmentNumberSequence,
 )
+from dr_saadat.apps.appointments.application.schedule_rules import assert_within_doctor_schedule
 from dr_saadat.apps.patients.application.appointment_references import lock_active_patient
 from dr_saadat.apps.workforce.application.doctors import (
     is_active_doctor,
@@ -92,6 +93,12 @@ def create_appointment(*, actor: Any, values: dict[str, Any]) -> Appointment:
         start_time=values["start_time"],
         duration_minutes=values["duration_minutes"],
         patient_id=patient_id,
+    )
+    assert_within_doctor_schedule(
+        doctor_id=doctor_id,
+        appointment_date=values["appointment_date"],
+        start_time=values["start_time"],
+        duration_minutes=values["duration_minutes"],
     )
     AppointmentNumberSequence.objects.get_or_create(pk=1, defaults={"next_value": 1})
     sequence = AppointmentNumberSequence.objects.select_for_update().get(pk=1)
@@ -183,6 +190,12 @@ def update_appointment(
             duration_minutes=duration,
             patient_id=appointment.patient_id,
             exclude_appointment_id=appointment.pk,
+        )
+        assert_within_doctor_schedule(
+            doctor_id=appointment.doctor_id,
+            appointment_date=appointment_date,
+            start_time=start_time,
+            duration_minutes=duration,
         )
 
     before = {
