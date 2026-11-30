@@ -1,7 +1,8 @@
 """Regression tests for appointment linking, replacement rescheduling and follow-up history."""
 
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone as datetime_timezone
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 from django.contrib.auth import get_user_model
@@ -388,3 +389,90 @@ def test_patient_link_and_reschedule_require_separate_permissions() -> None:
     unchanged = Appointment.objects.get(pk=created["id"])
     assert unchanged.status == Appointment.Status.SCHEDULED
     assert unchanged.rescheduled_to_id is None
+
+
+@pytest.mark.django_db
+def test_upcoming_appointments_and_jalali_conversion_respect_local_midnight_boundary() -> None:
+    admin, client = _admin()
+    doctor = _doctor(admin)
+    patient = _patient(admin)
+    local_day = timezone.localdate().replace(year=2026, month=3, day=21)
+    just_before_midnight = _create(
+        client, doctor, patient, day=local_day, start="00:10:00"
+    )
+    just_after_midnight = _create(
+        client, doctor, patient, day=local_day, start="00:30:00"
+    )
+    local_tz = datetime_timezone(timedelta(hours=3, minutes=30))
+    fixed_utc_now = datetime(2026, 3, 20, 20, 45, tzinfo=datetime_timezone.utc)
+
+    with timezone.override(local_tz), patch(
+        "django.utils.timezone.now", return_value=fixed_utc_now
+    ):
+        upcoming = client.get(
+            f"/api/v1/appointments/patients/{patient.pk}/upcoming/"
+        )
+        converted = client.get(
+            "/api/v1/appointments/calendar/convert/?gregorian_date=2026-03-20"
+        )
+
+    assert upcoming.status_code == 200
+    assert {item["id"] for item in upcoming.data["results"]} == {
+        just_after_midnight["id"]
+    }
+    assert just_before_midnight["id"] not in {
+        item["id"] for item in upcoming.data["results"]
+    }
+    assert converted.status_code == 200
+    assert converted.data == {
+        "jalali_date": "1404-12-29",
+        "gregorian_date": "2026-03-20",
+    }
+    assert Appointment.objects.get(pk=just_after_midnight["id"]).appointment_date == local_day
+
+
+@pytest.mark.django_db
+def test_one_minute_is_the_default_and_minimum_appointment_duration() -> None:
+    admin, client = _admin()
+    doctor = _doctor(admin)
+    first_patient, second_patient = _patient(admin), _patient(admin)
+    day = timezone.localdate() + timedelta(days=22)
+
+    explicit_minimum = client.post(
+        "/api/v1/appointments/",
+        {
+            "patient_id": str(first_patient.pk),
+            "doctor_id": str(doctor.pk),
+            "appointment_date": day.isoformat(),
+            "start_time": "09:00:00",
+            "duration_minutes": 1,
+        },
+        format="json",
+    )
+    defaulted = client.post(
+        "/api/v1/appointments/",
+        {
+            "patient_id": str(second_patient.pk),
+            "doctor_id": str(doctor.pk),
+            "appointment_date": day.isoformat(),
+            "start_time": "10:00:00",
+        },
+        format="json",
+    )
+    invalid = client.post(
+        "/api/v1/appointments/",
+        {
+            "patient_id": str(second_patient.pk),
+            "doctor_id": str(doctor.pk),
+            "appointment_date": day.isoformat(),
+            "start_time": "11:00:00",
+            "duration_minutes": 0,
+        },
+        format="json",
+    )
+
+    assert explicit_minimum.status_code == 201
+    assert explicit_minimum.data["duration_minutes"] == 1
+    assert defaulted.status_code == 201
+    assert defaulted.data["duration_minutes"] == 1
+    assert invalid.status_code == 400
