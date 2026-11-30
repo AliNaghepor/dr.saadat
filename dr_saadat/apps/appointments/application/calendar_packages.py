@@ -122,7 +122,11 @@ def _validate_manifest(
     year, version = manifest["calendar_year"], manifest["package_version"]
     if not isinstance(year, int) or isinstance(year, bool) or not 1300 <= year <= 1500:
         raise CalendarPackageError("Calendar year must be between 1300 and 1500.")
-    if (\n        not isinstance(version, str)\n        or len(version) > 40\n        or not VERSION_PATTERN.fullmatch(version)\n    ):
+    if (
+        not isinstance(version, str)
+        or len(version) > 40
+        or not VERSION_PATTERN.fullmatch(version)
+    ):
         raise CalendarPackageError("Package version must use MAJOR.MINOR.PATCH format.")
     if manifest["source"] != "tehran_university_calendar_center":
         raise CalendarPackageError("Calendar source is not an approved official source.")
