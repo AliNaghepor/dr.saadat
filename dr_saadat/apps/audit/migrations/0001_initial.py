@@ -75,12 +75,12 @@ class Migration(migrations.Migration):
         migrations.RunSQL(
             sql="""
                 CREATE OR REPLACE FUNCTION audit_prevent_event_mutation()
-                RETURNS trigger AS $
+                RETURNS trigger AS $$
                 BEGIN
                     RAISE EXCEPTION 'Audit events are immutable'
                         USING ERRCODE = 'integrity_constraint_violation';
                 END;
-                $ LANGUAGE plpgsql;
+                $$ LANGUAGE plpgsql;
             """,
             reverse_sql="DROP FUNCTION IF EXISTS audit_prevent_event_mutation();",
         ),
