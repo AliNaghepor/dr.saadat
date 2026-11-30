@@ -21,14 +21,21 @@ from django.utils import timezone
 from persiantools.jdatetime import JalaliDate
 
 from dr_saadat.apps.appointments.application.calendar_locks import lock_calendar_year
-
 from dr_saadat.apps.appointments.models import CalendarDay, CalendarPackage
 
 MAX_PACKAGE_BYTES = 5 * 1024 * 1024
 EXPECTED_FILES = {"manifest.json", "days.json", "manifest.sig"}
 MANIFEST_FIELDS = {
-    "schema_version", "calendar_year", "package_version", "source", "source_url",
-    "published_at", "day_count", "event_count", "days_sha256", "key_id",
+    "schema_version",
+    "calendar_year",
+    "package_version",
+    "source",
+    "source_url",
+    "published_at",
+    "day_count",
+    "event_count",
+    "days_sha256",
+    "key_id",
 }
 VERSION_PATTERN = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+$")
 ISO_DATE_PATTERN = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
@@ -79,8 +86,12 @@ def _read_archive(upload: Any) -> tuple[bytes, bytes, bytes]:
                 raise CalendarPackageError("Uncompressed calendar package exceeds 5 MiB.")
             return contents[0], contents[1], contents[2]
     except (
-        OSError, zipfile.BadZipFile, zipfile.LargeZipFile, RuntimeError, EOFError,
-        zlib.error
+        OSError,
+        zipfile.BadZipFile,
+        zipfile.LargeZipFile,
+        RuntimeError,
+        EOFError,
+        zlib.error,
     ) as exc:
         raise CalendarPackageError("Uploaded calendar package is not a valid ZIP archive.") from exc
 
@@ -255,17 +266,26 @@ def _validate_days(
                 or not isinstance(event["is_official_holiday"], bool)
             ):
                 raise CalendarPackageError("Calendar event contains invalid fields.")
-            events.append({
-                "title": event["title"].strip(), "category": event["category"],
-                "is_official_holiday": event["is_official_holiday"],
-            })
+            events.append(
+                {
+                    "title": event["title"].strip(),
+                    "category": event["category"],
+                    "is_official_holiday": event["is_official_holiday"],
+                }
+            )
         if row["is_official_holiday"] != any(e["is_official_holiday"] for e in events):
             raise CalendarPackageError("Daily holiday flag must match its official holiday events.")
         event_count += len(events)
-        result.append({
-            "date": gregorian, "jalali_year": jy, "jalali_month": jm, "jalali_day": jd,
-            "is_official_holiday": row["is_official_holiday"], "events": events,
-        })
+        result.append(
+            {
+                "date": gregorian,
+                "jalali_year": jy,
+                "jalali_month": jm,
+                "jalali_day": jd,
+                "is_official_holiday": row["is_official_holiday"],
+                "events": events,
+            }
+        )
     if event_count != expected_events:
         raise CalendarPackageError("Manifest event_count does not match days.json.")
     return result
@@ -280,7 +300,9 @@ def install_calendar_package(
     year, version, source_url, published_at = _validate_manifest(manifest, days_bytes)
     _verify_signature(manifest_bytes, signature, manifest["key_id"])
     days = _validate_days(
-        days_bytes, year=year, expected_count=manifest["day_count"],
+        days_bytes,
+        year=year,
+        expected_count=manifest["day_count"],
         expected_events=manifest["event_count"],
     )
     lock_calendar_year(year)
@@ -304,12 +326,18 @@ def install_calendar_package(
     existing.update(is_active=False)
     try:
         package = CalendarPackage.objects.create(
-            calendar_year=year, package_version=version,
+            calendar_year=year,
+            package_version=version,
             source_name="University of Tehran Institute of Geophysics Calendar Center",
-            source_url=source_url, published_at=published_at, day_count=len(days),
-            event_count=manifest["event_count"], content_sha256=manifest["days_sha256"],
-            signing_key_id=manifest["key_id"], is_active=True,
-            validated_at=timezone.now(), imported_by=actor,
+            source_url=source_url,
+            published_at=published_at,
+            day_count=len(days),
+            event_count=manifest["event_count"],
+            content_sha256=manifest["days_sha256"],
+            signing_key_id=manifest["key_id"],
+            is_active=True,
+            validated_at=timezone.now(),
+            imported_by=actor,
         )
         CalendarDay.objects.bulk_create(
             [CalendarDay(calendar_package=package, **item) for item in days], batch_size=500
