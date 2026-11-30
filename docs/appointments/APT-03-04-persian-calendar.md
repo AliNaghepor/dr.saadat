@@ -39,6 +39,10 @@ Each day contains Gregorian ISO `date`, Jalali `jalali_date`, `is_official_holid
 - The publisher signature proves integrity and trusted distribution by the configured publisher; it does not claim the University itself cryptographically signs its public PDF. The source URL and publication date preserve provenance for the curated official data.
 - Official 1405 calendar source: https://calendar.ut.ac.ir/documents/2139738/7092644/Calendar-1405.pdf. This code change does not bundle or activate any calendar dataset.
 
+## Booking enforcement
+
+When an active package contains an official holiday for the requested Gregorian date, booking is denied by default even if the recurring weekly schedule says the doctor normally works that weekday. A date-specific working exception explicitly opens the holiday and its configured interval is enforced. The installation policy `allow_on_non_working_days` remains the explicit override for non-working dates. Without an installed calendar package, no holiday is inferred.
+
 ## Operational gate
 
 Import remains unavailable until an installation has an explicitly provisioned trusted public key. Do not invent a production trust key in code. The key must be provisioned by the release/distribution process and the matching private key kept offline. Offline installations continue using the last successfully installed package.
