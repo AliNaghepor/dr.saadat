@@ -396,7 +396,9 @@ def test_treatment_item_requires_active_doctor_and_active_assistant() -> None:
         payload(inactive_doctor, None),
         format="json",
     )
-    missing_user_id = User.objects.order_by("-pk").values_list("pk", flat=True).first() + 1
+    latest_user_pk = User.objects.order_by("-pk").values_list("pk", flat=True).first()
+    assert latest_user_pk is not None
+    missing_user_id = latest_user_pk + 1
     assert not User.objects.filter(pk=missing_user_id).exists()
     missing_assistant = client.post(
         f"/api/v1/treatments/sessions/{session['id']}/items/",
@@ -549,10 +551,21 @@ def test_discount_share_rules_and_tariff_snapshots_are_enforced() -> None:
     assert edited.data["patient_share"] == "450.00"
     history = client.get(f"/api/v1/treatments/sessions/{session['id']}/history/")
     assert history.status_code == 200
-    item_history = history.data["item_history"][0]["history"]
-    assert item_history[-1]["before_data"]["discount_amount"] == "100.00"
-    assert item_history[-1]["after_data"]["discount_amount"] == "150.00"
-    assert item_history[0]["after_data"]["insurance_letter_snapshot"] == letter_snapshot
+    item_history_group = next(
+        group
+        for group in history.data["item_history"]
+        if group["treatment_item_id"] == valid.data["id"]
+    )
+    item_history = item_history_group["history"]
+    update_event = next(
+        entry for entry in item_history if entry["change_type"] == "updated"
+    )
+    create_event = next(
+        entry for entry in item_history if entry["change_type"] == "created"
+    )
+    assert update_event["before_data"]["discount_amount"] == "100.00"
+    assert update_event["after_data"]["discount_amount"] == "150.00"
+    assert create_event["after_data"]["insurance_letter_snapshot"] == letter_snapshot
 
 
 @pytest.mark.django_db
