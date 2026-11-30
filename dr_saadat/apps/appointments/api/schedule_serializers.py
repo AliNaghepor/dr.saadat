@@ -43,8 +43,9 @@ class ScheduleIntervalSerializer(StrictSerializer):
             raise serializers.ValidationError(
                 "Both break_start and break_end must be provided together."
             )
-        if break_start is not None and not (start <= break_start < break_end <= end):
-            raise serializers.ValidationError("The break must be fully inside working hours.")
+        if break_start is not None:
+            if break_end is None or not (start <= break_start < break_end <= end):
+                raise serializers.ValidationError("The break must be fully inside working hours.")
         return attrs
 
 
