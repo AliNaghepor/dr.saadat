@@ -91,27 +91,30 @@ def _trusted_origins() -> list[str]:
         )
 
     for origin in values:
-        parsed = urlsplit(origin)
+        try:
+            parsed = urlsplit(origin)
+            port = parsed.port
+        except ValueError as exc:
+            raise ImproperlyConfigured(
+                "DJANGO_CSRF_TRUSTED_ORIGINS contains a malformed origin or port."
+            ) from exc
+
         if (
             parsed.scheme not in {"http", "https"}
+            or (not DEBUG and parsed.scheme != "https")
+            or not parsed.hostname
             or not parsed.netloc
-            or parsed.path != ""
+            or parsed.path
             or "?" in origin
             or "#" in origin
             or parsed.username is not None
             or parsed.password is not None
             or any(character.isspace() for character in origin)
+            or (port is not None and not 1 <= port <= 65535)
         ):
             raise ImproperlyConfigured(
-                "DJANGO_CSRF_TRUSTED_ORIGINS entries must be plain http(s) origins."
+                "DJANGO_CSRF_TRUSTED_ORIGINS entries must be plain origins; production origins must use HTTPS."
             )
-        try:
-            if parsed.port is not None and not 1 <= parsed.port <= 65535:
-                raise ValueError
-        except ValueError as exc:
-            raise ImproperlyConfigured(
-                "DJANGO_CSRF_TRUSTED_ORIGINS contains an invalid port."
-            ) from exc
 
     return list(dict.fromkeys(values))
 
