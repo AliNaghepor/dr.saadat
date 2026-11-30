@@ -25,7 +25,10 @@ from dr_saadat.apps.patients.models import (
     PatientMedication,
     PatientOption,
 )
-from dr_saadat.apps.workforce.application.doctors import is_active_doctor, get_doctor_summary
+from dr_saadat.apps.workforce.application.doctors import (
+    get_doctor_summary,
+    is_active_doctor,
+)
 
 
 class PatientReadSerializer(serializers.ModelSerializer):
@@ -33,6 +36,9 @@ class PatientReadSerializer(serializers.ModelSerializer):
     primary_doctor_id = serializers.UUIDField(read_only=True)
 
     def get_primary_doctor(self, obj: Patient) -> dict[str, str] | None:
+        summaries = self.context.get("doctor_summaries", {})
+        if obj.primary_doctor_id is not None and str(obj.primary_doctor_id) in summaries:
+            return summaries[str(obj.primary_doctor_id)]
         return get_doctor_summary(obj.primary_doctor_id)
 
     organization_id = serializers.IntegerField(read_only=True)

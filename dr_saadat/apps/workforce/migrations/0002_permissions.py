@@ -24,5 +24,8 @@ def remove_permissions(apps: Any, schema_editor: Any) -> None:
 
 
 class Migration(migrations.Migration):
-    dependencies = [("identity", "0003_organization_permissions"), ("workforce", "0001_initial")]
+    dependencies = [
+        ("identity", "0003_organization_permissions"),
+        ("workforce", "0001_initial"),
+    ]
     operations = [migrations.RunPython(add_permissions, remove_permissions)]

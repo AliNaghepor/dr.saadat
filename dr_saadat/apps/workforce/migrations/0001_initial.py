@@ -1,4 +1,5 @@
-# Generated manually for the initial workforce bounded context.
+"""Initial Workforce doctor profile table."""
+
 import uuid
 
 import django.db.models.deletion
@@ -13,7 +14,12 @@ class Migration(migrations.Migration):
         migrations.CreateModel(
             name="Doctor",
             fields=[
-                ("id", models.UUIDField(default=uuid.uuid4, editable=False, primary_key=True, serialize=False)),
+                (
+                    "id",
+                    models.UUIDField(
+                        default=uuid.uuid4, editable=False, primary_key=True, serialize=False
+                    ),
+                ),
                 ("first_name", models.CharField(max_length=100)),
                 ("last_name", models.CharField(max_length=100)),
                 ("license_number", models.CharField(blank=True, default="", max_length=64)),
@@ -24,17 +30,37 @@ class Migration(migrations.Migration):
                 ("is_active", models.BooleanField(default=True)),
                 ("created_at", models.DateTimeField(auto_now_add=True)),
                 ("updated_at", models.DateTimeField(auto_now=True)),
-                ("created_by", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name="created_doctors", to=settings.AUTH_USER_MODEL)),
-                ("updated_by", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name="updated_doctors", to=settings.AUTH_USER_MODEL)),
+                (
+                    "created_by",
+                    models.ForeignKey(
+                        on_delete=django.db.models.deletion.PROTECT,
+                        related_name="created_doctors",
+                        to=settings.AUTH_USER_MODEL,
+                    ),
+                ),
+                (
+                    "updated_by",
+                    models.ForeignKey(
+                        on_delete=django.db.models.deletion.PROTECT,
+                        related_name="updated_doctors",
+                        to=settings.AUTH_USER_MODEL,
+                    ),
+                ),
             ],
             options={"ordering": ("last_name", "first_name", "pk")},
         ),
         migrations.AddConstraint(
             model_name="doctor",
-            constraint=models.UniqueConstraint(fields=("license_number",), condition=~models.Q(license_number=""), name="workforce_doctor_license_uniq"),
+            constraint=models.UniqueConstraint(
+                fields=("license_number",),
+                condition=~models.Q(license_number=""),
+                name="workforce_doctor_license_uniq",
+            ),
         ),
         migrations.AddIndex(
             model_name="doctor",
-            index=models.Index(fields=["is_active", "last_name"], name="workforce_doc_active_idx"),
+            index=models.Index(
+                fields=["is_active", "last_name"], name="workforce_doc_active_idx"
+            ),
         ),
     ]
