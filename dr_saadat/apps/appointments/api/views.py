@@ -7,6 +7,7 @@ from uuid import UUID
 from django.db import transaction
 from django.db.models import Q, QuerySet
 from django.http import Http404
+from django.utils import timezone
 from django.utils.dateparse import parse_date
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
@@ -19,7 +20,9 @@ from rest_framework.views import APIView
 from dr_saadat.apps.appointments.api.serializers import (
     AppointmentCreateSerializer,
     AppointmentHistorySerializer,
+    AppointmentPatientLinkSerializer,
     AppointmentReadSerializer,
+    AppointmentRescheduleSerializer,
     AppointmentUpdateSerializer,
     appointment_read_context,
 )
@@ -29,6 +32,8 @@ from dr_saadat.apps.appointments.application.commands import (
     AppointmentTimeConflict,
     cancel_appointment,
     create_appointment,
+    link_temporary_patient,
+    reschedule_appointment,
     update_appointment,
 )
 from dr_saadat.apps.appointments.application.schedule_rules import AppointmentScheduleConflict
@@ -37,6 +42,7 @@ from dr_saadat.apps.audit.application.record import record_event
 from dr_saadat.apps.core.api.exceptions import Conflict
 from dr_saadat.apps.core.api.pagination import BoundedPageNumberPagination
 from dr_saadat.apps.patients.application.appointment_references import (
+    is_active_patient,
     visible_appointment_patient_ids,
 )
 
@@ -210,9 +216,11 @@ class AppointmentDetailView(APIView):
             object_id=str(appointment.pk),
             before_data=before,
             after_data={
+                "doctor_id": str(appointment.doctor_id),
                 "appointment_date": appointment.appointment_date.isoformat(),
                 "start_time": appointment.start_time.isoformat(),
                 "duration_minutes": appointment.duration_minutes,
+                "reason": appointment.reason,
                 "status": appointment.status,
                 "followup_status": appointment.followup_status,
                 "changed_fields": sorted(values),
@@ -260,3 +268,124 @@ class AppointmentHistoryView(APIView):
         appointment = _get_appointment(appointment_id, user=request.user)
         history = appointment.history.select_related("changed_by").all()
         return Response(AppointmentHistorySerializer(history, many=True).data)
+
+
+class AppointmentRescheduleView(APIView):
+    permission_classes = [IsAuthenticated, HasAppointmentPermission]
+    required_permission = "appointments.reschedule"
+
+    @extend_schema(operation_id="appointments_reschedule", request=AppointmentRescheduleSerializer)
+    @transaction.atomic
+    def post(self, request: Request, appointment_id: UUID) -> Response:
+        _get_appointment(appointment_id, user=request.user)
+        if not request.user.has_perm("appointments.read"):
+            raise PermissionDenied("You do not have permission to read appointment details.")
+        serializer = AppointmentRescheduleSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            result = reschedule_appointment(
+                appointment_id=appointment_id,
+                actor=request.user,
+                values=dict(serializer.validated_data),
+            )
+        except AppointmentReferenceUnavailable as exc:
+            raise ValidationError(str(exc)) from exc
+        except AppointmentStateConflict as exc:
+            raise Conflict(str(exc)) from exc
+        except AppointmentTimeConflict as exc:
+            raise Conflict(str(exc)) from exc
+        except AppointmentScheduleConflict as exc:
+            raise Conflict(str(exc)) from exc
+        if result is None:
+            raise Http404
+        original, replacement, before = result
+        record_event(
+            actor=request.user,
+            action="appointments.rescheduled",
+            module="appointments",
+            object_type="appointment",
+            object_id=str(original.pk),
+            before_data=before,
+            after_data={
+                "status": original.status,
+                "replacement_appointment_id": str(replacement.pk),
+                "replacement_appointment_number": replacement.appointment_number,
+                "replacement_date": replacement.appointment_date.isoformat(),
+                "replacement_start_time": replacement.start_time.isoformat(),
+                "replacement_doctor_id": str(replacement.doctor_id),
+            },
+            request=request._request,
+        )
+        return Response(
+            {
+                "appointment": AppointmentReadSerializer(original).data,
+                "replacement": AppointmentReadSerializer(replacement).data,
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class AppointmentPatientLinkView(APIView):
+    permission_classes = [IsAuthenticated, HasAppointmentPermission]
+    required_permission = "appointments.patient.link"
+
+    @extend_schema(operation_id="appointments_link_temporary_patient", request=AppointmentPatientLinkSerializer)
+    @transaction.atomic
+    def post(self, request: Request, appointment_id: UUID) -> Response:
+        _get_appointment(appointment_id, user=request.user)
+        if not request.user.has_perm("patients.read"):
+            raise PermissionDenied("You do not have permission to read patient records.")
+        serializer = AppointmentPatientLinkSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            appointment = link_temporary_patient(
+                appointment_id=appointment_id,
+                patient_id=serializer.validated_data["patient_id"],
+                actor=request.user,
+                note=serializer.validated_data.get("note", ""),
+            )
+        except AppointmentReferenceUnavailable as exc:
+            raise ValidationError(str(exc)) from exc
+        except AppointmentStateConflict as exc:
+            raise Conflict(str(exc)) from exc
+        except AppointmentTimeConflict as exc:
+            raise Conflict(str(exc)) from exc
+        if appointment is None:
+            raise Http404
+        record_event(
+            actor=request.user,
+            action="appointments.temporary_patient_linked",
+            module="appointments",
+            object_type="appointment",
+            object_id=str(appointment.pk),
+            before_data={"patient_source": "temporary"},
+            after_data={"patient_id": str(appointment.patient_id)},
+            request=request._request,
+        )
+        return Response(AppointmentReadSerializer(appointment).data)
+
+
+class PatientUpcomingAppointmentsView(APIView):
+    permission_classes = [IsAuthenticated, HasAppointmentPermission]
+    required_permission = "appointments.read"
+
+    @extend_schema(operation_id="patient_upcoming_appointments")
+    def get(self, request: Request, patient_id: UUID) -> Response:
+        if not request.user.has_perm("patients.read"):
+            raise PermissionDenied("You do not have permission to read patient records.")
+        if not is_active_patient(patient_id):
+            raise Http404
+        today = timezone.localdate()
+        current_time = timezone.localtime().replace(tzinfo=None).time()
+        appointments = _visible_appointments(request.user).filter(
+            patient_id=patient_id,
+            status__in=[Appointment.Status.SCHEDULED, Appointment.Status.CONFIRMED],
+        ).filter(
+            Q(appointment_date__gt=today)
+            | Q(appointment_date=today, start_time__gt=current_time)
+        ).order_by("appointment_date", "start_time", "pk")
+        items = list(appointments)
+        serializer = AppointmentReadSerializer(
+            items, many=True, context=appointment_read_context(items)
+        )
+        return Response(serializer.data)
