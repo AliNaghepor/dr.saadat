@@ -32,12 +32,12 @@ from dr_saadat.apps.appointments.application.commands import (
     update_appointment,
 )
 from dr_saadat.apps.appointments.models import Appointment
-from dr_saadat.apps.patients.application.appointment_references import (
-    visible_appointment_patient_ids,
-)
 from dr_saadat.apps.audit.application.record import record_event
 from dr_saadat.apps.core.api.exceptions import Conflict
 from dr_saadat.apps.core.api.pagination import BoundedPageNumberPagination
+from dr_saadat.apps.patients.application.appointment_references import (
+    visible_appointment_patient_ids,
+)
 
 
 class HasAppointmentPermission(BasePermission):

@@ -322,3 +322,36 @@ def test_appointment_cannot_extend_into_the_next_day():
     )
     assert response.status_code == 409
     assert Appointment.objects.count() == 0
+
+
+
+@pytest.mark.django_db
+def test_moving_appointment_into_an_occupied_slot_is_rejected():
+    admin = User.objects.create_superuser(
+        username="appointment-reschedule-conflict-admin",
+        password="Strong-test-password-123",
+    )
+    doctor = _doctor(admin)
+    first_patient, second_patient = _patient(admin), _patient(admin)
+    client = APIClient()
+    client.force_authenticate(user=admin)
+    first = client.post(
+        "/api/v1/appointments/",
+        _payload(doctor, first_patient, start_time="09:00:00"),
+        format="json",
+    )
+    second = client.post(
+        "/api/v1/appointments/",
+        _payload(doctor, second_patient, start_time="10:00:00"),
+        format="json",
+    )
+    assert first.status_code == second.status_code == 201
+
+    moved = client.patch(
+        f"/api/v1/appointments/{second.data['id']}/",
+        {"start_time": "09:15:00"},
+        format="json",
+    )
+    assert moved.status_code == 409
+    unchanged = Appointment.objects.get(pk=second.data["id"])
+    assert unchanged.start_time.isoformat() == "10:00:00"

@@ -12,7 +12,7 @@ from dr_saadat.apps.appointments.models import (
     AppointmentNumberSequence,
 )
 from dr_saadat.apps.patients.application.appointment_references import lock_active_patient
-from dr_saadat.apps.workforce.application.doctors import lock_active_doctor, lock_doctor
+from dr_saadat.apps.workforce.application.doctors import is_active_doctor, lock_active_doctor, lock_doctor
 
 
 class AppointmentReferenceUnavailable(Exception):
@@ -120,8 +120,14 @@ def update_appointment(
     snapshot = Appointment.objects.filter(pk=appointment_id).only("doctor_id").first()
     if snapshot is None:
         return None
-    if not lock_active_doctor(snapshot.doctor_id):
-        raise AppointmentReferenceUnavailable("The appointment doctor is no longer active.")
+    if not lock_doctor(snapshot.doctor_id):
+        raise AppointmentReferenceUnavailable("The appointment doctor no longer exists.")
+    schedule_fields = {"appointment_date", "start_time", "duration_minutes"}
+    if values.keys() & schedule_fields:
+        if not is_active_doctor(snapshot.doctor_id):
+            raise AppointmentReferenceUnavailable("The appointment doctor is no longer active.")
+        if snapshot.patient_id is not None and not lock_active_patient(snapshot.patient_id):
+            raise AppointmentReferenceUnavailable("The appointment patient is no longer active.")
     appointment = Appointment.objects.select_for_update().filter(pk=appointment_id).first()
     if appointment is None:
         return None
