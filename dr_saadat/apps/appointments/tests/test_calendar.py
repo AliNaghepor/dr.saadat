@@ -210,9 +210,11 @@ def test_failed_new_calendar_version_keeps_previous_active_package() -> None:
     ):
         first = client.post(
             "/api/v1/appointments/calendar/packages/",
-            {"package_file": _upload(_signed_package(
-                year=1405, version="1.0.0", private_key=private_key
-            ))},
+            {
+                "package_file": _upload(
+                    _signed_package(year=1405, version="1.0.0", private_key=private_key)
+                )
+            },
             format="multipart",
         )
         assert first.status_code == 201
@@ -268,9 +270,11 @@ def test_official_holiday_blocks_booking_until_date_exception_opens_it() -> None
     ):
         imported = client.post(
             "/api/v1/appointments/calendar/packages/",
-            {"package_file": _upload(_signed_package(
-                year=1405, version="1.0.0", private_key=private_key
-            ))},
+            {
+                "package_file": _upload(
+                    _signed_package(year=1405, version="1.0.0", private_key=private_key)
+                )
+            },
             format="multipart",
         )
     assert imported.status_code == 201
@@ -285,17 +289,19 @@ def test_official_holiday_blocks_booking_until_date_exception_opens_it() -> None
         created_by=admin,
         updated_by=admin,
     )
-    DoctorWeeklySchedule.objects.bulk_create([
-        DoctorWeeklySchedule(
-            doctor_id=doctor.pk,
-            weekday=weekday,
-            is_working=True,
-            start_time="00:00",
-            end_time="23:59",
-            updated_by=admin,
-        )
-        for weekday in range(7)
-    ])
+    DoctorWeeklySchedule.objects.bulk_create(
+        [
+            DoctorWeeklySchedule(
+                doctor_id=doctor.pk,
+                weekday=weekday,
+                is_working=True,
+                start_time="00:00",
+                end_time="23:59",
+                updated_by=admin,
+            )
+            for weekday in range(7)
+        ]
+    )
     payload = {
         "doctor_id": str(doctor.pk),
         "appointment_date": holiday.date.isoformat(),
@@ -335,23 +341,29 @@ def test_newer_calendar_package_activates_and_downgrade_is_rejected() -> None:
     ):
         first = client.post(
             "/api/v1/appointments/calendar/packages/",
-            {"package_file": _upload(_signed_package(
-                year=1405, version="1.0.0", private_key=private_key
-            ))},
+            {
+                "package_file": _upload(
+                    _signed_package(year=1405, version="1.0.0", private_key=private_key)
+                )
+            },
             format="multipart",
         )
         second = client.post(
             "/api/v1/appointments/calendar/packages/",
-            {"package_file": _upload(_signed_package(
-                year=1405, version="1.1.0", private_key=private_key
-            ))},
+            {
+                "package_file": _upload(
+                    _signed_package(year=1405, version="1.1.0", private_key=private_key)
+                )
+            },
             format="multipart",
         )
         downgrade = client.post(
             "/api/v1/appointments/calendar/packages/",
-            {"package_file": _upload(_signed_package(
-                year=1405, version="1.0.1", private_key=private_key
-            ))},
+            {
+                "package_file": _upload(
+                    _signed_package(year=1405, version="1.0.1", private_key=private_key)
+                )
+            },
             format="multipart",
         )
 
