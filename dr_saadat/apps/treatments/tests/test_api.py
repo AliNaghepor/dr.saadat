@@ -433,6 +433,16 @@ def test_item_and_session_status_transitions_require_approval_and_keep_history()
     doctor = _doctor(admin)
     session = _create_session(client, patient)
     item = _create_item(client, session["id"], doctor)
+    direct_completion = client.post(
+        f"/api/v1/treatments/sessions/{session['id']}/items/",
+        {
+            "treatment_name_snapshot": "Bypass approval",
+            "treatment_price_snapshot": "1000.00",
+            "doctor_id": str(doctor.pk),
+            "status": TreatmentItem.Status.COMPLETED,
+        },
+        format="json",
+    )
     limited = _limited_client("patients.read", "treatments.read", "treatments.update")
 
     denied = limited.patch(
@@ -471,6 +481,7 @@ def test_item_and_session_status_transitions_require_approval_and_keep_history()
         format="json",
     )
 
+    assert direct_completion.status_code == 400
     assert denied.status_code == 403
     assert session_approval_denied.status_code == 403
     assert invalid_transition.status_code == 409
