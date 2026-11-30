@@ -11,6 +11,7 @@ from rest_framework.test import APIClient
 from dr_saadat.apps.identity.models import IdentityProfile, PermissionCode, Role
 from dr_saadat.apps.patients.application.patient_numbers import create_patient
 from dr_saadat.apps.patients.models import Patient, PatientAllergy
+from dr_saadat.apps.workforce.models import Doctor
 
 User = get_user_model()
 
@@ -564,3 +565,67 @@ def test_archived_patient_list_requires_explicit_archive_permission() -> None:
     assert hidden_by_default.data["count"] == 0
     assert visible_on_request.status_code == 200
     assert [item["id"] for item in visible_on_request.data["results"]] == [str(patient.pk)]
+
+
+
+@pytest.mark.django_db
+def test_patient_create_cannot_assign_primary_doctor_without_assignment_permission() -> None:
+    admin = User.objects.create_superuser(
+        username="patient-doctor-assignment-admin",
+        password="Strong-test-password-123",
+    )
+    doctor = Doctor.objects.create(
+        first_name="Sara",
+        last_name="Doctor",
+        created_by=admin,
+        updated_by=admin,
+    )
+    client = _client_with_permissions("patients.create")
+
+    response = client.post(
+        "/api/v1/patients/",
+        {
+            "alternate_identifier": "DOCTOR-ASSIGN-CREATE-1",
+            "first_name": "Test",
+            "last_name": "Patient",
+            "primary_doctor_id": str(doctor.pk),
+        },
+        format="json",
+    )
+
+    assert response.status_code == 403
+    assert not Patient.objects.filter(alternate_identifier="DOCTOR-ASSIGN-CREATE-1").exists()
+
+
+@pytest.mark.django_db
+def test_patient_update_cannot_reassign_primary_doctor_without_assignment_permission() -> None:
+    admin = User.objects.create_superuser(
+        username="patient-doctor-reassignment-admin",
+        password="Strong-test-password-123",
+    )
+    doctor = Doctor.objects.create(
+        first_name="Sara",
+        last_name="Doctor",
+        created_by=admin,
+        updated_by=admin,
+    )
+    patient = Patient.objects.create(
+        file_number="00000001",
+        alternate_identifier="DOCTOR-ASSIGN-PATCH-1",
+        first_name="Test",
+        last_name="Patient",
+        created_by=admin,
+        updated_by=admin,
+    )
+    client = _client_with_permissions("patients.read", "patients.update")
+
+    response = client.patch(
+        f"/api/v1/patients/{patient.pk}/",
+        {"primary_doctor_id": str(doctor.pk)},
+        format="json",
+    )
+
+    assert response.status_code == 403
+    patient.refresh_from_db()
+    assert patient.primary_doctor_id is None
+    assert not patient.doctor_history.exists()
