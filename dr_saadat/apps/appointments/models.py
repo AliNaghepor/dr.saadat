@@ -113,3 +113,159 @@ class AppointmentHistory(models.Model):
 
     def __str__(self) -> str:
         return f"{self.appointment.appointment_number}: {self.change_type}"
+
+
+class DoctorWeeklySchedule(models.Model):
+    """One doctor's recurring weekly working interval and optional break."""
+
+    WEEKDAYS = [
+        (0, "Monday"),
+        (1, "Tuesday"),
+        (2, "Wednesday"),
+        (3, "Thursday"),
+        (4, "Friday"),
+        (5, "Saturday"),
+        (6, "Sunday"),
+    ]
+
+    doctor_id = models.UUIDField(db_index=True)
+    weekday = models.PositiveSmallIntegerField(choices=WEEKDAYS)
+    is_working = models.BooleanField(default=True)
+    start_time = models.TimeField(null=True, blank=True)
+    end_time = models.TimeField(null=True, blank=True)
+    break_start = models.TimeField(null=True, blank=True)
+    break_end = models.TimeField(null=True, blank=True)
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="updated_doctor_schedules"
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("doctor_id", "weekday")
+        constraints = [
+            models.UniqueConstraint(fields=("doctor_id", "weekday"), name="appt_doc_weekday_uniq"),
+            models.CheckConstraint(
+                condition=models.Q(weekday__gte=0, weekday__lte=6),
+                name="appt_weekday_range_valid",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(
+                        is_working=False,
+                        start_time__isnull=True,
+                        end_time__isnull=True,
+                        break_start__isnull=True,
+                        break_end__isnull=True,
+                    )
+                    | (
+                        models.Q(is_working=True)
+                        & models.Q(start_time__isnull=False, end_time__isnull=False)
+                        & models.Q(start_time__lt=models.F("end_time"))
+                        & (
+                            models.Q(break_start__isnull=True, break_end__isnull=True)
+                            | (
+                                models.Q(break_start__isnull=False, break_end__isnull=False)
+                                & models.Q(break_start__lt=models.F("break_end"))
+                                & models.Q(break_start__gte=models.F("start_time"))
+                                & models.Q(break_end__lte=models.F("end_time"))
+                            )
+                        )
+                    )
+                ),
+                name="appt_weekly_hours_valid",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"Doctor {self.doctor_id} — weekday {self.weekday}"
+
+
+class DoctorScheduleException(models.Model):
+    """A date-specific closure or replacement working interval for one doctor."""
+
+    doctor_id = models.UUIDField(db_index=True)
+    exception_date = models.DateField()
+    is_working = models.BooleanField(default=False)
+    start_time = models.TimeField(null=True, blank=True)
+    end_time = models.TimeField(null=True, blank=True)
+    break_start = models.TimeField(null=True, blank=True)
+    break_end = models.TimeField(null=True, blank=True)
+    reason = models.CharField(max_length=250, blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="created_schedule_exceptions",
+    )
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="updated_schedule_exceptions",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("exception_date", "doctor_id")
+        constraints = [
+            models.UniqueConstraint(
+                fields=("doctor_id", "exception_date"), name="appt_doc_exception_date_uniq"
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(
+                        is_working=False,
+                        start_time__isnull=True,
+                        end_time__isnull=True,
+                        break_start__isnull=True,
+                        break_end__isnull=True,
+                    )
+                    | (
+                        models.Q(is_working=True)
+                        & models.Q(start_time__isnull=False, end_time__isnull=False)
+                        & models.Q(start_time__lt=models.F("end_time"))
+                        & (
+                            models.Q(break_start__isnull=True, break_end__isnull=True)
+                            | (
+                                models.Q(break_start__isnull=False, break_end__isnull=False)
+                                & models.Q(break_start__lt=models.F("break_end"))
+                                & models.Q(break_start__gte=models.F("start_time"))
+                                & models.Q(break_end__lte=models.F("end_time"))
+                            )
+                        )
+                    )
+                ),
+                name="appt_exception_hours_valid",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"Doctor {self.doctor_id} — exception {self.exception_date}"
+
+
+class AppointmentSchedulingPolicy(models.Model):
+    """Installation-wide explicit exceptions to configured doctor schedules."""
+
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
+    allow_outside_working_hours = models.BooleanField(default=False)
+    allow_on_non_working_days = models.BooleanField(default=False)
+    default_duration_minutes = models.PositiveSmallIntegerField(default=1)
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="updated_appointment_policy",
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=models.Q(id=1), name="appt_policy_singleton"),
+            models.CheckConstraint(
+                condition=models.Q(
+                    default_duration_minutes__gt=0, default_duration_minutes__lte=480
+                ),
+                name="appt_policy_duration_valid",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return "Appointment scheduling policy"

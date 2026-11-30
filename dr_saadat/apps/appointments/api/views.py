@@ -31,6 +31,7 @@ from dr_saadat.apps.appointments.application.commands import (
     create_appointment,
     update_appointment,
 )
+from dr_saadat.apps.appointments.application.schedule_rules import AppointmentScheduleConflict
 from dr_saadat.apps.appointments.models import Appointment
 from dr_saadat.apps.audit.application.record import record_event
 from dr_saadat.apps.core.api.exceptions import Conflict
@@ -143,6 +144,8 @@ class AppointmentListCreateView(APIView):
             raise ValidationError(str(exc)) from exc
         except AppointmentTimeConflict as exc:
             raise Conflict(str(exc)) from exc
+        except AppointmentScheduleConflict as exc:
+            raise Conflict(str(exc)) from exc
         record_event(
             actor=request.user,
             action="appointments.created",
@@ -193,6 +196,8 @@ class AppointmentDetailView(APIView):
         except AppointmentStateConflict as exc:
             raise Conflict(str(exc)) from exc
         except AppointmentTimeConflict as exc:
+            raise Conflict(str(exc)) from exc
+        except AppointmentScheduleConflict as exc:
             raise Conflict(str(exc)) from exc
         if result is None:
             raise Http404
