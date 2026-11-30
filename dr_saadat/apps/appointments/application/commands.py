@@ -139,7 +139,7 @@ def create_appointment(
 def update_appointment(
     *, appointment_id: UUID, actor: Any, values: dict[str, Any]
 ) -> tuple[Appointment, dict[str, Any]] | None:
-    snapshot = Appointment.objects.filter(pk=appointment_id).only("doctor_id", "patient_id").first()
+    snapshot = Appointment.objects.filter(pk=appointment_id).only("doctor_id", "patient_id", "updated_at").first()
     if snapshot is None:
         return None
     target_doctor_id = values.get("doctor_id", snapshot.doctor_id)
@@ -155,7 +155,10 @@ def update_appointment(
     appointment = Appointment.objects.select_for_update().filter(pk=appointment_id).first()
     if appointment is None:
         return None
-    if appointment.doctor_id != snapshot.doctor_id:
+    if (
+        appointment.doctor_id != snapshot.doctor_id
+        or appointment.updated_at != snapshot.updated_at
+    ):
         raise AppointmentStateConflict("The appointment changed concurrently. Reload and retry.")
     if appointment.status in {
         Appointment.Status.CANCELLED,
@@ -292,7 +295,7 @@ def link_temporary_patient(
 def reschedule_appointment(
     *, appointment_id: UUID, actor: Any, values: dict[str, Any]
 ) -> tuple[Appointment, Appointment, dict[str, Any]] | None:
-    snapshot = Appointment.objects.filter(pk=appointment_id).only("doctor_id", "patient_id").first()
+    snapshot = Appointment.objects.filter(pk=appointment_id).only("doctor_id", "patient_id", "updated_at").first()
     if snapshot is None:
         return None
     target_doctor_id = values.get("doctor_id", snapshot.doctor_id)
@@ -306,6 +309,12 @@ def reschedule_appointment(
     appointment = Appointment.objects.select_for_update().filter(pk=appointment_id).first()
     if appointment is None:
         return None
+    if (
+        appointment.doctor_id != snapshot.doctor_id
+        or appointment.patient_id != snapshot.patient_id
+        or appointment.updated_at != snapshot.updated_at
+    ):
+        raise AppointmentStateConflict("The appointment changed concurrently. Reload and retry.")
     if appointment.status not in {Appointment.Status.SCHEDULED, Appointment.Status.CONFIRMED}:
         raise AppointmentStateConflict("Only scheduled or confirmed appointments can be rescheduled.")
     if appointment.rescheduled_to_id is not None:
@@ -327,6 +336,7 @@ def reschedule_appointment(
         "appointment_date": appointment.appointment_date.isoformat(),
         "start_time": appointment.start_time.isoformat(),
         "duration_minutes": appointment.duration_minutes,
+        "reason": appointment.reason,
         "status": appointment.status,
     }
     replacement_values: dict[str, Any] = {
