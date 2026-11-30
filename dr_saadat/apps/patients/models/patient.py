@@ -60,7 +60,6 @@ class Patient(models.Model):
         blank=True,
         related_name="patients",
     )
-    primary_doctor_id = models.UUIDField(null=True, blank=True, db_index=True)
     has_opg = models.BooleanField(default=False)
     is_archived = models.BooleanField(default=False)
     search_document = models.TextField(blank=True, editable=False)
