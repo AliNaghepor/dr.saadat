@@ -102,3 +102,44 @@ class RoleAssignmentSerializer(StrictSerializer):
         if set(value) - found:
             raise serializers.ValidationError("Every assigned role must exist and be active.")
         return sorted(set(value))
+
+
+class UserAdminSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    username = serializers.CharField()
+    first_name = serializers.CharField()
+    last_name = serializers.CharField()
+    is_active = serializers.BooleanField()
+    is_locked = serializers.BooleanField()
+    account_status = serializers.ChoiceField(choices=("active", "inactive", "locked"))
+    date_joined = serializers.DateTimeField()
+    last_login = serializers.DateTimeField(allow_null=True)
+    roles = serializers.ListField(child=serializers.CharField())
+
+
+class UserAdminPageSerializer(serializers.Serializer):
+    count = serializers.IntegerField()
+    next = serializers.URLField(allow_null=True)
+    previous = serializers.URLField(allow_null=True)
+    results = UserAdminSerializer(many=True)
+
+
+class RoleAdminSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    code = serializers.CharField()
+    name = serializers.CharField()
+    is_active = serializers.BooleanField()
+    permissions = serializers.ListField(child=serializers.CharField())
+
+
+class RoleAdminPageSerializer(serializers.Serializer):
+    count = serializers.IntegerField()
+    next = serializers.URLField(allow_null=True)
+    previous = serializers.URLField(allow_null=True)
+    results = RoleAdminSerializer(many=True)
+
+
+class PermissionCatalogItemSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    code = serializers.CharField()
+    description = serializers.CharField()
