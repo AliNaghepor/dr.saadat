@@ -127,7 +127,9 @@ class DoctorWeeklyScheduleView(APIView):
             object_type="doctor_schedule",
             object_id=str(doctor_id),
             before_data=before_data,
-            after_data=_weekly_schedule_data(list(DoctorWeeklySchedule.objects.filter(doctor_id=doctor_id))),
+            after_data=_weekly_schedule_data(
+                list(DoctorWeeklySchedule.objects.filter(doctor_id=doctor_id))
+            ),
             request=request._request,
         )
         schedules = DoctorWeeklySchedule.objects.filter(doctor_id=doctor_id)
