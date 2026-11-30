@@ -588,3 +588,35 @@ def test_treatment_session_numbers_are_sequential_and_records_cannot_be_deleted(
     assert second["session_number"] == "TR-000002"
     assert client.delete(f"/api/v1/treatments/sessions/{first['id']}/").status_code == 405
     assert client.delete(f"/api/v1/treatments/items/{item['id']}/").status_code == 405
+
+
+@pytest.mark.django_db
+def test_tooth_chart_read_and_manage_permissions_are_separate() -> None:
+    admin, _ = _admin()
+    patient = _patient(admin)
+    read_without_chart_permission = _limited_client("patients.read", "treatments.read")
+    denied_read = read_without_chart_permission.get(
+        f"/api/v1/treatments/patients/{patient.pk}/tooth-chart/"
+    )
+    chart_reader = _limited_client("patients.read", "treatments.tooth_chart.read")
+    allowed_read = chart_reader.get(
+        f"/api/v1/treatments/patients/{patient.pk}/tooth-chart/"
+    )
+    denied_write = chart_reader.patch(
+        f"/api/v1/treatments/patients/{patient.pk}/teeth/16/status/",
+        {"status": PatientToothStatus.Status.CARIES},
+        format="json",
+    )
+    chart_manager = _limited_client(
+        "patients.read", "treatments.tooth_chart.manage"
+    )
+    allowed_write = chart_manager.patch(
+        f"/api/v1/treatments/patients/{patient.pk}/teeth/16/status/",
+        {"status": PatientToothStatus.Status.CARIES},
+        format="json",
+    )
+
+    assert denied_read.status_code == 403
+    assert allowed_read.status_code == 200
+    assert denied_write.status_code == 403
+    assert allowed_write.status_code == 200
