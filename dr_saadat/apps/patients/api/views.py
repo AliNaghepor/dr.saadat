@@ -36,6 +36,7 @@ from dr_saadat.apps.patients.api.serializers import (
     PatientWriteSerializer,
 )
 from dr_saadat.apps.patients.application.patient_numbers import create_patient
+from dr_saadat.apps.workforce.application.doctors import get_doctor_summaries
 from dr_saadat.apps.patients.application.primary_doctor import (
     get_primary_doctor_history,
     synchronize_primary_doctor,
@@ -98,7 +99,13 @@ class PatientListCreateView(APIView):
 
         paginator = BoundedPageNumberPagination()
         page = paginator.paginate_queryset(queryset, request, view=self)
-        return paginator.get_paginated_response(PatientReadSerializer(page, many=True).data)
+        doctor_summaries = get_doctor_summaries(
+            patient.primary_doctor_id for patient in page if patient.primary_doctor_id is not None
+        )
+        serializer = PatientReadSerializer(
+            page, many=True, context={"doctor_summaries": doctor_summaries}
+        )
+        return paginator.get_paginated_response(serializer.data)
 
     @extend_schema(operation_id="patients_create")
     def post(self, request: Request) -> Response:
@@ -123,7 +130,12 @@ class PatientListCreateView(APIView):
                     module="patients",
                     object_type="patient",
                     object_id=str(patient.pk),
-                    after_data={"file_number": patient.file_number},
+                    after_data={
+                        "file_number": patient.file_number,
+                        "primary_doctor_id": (
+                            str(patient.primary_doctor_id) if patient.primary_doctor_id else None
+                        ),
+                    },
                     request=request._request,
                 )
         except IntegrityError as exc:

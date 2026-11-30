@@ -27,12 +27,13 @@ def synchronize_primary_doctor(
 
 
 def get_primary_doctor_history(patient_id: UUID) -> list[dict[str, Any]]:
-    from dr_saadat.apps.workforce.application.doctors import get_doctor_summary
+    from dr_saadat.apps.workforce.application.doctors import get_doctor_summaries
 
-    rows = PatientDoctorHistory.objects.filter(patient_id=patient_id)
+    rows = list(PatientDoctorHistory.objects.filter(patient_id=patient_id))
+    summaries = get_doctor_summaries(row.doctor_id for row in rows)
     result = []
     for row in rows:
-        summary = get_doctor_summary(row.doctor_id)
+        summary = summaries.get(str(row.doctor_id))
         result.append({
             "doctor_id": str(row.doctor_id),
             "doctor_name": summary["full_name"] if summary else "",

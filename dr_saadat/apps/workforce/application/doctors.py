@@ -1,24 +1,30 @@
 """Stable read contracts for consumers of the workforce bounded context."""
 
+from collections.abc import Iterable
 from uuid import UUID
 
 from dr_saadat.apps.workforce.models import Doctor
 
 
-def get_active_doctor(doctor_id: UUID) -> Doctor | None:
-    return Doctor.objects.filter(pk=doctor_id, is_active=True).first()
+def is_active_doctor(doctor_id: UUID) -> bool:
+    return Doctor.objects.filter(pk=doctor_id, is_active=True).exists()
 
 
 def get_doctor_summary(doctor_id: UUID | None) -> dict[str, str] | None:
     if doctor_id is None:
         return None
-    doctor = Doctor.objects.filter(pk=doctor_id).only(
+    return get_doctor_summaries([doctor_id]).get(str(doctor_id))
+
+
+def get_doctor_summaries(doctor_ids: Iterable[UUID]) -> dict[str, dict[str, str]]:
+    doctors = Doctor.objects.filter(pk__in=doctor_ids).only(
         "id", "first_name", "last_name", "specialty"
-    ).first()
-    if doctor is None:
-        return None
+    )
     return {
-        "id": str(doctor.pk),
-        "full_name": f"{doctor.first_name} {doctor.last_name}".strip(),
-        "specialty": doctor.specialty,
+        str(doctor.pk): {
+            "id": str(doctor.pk),
+            "full_name": f"{doctor.first_name} {doctor.last_name}".strip(),
+            "specialty": doctor.specialty,
+        }
+        for doctor in doctors
     }

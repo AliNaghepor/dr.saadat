@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from datetime import date
+from uuid import UUID
 from typing import Any
 
 from rest_framework import serializers
@@ -24,7 +25,7 @@ from dr_saadat.apps.patients.models import (
     PatientMedication,
     PatientOption,
 )
-from dr_saadat.apps.workforce.application.doctors import get_active_doctor, get_doctor_summary
+from dr_saadat.apps.workforce.application.doctors import is_active_doctor, get_doctor_summary
 
 
 class PatientReadSerializer(serializers.ModelSerializer):
@@ -102,8 +103,8 @@ class PatientWriteSerializer(serializers.ModelSerializer):
             "primary_doctor_id",
         ]
 
-    def validate_primary_doctor_id(self, value):
-        if value is not None and get_active_doctor(value) is None:
+    def validate_primary_doctor_id(self, value: UUID | None) -> UUID | None:
+        if value is not None and not is_active_doctor(value):
             raise serializers.ValidationError("Select an existing active doctor.")
         return value
 
