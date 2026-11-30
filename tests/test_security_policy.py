@@ -78,6 +78,9 @@ def test_api_does_not_enable_wildcard_or_implicit_cors() -> None:
     "origin",
     [
         "https://clinic.example/path",
+        "https://clinic.example/",
+        "https://clinic.example?",
+        "https://clinic.example#",
         "https://user:password@clinic.example",
         "ftp://clinic.example",
         "https://clinic.example?query=1",
@@ -121,8 +124,8 @@ def test_log_formatter_redacts_patient_and_clinical_values() -> None:
         20,
         (
             'patient_name="Test Patient" national_code=0012345678 '
-            'phone_number=09120000000 diagnosis="Sensitive diagnosis" '
-            'clinical_note="Private note" medication="Sensitive medicine" '
+            'phone_number=09120000000 diagnosis=Sensitive diagnosis '
+            'clinical_note=Private note medication=Sensitive medicine '
             'password=plain-secret token=access-token'
         ),
         (),
