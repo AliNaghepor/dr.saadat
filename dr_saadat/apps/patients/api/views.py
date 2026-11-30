@@ -70,7 +70,7 @@ class PatientListCreateView(APIView):
             queryset = queryset.filter(gender=gender)
 
         ordering = request.query_params.get("ordering", "file_number")
-        ordering_field = ordering[1:] if descending else ordering
+        ordering_field = ordering[1:] if ordering.startswith("-") else ordering
         allowed_ordering = {"file_number", "first_name", "last_name", "created_at"}
         if ordering_field not in allowed_ordering:
             raise ValidationError({"ordering": "Unsupported patient ordering field."})
