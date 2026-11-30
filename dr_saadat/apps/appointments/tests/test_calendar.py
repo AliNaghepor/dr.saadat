@@ -413,7 +413,7 @@ def test_booking_serializes_with_calendar_package_activation() -> None:
         assert_within_doctor_schedule,
     )
 
-    admin, _ = _client()
+    _, admin = _client()
     doctor = Doctor.objects.create(
         first_name="Calendar",
         last_name="Lock",
