@@ -1,3 +1,5 @@
+from typing import Any
+
 from rest_framework import serializers
 
 from dr_saadat.apps.workforce.models import Doctor
@@ -21,7 +23,7 @@ class DoctorSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("This professional license number is already in use.")
         return value
 
-    def validate(self, attrs):
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         first_name = attrs.get("first_name", getattr(self.instance, "first_name", "")).strip()
         last_name = attrs.get("last_name", getattr(self.instance, "last_name", "")).strip()
         if not first_name or not last_name:

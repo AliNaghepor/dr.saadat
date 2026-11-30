@@ -3,8 +3,8 @@ from dr_saadat.apps.patients.models.patient import (
     PatientAllergy,
     PatientCondition,
     PatientMedication,
-    PatientNumberSequence,
     PatientDoctorHistory,
+    PatientNumberSequence,
     PatientOption,
 )
 
@@ -13,7 +13,7 @@ __all__ = [
     "PatientAllergy",
     "PatientCondition",
     "PatientMedication",
-    "PatientNumberSequence",
     "PatientDoctorHistory",
+    "PatientNumberSequence",
     "PatientOption",
 ]

@@ -12,7 +12,6 @@ from dr_saadat.apps.organizations.application.assign_patient_organization import
     get_active_organizations,
 )
 from dr_saadat.apps.patients.domain.jalali import jalali_to_gregorian
-from dr_saadat.apps.workforce.application.doctors import get_active_doctor, get_doctor_summary
 from dr_saadat.apps.patients.domain.normalization import (
     is_valid_iranian_national_id,
     normalize_digits,
@@ -25,6 +24,7 @@ from dr_saadat.apps.patients.models import (
     PatientMedication,
     PatientOption,
 )
+from dr_saadat.apps.workforce.application.doctors import get_active_doctor, get_doctor_summary
 
 
 class PatientReadSerializer(serializers.ModelSerializer):

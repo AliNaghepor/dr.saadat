@@ -182,7 +182,10 @@ class PatientDetailView(APIView):
                         module="patients",
                         object_type="patient",
                         object_id=str(patient.pk),
-                        before_data={"organization_id": previous_organization_id},
+                        before_data={
+                            "organization_id": previous_organization_id,
+                            "primary_doctor_id": str(previous_doctor_id) if previous_doctor_id else None,
+                        },
                         after_data={
                             "changed_fields": changed_fields,
                             "organization_id": patient.organization_id,

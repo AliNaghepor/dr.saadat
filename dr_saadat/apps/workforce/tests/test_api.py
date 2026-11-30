@@ -1,6 +1,8 @@
 """Doctor profiles and primary-doctor assignment contract tests."""
 
 import pytest
+from uuid import UUID
+
 from django.contrib.auth import get_user_model
 from rest_framework.test import APIClient
 
@@ -102,7 +104,7 @@ def test_primary_doctor_assignment_preserves_effective_dated_history() -> None:
     )
     assert patient_response.status_code == 201
     patient = Patient.objects.get(pk=patient_response.data["id"])
-    assert patient.primary_doctor_id == first.data["id"]
+    assert patient.primary_doctor_id == UUID(first.data["id"])
     assert PatientDoctorHistory.objects.filter(
         patient=patient, doctor_id=first.data["id"], ended_at__isnull=True
     ).count() == 1

@@ -7,6 +7,7 @@ from rest_framework.permissions import BasePermission, IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from uuid import UUID
 
 from dr_saadat.apps.audit.application.record import record_event
 from dr_saadat.apps.core.api.exceptions import Conflict
@@ -74,14 +75,14 @@ class DoctorDetailView(APIView):
     permission_classes = [IsAuthenticated, HasWorkforcePermission]
     serializer_class = DoctorSerializer
 
-    def get(self, request: Request, doctor_id) -> Response:
+    def get(self, request: Request, doctor_id: UUID) -> Response:
         doctor = Doctor.objects.filter(pk=doctor_id).first()
         if doctor is None or (not doctor.is_active and not request.user.has_perm("workforce.manage")):
             raise Http404
         return Response(DoctorSerializer(doctor).data)
 
     @transaction.atomic
-    def patch(self, request: Request, doctor_id) -> Response:
+    def patch(self, request: Request, doctor_id: UUID) -> Response:
         doctor = Doctor.objects.select_for_update().filter(pk=doctor_id).first()
         if doctor is None:
             raise Http404
