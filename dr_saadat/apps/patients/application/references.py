@@ -18,7 +18,7 @@ def is_visible_patient(patient_id: UUID, *, include_archived: bool = False) -> b
     return queryset.exists()
 
 
-def visible_patient_ids(*, include_archived: bool = False) -> QuerySet:
+def visible_patient_ids(*, include_archived: bool = False) -> QuerySet[UUID]:
     queryset = Patient.objects.all()
     if not include_archived:
         queryset = queryset.filter(is_archived=False)
