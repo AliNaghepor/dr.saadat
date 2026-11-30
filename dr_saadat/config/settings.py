@@ -78,6 +78,46 @@ def _allowed_hosts(*, debug: bool) -> list[str]:
     return list(dict.fromkeys(values))
 
 
+def _trusted_origins() -> list[str]:
+    """Parse explicit CSRF trusted origins without accepting URL paths or credentials."""
+    raw_value = os.environ.get("DJANGO_CSRF_TRUSTED_ORIGINS", "")
+    if not raw_value.strip():
+        return []
+
+    values = [origin.strip() for origin in raw_value.split(",")]
+    if any(not origin for origin in values):
+        raise ImproperlyConfigured("DJANGO_CSRF_TRUSTED_ORIGINS must not contain empty entries.")
+
+    for origin in values:
+        try:
+            parsed = urlsplit(origin)
+            port = parsed.port
+        except ValueError as exc:
+            raise ImproperlyConfigured(
+                "DJANGO_CSRF_TRUSTED_ORIGINS contains a malformed origin or port."
+            ) from exc
+
+        if (
+            parsed.scheme not in {"http", "https"}
+            or (not DEBUG and parsed.scheme != "https")
+            or not parsed.hostname
+            or "*" in parsed.hostname
+            or not parsed.netloc
+            or parsed.path
+            or "?" in origin
+            or "#" in origin
+            or parsed.username is not None
+            or parsed.password is not None
+            or any(character.isspace() for character in origin)
+            or (port is not None and not 1 <= port <= 65535)
+        ):
+            raise ImproperlyConfigured(
+                "DJANGO_CSRF_TRUSTED_ORIGINS entries must be plain origins; production origins must use HTTPS."
+            )
+
+    return list(dict.fromkeys(values))
+
+
 def _positive_int(name: str, default: int, *, allow_zero: bool = False) -> int:
     raw_value = os.environ.get(name, str(default)).strip()
     try:
@@ -194,6 +234,22 @@ SESSION_COOKIE_SAMESITE = "Lax"
 SESSION_COOKIE_SECURE = not DEBUG
 CSRF_COOKIE_SAMESITE = "Lax"
 CSRF_COOKIE_SECURE = not DEBUG
+CSRF_COOKIE_HTTPONLY = True
+CSRF_TRUSTED_ORIGINS = _trusted_origins()
+SECURE_SSL_REDIRECT = _boolean("DJANGO_SECURE_SSL_REDIRECT", not DEBUG)
+SECURE_HSTS_SECONDS = _positive_int(
+    "DJANGO_SECURE_HSTS_SECONDS",
+    31_536_000 if not DEBUG else 0,
+    allow_zero=True,
+)
+SECURE_HSTS_INCLUDE_SUBDOMAINS = _boolean("DJANGO_SECURE_HSTS_INCLUDE_SUBDOMAINS", False)
+SECURE_HSTS_PRELOAD = _boolean("DJANGO_SECURE_HSTS_PRELOAD", False)
+if SECURE_HSTS_PRELOAD and (not SECURE_HSTS_INCLUDE_SUBDOMAINS or SECURE_HSTS_SECONDS < 31_536_000):
+    raise ImproperlyConfigured(
+        "HSTS preload requires include-subdomains and a max-age of at least one year."
+    )
+SECURE_CONTENT_TYPE_NOSNIFF = True
+SECURE_REFERRER_POLICY = "same-origin"
 
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
