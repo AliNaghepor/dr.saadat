@@ -76,7 +76,7 @@ class Migration(migrations.Migration):
 
     dependencies = [
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
-        ("identity", "__first__"),
+        ("identity", "0001_initial"),
     ]
 
     operations = [
