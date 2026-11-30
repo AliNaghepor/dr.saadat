@@ -49,6 +49,7 @@ def get_login_throttle_wait(request: HttpRequest, username: str) -> int | None:
     waits = [
         max(1, int((locked_until - now).total_seconds()))
         for locked_until in locked_until_values
+        if locked_until is not None
     ]
     return max(waits) if waits else None
 
