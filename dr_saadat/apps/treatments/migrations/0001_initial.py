@@ -111,7 +111,22 @@ class Migration(migrations.Migration):
                 ),
                 ("position", models.PositiveSmallIntegerField()),
             ],
-            options={"ordering": ("fdi_code",)},
+            options={
+                "ordering": ("fdi_code",),
+                "constraints": [
+                    models.UniqueConstraint(
+                        fields=("dentition", "quadrant", "position"),
+                        name="trm_tooth_dentition_quadrant_position_uniq",
+                    ),
+                    models.CheckConstraint(
+                        condition=(
+                            Q(dentition="permanent", position__gte=1, position__lte=8)
+                            | Q(dentition="deciduous", position__gte=1, position__lte=5)
+                        ),
+                        name="trm_tooth_position_valid",
+                    ),
+                ],
+            },
         ),
         migrations.CreateModel(
             name="TreatmentSessionSequence",
