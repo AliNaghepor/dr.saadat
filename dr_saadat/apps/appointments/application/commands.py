@@ -139,7 +139,7 @@ def create_appointment(
 def update_appointment(
     *, appointment_id: UUID, actor: Any, values: dict[str, Any]
 ) -> tuple[Appointment, dict[str, Any]] | None:
-    snapshot = Appointment.objects.filter(pk=appointment_id).only("doctor_id", "patient_id", "updated_at").first()
+    snapshot = Appointment.objects.filter(pk=appointment_id).only(\n        "doctor_id", "patient_id", "updated_at"\n    ).first()
     if snapshot is None:
         return None
     target_doctor_id = values.get("doctor_id", snapshot.doctor_id)
@@ -190,7 +190,7 @@ def update_appointment(
     appointment_date = values.get("appointment_date", appointment.appointment_date)
     start_time = values.get("start_time", appointment.start_time)
     duration = values.get("duration_minutes", appointment.duration_minutes)
-    if any(field in values for field in ("doctor_id", "appointment_date", "start_time", "duration_minutes")):
+    if any(\n        field in values\n        for field in ("doctor_id", "appointment_date", "start_time", "duration_minutes")\n    ):
         _assert_slot_available(
             doctor_id=target_doctor_id,
             appointment_date=appointment_date,
@@ -264,7 +264,7 @@ def link_temporary_patient(
     if appointment is None:
         return None
     if appointment.patient_id is not None or not appointment.temporary_patient_info:
-        raise AppointmentStateConflict("Only an appointment with temporary patient details can be linked.")
+        raise AppointmentStateConflict(\n            "Only an appointment with temporary patient details can be linked."\n        )
     temporary_snapshot = dict(appointment.temporary_patient_info)
     _assert_slot_available(
         doctor_id=appointment.doctor_id,
@@ -317,7 +317,7 @@ def reschedule_appointment(
     ):
         raise AppointmentStateConflict("The appointment changed concurrently. Reload and retry.")
     if appointment.status not in {Appointment.Status.SCHEDULED, Appointment.Status.CONFIRMED}:
-        raise AppointmentStateConflict("Only scheduled or confirmed appointments can be rescheduled.")
+        raise AppointmentStateConflict(\n            "Only scheduled or confirmed appointments can be rescheduled."\n        )
     if appointment.rescheduled_to_id is not None:
         raise AppointmentStateConflict("This appointment already has a replacement.")
 
@@ -330,7 +330,7 @@ def reschedule_appointment(
         and start_time == appointment.start_time
         and duration == appointment.duration_minutes
     ):
-        raise AppointmentStateConflict("The replacement must change the date, time, doctor, or duration.")
+        raise AppointmentStateConflict(\n            "The replacement must change the date, time, doctor, or duration."\n        )
 
     before = {
         "doctor_id": str(appointment.doctor_id),
