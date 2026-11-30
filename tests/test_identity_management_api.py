@@ -210,3 +210,21 @@ def test_role_manager_cannot_escalate_own_role() -> None:
 
     assert response.status_code == 403
     assert not role.permissions.filter(code="users.manage").exists()
+
+
+@pytest.mark.django_db
+def test_admin_password_reset_invalidates_existing_user_session() -> None:
+    _, admin_client = _manager("users.manage")
+    target = User.objects.create_user(username="staff", password="Strong-test-password-123")
+    IdentityProfile.objects.create(user=target)
+    target_client = APIClient()
+    target_client.force_login(target)
+
+    reset = admin_client.post(
+        f"{BASE}users/{target.pk}/password/",
+        {"password": "Replacement-Strong-password-789"},
+        format="json",
+    )
+
+    assert reset.status_code == 204
+    assert target_client.get("/api/v1/auth/me/").status_code == 401
