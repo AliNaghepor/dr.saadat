@@ -558,6 +558,15 @@ def test_booking_rejects_closed_days_outside_hours_and_break_overlap() -> None:
     assert closed.status_code == 409
     assert Appointment.objects.count() == 0
 
+    DoctorWeeklySchedule.objects.filter(doctor_id=doctor.pk, weekday=4).delete()
+    unconfigured = client.post(
+        "/api/v1/appointments/",
+        _payload(doctor, patient, start_time="10:00:00"),
+        format="json",
+    )
+    assert unconfigured.status_code == 409
+    assert Appointment.objects.count() == 0
+
 
 @pytest.mark.django_db
 def test_date_exception_overrides_weekly_hours_and_can_close_a_working_day() -> None:
