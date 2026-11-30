@@ -133,12 +133,20 @@ def _validate_manifest(
     source_url = manifest["source_url"]
     try:
         parsed = urlsplit(source_url)
+        hostname = parsed.hostname
+        port = parsed.port
     except (AttributeError, TypeError, ValueError) as exc:
         raise CalendarPackageError("Official source URL is invalid.") from exc
     if (
-        not isinstance(source_url, str) or parsed.scheme != "https"
-        or parsed.hostname != "calendar.ut.ac.ir" or parsed.username is not None
-        or parsed.password is not None or parsed.query or parsed.fragment
+        not isinstance(source_url, str)
+        or len(source_url) > 500
+        or parsed.scheme != "https"
+        or hostname != "calendar.ut.ac.ir"
+        or port not in (None, 443)
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.query
+        or parsed.fragment
     ):
         raise CalendarPackageError("Source URL must be an HTTPS calendar.ut.ac.ir URL.")
     try:
