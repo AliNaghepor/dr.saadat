@@ -151,7 +151,7 @@ def test_user_status_change_revokes_existing_session_access() -> None:
     target = User.objects.create_user(username="staff", password="Strong-test-password-123")
     IdentityProfile.objects.create(user=target)
     target_client = APIClient()
-    target_client.force_authenticate(user=target)
+    target_client.force_login(target)
 
     response = client.post(f"{BASE}users/{target.pk}/lock/", {}, format="json")
 
