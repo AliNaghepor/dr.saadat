@@ -17,10 +17,12 @@ def is_active_staff_user(user_id: int) -> bool:
 def lock_active_staff_user(user_id: int) -> bool:
     """Lock the user and identity profile in the same order as account lifecycle commands."""
     user_model = get_user_model()
-    if not user_model.objects.select_for_update().filter(pk=user_id, is_active=True).exists():
+    user = user_model.objects.select_for_update().filter(pk=user_id, is_active=True).first()
+    if user is None:
         return False
-    return (
+    profile = (
         IdentityProfile.objects.select_for_update()
         .filter(user_id=user_id, is_locked=False)
-        .exists()
+        .first()
     )
+    return profile is not None
