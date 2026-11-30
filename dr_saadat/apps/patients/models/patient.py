@@ -150,6 +150,9 @@ class _PatientMedicalRecord(models.Model):
     class Meta:
         abstract = True
 
+    def __str__(self) -> str:
+        return f"{self.__class__.__name__} for patient {self.patient_id}"
+
 
 class PatientAllergy(_PatientMedicalRecord):
     class Severity(models.TextChoices):
