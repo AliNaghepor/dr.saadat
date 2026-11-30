@@ -102,7 +102,9 @@ class CalendarMonthView(CalendarPermissionView):
                 if month == 12 else JalaliDate(year, month + 1, 1).to_gregorian()
             )
         except (KeyError, TypeError, ValueError) as exc:
-            raise ValidationError(\n                {"calendar": "Provide a valid Jalali year and month (1-12)."}\n            ) from exc
+            raise ValidationError(
+                {"calendar": "Provide a valid Jalali year and month (1-12)."}
+            ) from exc
         if not 1300 <= year <= 1500:
             raise ValidationError({"year": "Supported Jalali years are 1300 through 1500."})
         package = CalendarPackage.objects.filter(calendar_year=year, is_active=True).first()
@@ -115,7 +117,9 @@ class CalendarMonthView(CalendarPermissionView):
             "package": CalendarPackageReadSerializer(package).data,
             "days": [{
                 "date": item.date.isoformat(),
-                "jalali_date": (\n                    f"{item.jalali_year:04d}-{item.jalali_month:02d}-{item.jalali_day:02d}"\n                ),
+                "jalali_date": (
+                    f"{item.jalali_year:04d}-{item.jalali_month:02d}-{item.jalali_day:02d}"
+                ),
                 "is_official_holiday": item.is_official_holiday,
                 "events": item.events,
             } for item in days],
