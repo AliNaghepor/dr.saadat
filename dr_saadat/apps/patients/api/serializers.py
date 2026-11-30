@@ -10,7 +10,6 @@ from uuid import UUID
 from rest_framework import serializers
 
 from dr_saadat.apps.core.api.serializers import StrictModelSerializer, StrictSerializer
-
 from dr_saadat.apps.organizations.application.assign_patient_organization import (
     get_active_organizations,
 )
