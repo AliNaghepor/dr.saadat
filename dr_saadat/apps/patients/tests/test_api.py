@@ -53,6 +53,19 @@ def test_patient_create_generates_separate_uuid_and_file_number() -> None:
     assert patient.mobile == "09120000000"
     assert patient.birth_date.isoformat() == "2023-03-21"
     assert patient.birth_date_jalali == "1402/01/01"
+    assert "has_opg" not in response.data
+
+    second = client.post(
+        "/api/v1/patients/",
+        {
+            "alternate_identifier": "ALT-0002",
+            "first_name": "سارا",
+            "last_name": "احمدی",
+        },
+        format="json",
+    )
+    assert second.status_code == 201
+    assert second.data["file_number"] == "00000002"
 
 
 @pytest.mark.django_db
@@ -71,6 +84,28 @@ def test_patient_requires_exactly_one_national_or_alternate_identifier() -> None
 
     assert response.status_code == 400
     assert "alternate_identifier" in response.data["error"]["details"][0]["field"]
+
+
+@pytest.mark.django_db
+def test_invalid_national_id_checksum_is_rejected() -> None:
+    client = APIClient()
+    user = User.objects.create_superuser(
+        username="patient-invalid-id-admin", password="Strong-test-password-123"
+    )
+    client.force_authenticate(user=user)
+
+    response = client.post(
+        "/api/v1/patients/",
+        {
+            "national_id": "0012345678",
+            "first_name": "Test",
+            "last_name": "Patient",
+        },
+        format="json",
+    )
+
+    assert response.status_code == 400
+    assert response.data["error"]["details"][0]["field"] == "national_id"
 
 
 @pytest.mark.django_db
@@ -232,6 +267,31 @@ def test_medical_update_preserves_history_and_requires_confidential_permission()
     assert second.status_code == 200
     assert PatientAllergy.objects.filter(patient=patient).count() == 2
     assert PatientAllergy.objects.filter(patient=patient, is_active=True).count() == 1
+
+
+@pytest.mark.django_db
+def test_patient_options_can_be_created_updated_and_deactivated() -> None:
+    admin = User.objects.create_superuser(
+        username="patient-options-admin", password="Strong-test-password-123"
+    )
+    client = APIClient()
+    client.force_authenticate(user=admin)
+
+    created = client.post(
+        "/api/v1/patients/options/",
+        {"category": "occupation", "value": "dentist", "label": "دندان‌پزشک"},
+        format="json",
+    )
+    assert created.status_code == 201
+
+    updated = client.patch(
+        f"/api/v1/patients/options/{created.data['id']}/",
+        {"label": "دندان‌پزشک متخصص", "is_active": False},
+        format="json",
+    )
+    assert updated.status_code == 200
+    assert updated.data["is_active"] is False
+    assert client.get("/api/v1/patients/options/").data == []
 
 
 @pytest.mark.django_db
