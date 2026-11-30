@@ -8,6 +8,7 @@ from django.db import transaction
 from django.http import Http404
 from drf_spectacular.utils import extend_schema
 from rest_framework import serializers
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import BasePermission, IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -68,6 +69,29 @@ def _get_managed_user(user_id: int) -> Any:
         return User.objects.select_related("identity_profile").get(pk=user_id)
     except User.DoesNotExist as exc:
         raise Http404 from exc
+
+
+def _effective_clinic_permissions(user: Any) -> set[str]:
+    if user.is_superuser:
+        return set(PermissionCode.objects.filter(is_active=True).values_list("code", flat=True))
+    try:
+        profile = user.identity_profile
+    except IdentityProfile.DoesNotExist:
+        return set()
+    return set(
+        PermissionCode.objects.filter(
+            is_active=True,
+            roles__profiles=profile,
+            roles__is_active=True,
+        ).values_list("code", flat=True)
+    )
+
+
+def _ensure_permission_delegation(user: Any, requested_codes: set[str]) -> None:
+    if user.is_superuser:
+        return
+    if not requested_codes.issubset(_effective_clinic_permissions(user)):
+        raise PermissionDenied("You cannot grant permissions that you do not hold.")
 
 
 def _set_password(user: Any, raw_password: str) -> None:
@@ -140,6 +164,13 @@ class UserRoleAssignmentView(APIView):
             pk__in=serializer.validated_data["role_ids"],
             is_active=True,
         )
+        requested_codes = set(
+            PermissionCode.objects.filter(
+                roles__in=roles,
+                is_active=True,
+            ).values_list("code", flat=True)
+        )
+        _ensure_permission_delegation(request.user, requested_codes)
         profile.roles.set(roles)
         user.refresh_from_db()
         return Response(_user_payload(user))
@@ -220,6 +251,13 @@ class RoleListCreateView(APIView):
         serializer.is_valid(raise_exception=True)
         values = dict(serializer.validated_data)
         permission_ids = values.pop("permission_ids", [])
+        requested_codes = set(
+            PermissionCode.objects.filter(
+                pk__in=permission_ids,
+                is_active=True,
+            ).values_list("code", flat=True)
+        )
+        _ensure_permission_delegation(request.user, requested_codes)
         role = Role.objects.create(**values)
         role.permissions.set(permission_ids)
         return Response(self._payload(role), status=201)
@@ -232,7 +270,7 @@ class RoleListCreateView(APIView):
             "name": role.name,
             "is_active": role.is_active,
             "permissions": list(
-                role.permissions.order_by("code").values_list("code", flat=True)
+                role.permissions.filter(is_active=True).order_by("code").values_list("code", flat=True)
             ),
         }
 
@@ -265,6 +303,13 @@ class RoleDetailView(APIView):
         if values:
             role.save(update_fields=list(values))
         if permission_ids is not None:
+            requested_codes = set(
+                PermissionCode.objects.filter(
+                    pk__in=permission_ids,
+                    is_active=True,
+                ).values_list("code", flat=True)
+            )
+            _ensure_permission_delegation(request.user, requested_codes)
             role.permissions.set(permission_ids)
         return Response(RoleListCreateView._payload(role))
 
