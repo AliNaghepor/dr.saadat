@@ -269,3 +269,82 @@ class AppointmentSchedulingPolicy(models.Model):
 
     def __str__(self) -> str:
         return "Appointment scheduling policy"
+
+
+class CalendarPackage(models.Model):
+    """A verified, versioned offline package for one Jalali calendar year."""
+
+    calendar_year = models.PositiveSmallIntegerField()
+    package_version = models.CharField(max_length=40)
+    source_name = models.CharField(max_length=150)
+    source_url = models.URLField(max_length=500)
+    published_at = models.DateTimeField()
+    received_at = models.DateTimeField(auto_now_add=True)
+    day_count = models.PositiveSmallIntegerField()
+    event_count = models.PositiveIntegerField()
+    content_sha256 = models.CharField(max_length=64)
+    signing_key_id = models.CharField(max_length=64)
+    is_active = models.BooleanField(default=True)
+    validated_at = models.DateTimeField()
+    imported_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="imported_calendar_packages",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-calendar_year", "-received_at")
+        constraints = [
+            models.UniqueConstraint(
+                fields=("calendar_year", "package_version"),
+                name="appt_calendar_year_version_uniq",
+            ),
+            models.UniqueConstraint(
+                fields=("calendar_year",),
+                condition=models.Q(is_active=True),
+                name="appt_calendar_one_active_year",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"Jalali calendar {self.calendar_year} ({self.package_version})"
+
+
+class CalendarDay(models.Model):
+    """One day from a verified package; date is the Gregorian canonical date."""
+
+    calendar_package = models.ForeignKey(
+        CalendarPackage, on_delete=models.CASCADE, related_name="days"
+    )
+    date = models.DateField()
+    jalali_year = models.PositiveSmallIntegerField()
+    jalali_month = models.PositiveSmallIntegerField()
+    jalali_day = models.PositiveSmallIntegerField()
+    is_official_holiday = models.BooleanField(default=False)
+    events = models.JSONField(default=list)
+
+    class Meta:
+        ordering = ("date",)
+        constraints = [
+            models.UniqueConstraint(
+                fields=("calendar_package", "date"), name="appt_calendar_package_date_uniq"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(jalali_month__gte=1, jalali_month__lte=12),
+                name="appt_calendar_month_valid",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(jalali_day__gte=1, jalali_day__lte=31),
+                name="appt_calendar_day_valid",
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=("jalali_year", "jalali_month", "jalali_day"),
+                name="appt_calendar_jalali_idx",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.jalali_year:04d}-{self.jalali_month:02d}-{self.jalali_day:02d}"
