@@ -42,6 +42,7 @@ class TreatmentInputInvalid(Exception):
 SESSION_TRANSITIONS = {
     TreatmentSession.Status.OPEN: {
         TreatmentSession.Status.IN_PROGRESS,
+        TreatmentSession.Status.COMPLETED,
         TreatmentSession.Status.CANCELLED,
     },
     TreatmentSession.Status.IN_PROGRESS: {
