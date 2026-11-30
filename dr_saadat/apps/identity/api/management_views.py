@@ -8,22 +8,20 @@ from django.db import transaction
 from django.http import Http404
 from drf_spectacular.utils import extend_schema
 from rest_framework import serializers
-from rest_framework.exceptions import PermissionDenied
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import BasePermission, IsAuthenticated
 from rest_framework.request import Request
-from rest_framework.response import Response
-from rest_framework.views import APIView
-
 from dr_saadat.apps.identity.api.management_serializers import (
     PasswordResetSerializer,
-    RoleCreateSerializer,
     RoleAssignmentSerializer,
+    RoleCreateSerializer,
     RoleUpdateSerializer,
     UserCreateSerializer,
     UserUpdateSerializer,
 )
 from dr_saadat.apps.identity.models import IdentityProfile, PermissionCode, Role
+from rest_framework.response import Response
+from rest_framework.views import APIView
 
 User = get_user_model()
 
@@ -73,11 +71,6 @@ def _get_managed_user(user_id: int) -> Any:
         raise Http404 from exc
 
 
-def _require_role_management(request: Request) -> None:
-    if not request.user.has_perm("roles.manage"):
-        raise PermissionDenied("Role-management permission is required to assign roles.")
-
-
 def _set_password(user: Any, raw_password: str) -> None:
     try:
         password_validation.validate_password(raw_password, user=user)
@@ -95,7 +88,7 @@ class UserListCreateView(APIView):
     def get(self, request: Request) -> Response:
         queryset = User.objects.order_by("username", "pk")
         paginator = ManagementPagination()
-        page = paginator.paginate_queryset(queryset, request, view=self)
+        page = paginator.paginate_queryset(queryset, request, view=self) or []
         return paginator.get_paginated_response([_user_payload(user) for user in page])
 
     @extend_schema(operation_id="identity_admin_users_create", tags=["Identity administration"])
@@ -205,7 +198,7 @@ class RoleListCreateView(APIView):
     def get(self, request: Request) -> Response:
         queryset = Role.objects.prefetch_related("permissions").order_by("code", "pk")
         paginator = ManagementPagination()
-        page = paginator.paginate_queryset(queryset, request, view=self)
+        page = paginator.paginate_queryset(queryset, request, view=self) or []
         data = [
             {
                 "id": role.pk,
