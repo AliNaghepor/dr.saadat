@@ -343,3 +343,10 @@ class PatientToothStatusReadSerializer(serializers.ModelSerializer):
     class Meta:
         model = PatientToothStatus
         fields = ("fdi_code", "status", "recorded_on", "note")
+
+
+class TreatmentSessionPageSerializer(serializers.Serializer):
+    count = serializers.IntegerField()
+    next = serializers.URLField(allow_null=True)
+    previous = serializers.URLField(allow_null=True)
+    results = TreatmentSessionReadSerializer(many=True)
