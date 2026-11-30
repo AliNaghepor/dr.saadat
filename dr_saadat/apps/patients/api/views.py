@@ -54,14 +54,15 @@ from dr_saadat.apps.workforce.application.doctors import get_doctor_summaries
 
 def _patient_queryset_for_user(user: Any) -> QuerySet[Patient]:
     """Hide archived records unless the actor has explicit archive access."""
-    queryset = Patient.objects.select_related("organization")
+    queryset = Patient.objects.all()
     if not user.has_perm("patients.archive"):
         queryset = queryset.filter(is_archived=False)
     return queryset
 
 
 def _get_patient(patient_id: UUID, *, user: Any) -> Patient:
-    return get_object_or_404(_patient_queryset_for_user(user), pk=patient_id)
+    queryset = _patient_queryset_for_user(user).select_related("organization")
+    return get_object_or_404(queryset, pk=patient_id)
 
 
 class PatientListCreateView(APIView):
