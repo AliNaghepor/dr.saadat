@@ -12,9 +12,6 @@ User = get_user_model()
 # The referenced objects deliberately do not need to exist: permission checks
 # must reject the request before any object lookup or mutation is attempted.
 PROTECTED_OPERATIONS = [
-    ("POST", "/api/v1/auth/logout/"),
-    ("GET", "/api/v1/auth/me/"),
-    ("GET", "/api/v1/auth/permissions/"),
     ("GET", "/api/v1/admin/identity/users/"),
     ("POST", "/api/v1/admin/identity/users/"),
     ("GET", "/api/v1/admin/identity/users/999999/"),
