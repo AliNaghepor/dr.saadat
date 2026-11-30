@@ -18,4 +18,4 @@ Owns patient identity, clinic file numbers, demographics, patient options and st
 - GET/PUT /api/v1/patients/{patient_id}/medical/
 - GET/POST /api/v1/patients/options/
 
-Patient list pagination uses the shared 50-item maximum. Medical history requires clinical.confidential.read; updates additionally require patients.update.
+Patient list pagination uses the shared 50-item maximum. Medical history requires patients.read and clinical.confidential.read; updates additionally require patients.update.
