@@ -1,7 +1,8 @@
+from typing import Any
+
 import django.db.models.deletion
 from django.conf import settings
 from django.db import migrations, models
-from typing import Any
 
 
 def add_permissions(apps: Any, schema_editor: Any) -> None:
