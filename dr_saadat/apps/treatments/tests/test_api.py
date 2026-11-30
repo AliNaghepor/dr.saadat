@@ -12,6 +12,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from dr_saadat.apps.appointments.models import Appointment
+from dr_saadat.apps.audit.models import AuditEvent
 from dr_saadat.apps.identity.models import IdentityProfile, PermissionCode, Role
 from dr_saadat.apps.patients.models import Patient
 from dr_saadat.apps.treatments.application.commands import create_treatment_session
@@ -229,6 +230,13 @@ def test_session_can_hold_multiple_treatment_items_and_multiple_tooth_surfaces()
     assert detail.status_code == 200
     assert len(detail.data["items"]) == 2
     assert PatientToothStatus.objects.filter(patient_id=patient.pk).count() == 0
+    audit_actions = set(
+        AuditEvent.objects.filter(module="treatments").values_list("action", flat=True)
+    )
+    assert audit_actions == {
+        "treatments.session.created",
+        "treatments.item.created",
+    }
 
 
 @pytest.mark.django_db
