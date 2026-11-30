@@ -16,6 +16,9 @@ class LoginThrottle(models.Model):
     locked_until = models.DateTimeField(null=True, blank=True)
     updated_at = models.DateTimeField(auto_now=True)
 
+    def __str__(self) -> str:
+        return f"{self.bucket_type}:{self.bucket_hash[:12]}"
+
     class Meta:
         constraints = [
             models.UniqueConstraint(
@@ -24,5 +27,5 @@ class LoginThrottle(models.Model):
             ),
         ]
         indexes = [
-            models.Index(fields=["locked_until"], name="identity_login_throttle_lock_idx"),
+            models.Index(fields=["locked_until"], name="id_login_throttle_lock_idx"),
         ]
