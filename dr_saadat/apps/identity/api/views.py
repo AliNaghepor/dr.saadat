@@ -78,7 +78,7 @@ class CSRFTokenView(APIView):
         responses={200: CSRFTokenResponseSerializer},
     )
     def get(self, request: Request) -> Response:
-        return Response({"csrf_token": get_token(request)})
+        return Response({"csrf_token": get_token(request._request)})
 
 
 class LoginView(APIView):
