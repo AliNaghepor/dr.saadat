@@ -11,7 +11,7 @@ from django.db import transaction
 from django.db.models import QuerySet
 from drf_spectacular.utils import extend_schema
 from persiantools.jdatetime import JalaliDate
-from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.exceptions import APIException, PermissionDenied, ValidationError
 from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.permissions import BasePermission, IsAuthenticated
 from rest_framework.request import Request
@@ -45,6 +45,12 @@ class HasCalendarPermission(BasePermission):
     def has_permission(self, request: Request, view: APIView) -> bool:
         required = getattr(view, "required_permission", "")
         return bool(required) and _permission_actor(request).has_perm(required)
+
+
+class CalendarSigningUnavailable(APIException):
+    status_code = 503
+    default_detail = "Calendar package signing key is not configured."
+    default_code = "calendar_signing_key_unconfigured"
 
 
 class CalendarPermissionView(APIView):
@@ -152,7 +158,7 @@ class CalendarPackageListImportView(CalendarPermissionView):
                 actor=_permission_actor(request),
             )
         except CalendarSigningConfigurationError as exc:
-            raise ValidationError({"package_file": str(exc)}) from exc
+            raise CalendarSigningUnavailable(detail=str(exc)) from exc
         except CalendarPackageError as exc:
             raise ValidationError({"package_file": str(exc)}) from exc
         record_event(
