@@ -21,6 +21,14 @@ The appointments module owns booking, the appointment lifecycle, follow-up state
 - `POST /api/v1/appointments/{appointment_id}/cancel/`
 - `GET /api/v1/appointments/{appointment_id}/history/`
 
+## Calendar policy
+
+- Appointment and schedule-exception dates are stored as canonical Gregorian `DateField` values.
+- Appointment create/update and schedule-exception APIs accept either Gregorian ISO dates or explicit Jalali date fields; responses expose both representations.
+- Appointment list filtering accepts `date` (Gregorian) or `date_jalali` (Jalali), never both.
+- The shared Jalali conversion rules live in `core.domain`; calendar holiday packages are immutable, signed, versioned data owned by the calendar app.
+- Installing a newer holiday package changes only the active package pointer. Existing appointment dates are not rewritten.
+
 ## Deferred requirements
 
-Doctor working hours, inactive weekdays, clinic holidays, calendar package integration, and configurable exceptions are deliberately deferred until their configuration models and policy are implemented. Rescheduling into a replacement appointment is also a separate workflow; the current API does not fake it by changing a status value.
+Official holiday enforcement in doctor booking rules, a verified production holiday dataset and signing authority, and rescheduling into a replacement appointment remain separate follow-up work. The current API does not fake rescheduling by changing a status value.

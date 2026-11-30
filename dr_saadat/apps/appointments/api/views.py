@@ -36,6 +36,7 @@ from dr_saadat.apps.appointments.models import Appointment
 from dr_saadat.apps.audit.application.record import record_event
 from dr_saadat.apps.core.api.exceptions import Conflict
 from dr_saadat.apps.core.api.pagination import BoundedPageNumberPagination
+from dr_saadat.apps.core.domain.jalali import parse_jalali_date
 from dr_saadat.apps.patients.application.appointment_references import (
     visible_appointment_patient_ids,
 )
@@ -80,6 +81,7 @@ class AppointmentListCreateView(APIView):
     def get(self, request: Request) -> Response:
         allowed = {
             "date",
+            "date_jalali",
             "doctor_id",
             "patient_id",
             "status",
@@ -92,7 +94,15 @@ class AppointmentListCreateView(APIView):
             raise ValidationError(
                 {"query": f"Unsupported parameters: {', '.join(sorted(unknown))}."}
             )
+        if "date" in request.query_params and "date_jalali" in request.query_params:
+            raise ValidationError({"date": "Provide only one date calendar representation."})
         queryset = _visible_appointments(request.user)
+        if "date_jalali" in request.query_params:
+            try:
+                appointment_date = parse_jalali_date(request.query_params["date_jalali"])
+            except ValueError as exc:
+                raise ValidationError({"date_jalali": "Enter a valid Jalali date."}) from exc
+            queryset = queryset.filter(appointment_date=appointment_date)
         if "date" in request.query_params:
             appointment_date = parse_date(request.query_params["date"])
             if appointment_date is None:

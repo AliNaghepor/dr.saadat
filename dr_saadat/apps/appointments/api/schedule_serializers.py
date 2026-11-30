@@ -10,6 +10,7 @@ from dr_saadat.apps.appointments.models import (
     DoctorWeeklySchedule,
 )
 from dr_saadat.apps.core.api.serializers import StrictSerializer
+from dr_saadat.apps.core.domain.jalali import format_jalali_date, parse_jalali_date
 
 
 class ScheduleIntervalSerializer(StrictSerializer):
@@ -87,11 +88,32 @@ class DoctorWeeklyScheduleReadSerializer(serializers.ModelSerializer):
 
 class DoctorScheduleExceptionSerializer(ScheduleIntervalSerializer):
     is_working = serializers.BooleanField(default=False)
-    exception_date = serializers.DateField()
+    exception_date = serializers.DateField(required=False)
+    exception_date_jalali = serializers.CharField(required=False, max_length=10)
     reason = serializers.CharField(max_length=250, required=False, allow_blank=True, default="")
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        jalali_value = attrs.pop("exception_date_jalali", None)
+        if jalali_value is not None:
+            if "exception_date" in attrs:
+                raise serializers.ValidationError(
+                    {"exception_date": "Provide either Gregorian or Jalali date, not both."}
+                )
+            try:
+                attrs["exception_date"] = parse_jalali_date(jalali_value)
+            except ValueError as exc:
+                raise serializers.ValidationError(
+                    {"exception_date_jalali": "Enter a valid Jalali date."}
+                ) from exc
+        elif "exception_date" not in attrs:
+            raise serializers.ValidationError(
+                {"exception_date": "Provide exception_date or exception_date_jalali."}
+            )
+        return super().validate(attrs)
 
 
 class DoctorScheduleExceptionReadSerializer(serializers.ModelSerializer):
+    exception_date_jalali = serializers.SerializerMethodField()
     created_by_id = serializers.IntegerField(read_only=True)
     updated_by_id = serializers.IntegerField(read_only=True)
 
@@ -101,6 +123,7 @@ class DoctorScheduleExceptionReadSerializer(serializers.ModelSerializer):
             "id",
             "doctor_id",
             "exception_date",
+            "exception_date_jalali",
             "is_working",
             "start_time",
             "end_time",
@@ -113,6 +136,12 @@ class DoctorScheduleExceptionReadSerializer(serializers.ModelSerializer):
             "updated_at",
         ]
         read_only_fields = fields
+
+    def get_exception_date_jalali(self, obj: DoctorScheduleException) -> str | None:
+        try:
+            return format_jalali_date(obj.exception_date)
+        except ValueError:
+            return None
 
 
 class AppointmentSchedulingPolicySerializer(StrictSerializer):

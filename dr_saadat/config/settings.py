@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
@@ -197,6 +198,23 @@ SECRET_KEY_FALLBACKS = _secret_key_fallbacks(SECRET_KEY)
 DEBUG = _boolean("DJANGO_DEBUG", False)
 ALLOWED_HOSTS = _allowed_hosts(debug=DEBUG)
 
+try:
+    IRAN_CALENDAR_TRUSTED_KEYS = json.loads(
+        os.environ.get("IRAN_CALENDAR_TRUSTED_KEYS", "{}")
+    )
+except json.JSONDecodeError as exc:
+    raise ImproperlyConfigured("IRAN_CALENDAR_TRUSTED_KEYS must be a JSON object.") from exc
+if not isinstance(IRAN_CALENDAR_TRUSTED_KEYS, dict) or any(
+    not isinstance(key, str)
+    or not key
+    or not isinstance(value, str)
+    or not value
+    for key, value in IRAN_CALENDAR_TRUSTED_KEYS.items()
+):
+    raise ImproperlyConfigured(
+        "IRAN_CALENDAR_TRUSTED_KEYS must map non-empty key IDs to base64 strings."
+    )
+
 INSTALLED_APPS = [
     "django.contrib.auth",
     "django.contrib.contenttypes",
@@ -212,6 +230,7 @@ INSTALLED_APPS = [
     "dr_saadat.apps.organizations.apps.OrganizationsConfig",
     "dr_saadat.apps.workforce.apps.WorkforceConfig",
     "dr_saadat.apps.appointments.apps.AppointmentsConfig",
+    "dr_saadat.apps.calendar.apps.CalendarConfig",
 ]
 
 MIDDLEWARE = [

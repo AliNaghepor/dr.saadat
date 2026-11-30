@@ -10,7 +10,27 @@ from dr_saadat.apps.appointments.models import (
     AppointmentSchedulingPolicy,
 )
 from dr_saadat.apps.core.api.serializers import StrictSerializer
+from dr_saadat.apps.core.domain.jalali import format_jalali_date, parse_jalali_date
 from dr_saadat.apps.workforce.application.doctors import get_doctor_summaries, get_doctor_summary
+
+
+def _normalize_appointment_date(attrs: dict[str, Any], *, required: bool) -> None:
+    jalali_value = attrs.pop("appointment_date_jalali", None)
+    if jalali_value is not None:
+        if "appointment_date" in attrs:
+            raise serializers.ValidationError(
+                {"appointment_date": "Provide either Gregorian or Jalali date, not both."}
+            )
+        try:
+            attrs["appointment_date"] = parse_jalali_date(jalali_value)
+        except ValueError as exc:
+            raise serializers.ValidationError(
+                {"appointment_date_jalali": "Enter a valid Jalali date."}
+            ) from exc
+    elif required and "appointment_date" not in attrs:
+        raise serializers.ValidationError(
+            {"appointment_date": "Provide appointment_date or appointment_date_jalali."}
+        )
 
 
 class TemporaryPatientInfoSerializer(StrictSerializer):
@@ -33,12 +53,14 @@ class AppointmentCreateSerializer(StrictSerializer):
     patient_id = serializers.UUIDField(required=False, allow_null=True)
     temporary_patient_info = TemporaryPatientInfoSerializer(required=False)
     doctor_id = serializers.UUIDField()
-    appointment_date = serializers.DateField()
+    appointment_date = serializers.DateField(required=False)
+    appointment_date_jalali = serializers.CharField(required=False, max_length=10)
     start_time = serializers.TimeField()
     duration_minutes = serializers.IntegerField(min_value=1, max_value=480, required=False)
     reason = serializers.CharField(required=False, allow_blank=True, default="")
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        _normalize_appointment_date(attrs, required=True)
         patient_id = attrs.get("patient_id")
         temporary_info = attrs.get("temporary_patient_info")
         if "duration_minutes" not in attrs:
@@ -53,6 +75,7 @@ class AppointmentCreateSerializer(StrictSerializer):
 
 class AppointmentUpdateSerializer(StrictSerializer):
     appointment_date = serializers.DateField(required=False)
+    appointment_date_jalali = serializers.CharField(required=False, max_length=10)
     start_time = serializers.TimeField(required=False)
     duration_minutes = serializers.IntegerField(min_value=1, max_value=480, required=False)
     reason = serializers.CharField(required=False, allow_blank=True)
@@ -62,6 +85,7 @@ class AppointmentUpdateSerializer(StrictSerializer):
     )
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        _normalize_appointment_date(attrs, required=False)
         if not attrs:
             raise serializers.ValidationError("At least one field must be provided.")
         if attrs.get("status") in {Appointment.Status.CANCELLED, Appointment.Status.RESCHEDULED}:
@@ -73,6 +97,7 @@ class AppointmentUpdateSerializer(StrictSerializer):
 
 class AppointmentReadSerializer(serializers.ModelSerializer):
     doctor = serializers.SerializerMethodField()
+    appointment_date_jalali = serializers.SerializerMethodField()
     created_by_id = serializers.IntegerField(read_only=True)
     updated_by_id = serializers.IntegerField(read_only=True)
 
@@ -86,6 +111,7 @@ class AppointmentReadSerializer(serializers.ModelSerializer):
             "doctor_id",
             "doctor",
             "appointment_date",
+            "appointment_date_jalali",
             "start_time",
             "duration_minutes",
             "reason",
@@ -97,6 +123,12 @@ class AppointmentReadSerializer(serializers.ModelSerializer):
             "updated_at",
         ]
         read_only_fields = fields
+
+    def get_appointment_date_jalali(self, obj: Appointment) -> str | None:
+        try:
+            return format_jalali_date(obj.appointment_date)
+        except ValueError:
+            return None
 
     def get_doctor(self, obj: Appointment) -> dict[str, str] | None:
         summaries = self.context.get("doctor_summaries", {})

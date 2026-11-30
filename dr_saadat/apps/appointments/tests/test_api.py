@@ -88,7 +88,6 @@ def _payload(doctor: Doctor, patient: Patient, **overrides: Any) -> dict[str, An
         **overrides,
     }
 
-
 @pytest.mark.django_db
 def test_appointment_create_generates_number_and_audits_without_contact_data() -> None:
     admin = User.objects.create_superuser(
@@ -111,7 +110,6 @@ def test_appointment_create_generates_number_and_audits_without_contact_data() -
     audit_data = event.after_data if isinstance(event.after_data, dict) else {}
     assert "patient_id" in audit_data
     assert "temporary_patient_info" not in audit_data
-
 
 @pytest.mark.django_db
 def test_temporary_patient_can_be_booked_without_creating_patient_record() -> None:
@@ -140,7 +138,6 @@ def test_temporary_patient_can_be_booked_without_creating_patient_record() -> No
     assert appointment.patient_id is None
     assert appointment.temporary_patient_info["first_name"] == "Temporary"
     assert Patient.objects.count() == 0
-
 
 @pytest.mark.django_db
 def test_overlapping_slots_conflict_but_adjacent_and_other_doctor_slots_are_allowed() -> None:
@@ -179,7 +176,6 @@ def test_overlapping_slots_conflict_but_adjacent_and_other_doctor_slots_are_allo
     )
     assert other_slot.status_code == 201
 
-
 @pytest.mark.django_db
 def test_cancellation_releases_the_doctor_time_slot() -> None:
     admin = User.objects.create_superuser(
@@ -198,7 +194,6 @@ def test_cancellation_releases_the_doctor_time_slot() -> None:
         "/api/v1/appointments/", _payload(doctor, second_patient), format="json"
     )
     assert replacement.status_code == 201
-
 
 @pytest.mark.django_db
 def test_followup_and_appointment_status_have_separate_history() -> None:
@@ -242,7 +237,6 @@ def test_followup_and_appointment_status_have_separate_history() -> None:
         new_value=Appointment.Status.CONFIRMED,
     ).exists()
 
-
 @pytest.mark.django_db
 def test_cancellation_requires_its_own_permission() -> None:
     admin = User.objects.create_superuser(
@@ -257,7 +251,6 @@ def test_cancellation_requires_its_own_permission() -> None:
     denied = updater.post(f"/api/v1/appointments/{created.data['id']}/cancel/")
     assert denied.status_code == 403
     assert Appointment.objects.get(pk=created.data["id"]).status == Appointment.Status.SCHEDULED
-
 
 @pytest.mark.django_db
 def test_inactive_doctor_and_archived_patient_cannot_be_used_for_new_booking() -> None:
@@ -283,7 +276,6 @@ def test_inactive_doctor_and_archived_patient_cannot_be_used_for_new_booking() -
     assert archived.status_code == 400
     assert Appointment.objects.count() == 0
 
-
 @pytest.mark.django_db
 def test_patient_duplicate_same_time_is_rejected_even_for_another_doctor() -> None:
     admin = User.objects.create_superuser(
@@ -303,7 +295,6 @@ def test_patient_duplicate_same_time_is_rejected_even_for_another_doctor() -> No
         "/api/v1/appointments/", _payload(second_doctor, patient), format="json"
     )
     assert duplicate.status_code == 409
-
 
 @pytest.mark.django_db
 def test_invalid_duration_and_unknown_fields_are_rejected() -> None:
@@ -327,7 +318,6 @@ def test_invalid_duration_and_unknown_fields_are_rejected() -> None:
     assert unknown_field.status_code == 400
     assert Appointment.objects.count() == 0
 
-
 @pytest.mark.django_db
 def test_appointment_permissions_are_explicit() -> None:
     reader = _client_with_permissions("appointments.read")
@@ -336,7 +326,6 @@ def test_appointment_permissions_are_explicit() -> None:
 
     no_permissions = _client_with_permissions("patients.read")
     assert no_permissions.get("/api/v1/appointments/").status_code == 403
-
 
 @pytest.mark.django_db
 def test_appointment_cannot_extend_into_the_next_day() -> None:
@@ -354,7 +343,6 @@ def test_appointment_cannot_extend_into_the_next_day() -> None:
     )
     assert response.status_code == 409
     assert Appointment.objects.count() == 0
-
 
 @pytest.mark.django_db
 def test_moving_appointment_into_an_occupied_slot_is_rejected() -> None:
@@ -387,7 +375,6 @@ def test_moving_appointment_into_an_occupied_slot_is_rejected() -> None:
     unchanged = Appointment.objects.get(pk=second.data["id"])
     assert unchanged.start_time.isoformat() == "10:00:00"
 
-
 @pytest.mark.django_db
 def test_booking_an_existing_patient_requires_patient_read_permission() -> None:
     admin = User.objects.create_superuser(
@@ -415,7 +402,6 @@ def test_booking_an_existing_patient_requires_patient_read_permission() -> None:
         format="json",
     )
     assert temporary.status_code == 201
-
 
 @pytest.mark.django_db(transaction=True)
 def test_concurrent_bookings_for_one_doctor_cannot_take_the_same_slot() -> None:
@@ -448,7 +434,6 @@ def test_concurrent_bookings_for_one_doctor_cannot_take_the_same_slot() -> None:
     assert sorted(results) == [201, 409]
     assert Appointment.objects.filter(doctor_id=doctor.pk).count() == 1
 
-
 @pytest.mark.django_db
 def test_appointment_number_sequence_is_recreated_when_missing() -> None:
     admin = User.objects.create_superuser(
@@ -468,7 +453,6 @@ def test_appointment_number_sequence_is_recreated_when_missing() -> None:
 
     assert response.status_code == 201
     assert response.data["appointment_number"] == "0000000001"
-
 
 @pytest.mark.django_db
 def test_doctor_weekly_schedule_requires_all_seven_days_and_has_manage_permission() -> None:
@@ -528,7 +512,6 @@ def test_doctor_weekly_schedule_requires_all_seven_days_and_has_manage_permissio
         == 403
     )
 
-
 @pytest.mark.django_db
 def test_booking_rejects_closed_days_outside_hours_and_break_overlap() -> None:
     admin = User.objects.create_superuser(
@@ -582,7 +565,6 @@ def test_booking_rejects_closed_days_outside_hours_and_break_overlap() -> None:
     assert unconfigured.status_code == 409
     assert Appointment.objects.count() == 0
 
-
 @pytest.mark.django_db
 def test_date_exception_overrides_weekly_hours_and_can_close_a_working_day() -> None:
     admin = User.objects.create_superuser(
@@ -630,7 +612,6 @@ def test_date_exception_overrides_weekly_hours_and_can_close_a_working_day() -> 
         doctor_id=doctor.pk, exception_date="2027-01-15"
     ).is_working
 
-
 @pytest.mark.django_db
 def test_scheduling_policy_controls_default_duration_and_closed_day_override() -> None:
     admin = User.objects.create_superuser(
@@ -659,7 +640,6 @@ def test_scheduling_policy_controls_default_duration_and_closed_day_override() -
     assert created.status_code == 201
     assert created.data["duration_minutes"] == 45
     assert AppointmentSchedulingPolicy.objects.get(pk=1).default_duration_minutes == 45
-
 
 @pytest.mark.django_db
 def test_outside_hours_policy_does_not_allow_booking_during_breaks() -> None:
@@ -698,3 +678,87 @@ def test_outside_hours_policy_does_not_allow_booking_during_breaks() -> None:
     )
     assert outside.status_code == 201
     assert during_break.status_code == 409
+
+@pytest.mark.django_db
+def test_appointment_accepts_jalali_input_and_returns_canonical_and_jalali_dates() -> None:
+    admin = User.objects.create_superuser(
+        username="appointment-jalali-admin", password="Strong-test-password-123"
+    )
+    doctor, patient = _doctor(admin), _patient(admin)
+    client = APIClient()
+    client.force_authenticate(user=admin)
+    payload = _payload(doctor, patient)
+    payload.pop("appointment_date")
+    payload["appointment_date_jalali"] = "۱۴۰۵/۰۱/۰۱"
+
+    response = client.post("/api/v1/appointments/", payload, format="json")
+
+    assert response.status_code == 201
+    appointment = Appointment.objects.get(pk=response.data["id"])
+    assert appointment.appointment_date.isoformat() == "2026-03-21"
+    assert response.data["appointment_date"] == "2026-03-21"
+    assert response.data["appointment_date_jalali"] == "1405/01/01"
+
+@pytest.mark.django_db
+def test_appointment_rejects_ambiguous_gregorian_and_jalali_dates() -> None:
+    admin = User.objects.create_superuser(
+        username="appointment-jalali-ambiguous-admin", password="Strong-test-password-123"
+    )
+    doctor, patient = _doctor(admin), _patient(admin)
+    client = APIClient()
+    client.force_authenticate(user=admin)
+    payload = _payload(doctor, patient)
+    payload["appointment_date_jalali"] = "1405/01/01"
+
+    response = client.post("/api/v1/appointments/", payload, format="json")
+
+    assert response.status_code == 400
+    assert Appointment.objects.count() == 0
+
+@pytest.mark.django_db
+def test_appointment_list_filters_by_jalali_date() -> None:
+    admin = User.objects.create_superuser(
+        username="appointment-jalali-filter-admin", password="Strong-test-password-123"
+    )
+    doctor, patient = _doctor(admin), _patient(admin)
+    client = APIClient()
+    client.force_authenticate(user=admin)
+    created = client.post(
+        "/api/v1/appointments/",
+        {
+            "doctor_id": str(doctor.pk),
+            "patient_id": str(patient.pk),
+            "appointment_date_jalali": "1405/01/01",
+            "start_time": "09:00:00",
+        },
+        format="json",
+    )
+    assert created.status_code == 201
+
+    filtered = client.get("/api/v1/appointments/?date_jalali=۱۴۰۵%2F۰۱%2F۰۱")
+
+    assert filtered.status_code == 200
+    assert len(filtered.data["results"]) == 1
+    assert filtered.data["results"][0]["appointment_date"] == "2026-03-21"
+
+@pytest.mark.django_db
+def test_schedule_exception_accepts_jalali_date_and_returns_both_formats() -> None:
+    admin = User.objects.create_superuser(
+        username="schedule-jalali-admin", password="Strong-test-password-123"
+    )
+    doctor = _doctor(admin)
+    client = APIClient()
+    client.force_authenticate(user=admin)
+
+    response = client.post(
+        f"/api/v1/appointments/schedules/{doctor.pk}/exceptions/",
+        {"exception_date_jalali": "۱۴۰۵/۰۱/۰۱", "reason": "Nowruz"},
+        format="json",
+    )
+
+    assert response.status_code == 201
+    assert response.data["exception_date"] == "2026-03-21"
+    assert response.data["exception_date_jalali"] == "1405/01/01"
+    assert DoctorScheduleException.objects.filter(
+        doctor_id=doctor.pk, exception_date="2026-03-21"
+    ).exists()

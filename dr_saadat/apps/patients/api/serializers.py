@@ -10,10 +10,10 @@ from uuid import UUID
 from rest_framework import serializers
 
 from dr_saadat.apps.core.api.serializers import StrictModelSerializer, StrictSerializer
+from dr_saadat.apps.core.domain.jalali import jalali_to_gregorian
 from dr_saadat.apps.organizations.application.assign_patient_organization import (
     get_active_organizations,
 )
-from dr_saadat.apps.patients.domain.jalali import jalali_to_gregorian
 from dr_saadat.apps.patients.domain.normalization import (
     is_valid_iranian_national_id,
     normalize_digits,
