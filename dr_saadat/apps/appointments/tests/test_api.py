@@ -1,8 +1,8 @@
 """Appointment API regression tests."""
 
 from concurrent.futures import ThreadPoolExecutor
-from typing import Any
 from threading import Barrier
+from typing import Any
 
 import pytest
 from django.contrib.auth import get_user_model
@@ -21,6 +21,7 @@ from dr_saadat.apps.workforce.models import Doctor
 
 User = get_user_model()
 
+
 def _client_with_permissions(*codes: str) -> APIClient:
     user = User.objects.create_user(
         username=f"appointment-user-{User.objects.count()}",
@@ -36,6 +37,7 @@ def _client_with_permissions(*codes: str) -> APIClient:
     client.force_authenticate(user=user)
     return client
 
+
 def _doctor(actor: Any, *, active: bool = True) -> Doctor:
     return Doctor.objects.create(
         first_name="Sara",
@@ -44,6 +46,7 @@ def _doctor(actor: Any, *, active: bool = True) -> Doctor:
         created_by=actor,
         updated_by=actor,
     )
+
 
 def _patient(actor: Any, *, archived: bool = False) -> Patient:
     number = Patient.objects.count() + 1
@@ -57,6 +60,7 @@ def _patient(actor: Any, *, archived: bool = False) -> Patient:
         updated_by=actor,
     )
 
+
 def _payload(doctor: Doctor, patient: Patient, **overrides: Any) -> dict[str, Any]:
     return {
         "patient_id": str(patient.pk),
@@ -66,6 +70,7 @@ def _payload(doctor: Doctor, patient: Patient, **overrides: Any) -> dict[str, An
         "duration_minutes": 30,
         **overrides,
     }
+
 
 @pytest.mark.django_db
 def test_appointment_create_generates_number_and_audits_without_contact_data() -> None:
@@ -89,6 +94,7 @@ def test_appointment_create_generates_number_and_audits_without_contact_data() -
     audit_data = event.after_data if isinstance(event.after_data, dict) else {}
     assert "patient_id" in audit_data
     assert "temporary_patient_info" not in audit_data
+
 
 @pytest.mark.django_db
 def test_temporary_patient_can_be_booked_without_creating_patient_record() -> None:
@@ -117,6 +123,7 @@ def test_temporary_patient_can_be_booked_without_creating_patient_record() -> No
     assert appointment.patient_id is None
     assert appointment.temporary_patient_info["first_name"] == "Temporary"
     assert Patient.objects.count() == 0
+
 
 @pytest.mark.django_db
 def test_overlapping_slots_conflict_but_adjacent_and_other_doctor_slots_are_allowed() -> None:
@@ -155,6 +162,7 @@ def test_overlapping_slots_conflict_but_adjacent_and_other_doctor_slots_are_allo
     )
     assert other_slot.status_code == 201
 
+
 @pytest.mark.django_db
 def test_cancellation_releases_the_doctor_time_slot() -> None:
     admin = User.objects.create_superuser(
@@ -173,6 +181,7 @@ def test_cancellation_releases_the_doctor_time_slot() -> None:
         "/api/v1/appointments/", _payload(doctor, second_patient), format="json"
     )
     assert replacement.status_code == 201
+
 
 @pytest.mark.django_db
 def test_followup_and_appointment_status_have_separate_history() -> None:
@@ -216,6 +225,7 @@ def test_followup_and_appointment_status_have_separate_history() -> None:
         new_value=Appointment.Status.CONFIRMED,
     ).exists()
 
+
 @pytest.mark.django_db
 def test_cancellation_requires_its_own_permission() -> None:
     admin = User.objects.create_superuser(
@@ -230,6 +240,7 @@ def test_cancellation_requires_its_own_permission() -> None:
     denied = updater.post(f"/api/v1/appointments/{created.data['id']}/cancel/")
     assert denied.status_code == 403
     assert Appointment.objects.get(pk=created.data["id"]).status == Appointment.Status.SCHEDULED
+
 
 @pytest.mark.django_db
 def test_inactive_doctor_and_archived_patient_cannot_be_used_for_new_booking() -> None:
@@ -255,6 +266,7 @@ def test_inactive_doctor_and_archived_patient_cannot_be_used_for_new_booking() -
     assert archived.status_code == 400
     assert Appointment.objects.count() == 0
 
+
 @pytest.mark.django_db
 def test_patient_duplicate_same_time_is_rejected_even_for_another_doctor() -> None:
     admin = User.objects.create_superuser(
@@ -271,6 +283,7 @@ def test_patient_duplicate_same_time_is_rejected_even_for_another_doctor() -> No
         "/api/v1/appointments/", _payload(second_doctor, patient), format="json"
     )
     assert duplicate.status_code == 409
+
 
 @pytest.mark.django_db
 def test_invalid_duration_and_unknown_fields_are_rejected() -> None:
@@ -294,6 +307,7 @@ def test_invalid_duration_and_unknown_fields_are_rejected() -> None:
     assert unknown_field.status_code == 400
     assert Appointment.objects.count() == 0
 
+
 @pytest.mark.django_db
 def test_appointment_permissions_are_explicit() -> None:
     reader = _client_with_permissions("appointments.read")
@@ -302,6 +316,7 @@ def test_appointment_permissions_are_explicit() -> None:
 
     no_permissions = _client_with_permissions("patients.read")
     assert no_permissions.get("/api/v1/appointments/").status_code == 403
+
 
 @pytest.mark.django_db
 def test_appointment_cannot_extend_into_the_next_day() -> None:
@@ -319,6 +334,7 @@ def test_appointment_cannot_extend_into_the_next_day() -> None:
     )
     assert response.status_code == 409
     assert Appointment.objects.count() == 0
+
 
 @pytest.mark.django_db
 def test_moving_appointment_into_an_occupied_slot_is_rejected() -> None:
@@ -351,6 +367,7 @@ def test_moving_appointment_into_an_occupied_slot_is_rejected() -> None:
     unchanged = Appointment.objects.get(pk=second.data["id"])
     assert unchanged.start_time.isoformat() == "10:00:00"
 
+
 @pytest.mark.django_db
 def test_booking_an_existing_patient_requires_patient_read_permission() -> None:
     admin = User.objects.create_superuser(
@@ -378,6 +395,7 @@ def test_booking_an_existing_patient_requires_patient_read_permission() -> None:
         format="json",
     )
     assert temporary.status_code == 201
+
 
 @pytest.mark.django_db(transaction=True)
 def test_concurrent_bookings_for_one_doctor_cannot_take_the_same_slot() -> None:
@@ -409,6 +427,7 @@ def test_concurrent_bookings_for_one_doctor_cannot_take_the_same_slot() -> None:
 
     assert sorted(results) == [201, 409]
     assert Appointment.objects.filter(doctor_id=doctor.pk).count() == 1
+
 
 @pytest.mark.django_db
 def test_appointment_number_sequence_is_recreated_when_missing() -> None:

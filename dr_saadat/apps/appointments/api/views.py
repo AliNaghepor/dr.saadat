@@ -70,17 +70,19 @@ class AppointmentListCreateView(APIView):
     serializer_class = AppointmentCreateSerializer
 
     def get_permissions(self) -> Sequence[Any]:
-        self.required_permission = (
-            "appointments.read"
-            if self.request.method in {"GET", "HEAD"}
-            else "appointments.create"
-        )
+        self.required_permission = "appointments.read" if self.request.method in {"GET", "HEAD"} else "appointments.create"
         return super().get_permissions()
 
     @extend_schema(operation_id="appointments_list")
     def get(self, request: Request) -> Response:
         allowed = {
-            "date", "doctor_id", "patient_id", "status", "followup_status", "page", "page_size"
+            "date",
+            "doctor_id",
+            "patient_id",
+            "status",
+            "followup_status",
+            "page",
+            "page_size",
         }
         unknown = set(request.query_params) - allowed
         if unknown:
@@ -129,9 +131,8 @@ class AppointmentListCreateView(APIView):
     def post(self, request: Request) -> Response:
         serializer = AppointmentCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        if (
-            serializer.validated_data.get("patient_id") is not None
-            and not request.user.has_perm("patients.read")
+        if serializer.validated_data.get("patient_id") is not None and not request.user.has_perm(
+            "patients.read"
         ):
             raise PermissionDenied("You do not have permission to book an existing patient.")
         try:
@@ -156,9 +157,7 @@ class AppointmentListCreateView(APIView):
             },
             request=request._request,
         )
-        return Response(
-            AppointmentReadSerializer(appointment).data, status=status.HTTP_201_CREATED
-        )
+        return Response(AppointmentReadSerializer(appointment).data, status=status.HTTP_201_CREATED)
 
 
 class AppointmentDetailView(APIView):
@@ -166,11 +165,7 @@ class AppointmentDetailView(APIView):
     serializer_class = AppointmentReadSerializer
 
     def get_permissions(self) -> list[BasePermission]:
-        self.required_permission = (
-            "appointments.read"
-            if self.request.method in {"GET", "HEAD"}
-            else "appointments.update"
-        )
+        self.required_permission = "appointments.read" if self.request.method in {"GET", "HEAD"} else "appointments.update"
         return super().get_permissions()
 
     @extend_schema(operation_id="appointments_retrieve")

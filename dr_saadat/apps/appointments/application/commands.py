@@ -49,18 +49,14 @@ def _assert_slot_available(
     end = start + timedelta(minutes=duration_minutes)
     next_midnight = datetime.combine(appointment_date + timedelta(days=1), time.min)
     if end > next_midnight:
-        raise AppointmentTimeConflict(
-            "An appointment cannot extend beyond the selected day."
-        )
+        raise AppointmentTimeConflict("An appointment cannot extend beyond the selected day.")
     existing = Appointment.objects.filter(
         doctor_id=doctor_id, appointment_date=appointment_date
     ).exclude(status__in=[Appointment.Status.CANCELLED, Appointment.Status.RESCHEDULED])
     if exclude_appointment_id is not None:
         existing = existing.exclude(pk=exclude_appointment_id)
 
-    for appointment in existing.only(
-        "id", "start_time", "duration_minutes", "appointment_date"
-    ):
+    for appointment in existing.only("id", "start_time", "duration_minutes", "appointment_date"):
         existing_start, existing_end = _appointment_interval(appointment)
         if start < existing_end and existing_start < end:
             raise AppointmentTimeConflict(
@@ -133,9 +129,7 @@ def create_appointment(*, actor: Any, values: dict[str, Any]) -> Appointment:
 def update_appointment(
     *, appointment_id: UUID, actor: Any, values: dict[str, Any]
 ) -> tuple[Appointment, dict[str, Any]] | None:
-    snapshot = Appointment.objects.filter(pk=appointment_id).only(
-        "doctor_id", "patient_id"
-    ).first()
+    snapshot = Appointment.objects.filter(pk=appointment_id).only("doctor_id", "patient_id").first()
     if snapshot is None:
         return None
     if not lock_doctor(snapshot.doctor_id):
@@ -174,7 +168,9 @@ def update_appointment(
     if next_status != appointment.status and next_status not in allowed_transitions.get(
         appointment.status, set()
     ):
-        raise AppointmentStateConflict("The requested appointment status transition is not allowed.")
+        raise AppointmentStateConflict(
+            "The requested appointment status transition is not allowed."
+        )
 
     appointment_date = values.get("appointment_date", appointment.appointment_date)
     start_time = values.get("start_time", appointment.start_time)

@@ -12,7 +12,13 @@ def is_active_doctor(doctor_id: UUID) -> bool:
 
 def lock_active_doctor(doctor_id: UUID) -> bool:
     """Lock an active doctor row while a patient assignment transaction commits."""
-    return Doctor.objects.select_for_update().filter(pk=doctor_id, is_active=True).only("pk").first() is not None
+    return (
+        Doctor.objects.select_for_update()
+        .filter(pk=doctor_id, is_active=True)
+        .only("pk")
+        .first()
+        is not None
+    )
 
 
 def get_doctor_summary(doctor_id: UUID | None) -> dict[str, str] | None:
@@ -41,4 +47,6 @@ def lock_doctor(doctor_id: UUID) -> bool:
     Appointment cancellation uses this lock to serialize slot release with
     concurrent booking, even after a doctor has been deactivated.
     """
-    return Doctor.objects.select_for_update().filter(pk=doctor_id).only("pk").first() is not None
+    return (
+        Doctor.objects.select_for_update().filter(pk=doctor_id).only("pk").first() is not None
+    )
