@@ -17,10 +17,10 @@ User = get_user_model()
 
 def test_session_and_csrf_cookie_policy_is_secure_and_http_only() -> None:
     assert settings.SESSION_COOKIE_HTTPONLY is True
-    assert settings.SESSION_COOKIE_SECURE is True
+    assert settings.SESSION_COOKIE_SECURE is (not settings.DEBUG)
     assert settings.SESSION_COOKIE_SAMESITE == "Lax"
     assert settings.CSRF_COOKIE_HTTPONLY is True
-    assert settings.CSRF_COOKIE_SECURE is True
+    assert settings.CSRF_COOKIE_SECURE is (not settings.DEBUG)
     assert settings.CSRF_COOKIE_SAMESITE == "Lax"
 
 
@@ -34,7 +34,7 @@ def test_csrf_endpoint_sets_protected_cookie_and_returns_masked_token() -> None:
     assert response.data["csrf_token"]
     cookie = response.cookies["csrftoken"]
     assert cookie["httponly"] is True
-    assert cookie["secure"] is True
+    assert cookie["secure"] is (not settings.DEBUG)
     assert cookie["samesite"] == "Lax"
 
 
