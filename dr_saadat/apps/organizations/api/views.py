@@ -3,7 +3,7 @@ from django.db.models import Count, Q
 from django.http import Http404
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import BasePermission, IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -18,8 +18,14 @@ from dr_saadat.apps.organizations.models import Organization
 
 class HasOrganizationPermission(BasePermission):
     def has_permission(self, request: Request, view: APIView) -> bool:
-        code = "patients.read" if request.method in {"GET", "HEAD"} else "organizations.manage"
-        return bool(request.user.has_perm(code))
+        if request.method in {"GET", "HEAD"}:
+            if request.query_params.get("include_inactive") == "true":
+                return bool(request.user.has_perm("organizations.manage"))
+            return any(
+                request.user.has_perm(code)
+                for code in ("patients.read", "patients.create", "organizations.manage")
+            )
+        return bool(request.user.has_perm("organizations.manage"))
 
 
 class OrganizationListCreateView(APIView):
@@ -39,6 +45,8 @@ class OrganizationListCreateView(APIView):
         include_inactive = request.query_params.get("include_inactive", "false")
         if include_inactive not in {"true", "false"}:
             raise ValidationError({"include_inactive": "Use true or false."})
+        if include_inactive == "true" and not request.user.has_perm("organizations.manage"):
+            raise PermissionDenied("Only organization managers can view inactive organizations.")
         queryset = Organization.objects.annotate(patient_count=Count("patients"))
         if include_inactive != "true":
             queryset = queryset.filter(is_active=True)
