@@ -5,7 +5,6 @@ from dr_saadat.apps.appointments.api.calendar_views import (
     CalendarMonthView,
     CalendarPackageListImportView,
 )
-
 from dr_saadat.apps.appointments.api.schedule_views import (
     AppointmentSchedulingPolicyView,
     DoctorScheduleExceptionDeleteView,
