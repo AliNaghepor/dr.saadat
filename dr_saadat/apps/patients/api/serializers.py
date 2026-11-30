@@ -26,7 +26,7 @@ from dr_saadat.apps.patients.models import (
 
 class PatientReadSerializer(serializers.ModelSerializer):
     organization_id = serializers.IntegerField(read_only=True)
-    organization_name = serializers.CharField(source="organization.name", read_only=True, allow_null=True)
+    organization_name = serializers.CharField(\n        source="organization.name", read_only=True, allow_null=True\n    )
 
     class Meta:
         model = Patient

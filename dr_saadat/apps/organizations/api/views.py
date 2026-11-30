@@ -69,10 +69,9 @@ class OrganizationListCreateView(APIView):
             module="organizations",
             object_type="organization",
             object_id=str(organization.pk),
-            after_data={"code": organization.code},
+            after_data={"name": organization.name, "code": organization.code},
             request=request._request,
         )
-        organization.patient_count = 0
         return Response(
             OrganizationSerializer(organization).data,
             status=status.HTTP_201_CREATED,
@@ -129,6 +128,8 @@ class OrganizationDetailView(APIView):
                 before_data=before,
                 after_data={
                     "changed_fields": changed_fields,
+                    "name": organization.name,
+                    "code": organization.code,
                     "is_active": organization.is_active,
                 },
                 request=request._request,

@@ -4,7 +4,7 @@ from dr_saadat.apps.organizations.models import Organization
 
 
 class OrganizationSerializer(serializers.ModelSerializer):
-    patient_count = serializers.IntegerField(read_only=True)
+    patient_count = serializers.IntegerField(read_only=True, default=0)
 
     class Meta:
         model = Organization
