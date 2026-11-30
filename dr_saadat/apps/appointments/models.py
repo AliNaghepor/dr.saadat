@@ -185,10 +185,14 @@ class DoctorScheduleException(models.Model):
     break_end = models.TimeField(null=True, blank=True)
     reason = models.CharField(max_length=250, blank=True)
     created_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="created_schedule_exceptions"
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="created_schedule_exceptions",
     )
     updated_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="updated_schedule_exceptions"
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="updated_schedule_exceptions",
     )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -236,7 +240,9 @@ class AppointmentSchedulingPolicy(models.Model):
     allow_on_non_working_days = models.BooleanField(default=False)
     default_duration_minutes = models.PositiveSmallIntegerField(default=1)
     updated_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="updated_appointment_policy"
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="updated_appointment_policy",
     )
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -244,7 +250,9 @@ class AppointmentSchedulingPolicy(models.Model):
         constraints = [
             models.CheckConstraint(condition=models.Q(id=1), name="appt_policy_singleton"),
             models.CheckConstraint(
-                condition=models.Q(default_duration_minutes__gt=0, default_duration_minutes__lte=480),
+                condition=models.Q(
+                    default_duration_minutes__gt=0, default_duration_minutes__lte=480
+                ),
                 name="appt_policy_duration_valid",
             ),
         ]
