@@ -8,7 +8,7 @@ from typing import Any
 
 from rest_framework import serializers
 
-from dr_saadat.apps.organizations.models import Organization
+from dr_saadat.apps.organizations.application.assign_patient_organization import (\n    get_active_organizations,\n)
 from dr_saadat.apps.patients.domain.jalali import jalali_to_gregorian
 from dr_saadat.apps.patients.domain.normalization import (
     is_valid_iranian_national_id,
@@ -62,7 +62,7 @@ class PatientReadSerializer(serializers.ModelSerializer):
 class PatientWriteSerializer(serializers.ModelSerializer):
     organization_id = serializers.PrimaryKeyRelatedField(
         source="organization",
-        queryset=Organization.objects.filter(is_active=True),
+        queryset=get_active_organizations(),
         required=False,
         allow_null=True,
     )

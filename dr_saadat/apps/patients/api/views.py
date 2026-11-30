@@ -24,7 +24,6 @@ from dr_saadat.apps.core.api.pagination import BoundedPageNumberPagination
 from dr_saadat.apps.organizations.application.assign_patient_organization import (
     synchronize_patient_organization,
 )
-from dr_saadat.apps.organizations.models import PatientOrganizationHistory
 from dr_saadat.apps.patients.api.permissions import HasPatientPermissions
 from dr_saadat.apps.patients.api.serializers import (
     PatientAllergyReadSerializer,
@@ -359,7 +358,7 @@ class PatientOptionDetailView(APIView):
             )
         return Response(PatientOptionSerializer(option).data)
 
- 
+
 class PatientOrganizationHistoryView(APIView):
     permission_classes = [IsAuthenticated, HasPatientPermissions]
     required_permissions = ("patients.read",)
@@ -367,19 +366,4 @@ class PatientOrganizationHistoryView(APIView):
     @extend_schema(operation_id="patient_organization_history")
     def get(self, request: Request, patient_id: UUID) -> Response:
         _get_patient(patient_id)
-        rows = PatientOrganizationHistory.objects.filter(patient_id=patient_id).select_related(
-            "organization"
-        )
-        return Response(
-            [
-                {
-                    "id": row.pk,
-                    "organization_id": row.organization_id,
-                    "organization_name": row.organization.name,
-                    "assigned_at": row.assigned_at,
-                    "ended_at": row.ended_at,
-                    "changed_by_id": row.changed_by_id,
-                }
-                for row in rows
-            ]
-        )
+        return Response(get_patient_organization_history(patient_id))
