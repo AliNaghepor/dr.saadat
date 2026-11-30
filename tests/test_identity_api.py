@@ -43,6 +43,7 @@ def test_login_rotates_session_and_returns_effective_identity() -> None:
     assert response.data["user"]["account_status"] == "active"
     assert response.data["user"]["roles"] == ["doctor"]
     assert response.data["user"]["permissions"] == ["patients.read"]
+    assert response.data["csrf_token"]
     assert client.session.session_key != old_session_key
     assert client.session["pre_login_marker"] == "preserved"
 
@@ -212,3 +213,24 @@ def test_superuser_without_profile_receives_active_permission_catalog() -> None:
     assert response.status_code == 200
     assert response.data["account_status"] == "active"
     assert "patients.read" in response.data["permissions"]
+
+
+@pytest.mark.django_db
+def test_locking_account_revokes_access_for_existing_session() -> None:
+    user = User.objects.create_user(username="doctor", password="Strong-test-password-123")
+    profile = IdentityProfile.objects.create(user=user)
+    client = APIClient(enforce_csrf_checks=True)
+    token = _csrf_token(client)
+    login_response = client.post(
+        "/api/v1/auth/login/",
+        {"username": "doctor", "password": "Strong-test-password-123"},
+        format="json",
+        HTTP_X_CSRFTOKEN=token,
+    )
+    assert login_response.status_code == 200
+
+    profile.lock_account()
+
+    response = client.get("/api/v1/auth/me/")
+
+    assert response.status_code == 401
