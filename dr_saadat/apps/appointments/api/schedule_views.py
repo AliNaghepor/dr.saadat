@@ -123,7 +123,9 @@ class DoctorWeeklyScheduleView(APIView):
         DoctorWeeklySchedule.objects.filter(doctor_id=doctor_id).delete()
         DoctorWeeklySchedule.objects.bulk_create(
             [
-                DoctorWeeklySchedule(doctor_id=doctor_id, updated_by=_authenticated_actor(request), **day)
+                DoctorWeeklySchedule(
+                    doctor_id=doctor_id, updated_by=_authenticated_actor(request), **day
+                )
                 for day in days
             ]
         )
