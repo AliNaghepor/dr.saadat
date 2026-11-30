@@ -14,10 +14,17 @@ from dr_saadat.apps.patients.domain.normalization import normalize_search_docume
 class PatientNumberSequence(models.Model):
     """Single installation-wide, row-locked file-number counter."""
 
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
     next_value = models.PositiveBigIntegerField(default=1)
 
     class Meta:
         verbose_name = "patient number sequence"
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(id=1),
+                name="patients_sequence_singleton",
+            ),
+        ]
 
 
 class Patient(models.Model):
