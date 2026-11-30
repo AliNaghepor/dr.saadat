@@ -65,11 +65,16 @@ def _read_archive(upload: Any) -> tuple[bytes, bytes, bytes]:
                 raise CalendarPackageError("Package contains an invalid or oversized entry.")
             if sum(entry.file_size for entry in entries) > MAX_PACKAGE_BYTES:
                 raise CalendarPackageError("Uncompressed calendar package exceeds 5 MiB.")
-            return (
-                archive.read("manifest.json"),
-                archive.read("days.json"),
-                archive.read("manifest.sig"),
-            )
+            contents: list[bytes] = []
+            for name in ("manifest.json", "days.json", "manifest.sig"):
+                with archive.open(name) as entry:
+                    content = entry.read(MAX_PACKAGE_BYTES + 1)
+                    if len(content) > MAX_PACKAGE_BYTES or entry.read(1):
+                        raise CalendarPackageError("Calendar package entry exceeds the size limit.")
+                    contents.append(content)
+            if sum(len(content) for content in contents) > MAX_PACKAGE_BYTES:
+                raise CalendarPackageError("Uncompressed calendar package exceeds 5 MiB.")
+            return contents[0], contents[1], contents[2]
     except (
         OSError, zipfile.BadZipFile, zipfile.LargeZipFile, RuntimeError, EOFError, zlib.error
     ) as exc:
