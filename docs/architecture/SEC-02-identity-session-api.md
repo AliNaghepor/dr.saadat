@@ -16,8 +16,8 @@ The identity API uses Django server-side sessions. Passwords are verified by the
 
 1. Request `GET /api/v1/auth/csrf/` and retain both the `csrftoken` cookie and the returned `csrf_token`.
 2. Send `POST /api/v1/auth/login/` as JSON with `username` and `password`, the CSRF cookie, and `X-CSRFToken: <csrf_token>`.
-3. Retain the HttpOnly `sessionid` cookie. The login operation rotates the session key.
-4. Use the session cookie for subsequent requests. Send `X-CSRFToken` for unsafe requests.
+3. Retain the HttpOnly `sessionid` cookie. The login operation rotates the session key and CSRF token; use the `csrf_token` returned by login for subsequent unsafe requests.
+4. Use the session cookie for subsequent requests. Send the current token in `X-CSRFToken` for unsafe requests.
 5. Call `GET /api/v1/auth/me/` to restore the current user's identity and permissions after application startup.
 6. Send `POST /api/v1/auth/logout/` with CSRF protection to invalidate the server-side session.
 
