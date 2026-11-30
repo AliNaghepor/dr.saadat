@@ -16,7 +16,13 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from rest_framework.test import APIClient
 from persiantools.jdatetime import JalaliDate
 
-from dr_saadat.apps.appointments.models import CalendarDay, CalendarPackage
+from dr_saadat.apps.appointments.models import (
+    CalendarDay,
+    CalendarPackage,
+    DoctorScheduleException,
+    DoctorWeeklySchedule,
+)
+from dr_saadat.apps.workforce.models import Doctor
 from dr_saadat.apps.audit.models import AuditEvent
 
 User = get_user_model()
@@ -217,3 +223,72 @@ def test_calendar_package_import_requires_a_provisioned_trust_anchor() -> None:
         )
     assert response.status_code == 503
     assert CalendarPackage.objects.count() == 0
+
+
+@pytest.mark.django_db
+def test_official_holiday_blocks_booking_until_date_exception_opens_it() -> None:
+    admin, client = _client()
+    private_key = Ed25519PrivateKey.generate()
+    public_key = private_key.public_key().public_bytes(
+        encoding=serialization.Encoding.Raw,
+        format=serialization.PublicFormat.Raw,
+    )
+    from django.test import override_settings
+
+    with override_settings(
+        APPOINTMENT_CALENDAR_PUBLIC_KEYS={
+            "test-key": base64.b64encode(public_key).decode()
+        }
+    ):
+        imported = client.post(
+            "/api/v1/appointments/calendar/packages/",
+            {"package_file": _upload(_signed_package(
+                year=1405, version="1.0.0", private_key=private_key
+            ))},
+            format="multipart",
+        )
+    assert imported.status_code == 201
+    package = CalendarPackage.objects.get(pk=imported.data["id"])
+    holiday = CalendarDay.objects.filter(calendar_package=package).order_by("date").first()
+    assert holiday is not None and holiday.is_official_holiday
+
+    doctor = Doctor.objects.create(
+        first_name="Holiday",
+        last_name="Doctor",
+        is_active=True,
+        created_by=admin,
+        updated_by=admin,
+    )
+    DoctorWeeklySchedule.objects.bulk_create([
+        DoctorWeeklySchedule(
+            doctor_id=doctor.pk,
+            weekday=weekday,
+            is_working=True,
+            start_time="00:00",
+            end_time="23:59",
+            updated_by=admin,
+        )
+        for weekday in range(7)
+    ])
+    payload = {
+        "doctor_id": str(doctor.pk),
+        "appointment_date": holiday.date.isoformat(),
+        "start_time": "09:00:00",
+        "temporary_patient_info": {"first_name": "Holiday", "last_name": "Visitor"},
+    }
+
+    blocked = client.post("/api/v1/appointments/", payload, format="json")
+    assert blocked.status_code == 409
+
+    DoctorScheduleException.objects.create(
+        doctor_id=doctor.pk,
+        exception_date=holiday.date,
+        is_working=True,
+        start_time="09:00",
+        end_time="17:00",
+        created_by=admin,
+        updated_by=admin,
+        reason="Special opening",
+    )
+    opened = client.post("/api/v1/appointments/", payload, format="json")
+    assert opened.status_code == 201
