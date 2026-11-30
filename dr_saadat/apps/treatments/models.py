@@ -36,8 +36,8 @@ class Tooth(models.Model):
             ),
             models.CheckConstraint(
                 condition=(
-                    Q(dentition=Dentition.PERMANENT, position__gte=1, position__lte=8)
-                    | Q(dentition=Dentition.DECIDUOUS, position__gte=1, position__lte=5)
+                    Q(dentition="permanent", position__gte=1, position__lte=8)
+                    | Q(dentition="deciduous", position__gte=1, position__lte=5)
                 ),
                 name="trm_tooth_position_valid",
             ),
