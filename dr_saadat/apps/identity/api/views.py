@@ -5,9 +5,9 @@ from typing import Any
 from django.contrib.auth import authenticate, login, logout
 from django.middleware.csrf import get_token
 from django.utils.decorators import method_decorator
-from django.views.decorators.csrf import csrf_protect, ensure_csrf_cookie
+from django.views.decorators.csrf import ensure_csrf_cookie
 from drf_spectacular.utils import extend_schema
-from rest_framework.authentication import BaseAuthentication
+from rest_framework.authentication import BaseAuthentication, SessionAuthentication
 from rest_framework.exceptions import AuthenticationFailed
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.request import Request
@@ -81,7 +81,6 @@ class CSRFTokenView(APIView):
         return Response({"csrf_token": get_token(request)})
 
 
-@method_decorator(csrf_protect, name="dispatch")
 class LoginView(APIView):
     """Authenticate credentials and establish a rotated Django session."""
 
@@ -96,6 +95,7 @@ class LoginView(APIView):
         responses={200: LoginResponseSerializer, 400: None, 401: None},
     )
     def post(self, request: Request) -> Response:
+        SessionAuthentication().enforce_csrf(request)
         serializer = LoginRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         user = authenticate(
