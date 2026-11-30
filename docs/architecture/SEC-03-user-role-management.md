@@ -29,6 +29,7 @@ All routes are under `/api/v1/admin/identity/` and require an authenticated acco
 - User creation never accepts staff/superuser flags or caller-selected account status.
 - Role assignment is not bundled into user creation/update. This avoids granting a user-management-only operator privilege escalation through a role assignment.
 - Role assignment is performed by role-management workflows; user status changes are explicit actions.
+- Role managers may only grant permission codes they already hold, preventing self-escalation by editing or assigning roles. Superusers retain the bootstrap ability to delegate the active catalog.
 - A user cannot lock or deactivate their own account through this API. Superuser accounts are protected from status changes through these routes.
 - All administrative routes enforce `users.manage` or `roles.manage` on the server. Hiding client controls is not an authorization boundary.
 - Lists are paginated (20 default, 50 maximum).
@@ -39,4 +40,4 @@ All routes are under `/api/v1/admin/identity/` and require an authenticated acco
 
 - Linking accounts to employee records is deferred until the workforce bounded context exists.
 - Durable audit-event persistence for account/role/permission changes must be connected to the audit module; these endpoints do not claim to provide that module yet.
-- First-login password rotation, recovery/reset tokens, and session revocation for password changes need explicit product/security policy and are not implied by this administrative password-set operation.
+- First-login password rotation and recovery/reset tokens need explicit product/security policy. Password changes use Django's password hash and session-auth-hash mechanism, invalidating existing sessions on their next authenticated request.
