@@ -8,6 +8,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import QuerySet
 from django.http import Http404
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import BasePermission, IsAuthenticated
@@ -126,7 +127,7 @@ class PatientDetailView(APIView):
             raise Http404
         serializer = PatientWriteSerializer(patient, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
-        changed_fields = sorted(serializer.validated_data.keys())
+        changed_fields = sorted(set(request.data.keys()) & set(serializer.fields.keys()))
         patient = serializer.save(updated_by=request.user)
         if changed_fields:
             record_event(
@@ -206,11 +207,15 @@ class PatientMedicalView(APIView):
 
         if "has_opg" in values:
             patient.has_opg = values["has_opg"]
+        if values:
             patient.updated_by = request.user
-            patient.save(update_fields=["has_opg", "updated_by", "updated_at"])
+            update_fields = ["updated_by", "updated_at"]
+            if "has_opg" in values:
+                update_fields.append("has_opg")
+            patient.save(update_fields=update_fields)
 
         if "allergies" in values:
-            PatientAllergy.objects.filter(patient=patient, is_active=True).update(is_active=False)
+            PatientAllergy.objects.filter(patient=patient, is_active=True).update(is_active=False, updated_at=timezone.now())
             for item in values["allergies"]:
                 PatientAllergy.objects.create(patient=patient, created_by=request.user, **item)
             counts["allergies"] = len(values["allergies"])
