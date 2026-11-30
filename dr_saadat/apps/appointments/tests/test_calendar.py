@@ -342,3 +342,19 @@ def test_newer_calendar_package_activates_and_downgrade_is_rejected() -> None:
     )
     assert upgrade_event.before_data["package_version"] == "1.0.0"
     assert upgrade_event.after_data["package_version"] == "1.1.0"
+
+
+@pytest.mark.django_db
+def test_invalid_configured_public_key_is_reported_as_service_unavailable() -> None:
+    client, _ = _client()
+    private_key = Ed25519PrivateKey.generate()
+    package = _signed_package(year=1405, version="1.0.0", private_key=private_key)
+    with override_settings(APPOINTMENT_CALENDAR_PUBLIC_KEYS={"test-key": "not-base64"}):
+        response = client.post(
+            "/api/v1/appointments/calendar/packages/",
+            {"package_file": _upload(package)},
+            format="multipart",
+        )
+
+    assert response.status_code == 503
+    assert CalendarPackage.objects.filter(calendar_year=1405).count() == 0
