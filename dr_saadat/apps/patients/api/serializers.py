@@ -106,7 +106,8 @@ class PatientWriteSerializer(serializers.ModelSerializer):
             if field in attrs:
                 attrs[field] = attrs[field].strip()
                 if not attrs[field]:
-                    raise serializers.ValidationError({field: "This field may not be blank."})
+                    errors: dict[str, str] = {field: "This field may not be blank."}
+                    raise serializers.ValidationError(errors)
 
         for field in ("mobile", "landline"):
             if field in attrs:
