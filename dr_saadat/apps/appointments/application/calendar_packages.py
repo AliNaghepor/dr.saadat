@@ -28,6 +28,7 @@ MANIFEST_FIELDS = {
 }
 VERSION_PATTERN = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+$")
 ISO_DATE_PATTERN = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
+JALALI_DATE_PATTERN = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
 
 
 class CalendarPackageError(ValueError):
@@ -178,7 +179,10 @@ def _validate_days(
             if not isinstance(row["date"], str) or not ISO_DATE_PATTERN.fullmatch(row["date"]):
                 raise ValueError
             gregorian = date.fromisoformat(row["date"])
-            if not isinstance(row["jalali_date"], str):
+            if (
+                not isinstance(row["jalali_date"], str)
+                or not JALALI_DATE_PATTERN.fullmatch(row["jalali_date"])
+            ):
                 raise ValueError
             parts = row["jalali_date"].split("-")
             if len(parts) != 3 or any(not part.isascii() or not part.isdigit() for part in parts):
