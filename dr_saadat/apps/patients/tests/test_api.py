@@ -249,9 +249,7 @@ def test_medical_update_preserves_history_and_requires_confidential_permission()
         f"/api/v1/patients/{patient.pk}/medical/",
         {
             "has_opg": True,
-            "allergies": [
-                {"substance": "Penicillin", "reaction": "Rash", "severity": "moderate"}
-            ],
+            "allergies": [{"substance": "Penicillin", "reaction": "Rash", "severity": "moderate"}],
             "conditions": [{"name": "Hypertension"}],
             "medications": [{"name": "Drug A", "dose": "10 mg", "frequency": "Daily"}],
         },
