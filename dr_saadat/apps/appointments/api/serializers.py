@@ -4,7 +4,11 @@ from typing import Any
 
 from rest_framework import serializers
 
-from dr_saadat.apps.appointments.models import (\n    Appointment,\n    AppointmentHistory,\n    AppointmentSchedulingPolicy,\n)
+from dr_saadat.apps.appointments.models import (
+    Appointment,
+    AppointmentHistory,
+    AppointmentSchedulingPolicy,
+)
 from dr_saadat.apps.core.api.serializers import StrictSerializer
 from dr_saadat.apps.workforce.application.doctors import get_doctor_summaries, get_doctor_summary
 
