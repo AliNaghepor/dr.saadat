@@ -248,7 +248,7 @@ def _validate_days(
 
 
 @transaction.atomic
-def install_calendar_package(*, upload: Any, actor: Any) -> CalendarPackage:
+def install_calendar_package(\n    *, upload: Any, actor: Any\n) -> tuple[CalendarPackage, dict[str, Any] | None]:
     manifest_bytes, days_bytes, signature = _read_archive(upload)
     manifest = _json_object(manifest_bytes, "manifest.json")
     year, version, source_url, published_at = _validate_manifest(manifest, days_bytes)
@@ -259,6 +259,15 @@ def install_calendar_package(*, upload: Any, actor: Any) -> CalendarPackage:
     )
     existing = CalendarPackage.objects.select_for_update().filter(calendar_year=year)
     active = existing.filter(is_active=True).first()
+    before = (
+        {
+            "id": str(active.pk),
+            "package_version": active.package_version,
+            "content_sha256": active.content_sha256,
+        }
+        if active is not None
+        else None
+    )
     if existing.filter(package_version=version).exists():
         raise CalendarPackageError("This calendar package version is already installed.")
     if active and tuple(map(int, version.split("."))) <= tuple(
@@ -280,4 +289,4 @@ def install_calendar_package(*, upload: Any, actor: Any) -> CalendarPackage:
         )
     except IntegrityError as exc:
         raise CalendarPackageError("Calendar package conflicts with an installed version.") from exc
-    return package
+    return package, before
