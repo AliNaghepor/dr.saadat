@@ -1,3 +1,5 @@
+"""Doctor API serialization and validation."""
+
 from typing import Any
 
 from rest_framework import serializers
@@ -9,18 +11,31 @@ class DoctorSerializer(serializers.ModelSerializer):
     class Meta:
         model = Doctor
         fields = [
-            "id", "first_name", "last_name", "license_number", "specialty",
-            "phone", "email", "notes", "is_active", "created_at", "updated_at",
+            "id",
+            "first_name",
+            "last_name",
+            "license_number",
+            "specialty",
+            "phone",
+            "email",
+            "notes",
+            "is_active",
+            "created_at",
+            "updated_at",
         ]
         read_only_fields = ["id", "created_at", "updated_at"]
 
     def validate_license_number(self, value: str) -> str:
         value = value.strip()
-        duplicates = Doctor.objects.filter(license_number=value) if value else Doctor.objects.none()
+        duplicates = (
+            Doctor.objects.filter(license_number=value) if value else Doctor.objects.none()
+        )
         if self.instance is not None:
             duplicates = duplicates.exclude(pk=self.instance.pk)
         if duplicates.exists():
-            raise serializers.ValidationError("This professional license number is already in use.")
+            raise serializers.ValidationError(
+                "This professional license number is already in use."
+            )
         return value
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:

@@ -34,7 +34,9 @@ class Doctor(models.Model):
                 name="workforce_doctor_license_uniq",
             ),
         ]
-        indexes = [models.Index(fields=("is_active", "last_name"), name="workforce_doc_active_idx")]
+        indexes = [
+            models.Index(fields=("is_active", "last_name"), name="workforce_doc_active_idx")
+        ]
 
     def __str__(self) -> str:
         return f"Dr. {self.first_name} {self.last_name}".strip()

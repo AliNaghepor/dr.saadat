@@ -41,7 +41,9 @@ class DoctorListCreateView(APIView):
     def get(self, request: Request) -> Response:
         unknown = set(request.query_params) - {"q", "page", "page_size", "include_inactive"}
         if unknown:
-            raise ValidationError({"query": f"Unsupported parameters: {', '.join(sorted(unknown))}."})
+            raise ValidationError(
+                {"query": f"Unsupported parameters: {', '.join(sorted(unknown))}."}
+            )
         include_inactive = request.query_params.get("include_inactive", "false")
         if include_inactive not in {"true", "false"}:
             raise ValidationError({"include_inactive": "Use true or false."})
