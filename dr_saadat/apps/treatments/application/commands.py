@@ -1,0 +1,462 @@
+"""Transactional treatment and tooth-chart application commands."""
+
+from __future__ import annotations
+
+from typing import Any
+from uuid import UUID
+
+from django.db import IntegrityError, transaction
+
+from dr_saadat.apps.appointments.application.references import appointment_matches_patient
+from dr_saadat.apps.identity.application.references import lock_active_staff_user
+from dr_saadat.apps.patients.application.references import lock_active_patient
+from dr_saadat.apps.treatments.models import (
+    PatientToothStatus,
+    PatientToothStatusHistory,
+    Tooth,
+    TreatmentItem,
+    TreatmentItemHistory,
+    TreatmentItemTooth,
+    TreatmentSession,
+    TreatmentSessionHistory,
+    TreatmentSessionSequence,
+)
+from dr_saadat.apps.workforce.application.doctors import (
+    lock_active_doctor,
+    lock_doctor,
+)
+
+
+class TreatmentReferenceUnavailable(Exception):
+    """A patient, appointment, doctor, or assistant reference is unavailable."""
+
+
+class TreatmentStateConflict(Exception):
+    """A treatment record cannot undergo the requested state transition."""
+
+
+class TreatmentInputInvalid(Exception):
+    """A tooth or surface selection is invalid."""
+
+
+SESSION_TRANSITIONS = {
+    TreatmentSession.Status.OPEN: {
+        TreatmentSession.Status.IN_PROGRESS,
+        TreatmentSession.Status.CANCELLED,
+    },
+    TreatmentSession.Status.IN_PROGRESS: {
+        TreatmentSession.Status.COMPLETED,
+        TreatmentSession.Status.CANCELLED,
+    },
+    TreatmentSession.Status.COMPLETED: set(),
+    TreatmentSession.Status.CANCELLED: set(),
+}
+
+ITEM_TRANSITIONS = {
+    TreatmentItem.Status.PLANNED: {
+        TreatmentItem.Status.IN_PROGRESS,
+        TreatmentItem.Status.CANCELLED,
+    },
+    TreatmentItem.Status.IN_PROGRESS: {
+        TreatmentItem.Status.COMPLETED,
+        TreatmentItem.Status.NEEDS_CORRECTION,
+        TreatmentItem.Status.STOPPED,
+        TreatmentItem.Status.CANCELLED,
+    },
+    TreatmentItem.Status.NEEDS_CORRECTION: {
+        TreatmentItem.Status.IN_PROGRESS,
+        TreatmentItem.Status.COMPLETED,
+        TreatmentItem.Status.CANCELLED,
+    },
+    TreatmentItem.Status.STOPPED: {
+        TreatmentItem.Status.IN_PROGRESS,
+        TreatmentItem.Status.COMPLETED,
+        TreatmentItem.Status.CANCELLED,
+    },
+    TreatmentItem.Status.COMPLETED: {TreatmentItem.Status.NEEDS_CORRECTION},
+    TreatmentItem.Status.CANCELLED: set(),
+}
+
+
+def _next_session_number() -> str:
+    sequence = TreatmentSessionSequence.objects.select_for_update().filter(pk=1).first()
+    if sequence is None:
+        try:
+            with transaction.atomic():
+                sequence = TreatmentSessionSequence.objects.create(pk=1, next_number=1)
+        except IntegrityError:
+            sequence = TreatmentSessionSequence.objects.select_for_update().get(pk=1)
+
+    number = sequence.next_number
+    sequence.next_number += 1
+    sequence.save(update_fields=["next_number"])
+    return f"TR-{number:06d}"
+
+
+def _session_snapshot(session: TreatmentSession) -> dict[str, Any]:
+    return {
+        "session_number": session.session_number,
+        "patient_id": str(session.patient_id),
+        "appointment_id": str(session.appointment_id) if session.appointment_id else None,
+        "session_date": session.session_date.isoformat(),
+        "status": session.status,
+        "note": session.note,
+    }
+
+
+def _item_snapshot(item: TreatmentItem) -> dict[str, Any]:
+    tooth_links = item.tooth_links.select_related("tooth").order_by(
+        "tooth__fdi_code", "surface_code"
+    )
+    return {
+        "tariff_id": str(item.tariff_id) if item.tariff_id else None,
+        "treatment_name_snapshot": item.treatment_name_snapshot,
+        "treatment_code_snapshot": item.treatment_code_snapshot,
+        "treatment_price_snapshot": str(item.treatment_price_snapshot),
+        "insurance_alternative_id": (
+            str(item.insurance_alternative_id) if item.insurance_alternative_id else None
+        ),
+        "insurance_alternative_snapshot": item.insurance_alternative_snapshot,
+        "doctor_id": str(item.doctor_id),
+        "assistant_user_id": item.assistant_user_id,
+        "discount_amount": str(item.discount_amount),
+        "discount_reason": item.discount_reason,
+        "insurance_share": str(item.insurance_share),
+        "patient_share": str(item.patient_share),
+        "status": item.status,
+        "note": item.note,
+        "teeth": [
+            {
+                "fdi_code": link.tooth.fdi_code,
+                "surface_code": link.surface_code,
+                "note": link.note,
+            }
+            for link in tooth_links
+        ],
+    }
+
+
+def _validate_surface(tooth: Tooth, surface: str) -> None:
+    upper = tooth.quadrant in {
+        Tooth.Quadrant.UPPER_RIGHT,
+        Tooth.Quadrant.UPPER_LEFT,
+    }
+    posterior = tooth.position >= 4
+    if surface == TreatmentItemTooth.Surface.OCCLUSAL and not posterior:
+        raise TreatmentInputInvalid("Occlusal surface is valid only for posterior teeth.")
+    if surface == TreatmentItemTooth.Surface.INCISAL and posterior:
+        raise TreatmentInputInvalid("Incisal surface is valid only for anterior teeth.")
+    if surface == TreatmentItemTooth.Surface.PALATAL and not upper:
+        raise TreatmentInputInvalid("Palatal surface is valid only for upper teeth.")
+    if surface == TreatmentItemTooth.Surface.LINGUAL and upper:
+        raise TreatmentInputInvalid("Lingual surface is valid only for lower teeth.")
+    if surface == TreatmentItemTooth.Surface.BUCCAL and not posterior:
+        raise TreatmentInputInvalid("Buccal surface is valid only for posterior teeth.")
+    if surface == TreatmentItemTooth.Surface.FACIAL and posterior:
+        raise TreatmentInputInvalid("Facial surface is valid only for anterior teeth.")
+
+
+def _resolve_tooth_links(
+    tooth_links: list[dict[str, Any]],
+) -> list[tuple[Tooth, str, str]]:
+    codes = [link["fdi_code"] for link in tooth_links]
+    if len(codes) != len(set(codes)):
+        raise TreatmentInputInvalid("A tooth may appear only once in a treatment item.")
+    teeth = {tooth.fdi_code: tooth for tooth in Tooth.objects.filter(fdi_code__in=codes)}
+    if len(teeth) != len(codes):
+        raise TreatmentInputInvalid("One or more FDI tooth codes are not in the catalog.")
+
+    resolved: list[tuple[Tooth, str, str]] = []
+    for link in tooth_links:
+        tooth = teeth[link["fdi_code"]]
+        surfaces = link.get("surfaces") or [""]
+        if len(surfaces) != len(set(surfaces)):
+            raise TreatmentInputInvalid("A surface cannot be repeated for the same tooth.")
+        for surface in surfaces:
+            if surface:
+                _validate_surface(tooth, surface)
+            resolved.append((tooth, surface, link.get("note", "")))
+    return resolved
+
+
+@transaction.atomic
+def create_treatment_session(
+    *,
+    patient_id: UUID,
+    appointment_id: UUID | None,
+    session_date: Any,
+    note: str,
+    actor: Any,
+) -> TreatmentSession:
+    if not lock_active_patient(patient_id):
+        raise TreatmentReferenceUnavailable("The patient is missing or archived.")
+    if appointment_id and not appointment_matches_patient(appointment_id, patient_id):
+        raise TreatmentReferenceUnavailable(
+            "The appointment does not belong to this patient or is no longer active."
+        )
+
+    session = TreatmentSession.objects.create(
+        session_number=_next_session_number(),
+        patient_id=patient_id,
+        appointment_id=appointment_id,
+        session_date=session_date,
+        note=note,
+        created_by=actor,
+        updated_by=actor,
+    )
+    TreatmentSessionHistory.objects.create(
+        session=session,
+        change_type=TreatmentSessionHistory.ChangeType.CREATED,
+        before_data=None,
+        after_data=_session_snapshot(session),
+        changed_by=actor,
+    )
+    return session
+
+
+@transaction.atomic
+def update_treatment_session(
+    session_id: UUID, *, values: dict[str, Any], actor: Any
+) -> TreatmentSession | None:
+    snapshot = TreatmentSession.objects.filter(pk=session_id).only(
+        "patient_id", "updated_at"
+    ).first()
+    if snapshot is None:
+        return None
+    if not lock_active_patient(snapshot.patient_id):
+        raise TreatmentReferenceUnavailable("The patient is missing or archived.")
+
+    session = TreatmentSession.objects.select_for_update().get(pk=session_id)
+    if session.updated_at != snapshot.updated_at:
+        raise TreatmentStateConflict("The session changed concurrently. Reload and retry.")
+
+    old_status = session.status
+    new_status = values.get("status", old_status)
+    if new_status != old_status:
+        if new_status not in SESSION_TRANSITIONS[TreatmentSession.Status(old_status)]:
+            raise TreatmentStateConflict("This treatment session status transition is not allowed.")
+        if new_status in {
+            TreatmentSession.Status.COMPLETED,
+            TreatmentSession.Status.CANCELLED,
+        } and session.items.exclude(
+            status__in=[
+                TreatmentItem.Status.COMPLETED,
+                TreatmentItem.Status.CANCELLED,
+                TreatmentItem.Status.STOPPED,
+            ]
+        ).exists():
+            raise TreatmentStateConflict(
+                "All treatment items must be closed before the session can be closed."
+            )
+
+    before = _session_snapshot(session)
+    for field, value in values.items():
+        setattr(session, field, value)
+    session.updated_by = actor
+    session.save()
+    after = _session_snapshot(session)
+    TreatmentSessionHistory.objects.create(
+        session=session,
+        change_type=(
+            TreatmentSessionHistory.ChangeType.STATUS
+            if old_status != session.status
+            else TreatmentSessionHistory.ChangeType.UPDATED
+        ),
+        before_data=before,
+        after_data=after,
+        note=values.get("note", ""),
+        changed_by=actor,
+    )
+    return session
+
+
+@transaction.atomic
+def create_treatment_item(
+    session_id: UUID, *, values: dict[str, Any], actor: Any
+) -> TreatmentItem | None:
+    session_snapshot = TreatmentSession.objects.filter(pk=session_id).only(
+        "patient_id"
+    ).first()
+    if session_snapshot is None:
+        return None
+
+    doctor_id = values["doctor_id"]
+    if not lock_active_doctor(doctor_id):
+        raise TreatmentReferenceUnavailable("The treating doctor is missing or inactive.")
+    if not lock_active_patient(session_snapshot.patient_id):
+        raise TreatmentReferenceUnavailable("The patient is missing or archived.")
+    assistant_user_id = values.get("assistant_user_id")
+    if assistant_user_id is not None and not lock_active_staff_user(assistant_user_id):
+        raise TreatmentReferenceUnavailable("The selected assistant is missing or inactive.")
+
+    session = TreatmentSession.objects.select_for_update().get(pk=session_id)
+    if session.status not in {
+        TreatmentSession.Status.OPEN,
+        TreatmentSession.Status.IN_PROGRESS,
+    }:
+        raise TreatmentStateConflict("Items cannot be added to a closed treatment session.")
+
+    resolved_links = _resolve_tooth_links(values.pop("tooth_links", []))
+    item = TreatmentItem.objects.create(
+        session=session,
+        **values,
+        created_by=actor,
+        updated_by=actor,
+    )
+    TreatmentItemTooth.objects.bulk_create(
+        [
+            TreatmentItemTooth(
+                treatment_item=item,
+                tooth=tooth,
+                surface_code=surface,
+                note=link_note,
+                created_by=actor,
+            )
+            for tooth, surface, link_note in resolved_links
+        ]
+    )
+    TreatmentItemHistory.objects.create(
+        treatment_item=item,
+        change_type=TreatmentItemHistory.ChangeType.CREATED,
+        before_data=None,
+        after_data=_item_snapshot(item),
+        changed_by=actor,
+    )
+    return item
+
+
+@transaction.atomic
+def update_treatment_item(
+    item_id: UUID, *, values: dict[str, Any], actor: Any
+) -> TreatmentItem | None:
+    snapshot = (
+        TreatmentItem.objects.select_related("session")
+        .filter(pk=item_id)
+        .only(
+            "session_id",
+            "session__patient_id",
+            "doctor_id",
+            "assistant_user_id",
+            "updated_at",
+        )
+        .first()
+    )
+    if snapshot is None:
+        return None
+
+    old_doctor_id = snapshot.doctor_id
+    new_doctor_id = values.get("doctor_id", old_doctor_id)
+    for doctor_id in sorted({old_doctor_id, new_doctor_id}, key=str):
+        locked = (
+            lock_active_doctor(doctor_id)
+            if doctor_id == new_doctor_id and doctor_id != old_doctor_id
+            else lock_doctor(doctor_id)
+        )
+        if not locked:
+            raise TreatmentReferenceUnavailable("The selected doctor is missing or inactive.")
+
+    if not lock_active_patient(snapshot.session.patient_id):
+        raise TreatmentReferenceUnavailable("The patient is missing or archived.")
+
+    if "assistant_user_id" in values and values["assistant_user_id"] is not None:
+        if not lock_active_staff_user(values["assistant_user_id"]):
+            raise TreatmentReferenceUnavailable("The selected assistant is missing or inactive.")
+
+    session = TreatmentSession.objects.select_for_update().get(pk=snapshot.session_id)
+    if session.status not in {
+        TreatmentSession.Status.OPEN,
+        TreatmentSession.Status.IN_PROGRESS,
+    }:
+        raise TreatmentStateConflict("Items in a closed treatment session cannot be edited.")
+
+    item = TreatmentItem.objects.select_for_update().get(pk=item_id)
+    if item.updated_at != snapshot.updated_at:
+        raise TreatmentStateConflict("The treatment item changed concurrently. Reload and retry.")
+
+    old_status = item.status
+    new_status = values.get("status", old_status)
+    if new_status != old_status and new_status not in ITEM_TRANSITIONS[TreatmentItem.Status(old_status)]:
+        raise TreatmentStateConflict("This treatment item status transition is not allowed.")
+
+    before = _item_snapshot(item)
+    for field, value in values.items():
+        setattr(item, field, value)
+    item.updated_by = actor
+    item.save()
+    after = _item_snapshot(item)
+    TreatmentItemHistory.objects.create(
+        treatment_item=item,
+        change_type=(
+            TreatmentItemHistory.ChangeType.STATUS
+            if old_status != item.status
+            else TreatmentItemHistory.ChangeType.UPDATED
+        ),
+        before_data=before,
+        after_data=after,
+        note=values.get("note", ""),
+        changed_by=actor,
+    )
+    return item
+
+
+@transaction.atomic
+def update_patient_tooth_status(
+    *,
+    patient_id: UUID,
+    fdi_code: str,
+    status: str,
+    recorded_on: Any,
+    note: str,
+    actor: Any,
+) -> PatientToothStatus:
+    if not lock_active_patient(patient_id):
+        raise TreatmentReferenceUnavailable("The patient is missing or archived.")
+    tooth = Tooth.objects.filter(fdi_code=fdi_code).first()
+    if tooth is None:
+        raise TreatmentReferenceUnavailable("The FDI tooth code is not in the catalog.")
+
+    record = PatientToothStatus.objects.select_for_update().filter(
+        patient_id=patient_id, tooth=tooth
+    ).first()
+    before = (
+        {
+            "status": record.status,
+            "recorded_on": record.recorded_on.isoformat(),
+            "note": record.note,
+        }
+        if record is not None
+        else None
+    )
+    if record is None:
+        record = PatientToothStatus.objects.create(
+            patient_id=patient_id,
+            tooth=tooth,
+            status=status,
+            recorded_on=recorded_on,
+            note=note,
+            created_by=actor,
+            updated_by=actor,
+        )
+    else:
+        record.status = status
+        record.recorded_on = recorded_on
+        record.note = note
+        record.updated_by = actor
+        record.save()
+
+    after = {
+        "status": record.status,
+        "recorded_on": record.recorded_on.isoformat(),
+        "note": record.note,
+    }
+    PatientToothStatusHistory.objects.create(
+        patient_id=patient_id,
+        tooth=tooth,
+        old_status=before["status"] if before else "",
+        new_status=status,
+        before_data=before,
+        after_data=after,
+        note=note[:250],
+        changed_by=actor,
+    )
+    return record
