@@ -12,6 +12,7 @@ All routes are under `/api/v1/admin/identity/` and require an authenticated acco
 |---|---|---|---|
 | GET, POST | `users/` | `users.manage` | Paginated account list and account creation |
 | GET, PATCH | `users/{id}/` | `users.manage` | Read or update name fields |
+| PUT | `users/{id}/roles/` | `roles.manage` | Replace assigned active roles |
 | POST | `users/{id}/password/` | `users.manage` | Set a new password after Django password validation |
 | POST | `users/{id}/lock/` | `users.manage` | Lock an account |
 | POST | `users/{id}/unlock/` | `users.manage` | Unlock an account |
