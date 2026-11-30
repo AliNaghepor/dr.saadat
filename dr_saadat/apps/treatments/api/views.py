@@ -201,6 +201,7 @@ class TreatmentSessionListCreateView(APIView):
             object_id=str(session.pk),
             before_data=None,
             after_data=after,
+            request=request._request,
         )
         return Response(
             TreatmentSessionReadSerializer(session).data,
@@ -263,6 +264,7 @@ class TreatmentSessionDetailView(APIView):
             object_id=str(updated.pk),
             before_data=before,
             after_data=_session_audit_data(updated),
+            request=request._request,
         )
         return Response(TreatmentSessionReadSerializer(updated).data)
 
@@ -315,6 +317,7 @@ class TreatmentItemListCreateView(APIView):
             object_id=str(item.pk),
             before_data=None,
             after_data=_item_audit_data(item),
+            request=request._request,
         )
         return Response(
             TreatmentItemReadSerializer(item).data, status=status.HTTP_201_CREATED
@@ -370,6 +373,7 @@ class TreatmentItemDetailView(APIView):
             object_id=str(updated.pk),
             before_data=before,
             after_data=_item_audit_data(updated),
+            request=request._request,
         )
         return Response(TreatmentItemReadSerializer(updated).data)
 
@@ -511,6 +515,7 @@ class PatientToothStatusView(APIView):
             object_id=str(record.pk),
             before_data=history_entry.before_data,
             after_data=history_entry.after_data,
+            request=request._request,
         )
         return Response(PatientToothStatusReadSerializer(record).data)
 
