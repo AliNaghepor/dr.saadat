@@ -33,7 +33,7 @@ def assert_within_doctor_schedule(
     exception = DoctorScheduleException.objects.filter(
         doctor_id=doctor_id, exception_date=appointment_date
     ).first()
-    jalali_year = JalaliDate.fromgregorian(date=appointment_date).year
+    jalali_year = JalaliDate.to_jalali(appointment_date).year
     calendar_package = CalendarPackage.objects.select_for_update().filter(
         calendar_year=jalali_year, is_active=True
     ).first()
