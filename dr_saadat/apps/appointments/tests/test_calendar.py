@@ -1,0 +1,201 @@
+"""Regression tests for Jalali conversion and signed calendar package imports."""
+
+import base64
+import hashlib
+import io
+import json
+import zipfile
+from datetime import date, timedelta
+from typing import Any
+
+import pytest
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from django.contrib.auth import get_user_model
+from django.core.files.uploadedfile import SimpleUploadedFile
+from rest_framework.test import APIClient
+from persiantools.jdatetime import JalaliDate
+
+from dr_saadat.apps.appointments.models import CalendarDay, CalendarPackage
+from dr_saadat.apps.audit.models import AuditEvent
+
+User = get_user_model()
+
+
+def _signed_package(
+    *, year: int, version: str, private_key: Ed25519PrivateKey, corrupt_signature: bool = False
+) -> bytes:
+    first = JalaliDate(year, 1, 1).to_gregorian()
+    end = JalaliDate(year + 1, 1, 1).to_gregorian()
+    days: list[dict[str, Any]] = []
+    for offset in range((end - first).days):
+        gregorian = first + timedelta(days=offset)
+        jalali = JalaliDate.fromgregorian(date=gregorian)
+        event = [{
+            "title": "New year",
+            "category": "national",
+            "is_official_holiday": True,
+        }] if offset == 0 else []
+        days.append({
+            "date": gregorian.isoformat(),
+            "jalali_date": f"{jalali.year:04d}-{jalali.month:02d}-{jalali.day:02d}",
+            "is_official_holiday": bool(event),
+            "events": event,
+        })
+    days_bytes = json.dumps(days, ensure_ascii=False, separators=(",", ":")).encode()
+    manifest = {
+        "schema_version": 1,
+        "calendar_year": year,
+        "package_version": version,
+        "source": "tehran_university_calendar_center",
+        "source_url": "https://calendar.ut.ac.ir/documents/calendar.pdf",
+        "published_at": "2026-03-01T10:00:00+03:30",
+        "day_count": len(days),
+        "event_count": 1,
+        "days_sha256": hashlib.sha256(days_bytes).hexdigest(),
+        "key_id": "test-key",
+    }
+    manifest_bytes = json.dumps(
+        manifest, sort_keys=True, separators=(",", ":")
+    ).encode()
+    signature = private_key.sign(manifest_bytes)
+    if corrupt_signature:
+        signature = bytes([signature[0] ^ 1]) + signature[1:]
+    archive_bytes = io.BytesIO()
+    with zipfile.ZipFile(archive_bytes, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("manifest.json", manifest_bytes)
+        archive.writestr("days.json", days_bytes)
+        archive.writestr("manifest.sig", base64.b64encode(signature))
+    return archive_bytes.getvalue()
+
+
+def _client() -> tuple[APIClient, Any]:
+    user = User.objects.create_superuser(
+        username="calendar-admin", password="Strong-test-password-123"
+    )
+    client = APIClient()
+    client.force_authenticate(user=user)
+    return client, user
+
+
+def _upload(content: bytes) -> SimpleUploadedFile:
+    return SimpleUploadedFile("calendar.zip", content, content_type="application/zip")
+
+
+@pytest.mark.django_db
+def test_jalali_conversion_accepts_persian_digits_and_rejects_invalid_leap_day() -> None:
+    client, _ = _client()
+    converted = client.get(
+        "/api/v1/appointments/calendar/convert/?jalali_date=۱۴۰۳-۱۲-۳۰"
+    )
+    assert converted.status_code == 200
+    assert converted.data == {
+        "jalali_date": "1403-12-30",
+        "gregorian_date": "2025-03-20",
+    }
+
+    invalid = client.get(
+        "/api/v1/appointments/calendar/convert/?jalali_date=1402-12-30"
+    )
+    assert invalid.status_code == 400
+
+
+@pytest.mark.django_db
+def test_signed_calendar_package_imports_all_days_and_serves_month() -> None:
+    client, user = _client()
+    private_key = Ed25519PrivateKey.generate()
+    public_key = private_key.public_key().public_bytes(
+        encoding=serialization.Encoding.Raw,
+        format=serialization.PublicFormat.Raw,
+    )
+    encoded_public_key = base64.b64encode(public_key).decode()
+    from django.test import override_settings
+
+    with override_settings(APPOINTMENT_CALENDAR_PUBLIC_KEYS={"test-key": encoded_public_key}):
+        imported = client.post(
+            "/api/v1/appointments/calendar/packages/",
+            {"package_file": _upload(_signed_package(
+                year=1405, version="1.0.0", private_key=private_key
+            ))},
+            format="multipart",
+        )
+        assert imported.status_code == 201
+        package = CalendarPackage.objects.get(pk=imported.data["id"])
+        assert package.imported_by == user
+        assert package.is_active
+        assert CalendarDay.objects.filter(calendar_package=package).count() == package.day_count
+        assert AuditEvent.objects.filter(
+            action="appointments.calendar.package_imported", object_id=str(package.pk)
+        ).exists()
+
+        month = client.get(
+            "/api/v1/appointments/calendar/month/?year=1405&month=1"
+        )
+        assert month.status_code == 200
+        assert month.data["package"]["package_version"] == "1.0.0"
+        assert len(month.data["days"]) == 31
+        assert month.data["days"][0]["is_official_holiday"] is True
+
+
+@pytest.mark.django_db
+def test_invalid_signature_does_not_install_or_activate_calendar_package() -> None:
+    client, _ = _client()
+    private_key = Ed25519PrivateKey.generate()
+    public_key = private_key.public_key().public_bytes(
+        encoding=serialization.Encoding.Raw,
+        format=serialization.PublicFormat.Raw,
+    )
+    from django.test import override_settings
+
+    with override_settings(
+        APPOINTMENT_CALENDAR_PUBLIC_KEYS={
+            "test-key": base64.b64encode(public_key).decode()
+        }
+    ):
+        response = client.post(
+            "/api/v1/appointments/calendar/packages/",
+            {"package_file": _upload(_signed_package(
+                year=1405, version="1.0.0", private_key=private_key, corrupt_signature=True
+            ))},
+            format="multipart",
+        )
+    assert response.status_code == 400
+    assert CalendarPackage.objects.count() == 0
+    assert CalendarDay.objects.count() == 0
+
+
+@pytest.mark.django_db
+def test_failed_new_calendar_version_keeps_previous_active_package() -> None:
+    client, _ = _client()
+    private_key = Ed25519PrivateKey.generate()
+    public_key = private_key.public_key().public_bytes(
+        encoding=serialization.Encoding.Raw,
+        format=serialization.PublicFormat.Raw,
+    )
+    from django.test import override_settings
+
+    with override_settings(
+        APPOINTMENT_CALENDAR_PUBLIC_KEYS={
+            "test-key": base64.b64encode(public_key).decode()
+        }
+    ):
+        first = client.post(
+            "/api/v1/appointments/calendar/packages/",
+            {"package_file": _upload(_signed_package(
+                year=1405, version="1.0.0", private_key=private_key
+            ))},
+            format="multipart",
+        )
+        assert first.status_code == 201
+        failed_upgrade = client.post(
+            "/api/v1/appointments/calendar/packages/",
+            {"package_file": _upload(_signed_package(
+                year=1405, version="2.0.0", private_key=private_key, corrupt_signature=True
+            ))},
+            format="multipart",
+        )
+    assert failed_upgrade.status_code == 400
+    assert CalendarPackage.objects.filter(
+        calendar_year=1405, package_version="1.0.0", is_active=True
+    ).exists()
+    assert CalendarPackage.objects.filter(calendar_year=1405).count() == 1
