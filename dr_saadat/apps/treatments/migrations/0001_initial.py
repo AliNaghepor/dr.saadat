@@ -163,7 +163,10 @@ class Migration(migrations.Migration):
                 ("session_number", models.CharField(max_length=12, unique=True)),
                 ("patient_id", models.UUIDField(db_index=True)),
                 ("appointment_id", models.UUIDField(blank=True, db_index=True, null=True)),
-                ("session_date", models.DateField(db_index=True, default=django.utils.timezone.localdate)),
+                (
+                    "session_date",
+                    models.DateField(db_index=True, default=django.utils.timezone.localdate),
+                ),
                 (
                     "status",
                     models.CharField(
@@ -272,7 +275,10 @@ class Migration(migrations.Migration):
                 ),
                 ("tariff_id", models.UUIDField(blank=True, db_index=True, null=True)),
                 ("treatment_name_snapshot", models.CharField(max_length=250)),
-                ("treatment_code_snapshot", models.CharField(blank=True, default="", max_length=64)),
+                (
+                    "treatment_code_snapshot",
+                    models.CharField(blank=True, default="", max_length=64),
+                ),
                 ("treatment_price_snapshot", models.DecimalField(decimal_places=2, max_digits=14)),
                 (
                     "insurance_alternative_id",
@@ -284,9 +290,15 @@ class Migration(migrations.Migration):
                     "assistant_user_id",
                     models.PositiveBigIntegerField(blank=True, db_index=True, null=True),
                 ),
-                ("discount_amount", models.DecimalField(decimal_places=2, default=0, max_digits=14)),
+                (
+                    "discount_amount",
+                    models.DecimalField(decimal_places=2, default=0, max_digits=14),
+                ),
                 ("discount_reason", models.CharField(blank=True, default="", max_length=250)),
-                ("insurance_share", models.DecimalField(decimal_places=2, default=0, max_digits=14)),
+                (
+                    "insurance_share",
+                    models.DecimalField(decimal_places=2, default=0, max_digits=14),
+                ),
                 ("patient_share", models.DecimalField(decimal_places=2, default=0, max_digits=14)),
                 (
                     "status",
