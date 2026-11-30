@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from typing import Any, cast
 from uuid import UUID
 
 from django.db import IntegrityError, transaction
@@ -23,8 +24,8 @@ from dr_saadat.apps.patients.api.permissions import HasPatientPermissions
 from dr_saadat.apps.patients.api.serializers import (
     PatientAllergyReadSerializer,
     PatientConditionReadSerializer,
-    PatientMedicationReadSerializer,
     PatientMedicalUpdateSerializer,
+    PatientMedicationReadSerializer,
     PatientOptionSerializer,
     PatientReadSerializer,
     PatientWriteSerializer,
@@ -45,10 +46,11 @@ def _get_patient(patient_id: UUID) -> Patient:
 
 
 class PatientListCreateView(APIView):
+    serializer_class = PatientReadSerializer
     permission_classes = [IsAuthenticated, HasPatientPermissions]
 
-    def get_permissions(self) -> list[BasePermission]:
-        self.required_permissions = (
+    def get_permissions(self) -> Any:
+        self.required_permissions: tuple[str, ...] = (
             ("patients.read",) if self.request.method in {"GET", "HEAD"} else ("patients.create",)
         )
         return super().get_permissions()
@@ -108,11 +110,12 @@ class PatientListCreateView(APIView):
 
 
 class PatientDetailView(APIView):
+    serializer_class = PatientReadSerializer
     permission_classes = [IsAuthenticated, HasPatientPermissions]
 
-    def get_permissions(self) -> list[BasePermission]:
+    def get_permissions(self) -> Any:
         if self.request.method in {"GET", "HEAD"}:
-            self.required_permissions = ("patients.read",)
+            self.required_permissions: tuple[str, ...] = ("patients.read",)
         else:
             self.required_permissions = ("patients.update", "patients.read")
         return super().get_permissions()
@@ -128,7 +131,8 @@ class PatientDetailView(APIView):
                     raise Http404
                 serializer = PatientWriteSerializer(patient, data=request.data, partial=True)
                 serializer.is_valid(raise_exception=True)
-                changed_fields = sorted(set(request.data.keys()) & set(serializer.fields.keys()))
+                request_fields = request.data.keys() if isinstance(request.data, dict) else ()
+                changed_fields = sorted(set(request_fields) & set(serializer.fields.keys()))
                 patient = serializer.save(updated_by=request.user)
                 if changed_fields:
                     record_event(
@@ -146,6 +150,7 @@ class PatientDetailView(APIView):
 
 
 class PatientArchiveView(APIView):
+    serializer_class = PatientReadSerializer
     permission_classes = [IsAuthenticated, HasPatientPermissions]
     required_permissions = ("patients.archive",)
 
@@ -171,10 +176,11 @@ class PatientArchiveView(APIView):
 
 
 class PatientMedicalView(APIView):
+    serializer_class = PatientMedicalUpdateSerializer
     permission_classes = [IsAuthenticated, HasPatientPermissions]
 
-    def get_permissions(self) -> list[BasePermission]:
-        self.required_permissions = (
+    def get_permissions(self) -> Any:
+        self.required_permissions: tuple[str, ...] = (
             ("patients.read", "clinical.confidential.read")
             if self.request.method in {"GET", "HEAD"}
             else ("patients.read", "patients.update", "clinical.confidential.read")
@@ -205,7 +211,8 @@ class PatientMedicalView(APIView):
             raise Http404
         serializer = PatientMedicalUpdateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        values = serializer.validated_data
+        values = cast(dict[str, Any], serializer.validated_data)
+        actor = cast(Any, request.user)
         counts: dict[str, int] = {}
 
         if "has_opg" in values:
@@ -220,7 +227,7 @@ class PatientMedicalView(APIView):
         if "allergies" in values:
             PatientAllergy.objects.filter(patient=patient, is_active=True).update(is_active=False, updated_at=timezone.now())
             for item in values["allergies"]:
-                PatientAllergy.objects.create(patient=patient, created_by=request.user, **item)
+                PatientAllergy.objects.create(patient=patient, created_by=actor, **item)
             counts["allergies"] = len(values["allergies"])
 
         if "conditions" in values:
@@ -249,10 +256,11 @@ class PatientMedicalView(APIView):
 
 
 class PatientOptionListCreateView(APIView):
+    serializer_class = PatientOptionSerializer
     permission_classes = [IsAuthenticated, HasPatientPermissions]
 
-    def get_permissions(self) -> list[BasePermission]:
-        self.required_permissions = (
+    def get_permissions(self) -> Any:
+        self.required_permissions: tuple[str, ...] = (
             ("patients.read",) if self.request.method in {"GET", "HEAD"} else ("settings.manage",)
         )
         return super().get_permissions()
@@ -288,6 +296,7 @@ class PatientOptionListCreateView(APIView):
 
 
 class PatientOptionDetailView(APIView):
+    serializer_class = PatientOptionSerializer
     permission_classes = [IsAuthenticated, HasPatientPermissions]
     required_permissions = ("settings.manage",)
 
