@@ -409,7 +409,12 @@ def test_discount_share_rules_and_tariff_snapshots_are_enforced() -> None:
 
     edited = client.patch(
         f"/api/v1/treatments/items/{valid.data['id']}/",
-        {"note": "Reviewed", "discount_amount": "150.00", "discount_reason": "Revised discount", "patient_share": "450.00"},
+        {
+            "note": "Reviewed",
+            "discount_amount": "150.00",
+            "discount_reason": "Revised discount",
+            "patient_share": "450.00",
+        },
         format="json",
     )
     assert edited.status_code == 200
@@ -545,7 +550,11 @@ def test_treatment_history_and_archived_patient_visibility_are_separately_protec
     )
     hidden_session = hidden.get(f"/api/v1/treatments/sessions/{session['id']}/")
     archive_access = _limited_client(
-        "patients.read", "patients.archive", "treatments.read", "treatments.update", "treatments.history.read"
+        "patients.read",
+        "patients.archive",
+        "treatments.read",
+        "treatments.update",
+        "treatments.history.read",
     )
     visible_session = archive_access.get(
         f"/api/v1/treatments/sessions/{session['id']}/"
