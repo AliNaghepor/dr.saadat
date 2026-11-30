@@ -86,6 +86,7 @@ def test_api_does_not_enable_wildcard_or_implicit_cors() -> None:
         "https://clinic.example?query=1",
         "https://clinic.example#fragment",
         "https://clinic.example:99999",
+        "http://insecure.example",
     ],
 )
 def test_csrf_trusted_origin_parser_rejects_non_origin_values(
@@ -105,6 +106,7 @@ def test_csrf_trusted_origin_parser_deduplicates_valid_origins(
 ) -> None:
     from dr_saadat.config.settings import _trusted_origins
 
+    monkeypatch.setattr("dr_saadat.config.settings.DEBUG", True)
     monkeypatch.setenv(
         "DJANGO_CSRF_TRUSTED_ORIGINS",
         "https://clinic.example, https://clinic.example, http://localhost:3000",
