@@ -2,7 +2,7 @@
 
 from uuid import UUID
 
-from django.db.models import QuerySet
+from typing import Any
 
 from dr_saadat.apps.patients.models import Patient
 
@@ -18,7 +18,7 @@ def is_visible_patient(patient_id: UUID, *, include_archived: bool = False) -> b
     return queryset.exists()
 
 
-def visible_patient_ids(*, include_archived: bool = False) -> QuerySet[UUID]:
+def visible_patient_ids(*, include_archived: bool = False) -> Any:
     queryset = Patient.objects.all()
     if not include_archived:
         queryset = queryset.filter(is_archived=False)
