@@ -445,6 +445,11 @@ def test_item_and_session_status_transitions_require_approval_and_keep_history()
         {"status": TreatmentItem.Status.COMPLETED},
         format="json",
     )
+    session_approval_denied = limited.patch(
+        f"/api/v1/treatments/sessions/{session['id']}/",
+        {"status": TreatmentSession.Status.COMPLETED},
+        format="json",
+    )
     in_progress = limited.patch(
         f"/api/v1/treatments/items/{item['id']}/",
         {"status": TreatmentItem.Status.IN_PROGRESS},
@@ -467,6 +472,7 @@ def test_item_and_session_status_transitions_require_approval_and_keep_history()
     )
 
     assert denied.status_code == 403
+    assert session_approval_denied.status_code == 403
     assert invalid_transition.status_code == 409
     assert in_progress.status_code == 200
     assert completed.status_code == 200
