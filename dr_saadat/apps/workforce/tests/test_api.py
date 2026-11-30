@@ -1,5 +1,6 @@
 """Doctor profiles and primary-doctor assignment contract tests."""
 
+from unittest.mock import patch
 from uuid import UUID
 
 import pytest
@@ -223,8 +224,6 @@ def test_doctor_directory_requires_doctors_read_permission() -> None:
 
 @pytest.mark.django_db
 def test_patient_creation_rolls_back_if_doctor_deactivates_before_assignment_commit() -> None:
-    from unittest.mock import patch
-
     admin = User.objects.create_superuser(
         username="doctor-race-admin", password="Strong-test-password-123"
     )
