@@ -54,6 +54,9 @@ def assert_within_doctor_schedule(
             return
         raise AppointmentScheduleConflict("The doctor is not working on the selected date.")
 
+    if start is None or end is None:
+        raise AppointmentScheduleConflict("The doctor's working interval is incomplete.")
+
     appointment_start = datetime.combine(appointment_date, start_time)
     appointment_end = appointment_start + timedelta(minutes=duration_minutes)
     work_start = datetime.combine(appointment_date, start)
