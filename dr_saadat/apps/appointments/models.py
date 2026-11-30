@@ -301,6 +301,14 @@ class CalendarPackage(models.Model):
     class Meta:
         ordering = ("-calendar_year", "-received_at")
         constraints = [
+            models.CheckConstraint(
+                condition=models.Q(calendar_year__gte=1300, calendar_year__lte=1500),
+                name="appt_calendar_year_valid",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(day_count__in=[365, 366]),
+                name="appt_calendar_day_count_valid",
+            ),
             models.UniqueConstraint(
                 fields=("calendar_year", "package_version"),
                 name="appt_calendar_year_version_uniq",
