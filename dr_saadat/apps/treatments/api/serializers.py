@@ -295,6 +295,16 @@ class TreatmentItemHistorySerializer(serializers.ModelSerializer):
         )
 
 
+class TreatmentItemHistoryGroupSerializer(serializers.Serializer):
+    treatment_item_id = serializers.UUIDField()
+    history = TreatmentItemHistorySerializer(many=True)
+
+
+class TreatmentSessionHistoryResponseSerializer(serializers.Serializer):
+    session_history = TreatmentSessionHistorySerializer(many=True)
+    item_history = TreatmentItemHistoryGroupSerializer(many=True)
+
+
 class PatientToothStatusUpdateSerializer(StrictSerializer):
     status = serializers.ChoiceField(choices=PatientToothStatus.Status.choices)
     recorded_on = serializers.DateField(required=False)

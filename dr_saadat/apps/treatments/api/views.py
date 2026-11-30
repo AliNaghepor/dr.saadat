@@ -36,6 +36,7 @@ from dr_saadat.apps.treatments.api.serializers import (
     TreatmentItemUpdateSerializer,
     TreatmentSessionCreateSerializer,
     TreatmentSessionHistorySerializer,
+    TreatmentSessionHistoryResponseSerializer,
     TreatmentSessionPageSerializer,
     TreatmentSessionReadSerializer,
     TreatmentSessionUpdateSerializer,
@@ -278,6 +279,7 @@ class TreatmentItemListCreateView(APIView):
         )
         return super().get_permissions()
 
+    @extend_schema(operation_id="treatments_list_items", responses=TreatmentItemReadSerializer(many=True))
     def get(self, request: Request, session_id: UUID) -> Response:
         _require_patient_read(request)
         session = _get_session(session_id, request.user)
@@ -379,10 +381,11 @@ class TreatmentItemDetailView(APIView):
 
 
 class TreatmentSessionHistoryView(APIView):
-    serializer_class = TreatmentSessionHistorySerializer
+    serializer_class = TreatmentSessionHistoryResponseSerializer
     permission_classes = (IsAuthenticated, HasTreatmentPermission)
     required_permission = "treatments.history.read"
 
+    @extend_schema(operation_id="treatments_session_history", responses=TreatmentSessionHistoryResponseSerializer)
     def get(self, request: Request, session_id: UUID) -> Response:
         _require_patient_read(request)
         session = _get_session(session_id, request.user)
@@ -408,6 +411,7 @@ class ToothCatalogView(APIView):
     permission_classes = (IsAuthenticated, HasTreatmentPermission)
     required_permission = "treatments.read"
 
+    @extend_schema(operation_id="treatments_list_teeth", responses=ToothReadSerializer(many=True))
     def get(self, request: Request) -> Response:
         notation = _notation_for(request.user)
         serializer = ToothReadSerializer(
@@ -438,6 +442,7 @@ class PatientToothChartView(APIView):
     permission_classes = (IsAuthenticated, HasTreatmentPermission)
     required_permission = "treatments.tooth_chart.read"
 
+    @extend_schema(operation_id="treatments_patient_tooth_chart", responses=PatientToothChartItemSerializer(many=True))
     def get(self, request: Request, patient_id: UUID) -> Response:
         _require_patient_read(request)
         if not is_visible_patient(
@@ -529,6 +534,7 @@ class PatientToothStatusHistoryView(APIView):
     permission_classes = (IsAuthenticated, HasTreatmentPermission)
     required_permission = "treatments.history.read"
 
+    @extend_schema(operation_id="treatments_patient_tooth_status_history", responses=PatientToothStatusHistorySerializer(many=True))
     def get(self, request: Request, patient_id: UUID, fdi_code: str) -> Response:
         _require_patient_read(request)
         if not is_visible_patient(
