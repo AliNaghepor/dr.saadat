@@ -40,6 +40,7 @@ class AuthenticatedUserSerializer(serializers.Serializer):
 
 class LoginResponseSerializer(serializers.Serializer):
     user = AuthenticatedUserSerializer()
+    csrf_token = serializers.CharField()
 
 
 class PermissionsResponseSerializer(serializers.Serializer):
