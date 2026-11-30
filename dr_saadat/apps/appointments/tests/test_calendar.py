@@ -39,17 +39,25 @@ def _signed_package(
     for offset in range((end - first).days):
         gregorian = first + timedelta(days=offset)
         jalali = JalaliDate.to_jalali(gregorian)
-        event = [{
-            "title": "New year",
-            "category": "national",
-            "is_official_holiday": True,
-        }] if offset == 0 else []
-        days.append({
-            "date": gregorian.isoformat(),
-            "jalali_date": f"{jalali.year:04d}-{jalali.month:02d}-{jalali.day:02d}",
-            "is_official_holiday": bool(event),
-            "events": event,
-        })
+        event = (
+            [
+                {
+                    "title": "New year",
+                    "category": "national",
+                    "is_official_holiday": True,
+                }
+            ]
+            if offset == 0
+            else []
+        )
+        days.append(
+            {
+                "date": gregorian.isoformat(),
+                "jalali_date": f"{jalali.year:04d}-{jalali.month:02d}-{jalali.day:02d}",
+                "is_official_holiday": bool(event),
+                "events": event,
+            }
+        )
     days_bytes = json.dumps(days, ensure_ascii=False, separators=(",", ":")).encode()
     manifest = {
         "schema_version": 1,
@@ -129,9 +137,11 @@ def test_signed_calendar_package_imports_all_days_and_serves_month() -> None:
         ) as calendar_lock:
             imported = client.post(
                 "/api/v1/appointments/calendar/packages/",
-                {"package_file": _upload(_signed_package(
-                    year=1405, version="1.0.0", private_key=private_key
-                ))},
+                {
+                    "package_file": _upload(
+                        _signed_package(year=1405, version="1.0.0", private_key=private_key)
+                    )
+                },
                 format="multipart",
             )
             calendar_lock.assert_called_once_with(1405)
@@ -168,9 +178,16 @@ def test_invalid_signature_does_not_install_or_activate_calendar_package() -> No
     ):
         response = client.post(
             "/api/v1/appointments/calendar/packages/",
-            {"package_file": _upload(_signed_package(
-                year=1405, version="1.0.0", private_key=private_key, corrupt_signature=True
-            ))},
+            {
+                "package_file": _upload(
+                    _signed_package(
+                        year=1405,
+                        version="1.0.0",
+                        private_key=private_key,
+                        corrupt_signature=True,
+                    )
+                )
+            },
             format="multipart",
         )
     assert response.status_code == 400
@@ -201,9 +218,16 @@ def test_failed_new_calendar_version_keeps_previous_active_package() -> None:
         assert first.status_code == 201
         failed_upgrade = client.post(
             "/api/v1/appointments/calendar/packages/",
-            {"package_file": _upload(_signed_package(
-                year=1405, version="2.0.0", private_key=private_key, corrupt_signature=True
-            ))},
+            {
+                "package_file": _upload(
+                    _signed_package(
+                        year=1405,
+                        version="2.0.0",
+                        private_key=private_key,
+                        corrupt_signature=True,
+                    )
+                )
+            },
             format="multipart",
         )
     assert failed_upgrade.status_code == 400
@@ -369,6 +393,7 @@ def test_invalid_configured_public_key_is_reported_as_service_unavailable() -> N
 
     assert response.status_code == 503
     assert CalendarPackage.objects.filter(calendar_year=1405).count() == 0
+
 
 @pytest.mark.django_db
 def test_booking_serializes_with_calendar_package_activation() -> None:
