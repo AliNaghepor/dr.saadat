@@ -167,6 +167,7 @@ class CalendarPackageListImportView(CalendarPermissionView):
             module="appointments",
             object_type="calendar_package",
             object_id=str(package.pk),
+            before_data=previous_package,
             after_data={
                 "calendar_year": package.calendar_year,
                 "package_version": package.package_version,
