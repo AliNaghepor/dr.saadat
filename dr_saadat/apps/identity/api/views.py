@@ -1,11 +1,10 @@
 """Session-based authentication endpoints for clinic users."""
 
 from django.contrib.auth import authenticate, login, logout
-from django.db.models import QuerySet
 from django.utils.decorators import method_decorator
-from django.views.decorators.csrf import csrf_protect, ensure_csrf_cookie, get_token
+from django.middleware.csrf import get_token
+from django.views.decorators.csrf import csrf_protect, ensure_csrf_cookie
 from drf_spectacular.utils import extend_schema
-from rest_framework import serializers
 from rest_framework.authentication import BaseAuthentication
 from rest_framework.exceptions import AuthenticationFailed
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -25,7 +24,7 @@ from dr_saadat.apps.identity.models import IdentityProfile, PermissionCode
 
 def _user_permissions(user) -> list[str]:
     """Return active clinic permission codes effective for this account."""
-    active_codes: QuerySet = PermissionCode.objects.filter(is_active=True)
+    active_codes = PermissionCode.objects.filter(is_active=True)
     if user.is_superuser:
         return list(active_codes.order_by("code").values_list("code", flat=True))
 
