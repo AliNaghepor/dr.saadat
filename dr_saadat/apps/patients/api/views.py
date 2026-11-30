@@ -110,7 +110,9 @@ class PatientListCreateView(APIView):
                 synchronize_patient_organization(
                     patient=patient, actor=request.user, previous_organization_id=None
                 )
-                if patient.primary_doctor_id and not request.user.has_perm("patients.assign_primary_doctor"):
+                if patient.primary_doctor_id and not request.user.has_perm(
+                    "patients.assign_primary_doctor"
+                ):
                     raise PermissionDenied("You do not have permission to assign a primary doctor.")
                 synchronize_primary_doctor(
                     patient=patient, actor=request.user, previous_doctor_id=None
@@ -164,7 +166,9 @@ class PatientDetailView(APIView):
                 serializer.is_valid(raise_exception=True)
                 request_fields = request.data.keys() if isinstance(request.data, dict) else ()
                 changed_fields = sorted(set(request_fields) & set(serializer.fields.keys()))
-                if "primary_doctor_id" in serializer.validated_data and not request.user.has_perm("patients.assign_primary_doctor"):
+                if "primary_doctor_id" in serializer.validated_data and not request.user.has_perm(
+                    "patients.assign_primary_doctor"
+                ):
                     raise PermissionDenied("You do not have permission to assign a primary doctor.")
                 patient = serializer.save(updated_by=cast(Any, request.user))
                 synchronize_patient_organization(
@@ -189,7 +193,11 @@ class PatientDetailView(APIView):
                         after_data={
                             "changed_fields": changed_fields,
                             "organization_id": patient.organization_id,
-                            "primary_doctor_id": str(patient.primary_doctor_id) if patient.primary_doctor_id else None,
+                            "primary_doctor_id": (
+                                str(patient.primary_doctor_id)
+                                if patient.primary_doctor_id
+                                else None
+                            ),
                         },
                         request=request._request,
                     )
