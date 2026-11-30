@@ -107,7 +107,7 @@ class TreatmentSessionSequence(models.Model):
             ),
         ]
 
-def __str__(self) -> str:
+    def __str__(self) -> str:
         return f"Treatment session sequence ({self.next_number})"
 
 class TreatmentSession(models.Model):
@@ -149,7 +149,7 @@ class TreatmentSession(models.Model):
             models.Index(fields=("status", "-session_date"), name="trm_session_status_date_idx"),
         ]
 
-def __str__(self) -> str:
+    def __str__(self) -> str:
         return self.session_number
 
 class TreatmentSessionHistory(models.Model):
@@ -178,7 +178,7 @@ class TreatmentSessionHistory(models.Model):
         ordering = ("changed_at", "id")
         indexes = [models.Index(fields=("session", "changed_at"), name="trm_sess_hist_time_idx")]
 
-def __str__(self) -> str:
+    def __str__(self) -> str:
         return f"{self.session.session_number}: {self.change_type}"
 
 class TreatmentItem(models.Model):
@@ -266,7 +266,7 @@ class TreatmentItem(models.Model):
     def is_manual(self) -> bool:
         return self.tariff_id is None
 
-def __str__(self) -> str:
+    def __str__(self) -> str:
         return self.treatment_name_snapshot
 
 class TreatmentItemTooth(models.Model):
@@ -306,7 +306,7 @@ class TreatmentItemTooth(models.Model):
             )
         ]
 
-def __str__(self) -> str:
+    def __str__(self) -> str:
         return f"{self.tooth.fdi_code} {self.surface_code}".strip()
 
 class TreatmentItemHistory(models.Model):
@@ -339,7 +339,7 @@ class TreatmentItemHistory(models.Model):
             )
         ]
 
-def __str__(self) -> str:
+    def __str__(self) -> str:
         return f"{self.treatment_item_id}: {self.change_type}"
 
 class PatientToothStatus(models.Model):
@@ -384,7 +384,7 @@ class PatientToothStatus(models.Model):
         ]
         indexes = [models.Index(fields=("patient_id", "tooth"), name="trm_patient_tooth_idx")]
 
-def __str__(self) -> str:
+    def __str__(self) -> str:
         return f"{self.patient_id}: {self.tooth.fdi_code} ({self.status})"
 
 class PatientToothStatusHistory(models.Model):
@@ -412,7 +412,7 @@ class PatientToothStatusHistory(models.Model):
             )
         ]
 
-def __str__(self) -> str:
+    def __str__(self) -> str:
         return f"{self.patient_id}: {self.tooth.fdi_code} ({self.old_status} → {self.new_status})"
 
 class DentalNotationPreference(models.Model):
@@ -432,5 +432,5 @@ class DentalNotationPreference(models.Model):
     )
     updated_at = models.DateTimeField(auto_now=True)
 
-def __str__(self) -> str:
+    def __str__(self) -> str:
         return f"{self.user_id}: {self.notation}"
