@@ -100,11 +100,14 @@ class PatientListCreateView(APIView):
 
         paginator = BoundedPageNumberPagination()
         page = paginator.paginate_queryset(queryset, request, view=self)
+        page_items: list[Patient] = page if page is not None else []
         doctor_summaries = get_doctor_summaries(
-            patient.primary_doctor_id for patient in page if patient.primary_doctor_id is not None
+            patient.primary_doctor_id
+            for patient in page_items
+            if patient.primary_doctor_id is not None
         )
         serializer = PatientReadSerializer(
-            page, many=True, context={"doctor_summaries": doctor_summaries}
+            page_items, many=True, context={"doctor_summaries": doctor_summaries}
         )
         return paginator.get_paginated_response(serializer.data)
 

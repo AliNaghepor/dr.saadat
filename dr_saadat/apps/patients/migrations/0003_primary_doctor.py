@@ -69,8 +69,6 @@ class Migration(migrations.Migration):
         ),
         migrations.AddIndex(
             model_name="patientdoctorhistory",
-            index=models.Index(
-                fields=["patient", "-assigned_at"], name="patients_doc_hist_idx"
-            ),
+            index=models.Index(fields=["patient", "-assigned_at"], name="patients_doc_hist_idx"),
         ),
     ]

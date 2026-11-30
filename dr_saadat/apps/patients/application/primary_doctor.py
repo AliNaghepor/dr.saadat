@@ -28,9 +28,9 @@ def synchronize_primary_doctor(
     if current_id is not None and not lock_active_doctor(current_id):
         raise PrimaryDoctorUnavailable
     now = timezone.now()
-    PatientDoctorHistory.objects.filter(
-        patient_id=patient.pk, ended_at__isnull=True
-    ).update(ended_at=now)
+    PatientDoctorHistory.objects.filter(patient_id=patient.pk, ended_at__isnull=True).update(
+        ended_at=now
+    )
     if current_id is not None:
         PatientDoctorHistory.objects.create(
             patient_id=patient.pk,
