@@ -4,7 +4,7 @@ from typing import Any
 
 from rest_framework import serializers
 
-from dr_saadat.apps.appointments.models import Appointment, AppointmentHistory
+from dr_saadat.apps.appointments.models import (\n    Appointment,\n    AppointmentHistory,\n    AppointmentSchedulingPolicy,\n)
 from dr_saadat.apps.core.api.serializers import StrictSerializer
 from dr_saadat.apps.workforce.application.doctors import get_doctor_summaries, get_doctor_summary
 
@@ -31,12 +31,15 @@ class AppointmentCreateSerializer(StrictSerializer):
     doctor_id = serializers.UUIDField()
     appointment_date = serializers.DateField()
     start_time = serializers.TimeField()
-    duration_minutes = serializers.IntegerField(min_value=1, max_value=480, default=1)
+    duration_minutes = serializers.IntegerField(min_value=1, max_value=480, required=False)
     reason = serializers.CharField(required=False, allow_blank=True, default="")
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         patient_id = attrs.get("patient_id")
         temporary_info = attrs.get("temporary_patient_info")
+        if "duration_minutes" not in attrs:
+            policy = AppointmentSchedulingPolicy.objects.filter(pk=1).first()
+            attrs["duration_minutes"] = policy.default_duration_minutes if policy else 1
         if (patient_id is None) == (temporary_info is None):
             raise serializers.ValidationError(
                 {"patient_id": "Provide exactly one of patient_id or temporary_patient_info."}
