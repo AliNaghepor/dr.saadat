@@ -1,10 +1,10 @@
 """Cross-module deny-by-default permission matrix regression tests."""
 
-from django.contrib.auth import get_user_model
 import pytest
-from rest_framework.test import APIClient
+from django.contrib.auth import get_user_model
 
 from dr_saadat.apps.identity.models import IdentityProfile
+from rest_framework.test import APIClient
 
 User = get_user_model()
 
