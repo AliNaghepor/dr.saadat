@@ -1,6 +1,7 @@
 """Regression tests for appointment linking, replacement rescheduling and follow-up history."""
 
-from datetime import datetime, timedelta, timezone as datetime_timezone, UTC
+from datetime import UTC, datetime, timedelta
+from datetime import timezone as datetime_timezone
 from typing import Any
 from unittest.mock import patch
 
