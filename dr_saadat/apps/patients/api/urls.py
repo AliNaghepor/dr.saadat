@@ -7,6 +7,7 @@ from dr_saadat.apps.patients.api.views import (
     PatientMedicalView,
     PatientOptionDetailView,
     PatientOptionListCreateView,
+    PatientOrganizationHistoryView,
 )
 
 urlpatterns = [
@@ -16,6 +17,11 @@ urlpatterns = [
         "options/<int:option_id>/",
         PatientOptionDetailView.as_view(),
         name="patient-option-detail",
+    ),
+    path(
+        "<uuid:patient_id>/organization-history/",
+        PatientOrganizationHistoryView.as_view(),
+        name="patient-organization-history",
     ),
     path("<uuid:patient_id>/", PatientDetailView.as_view(), name="patient-detail"),
     path("<uuid:patient_id>/archive/", PatientArchiveView.as_view(), name="patient-archive"),

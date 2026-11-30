@@ -32,3 +32,6 @@ Search stores a normalized server-side document. Query text maps Arabic/Persian 
 - Last visit and account balance are query contracts from scheduling and finance, not copied columns in the patient module.
 - Insurance-referral filtering and appointment/treatment/payment/document subresources are owned by insurance, scheduling, clinical, finance and documents.
 - Option values are managed under settings.manage; a later settings UI can provide update/deactivation workflows.
+
+
+Organization directory records are owned by the organizations module. Patients reference the current organization through organization_id; GET /api/v1/patients/{patient_id}/organization-history/ returns the effective-dated assignment history. Organization changes are audited without copying patient clinical data.

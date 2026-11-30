@@ -8,6 +8,9 @@ from typing import Any
 
 from rest_framework import serializers
 
+from dr_saadat.apps.organizations.application.assign_patient_organization import (
+    get_active_organizations,
+)
 from dr_saadat.apps.patients.domain.jalali import jalali_to_gregorian
 from dr_saadat.apps.patients.domain.normalization import (
     is_valid_iranian_national_id,
@@ -24,6 +27,11 @@ from dr_saadat.apps.patients.models import (
 
 
 class PatientReadSerializer(serializers.ModelSerializer):
+    organization_id = serializers.IntegerField(read_only=True)
+    organization_name = serializers.CharField(
+        source="organization.name", read_only=True, allow_null=True
+    )
+
     class Meta:
         model = Patient
         fields = [
@@ -44,6 +52,7 @@ class PatientReadSerializer(serializers.ModelSerializer):
             "education",
             "marital_status",
             "referral_source",
+            "organization_id",
             "organization_name",
             "is_archived",
             "created_at",
@@ -53,6 +62,12 @@ class PatientReadSerializer(serializers.ModelSerializer):
 
 
 class PatientWriteSerializer(serializers.ModelSerializer):
+    organization_id = serializers.PrimaryKeyRelatedField(
+        source="organization",
+        queryset=get_active_organizations(),
+        required=False,
+        allow_null=True,
+    )
     _birth_date: date | None = None
     birth_date_jalali = serializers.CharField(required=False, allow_blank=True, max_length=10)
 
@@ -73,7 +88,7 @@ class PatientWriteSerializer(serializers.ModelSerializer):
             "education",
             "marital_status",
             "referral_source",
-            "organization_name",
+            "organization_id",
         ]
 
     def validate_birth_date_jalali(self, value: str) -> str:
