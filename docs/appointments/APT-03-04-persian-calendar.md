@@ -35,6 +35,7 @@ Each day contains Gregorian ISO `date`, Jalali `jalali_date`, `is_official_holid
 - Duplicate JSON keys, unsupported schema, untrusted key IDs, invalid signatures, checksum mismatches, unsupported source URLs, malformed events, missing/non-contiguous dates, incorrect Jalali conversions, and incorrect day/event counts are rejected.
 - Only a strictly newer package version can replace the active package for a year. Previous versions remain stored; month reads expose only the active version.
 - Installation and activation are atomic. A failed import leaves the previously active package untouched.
+- PostgreSQL transaction-scoped advisory locks serialize booking checks and package activation for the same Jalali year, including the first package installation when no package row exists yet.
 - Imports are audited with package metadata and checksum only, not appointment or patient data.
 - The publisher signature proves integrity and trusted distribution by the configured publisher; it does not claim the University itself cryptographically signs its public PDF. The source URL and publication date preserve provenance for the curated official data.
 - Official 1405 calendar source: https://calendar.ut.ac.ir/documents/2139738/7092644/Calendar-1405.pdf. This code change does not bundle or activate any calendar dataset.
