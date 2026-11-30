@@ -10,7 +10,7 @@ from django.http import Http404
 from django.utils.dateparse import parse_date
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import BasePermission, IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -129,6 +129,11 @@ class AppointmentListCreateView(APIView):
     def post(self, request: Request) -> Response:
         serializer = AppointmentCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        if (
+            serializer.validated_data.get("patient_id") is not None
+            and not request.user.has_perm("patients.read")
+        ):
+            raise PermissionDenied("You do not have permission to book an existing patient.")
         try:
             appointment = create_appointment(actor=request.user, values=serializer.validated_data)
         except AppointmentReferenceUnavailable as exc:

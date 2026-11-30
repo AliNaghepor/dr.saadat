@@ -117,7 +117,7 @@ def create_appointment(*, actor: Any, values: dict[str, Any]) -> Appointment:
 def update_appointment(
     *, appointment_id: UUID, actor: Any, values: dict[str, Any]
 ) -> tuple[Appointment, dict[str, Any]] | None:
-    snapshot = Appointment.objects.filter(pk=appointment_id).only("doctor_id").first()
+    snapshot = Appointment.objects.filter(pk=appointment_id).only("doctor_id", "patient_id").first()
     if snapshot is None:
         return None
     if not lock_doctor(snapshot.doctor_id):

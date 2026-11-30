@@ -355,3 +355,33 @@ def test_moving_appointment_into_an_occupied_slot_is_rejected():
     assert moved.status_code == 409
     unchanged = Appointment.objects.get(pk=second.data["id"])
     assert unchanged.start_time.isoformat() == "10:00:00"
+
+
+
+@pytest.mark.django_db
+def test_booking_an_existing_patient_requires_patient_read_permission():
+    admin = User.objects.create_superuser(
+        username="appointment-patient-read-admin",
+        password="Strong-test-password-123",
+    )
+    doctor, patient = _doctor(admin), _patient(admin)
+    client = _client_with_permissions("appointments.create")
+    denied = client.post(
+        "/api/v1/appointments/",
+        _payload(doctor, patient),
+        format="json",
+    )
+    assert denied.status_code == 403
+    assert Appointment.objects.count() == 0
+
+    temporary = client.post(
+        "/api/v1/appointments/",
+        {
+            "doctor_id": str(doctor.pk),
+            "appointment_date": "2027-01-15",
+            "start_time": "11:00:00",
+            "temporary_patient_info": {"first_name": "Walk", "last_name": "In"},
+        },
+        format="json",
+    )
+    assert temporary.status_code == 201
