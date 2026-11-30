@@ -323,7 +323,7 @@ def test_patient_upcoming_endpoint_excludes_past_cancelled_and_rescheduled_origi
     )
 
     assert response.status_code == 200
-    result_ids = {item["id"] for item in response.data}
+    result_ids = {item["id"] for item in response.data["results"]}
     assert result_ids == {
         scheduled["id"],
         confirmed["id"],
