@@ -1,9 +1,10 @@
 from rest_framework import serializers
 
+from dr_saadat.apps.core.api.serializers import StrictModelSerializer
 from dr_saadat.apps.organizations.models import Organization
 
 
-class OrganizationSerializer(serializers.ModelSerializer):
+class OrganizationSerializer(StrictModelSerializer):
     patient_count = serializers.IntegerField(read_only=True, default=0)
 
     class Meta:

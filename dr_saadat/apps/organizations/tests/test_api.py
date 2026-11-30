@@ -144,3 +144,32 @@ def test_organization_management_requires_explicit_permission() -> None:
         format="json",
     )
     assert response.status_code == 403
+
+
+@pytest.mark.django_db
+def test_organization_write_rejects_server_managed_fields() -> None:
+    admin = User.objects.create_superuser(
+        username="org-overpost-admin", password="Strong-test-password-123"
+    )
+    client = APIClient()
+    client.force_authenticate(user=admin)
+
+    created = client.post(
+        "/api/v1/organizations/",
+        {"name": "Overpost Org", "created_by": admin.pk, "patient_count": 100},
+        format="json",
+    )
+    assert created.status_code == 400
+    assert not Organization.objects.filter(name="Overpost Org").exists()
+
+    organization = Organization.objects.create(
+        name="Existing Org", created_by=admin, updated_by=admin
+    )
+    updated = client.patch(
+        f"/api/v1/organizations/{organization.pk}/",
+        {"updated_at": "2099-01-01T00:00:00Z"},
+        format="json",
+    )
+    assert updated.status_code == 400
+    organization.refresh_from_db()
+    assert organization.name == "Existing Org"

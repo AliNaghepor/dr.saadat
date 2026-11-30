@@ -282,3 +282,40 @@ def test_patient_creation_with_primary_doctor_requires_assignment_permission() -
     )
     assert response.status_code == 403
     assert not Patient.objects.filter(alternate_identifier="NO-ASSIGN-CREATE").exists()
+
+
+@pytest.mark.django_db
+def test_doctor_write_rejects_server_managed_fields() -> None:
+    admin = User.objects.create_superuser(
+        username="doctor-overpost-admin", password="Strong-test-password-123"
+    )
+    client = APIClient()
+    client.force_authenticate(user=admin)
+
+    created = client.post(
+        "/api/v1/doctors/",
+        {
+            "first_name": "Overpost",
+            "last_name": "Doctor",
+            "created_by": admin.pk,
+            "updated_by": admin.pk,
+        },
+        format="json",
+    )
+    assert created.status_code == 400
+    assert not Doctor.objects.filter(first_name="Overpost").exists()
+
+    doctor = Doctor.objects.create(
+        first_name="Existing",
+        last_name="Doctor",
+        created_by=admin,
+        updated_by=admin,
+    )
+    updated = client.patch(
+        f"/api/v1/doctors/{doctor.pk}/",
+        {"created_at": "2099-01-01T00:00:00Z"},
+        format="json",
+    )
+    assert updated.status_code == 400
+    doctor.refresh_from_db()
+    assert doctor.first_name == "Existing"
