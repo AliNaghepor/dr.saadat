@@ -4,6 +4,7 @@ from dr_saadat.apps.patients.models.patient import (
     PatientCondition,
     PatientMedication,
     PatientNumberSequence,
+    PatientDoctorHistory,
     PatientOption,
 )
 
@@ -13,5 +14,6 @@ __all__ = [
     "PatientCondition",
     "PatientMedication",
     "PatientNumberSequence",
+    "PatientDoctorHistory",
     "PatientOption",
 ]

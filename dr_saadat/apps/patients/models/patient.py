@@ -53,6 +53,7 @@ class Patient(models.Model):
     education = models.CharField(max_length=100, blank=True)
     marital_status = models.CharField(max_length=32, blank=True)
     referral_source = models.CharField(max_length=100, blank=True)
+    primary_doctor_id = models.UUIDField(null=True, blank=True, db_index=True)
     organization = models.ForeignKey(
         "organizations.Organization",
         on_delete=models.PROTECT,
@@ -202,3 +203,35 @@ class PatientMedication(_PatientMedicalRecord):
 
     def __str__(self) -> str:
         return f"{self.patient.file_number}: medication — {self.name}"
+
+
+class PatientDoctorHistory(models.Model):
+    """Effective-dated primary doctor assignments; doctor IDs are workforce-owned UUIDs."""
+
+    patient = models.ForeignKey(
+        Patient, on_delete=models.PROTECT, related_name="primary_doctor_history"
+    )
+    doctor_id = models.UUIDField()
+    assigned_at = models.DateTimeField()
+    ended_at = models.DateTimeField(null=True, blank=True)
+    changed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="patient_doctor_changes"
+    )
+
+    class Meta:
+        ordering = ("-assigned_at", "-pk")
+        constraints = [
+            models.UniqueConstraint(
+                fields=("patient",), condition=models.Q(ended_at__isnull=True),
+                name="patients_doctor_current_uniq",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(ended_at__isnull=True)
+                | models.Q(ended_at__gte=models.F("assigned_at")),
+                name="patients_doctor_valid_period",
+            ),
+        ]
+        indexes = [models.Index(fields=("patient", "-assigned_at"), name="patients_doc_hist_idx")]
+
+    def __str__(self) -> str:
+        return f"{self.patient_id} — {self.doctor_id} ({self.assigned_at:%Y-%m-%d})"

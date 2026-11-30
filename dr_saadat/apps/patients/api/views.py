@@ -12,7 +12,7 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -36,6 +36,10 @@ from dr_saadat.apps.patients.api.serializers import (
     PatientWriteSerializer,
 )
 from dr_saadat.apps.patients.application.patient_numbers import create_patient
+from dr_saadat.apps.patients.application.primary_doctor import (
+    get_primary_doctor_history,
+    synchronize_primary_doctor,
+)
 from dr_saadat.apps.patients.domain.normalization import normalize_text
 from dr_saadat.apps.patients.models import (
     Patient,
@@ -106,6 +110,11 @@ class PatientListCreateView(APIView):
                 synchronize_patient_organization(
                     patient=patient, actor=request.user, previous_organization_id=None
                 )
+                if patient.primary_doctor_id and not request.user.has_perm("patients.assign_primary_doctor"):
+                    raise PermissionDenied("You do not have permission to assign a primary doctor.")
+                synchronize_primary_doctor(
+                    patient=patient, actor=request.user, previous_doctor_id=None
+                )
                 record_event(
                     actor=request.user,
                     action="patients.patient.created",
@@ -150,15 +159,21 @@ class PatientDetailView(APIView):
                 if patient is None:
                     raise Http404
                 previous_organization_id = patient.organization_id
+                previous_doctor_id = patient.primary_doctor_id
                 serializer = PatientWriteSerializer(patient, data=request.data, partial=True)
                 serializer.is_valid(raise_exception=True)
                 request_fields = request.data.keys() if isinstance(request.data, dict) else ()
                 changed_fields = sorted(set(request_fields) & set(serializer.fields.keys()))
+                if "primary_doctor_id" in serializer.validated_data and not request.user.has_perm("patients.assign_primary_doctor"):
+                    raise PermissionDenied("You do not have permission to assign a primary doctor.")
                 patient = serializer.save(updated_by=cast(Any, request.user))
                 synchronize_patient_organization(
                     patient=patient,
                     actor=request.user,
                     previous_organization_id=previous_organization_id,
+                )
+                synchronize_primary_doctor(
+                    patient=patient, actor=request.user, previous_doctor_id=previous_doctor_id
                 )
                 if changed_fields:
                     record_event(
@@ -171,6 +186,7 @@ class PatientDetailView(APIView):
                         after_data={
                             "changed_fields": changed_fields,
                             "organization_id": patient.organization_id,
+                            "primary_doctor_id": str(patient.primary_doctor_id) if patient.primary_doctor_id else None,
                         },
                         request=request._request,
                     )
@@ -372,3 +388,13 @@ class PatientOrganizationHistoryView(APIView):
     def get(self, request: Request, patient_id: UUID) -> Response:
         _get_patient(patient_id)
         return Response(get_patient_organization_history(patient_id))
+
+
+class PatientPrimaryDoctorHistoryView(APIView):
+    permission_classes = [IsAuthenticated, HasPatientPermissions]
+    required_permissions = ("patients.read", "doctors.read")
+
+    @extend_schema(operation_id="patients_primary_doctor_history")
+    def get(self, request: Request, patient_id: UUID) -> Response:
+        _get_patient(patient_id)
+        return Response(get_primary_doctor_history(patient_id))
