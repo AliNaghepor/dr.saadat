@@ -36,7 +36,9 @@ class AuditEvent(models.Model):
         indexes = [
             models.Index(fields=["-occurred_at"], name="audit_event_time_idx"),
             models.Index(fields=["actor", "-occurred_at"], name="audit_event_actor_time_idx"),
-            models.Index(fields=["module", "action", "-occurred_at"], name="audit_event_action_idx"),
+            models.Index(
+                fields=["module", "action", "-occurred_at"], name="audit_event_action_idx"
+            ),
             models.Index(fields=["object_type", "object_id"], name="audit_event_object_idx"),
         ]
 

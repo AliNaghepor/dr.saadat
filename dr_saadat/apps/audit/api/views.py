@@ -76,11 +76,15 @@ class AuditEventListView(APIView):
         start_value = request.query_params.get("from")
         end_value = request.query_params.get("to")
         if start_value:
-            queryset = queryset.filter(occurred_at__gte=_parse_bound(start_value, parameter="from"))
+            queryset = queryset.filter(
+                occurred_at__gte=_parse_bound(start_value, parameter="from")
+            )
         if end_value:
             queryset = queryset.filter(occurred_at__lte=_parse_bound(end_value, parameter="to"))
         if start_value and end_value:
-            if _parse_bound(start_value, parameter="from") > _parse_bound(end_value, parameter="to"):
+            if _parse_bound(start_value, parameter="from") > _parse_bound(
+                end_value, parameter="to"
+            ):
                 raise ValidationError({"to": "Must be greater than or equal to from."})
 
         paginator = BoundedPageNumberPagination()

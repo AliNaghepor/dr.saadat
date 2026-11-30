@@ -4,6 +4,7 @@ from dr_saadat.apps.audit.models import AuditEvent
 
 
 class AuditEventSerializer(serializers.ModelSerializer):
+    actor_id = serializers.IntegerField(read_only=True, allow_null=True)
     actor_username = serializers.SerializerMethodField()
 
     class Meta:

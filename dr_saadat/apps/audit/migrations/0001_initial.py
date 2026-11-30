@@ -17,7 +17,12 @@ class Migration(migrations.Migration):
         migrations.CreateModel(
             name="AuditEvent",
             fields=[
-                ("id", models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name="ID")),
+                (
+                    "id",
+                    models.BigAutoField(
+                        auto_created=True, primary_key=True, serialize=False, verbose_name="ID"
+                    ),
+                ),
                 ("event_id", models.UUIDField(default=uuid.uuid4, editable=False, unique=True)),
                 ("action", models.CharField(max_length=80)),
                 ("module", models.CharField(max_length=64)),
@@ -27,9 +32,25 @@ class Migration(migrations.Migration):
                 ("before_data", models.JSONField(blank=True, null=True)),
                 ("after_data", models.JSONField(blank=True, null=True)),
                 ("description", models.TextField(blank=True)),
-                ("outcome", models.CharField(choices=[("success", "Success"), ("failure", "Failure")], default="success", max_length=16)),
+                (
+                    "outcome",
+                    models.CharField(
+                        choices=[("success", "Success"), ("failure", "Failure")],
+                        default="success",
+                        max_length=16,
+                    ),
+                ),
                 ("request_id", models.CharField(blank=True, max_length=64)),
-                ("actor", models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.PROTECT, related_name="audit_events", to=settings.AUTH_USER_MODEL)),
+                (
+                    "actor",
+                    models.ForeignKey(
+                        blank=True,
+                        null=True,
+                        on_delete=django.db.models.deletion.PROTECT,
+                        related_name="audit_events",
+                        to=settings.AUTH_USER_MODEL,
+                    ),
+                ),
             ],
             options={"ordering": ("-occurred_at", "-pk")},
         ),
@@ -43,7 +64,9 @@ class Migration(migrations.Migration):
         ),
         migrations.AddIndex(
             model_name="auditevent",
-            index=models.Index(fields=["module", "action", "-occurred_at"], name="audit_event_action_idx"),
+            index=models.Index(
+                fields=["module", "action", "-occurred_at"], name="audit_event_action_idx"
+            ),
         ),
         migrations.AddIndex(
             model_name="auditevent",

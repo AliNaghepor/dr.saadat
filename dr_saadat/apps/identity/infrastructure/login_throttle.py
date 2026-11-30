@@ -46,7 +46,10 @@ def get_login_throttle_wait(request: HttpRequest, username: str) -> int | None:
         bucket_hash__in=[item[1] for item in keys],
         locked_until__gt=now,
     ).values_list("locked_until", flat=True)
-    waits = [max(1, int((locked_until - now).total_seconds())) for locked_until in locked_until_values]
+    waits = [
+        max(1, int((locked_until - now).total_seconds()))
+        for locked_until in locked_until_values
+    ]
     return max(waits) if waits else None
 
 

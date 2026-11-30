@@ -421,7 +421,9 @@ class RoleDetailView(APIView):
         before_data = {
             "name": role.name,
             "is_active": role.is_active,
-            "permissions": list(role.permissions.order_by("code").values_list("code", flat=True)),
+            "permissions": list(
+                role.permissions.order_by("code").values_list("code", flat=True)
+            ),
         }
         serializer = RoleUpdateSerializer(data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)

@@ -8,7 +8,7 @@ from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import ensure_csrf_cookie
 from drf_spectacular.utils import extend_schema
 from rest_framework.authentication import BaseAuthentication, SessionAuthentication
-from rest_framework.exceptions import AuthenticationFailed
+from rest_framework.exceptions import AuthenticationFailed, Throttled
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -22,6 +22,11 @@ from dr_saadat.apps.identity.api.serializers import (
     PermissionsResponseSerializer,
 )
 from dr_saadat.apps.audit.application.record import record_event
+from dr_saadat.apps.identity.infrastructure.login_throttle import (
+    clear_login_throttle,
+    get_login_throttle_wait,
+    record_login_failure,
+)
 from dr_saadat.apps.identity.models import IdentityProfile, PermissionCode
 
 
@@ -99,12 +104,25 @@ class LoginView(APIView):
         SessionAuthentication().enforce_csrf(request)
         serializer = LoginRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        username = serializer.validated_data["username"]
+        wait = get_login_throttle_wait(request._request, username)
+        if wait is not None:
+            record_event(
+                action="identity.login.throttled",
+                module="identity",
+                outcome="failure",
+                description="Login attempt rate limit reached.",
+                request=request._request,
+            )
+            raise Throttled(wait=wait)
+
         user = authenticate(
             request=request._request,
-            username=serializer.validated_data["username"],
+            username=username,
             password=serializer.validated_data["password"],
         )
         if user is None:
+            record_login_failure(request._request, username)
             record_event(
                 action="identity.login.failed",
                 module="identity",
@@ -114,6 +132,7 @@ class LoginView(APIView):
             )
             raise AuthenticationFailed("Invalid username or password.")
 
+        clear_login_throttle(request._request, username)
         login(request._request, user)
         record_event(
             actor=user,
