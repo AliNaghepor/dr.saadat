@@ -52,10 +52,6 @@ class AppointmentCreateSerializer(StrictSerializer):
 
 
 class AppointmentUpdateSerializer(StrictSerializer):
-    doctor_id = serializers.UUIDField(required=False)
-    appointment_date = serializers.DateField(required=False)
-    start_time = serializers.TimeField(required=False)
-    duration_minutes = serializers.IntegerField(min_value=1, max_value=480, required=False)
     reason = serializers.CharField(required=False, allow_blank=True)
     status = serializers.ChoiceField(choices=Appointment.Status.choices, required=False)
     followup_status = serializers.ChoiceField(
