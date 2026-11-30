@@ -6,6 +6,7 @@ from uuid import UUID
 
 from dr_saadat.apps.appointments.models import (
     AppointmentSchedulingPolicy,
+    CalendarDay,
     DoctorScheduleException,
     DoctorWeeklySchedule,
 )
@@ -29,6 +30,16 @@ def assert_within_doctor_schedule(
     exception = DoctorScheduleException.objects.filter(
         doctor_id=doctor_id, exception_date=appointment_date
     ).first()
+    is_official_holiday = CalendarDay.objects.filter(
+        calendar_package__is_active=True,
+        date=appointment_date,
+        is_official_holiday=True,
+    ).exists()
+    if is_official_holiday and exception is None:
+        if allow_closed_day:
+            return
+        raise AppointmentScheduleConflict("The selected date is an official holiday.")
+
     if exception is not None:
         is_working = exception.is_working
         start = exception.start_time
