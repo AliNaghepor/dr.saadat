@@ -109,7 +109,9 @@ class UserListCreateView(APIView):
 
     @extend_schema(operation_id="identity_admin_users_list", tags=["Identity administration"])
     def get(self, request: Request) -> Response:
-        queryset = User.objects.prefetch_related("identity_profile__roles").order_by("username", "pk")
+        queryset = User.objects.prefetch_related("identity_profile__roles").order_by(
+            "username", "pk"
+        )
         paginator = BoundedPageNumberPagination()
         page = paginator.paginate_queryset(queryset, request, view=self) or []
         return paginator.get_paginated_response([_user_payload(user) for user in page])
@@ -151,7 +153,9 @@ class UserRoleAssignmentView(APIView):
     permission_classes = [IsAuthenticated, HasClinicPermission]
     required_permission = "roles.manage"
 
-    @extend_schema(operation_id="identity_admin_user_roles_replace", tags=["Identity administration"])
+    @extend_schema(
+        operation_id="identity_admin_user_roles_replace", tags=["Identity administration"]
+    )
     @transaction.atomic
     def put(self, request: Request, user_id: int) -> Response:
         user = _get_managed_user(user_id)
@@ -180,7 +184,9 @@ class UserPasswordResetView(APIView):
     permission_classes = [IsAuthenticated, HasClinicPermission]
     required_permission = "users.manage"
 
-    @extend_schema(operation_id="identity_admin_user_password_reset", tags=["Identity administration"])
+    @extend_schema(
+        operation_id="identity_admin_user_password_reset", tags=["Identity administration"]
+    )
     def post(self, request: Request, user_id: int) -> Response:
         user = _get_managed_user(user_id)
         serializer = PasswordResetSerializer(data=request.data)
@@ -237,7 +243,9 @@ class RoleListCreateView(APIView):
                 "name": role.name,
                 "is_active": role.is_active,
                 "permissions": list(
-                    role.permissions.filter(is_active=True).order_by("code").values_list("code", flat=True)
+                    role.permissions.filter(is_active=True)
+                    .order_by("code")
+                    .values_list("code", flat=True)
                 ),
             }
             for role in page
@@ -270,7 +278,9 @@ class RoleListCreateView(APIView):
             "name": role.name,
             "is_active": role.is_active,
             "permissions": list(
-                role.permissions.filter(is_active=True).order_by("code").values_list("code", flat=True)
+                role.permissions.filter(is_active=True)
+                .order_by("code")
+                .values_list("code", flat=True)
             ),
         }
 
@@ -318,7 +328,9 @@ class PermissionCatalogView(APIView):
     permission_classes = [IsAuthenticated, HasClinicPermission]
     required_permission = "roles.manage"
 
-    @extend_schema(operation_id="identity_admin_permission_catalog", tags=["Identity administration"])
+    @extend_schema(
+        operation_id="identity_admin_permission_catalog", tags=["Identity administration"]
+    )
     def get(self, request: Request) -> Response:
         permissions = PermissionCode.objects.filter(is_active=True).order_by("code")
         return Response(
