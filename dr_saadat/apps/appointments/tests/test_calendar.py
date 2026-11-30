@@ -226,7 +226,7 @@ def test_calendar_package_import_requires_a_provisioned_trust_anchor() -> None:
 
 @pytest.mark.django_db
 def test_official_holiday_blocks_booking_until_date_exception_opens_it() -> None:
-    admin, client = _client()
+    client, admin = _client()
     private_key = Ed25519PrivateKey.generate()
     public_key = private_key.public_key().public_bytes(
         encoding=serialization.Encoding.Raw,
