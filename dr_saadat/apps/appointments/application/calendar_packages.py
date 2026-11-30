@@ -6,8 +6,8 @@ import hashlib
 import io
 import json
 import re
-import zipfile
 import zlib
+import zipfile
 from datetime import date, datetime
 from typing import Any
 from urllib.parse import urlsplit
