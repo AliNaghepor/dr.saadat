@@ -107,13 +107,6 @@ class LoginView(APIView):
         username = serializer.validated_data["username"]
         wait = get_login_throttle_wait(request._request, username)
         if wait is not None:
-            record_event(
-                action="identity.login.throttled",
-                module="identity",
-                outcome="failure",
-                description="Login attempt rate limit reached.",
-                request=request._request,
-            )
             raise Throttled(wait=wait)
 
         user = authenticate(
@@ -122,7 +115,7 @@ class LoginView(APIView):
             password=serializer.validated_data["password"],
         )
         if user is None:
-            record_login_failure(request._request, username)
+            newly_locked = record_login_failure(request._request, username)
             record_event(
                 action="identity.login.failed",
                 module="identity",
@@ -130,6 +123,14 @@ class LoginView(APIView):
                 description="Credential authentication failed.",
                 request=request._request,
             )
+            if newly_locked:
+                record_event(
+                    action="identity.login.throttled",
+                    module="identity",
+                    outcome="failure",
+                    description="Login attempt rate limit reached.",
+                    request=request._request,
+                )
             raise AuthenticationFailed("Invalid username or password.")
 
         clear_login_throttle(request._request, username)

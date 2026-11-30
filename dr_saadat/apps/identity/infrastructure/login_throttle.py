@@ -53,9 +53,10 @@ def get_login_throttle_wait(request: HttpRequest, username: str) -> int | None:
     return max(waits) if waits else None
 
 
-def record_login_failure(request: HttpRequest, username: str) -> None:
-    """Increment per-account/IP and per-IP buckets atomically."""
+def record_login_failure(request: HttpRequest, username: str) -> bool:
+    """Increment buckets atomically; return true only when a bucket first locks."""
     now = timezone.now()
+    newly_locked = False
     with transaction.atomic():
         for bucket_type, bucket_hash, limit in _bucket_keys(request, username):
             bucket, _ = LoginThrottle.objects.select_for_update().get_or_create(
@@ -68,8 +69,9 @@ def record_login_failure(request: HttpRequest, username: str) -> None:
                 bucket.window_started_at = now
                 bucket.locked_until = None
             bucket.failed_attempts += 1
-            if bucket.failed_attempts >= limit:
+            if bucket.failed_attempts >= limit and bucket.locked_until is None:
                 bucket.locked_until = now + LOCKOUT
+                newly_locked = True
             bucket.save(
                 update_fields=[
                     "failed_attempts",
@@ -78,6 +80,7 @@ def record_login_failure(request: HttpRequest, username: str) -> None:
                     "updated_at",
                 ]
             )
+    return newly_locked
 
 
 def clear_login_throttle(request: HttpRequest, username: str) -> None:

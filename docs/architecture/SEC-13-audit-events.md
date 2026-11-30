@@ -24,7 +24,7 @@ PostgreSQL rejects row updates and deletes through a database trigger. The API e
 
 ## Login throttling
 
-Login attempts are limited using HMAC-derived bucket identifiers, so raw usernames and source IP addresses are not stored. The account/IP bucket allows five failures in 15 minutes; the source-IP bucket allows 20 failures in 15 minutes. A locked bucket returns HTTP 429 with Retry-After for 15 minutes. A successful login clears both matching buckets.
+Login attempts are limited using HMAC-derived bucket identifiers, so raw usernames and source IP addresses are not stored. The account/IP bucket allows five failures in 15 minutes; the source-IP bucket allows 20 failures in 15 minutes. A newly locked bucket emits one audit event and returns HTTP 429 with Retry-After for 15 minutes on subsequent attempts without generating an audit row for every blocked request. A successful login clears both matching buckets.
 
 ## Remaining work
 
