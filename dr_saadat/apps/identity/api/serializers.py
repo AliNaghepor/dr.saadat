@@ -1,5 +1,6 @@
 """Request and response contracts for identity endpoints."""
 
+from collections.abc import Mapping
 from typing import Any
 
 from rest_framework import serializers
@@ -15,6 +16,8 @@ class LoginRequestSerializer(serializers.Serializer):
     )
 
     def to_internal_value(self, data: Any) -> dict[str, Any]:
+        if not isinstance(data, Mapping):
+            return super().to_internal_value(data)
         unknown_fields = set(data) - set(self.fields)
         if unknown_fields:
             raise serializers.ValidationError(
