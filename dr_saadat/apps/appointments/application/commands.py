@@ -268,9 +268,14 @@ def link_temporary_patient(
     appointment = Appointment.objects.select_for_update().filter(pk=appointment_id).first()
     if appointment is None:
         return None
-    if appointment.patient_id is not None or not appointment.temporary_patient_info:
+    if (
+        appointment.patient_id is not None
+        or not appointment.temporary_patient_info
+        or appointment.status == Appointment.Status.RESCHEDULED
+        or appointment.rescheduled_to_id is not None
+    ):
         raise AppointmentStateConflict(
-            "Only an appointment with temporary patient details can be linked."
+            "Only an unlinked temporary appointment without a replacement can be linked."
         )
     temporary_snapshot = dict(appointment.temporary_patient_info)
     _assert_slot_available(
