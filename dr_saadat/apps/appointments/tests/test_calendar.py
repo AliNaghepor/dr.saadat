@@ -336,3 +336,9 @@ def test_newer_calendar_package_activates_and_downgrade_is_rejected() -> None:
     assert CalendarPackage.objects.filter(
         calendar_year=1405, package_version="1.1.0", is_active=True
     ).exists()
+    upgrade_event = AuditEvent.objects.get(
+        action="appointments.calendar.package_imported",
+        object_id=second.data["id"],
+    )
+    assert upgrade_event.before_data["package_version"] == "1.0.0"
+    assert upgrade_event.after_data["package_version"] == "1.1.0"
