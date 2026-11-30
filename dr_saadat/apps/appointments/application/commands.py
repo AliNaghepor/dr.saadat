@@ -187,7 +187,7 @@ def update_appointment(
     appointment_date = values.get("appointment_date", appointment.appointment_date)
     start_time = values.get("start_time", appointment.start_time)
     duration = values.get("duration_minutes", appointment.duration_minutes)
-    if any(field in values for field in ("appointment_date", "start_time", "duration_minutes")):
+    if any(field in values for field in ("doctor_id", "appointment_date", "start_time", "duration_minutes")):
         _assert_slot_available(
             doctor_id=target_doctor_id,
             appointment_date=appointment_date,
@@ -299,6 +299,10 @@ def reschedule_appointment(
     for doctor_id in sorted({snapshot.doctor_id, target_doctor_id}, key=str):
         if not lock_doctor(doctor_id):
             raise AppointmentReferenceUnavailable("The selected doctor no longer exists.")
+    if not is_active_doctor(target_doctor_id):
+        raise AppointmentReferenceUnavailable("Select an existing active doctor.")
+    if snapshot.patient_id is not None and not lock_active_patient(snapshot.patient_id):
+        raise AppointmentReferenceUnavailable("The appointment patient is no longer active.")
     appointment = Appointment.objects.select_for_update().filter(pk=appointment_id).first()
     if appointment is None:
         return None
@@ -306,10 +310,6 @@ def reschedule_appointment(
         raise AppointmentStateConflict("Only scheduled or confirmed appointments can be rescheduled.")
     if appointment.rescheduled_to_id is not None:
         raise AppointmentStateConflict("This appointment already has a replacement.")
-    if not is_active_doctor(target_doctor_id):
-        raise AppointmentReferenceUnavailable("Select an existing active doctor.")
-    if appointment.patient_id is not None and not lock_active_patient(appointment.patient_id):
-        raise AppointmentReferenceUnavailable("The appointment patient is no longer active.")
 
     appointment_date = values["appointment_date"]
     start_time = values["start_time"]
