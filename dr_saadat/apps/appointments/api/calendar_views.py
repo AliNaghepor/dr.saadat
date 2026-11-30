@@ -153,7 +153,7 @@ class CalendarPackageListImportView(CalendarPermissionView):
         serializer = CalendarPackageUploadSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:
-            package = install_calendar_package(
+            package, previous_package = install_calendar_package(
                 upload=serializer.validated_data["package_file"],
                 actor=_permission_actor(request),
             )
