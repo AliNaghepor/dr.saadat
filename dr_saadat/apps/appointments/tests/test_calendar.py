@@ -101,6 +101,12 @@ def test_jalali_conversion_accepts_persian_digits_and_rejects_invalid_leap_day()
         "gregorian_date": "2025-03-20",
     }
 
+    reverse = client.get(
+        "/api/v1/appointments/calendar/convert/?gregorian_date=2025-03-20"
+    )
+    assert reverse.status_code == 200
+    assert reverse.data["jalali_date"] == "1403-12-30"
+
     invalid = client.get(
         "/api/v1/appointments/calendar/convert/?jalali_date=1402-12-30"
     )
@@ -283,3 +289,50 @@ def test_official_holiday_blocks_booking_until_date_exception_opens_it() -> None
     )
     opened = client.post("/api/v1/appointments/", payload, format="json")
     assert opened.status_code == 201
+
+
+@pytest.mark.django_db
+def test_newer_calendar_package_activates_and_downgrade_is_rejected() -> None:
+    client, _ = _client()
+    private_key = Ed25519PrivateKey.generate()
+    public_key = private_key.public_key().public_bytes(
+        encoding=serialization.Encoding.Raw,
+        format=serialization.PublicFormat.Raw,
+    )
+    with override_settings(
+        APPOINTMENT_CALENDAR_PUBLIC_KEYS={
+            "test-key": base64.b64encode(public_key).decode()
+        }
+    ):
+        first = client.post(
+            "/api/v1/appointments/calendar/packages/",
+            {"package_file": _upload(_signed_package(
+                year=1405, version="1.0.0", private_key=private_key
+            ))},
+            format="multipart",
+        )
+        second = client.post(
+            "/api/v1/appointments/calendar/packages/",
+            {"package_file": _upload(_signed_package(
+                year=1405, version="1.1.0", private_key=private_key
+            ))},
+            format="multipart",
+        )
+        downgrade = client.post(
+            "/api/v1/appointments/calendar/packages/",
+            {"package_file": _upload(_signed_package(
+                year=1405, version="1.0.1", private_key=private_key
+            ))},
+            format="multipart",
+        )
+
+    assert first.status_code == 201
+    assert second.status_code == 201
+    assert downgrade.status_code == 400
+    assert CalendarPackage.objects.filter(calendar_year=1405).count() == 2
+    assert CalendarPackage.objects.filter(
+        calendar_year=1405, package_version="1.0.0", is_active=False
+    ).exists()
+    assert CalendarPackage.objects.filter(
+        calendar_year=1405, package_version="1.1.0", is_active=True
+    ).exists()
