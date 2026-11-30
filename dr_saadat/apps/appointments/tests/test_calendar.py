@@ -124,13 +124,17 @@ def test_signed_calendar_package_imports_all_days_and_serves_month() -> None:
     )
     encoded_public_key = base64.b64encode(public_key).decode()
     with override_settings(APPOINTMENT_CALENDAR_PUBLIC_KEYS={"test-key": encoded_public_key}):
-        imported = client.post(
-            "/api/v1/appointments/calendar/packages/",
-            {"package_file": _upload(_signed_package(
-                year=1405, version="1.0.0", private_key=private_key
-            ))},
-            format="multipart",
-        )
+        with patch(
+            "dr_saadat.apps.appointments.application.calendar_packages.lock_calendar_year"
+        ) as calendar_lock:
+            imported = client.post(
+                "/api/v1/appointments/calendar/packages/",
+                {"package_file": _upload(_signed_package(
+                    year=1405, version="1.0.0", private_key=private_key
+                ))},
+                format="multipart",
+            )
+            calendar_lock.assert_called_once_with(1405)
         assert imported.status_code == 201
         package = CalendarPackage.objects.get(pk=imported.data["id"])
         assert package.imported_by == user
