@@ -15,8 +15,8 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
-from rest_framework.views import APIView
 from drf_spectacular.utils import extend_schema
+from rest_framework.views import APIView
 
 from dr_saadat.apps.audit.application.record import record_event
 from dr_saadat.apps.core.api.exceptions import Conflict
@@ -129,7 +129,11 @@ class PatientDetailView(APIView):
     def get(self, request: Request, patient_id: UUID) -> Response:
         return Response(PatientReadSerializer(_get_patient(patient_id)).data)
 
-    @extend_schema(operation_id="patients_update", request=PatientWriteSerializer, responses=PatientReadSerializer)
+    @extend_schema(
+        operation_id="patients_update",
+        request=PatientWriteSerializer,
+        responses=PatientReadSerializer,
+    )
     def patch(self, request: Request, patient_id: UUID) -> Response:
         try:
             with transaction.atomic():
@@ -228,7 +232,7 @@ class PatientMedicalView(APIView):
         if "has_opg" in values:
             patient.has_opg = values["has_opg"]
         if values:
-            patient.updated_by = request.user
+            patient.updated_by = actor
             update_fields = ["updated_by", "updated_at"]
             if "has_opg" in values:
                 update_fields.append("has_opg")
@@ -247,7 +251,7 @@ class PatientMedicalView(APIView):
                 patient=patient, is_active=True
             ).update(is_active=False, updated_at=timezone.now())
             for item in values["conditions"]:
-                PatientCondition.objects.create(patient=patient, created_by=cast(Any, request.user), **item)
+                PatientCondition.objects.create(patient=patient, created_by=actor, **item)
             counts["conditions"] = len(values["conditions"])
 
         if "medications" in values:
@@ -255,7 +259,7 @@ class PatientMedicalView(APIView):
                 patient=patient, is_active=True
             ).update(is_active=False, updated_at=timezone.now())
             for item in values["medications"]:
-                PatientMedication.objects.create(patient=patient, created_by=request.user, **item)
+                PatientMedication.objects.create(patient=patient, created_by=actor, **item)
             counts["medications"] = len(values["medications"])
 
         if values:
