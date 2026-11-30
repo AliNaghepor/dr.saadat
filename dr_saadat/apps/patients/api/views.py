@@ -100,7 +100,10 @@ class PatientListCreateView(APIView):
                 )
         except IntegrityError as exc:
             raise Conflict("The patient identity or generated file number already exists.") from exc
-        return Response(PatientReadSerializer(patient).data, status=status.HTTP_201_CREATED)
+        return Response(
+            {"id": str(patient.pk), "file_number": patient.file_number},
+            status=status.HTTP_201_CREATED,
+        )
 
 
 class PatientDetailView(APIView):
@@ -108,7 +111,9 @@ class PatientDetailView(APIView):
 
     def get_permissions(self) -> list[BasePermission]:
         self.required_permissions = (
-            ("patients.read",) if self.request.method in {"GET", "HEAD"} else ("patients.update",)
+            ("patients.read",)
+            if self.request.method in {"GET", "HEAD"}
+            else ("patients.update", "patients.read"),
         )
         return super().get_permissions()
 
@@ -159,7 +164,7 @@ class PatientArchiveView(APIView):
                 after_data={"is_archived": True},
                 request=request._request,
             )
-        return Response(PatientReadSerializer(patient).data)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class PatientMedicalView(APIView):
