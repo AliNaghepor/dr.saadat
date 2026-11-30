@@ -1,16 +1,20 @@
 """Regression coverage for treatment sessions, dental notation, and tooth chart history."""
 
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, time
+from threading import Barrier
 from typing import Any
 
 import pytest
 from django.contrib.auth import get_user_model
+from django.db import close_old_connections, connection
 from django.utils import timezone
 from rest_framework.test import APIClient
 
 from dr_saadat.apps.appointments.models import Appointment
 from dr_saadat.apps.identity.models import IdentityProfile, PermissionCode, Role
 from dr_saadat.apps.patients.models import Patient
+from dr_saadat.apps.treatments.application.commands import create_treatment_session
 from dr_saadat.apps.treatments.models import (
     DentalNotationPreference,
     PatientToothStatus,
@@ -665,3 +669,34 @@ def test_tooth_chart_read_and_manage_permissions_are_separate() -> None:
     assert allowed_read.status_code == 200
     assert denied_write.status_code == 403
     assert allowed_write.status_code == 200
+
+
+@pytest.mark.django_db(transaction=True)
+def test_treatment_session_number_sequence_is_safe_under_concurrent_creation() -> None:
+    if connection.vendor != "postgresql":
+        pytest.skip("Row-lock concurrency is verified on PostgreSQL.")
+    admin, _ = _admin()
+    patient = _patient(admin)
+    barrier = Barrier(2)
+
+    def create_session(index: int) -> str:
+        close_old_connections()
+        try:
+            actor = User.objects.get(pk=admin.pk)
+            barrier.wait(timeout=10)
+            session = create_treatment_session(
+                patient_id=patient.pk,
+                appointment_id=None,
+                session_date=timezone.localdate(),
+                note=f"Concurrent session {index}",
+                actor=actor,
+            )
+            return session.session_number
+        finally:
+            close_old_connections()
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        numbers = list(executor.map(create_session, (1, 2)))
+
+    assert sorted(numbers) == ["TR-000001", "TR-000002"]
+    assert TreatmentSession.objects.filter(patient_id=patient.pk).count() == 2
