@@ -19,6 +19,8 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from dr_saadat.apps.audit.application.record import record_event
+from dr_saadat.apps.organizations.application.assign_patient_organization import synchronize_patient_organization
+from dr_saadat.apps.organizations.models import PatientOrganizationHistory
 from dr_saadat.apps.core.api.exceptions import Conflict
 from dr_saadat.apps.core.api.pagination import BoundedPageNumberPagination
 from dr_saadat.apps.patients.api.permissions import HasPatientPermissions
@@ -43,7 +45,7 @@ from dr_saadat.apps.patients.models import (
 
 
 def _get_patient(patient_id: UUID) -> Patient:
-    return get_object_or_404(Patient, pk=patient_id)
+    return get_object_or_404(Patient.objects.select_related("organization"), pk=patient_id)
 
 
 class PatientListCreateView(APIView):
@@ -65,7 +67,7 @@ class PatientListCreateView(APIView):
                 {"query": f"Unsupported parameters: {', '.join(sorted(unknown))}."}
             )
 
-        queryset: QuerySet[Patient] = Patient.objects.filter(is_archived=False)
+        queryset: QuerySet[Patient] = Patient.objects.filter(is_archived=False).select_related("organization")
         query = request.query_params.get("q", "")
         if query:
             for term in normalize_text(query).split():
@@ -97,6 +99,7 @@ class PatientListCreateView(APIView):
         try:
             with transaction.atomic():
                 patient = create_patient(actor=request.user, values=dict(serializer.validated_data))
+                synchronize_patient_organization(patient=patient, actor=request.user, previous_organization_id=None)
                 record_event(
                     actor=request.user,
                     action="patients.patient.created",
@@ -140,11 +143,13 @@ class PatientDetailView(APIView):
                 patient = Patient.objects.select_for_update().filter(pk=patient_id).first()
                 if patient is None:
                     raise Http404
+                previous_organization_id = patient.organization_id
                 serializer = PatientWriteSerializer(patient, data=request.data, partial=True)
                 serializer.is_valid(raise_exception=True)
                 request_fields = request.data.keys() if isinstance(request.data, dict) else ()
                 changed_fields = sorted(set(request_fields) & set(serializer.fields.keys()))
                 patient = serializer.save(updated_by=cast(Any, request.user))
+                synchronize_patient_organization(patient=patient, actor=request.user, previous_organization_id=previous_organization_id)
                 if changed_fields:
                     record_event(
                         actor=request.user,
@@ -343,3 +348,24 @@ class PatientOptionDetailView(APIView):
                 request=request._request,
             )
         return Response(PatientOptionSerializer(option).data)
+
+ 
+class PatientOrganizationHistoryView(APIView):
+    permission_classes = [IsAuthenticated, HasPatientPermissions]
+    required_permissions = ("patients.read",)
+
+    @extend_schema(operation_id="patient_organization_history")
+    def get(self, request: Request, patient_id: UUID) -> Response:
+        _get_patient(patient_id)
+        rows = PatientOrganizationHistory.objects.filter(patient_id=patient_id).select_related("organization")
+        return Response([
+            {
+                "id": row.pk,
+                "organization_id": row.organization_id,
+                "organization_name": row.organization.name,
+                "assigned_at": row.assigned_at,
+                "ended_at": row.ended_at,
+                "changed_by_id": row.changed_by_id,
+            }
+            for row in rows
+        ])
