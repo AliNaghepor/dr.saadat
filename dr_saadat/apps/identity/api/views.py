@@ -119,6 +119,7 @@ class LogoutView(APIView):
         operation_id="identity_logout",
         tags=["Identity"],
         summary="Sign out and invalidate the current session",
+        request=None,
         responses={204: None},
     )
     def post(self, request: Request) -> Response:

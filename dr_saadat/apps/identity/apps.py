@@ -6,3 +6,6 @@ class IdentityConfig(AppConfig):
     name = "dr_saadat.apps.identity"
     label = "identity"
     verbose_name = "Identity"
+
+    def ready(self) -> None:
+        from dr_saadat.apps.identity import schema  # noqa: F401
