@@ -16,7 +16,7 @@ _REDACTION_PATTERNS = (
     ),
     (
         re.compile(
-            r"""(?i)\b(password|passwd|secret(?:_key)?|token|api[_-]?key|authorization|patient[_-]?(?:name|id)|national[_-]?code|phone(?:[_-]?number)?|date[_-]?of[_-]?birth|dob|diagnosis|medical[_-]?(?:record|history|note)|clinical[_-]?(?:note|data)|treatment|allerg(?:y|ies)|medication|address|email)\b(\s*[=:]\s*)(?:Bearer\s+)?(?:"[^"]*"|'[^']*'|[^\s,;]+)"""
+            r"""(?i)\b(password|passwd|secret(?:_key)?|token|api[_-]?key|authorization|patient[_-]?(?:name|id)|national[_-]?code|phone(?:[_-]?number)?|date[_-]?of[_-]?birth|dob|diagnosis|medical[_-]?(?:record|history|note)|clinical[_-]?(?:note|data)|treatment|allerg(?:y|ies)|medication|address|email)\b(\s*[=:]\s*)(?:"[^"]*"|'[^']*'|.*?)(?=\s+\b(?:password|passwd|secret(?:_key)?|token|api[_-]?key|authorization|patient[_-]?(?:name|id)|national[_-]?code|phone(?:[_-]?number)?|date[_-]?of[_-]?birth|dob|diagnosis|medical[_-]?(?:record|history|note)|clinical[_-]?(?:note|data)|treatment|allerg(?:y|ies)|medication|address|email)\b\s*[=:]|[,;]|$)"""
         ),
         r"\1\2[REDACTED]",
     ),
