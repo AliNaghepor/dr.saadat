@@ -483,7 +483,15 @@ def test_item_and_session_status_transitions_require_approval_and_keep_history()
         TreatmentItem.Status.IN_PROGRESS,
         TreatmentItem.Status.COMPLETED,
     ]
+    assert all(
+        entry["changed_by_id"] == admin.pk and entry["changed_at"]
+        for entry in history.data["item_history"][0]["history"]
+    )
     assert TreatmentSessionHistory.objects.filter(session_id=session["id"]).count() == 2
+    assert all(
+        entry["changed_by_id"] == admin.pk and entry["changed_at"]
+        for entry in history.data["session_history"]
+    )
 
 
 @pytest.mark.django_db
@@ -533,6 +541,10 @@ def test_tooth_chart_status_is_independent_and_has_append_only_history() -> None
     assert history.data[0]["new_status"] == PatientToothStatus.Status.CARIES
     assert history.data[1]["old_status"] == PatientToothStatus.Status.CARIES
     assert history.data[1]["new_status"] == PatientToothStatus.Status.RESTORED
+    assert all(
+        entry["changed_by_id"] == admin.pk and entry["changed_at"]
+        for entry in history.data
+    )
     assert PatientToothStatusHistory.objects.filter(patient_id=patient.pk).count() == 2
 
 
