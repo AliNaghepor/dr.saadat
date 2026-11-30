@@ -193,6 +193,7 @@ class UserStatusView(APIView):
             profile.activate_account()
         else:
             raise Http404
+        user.refresh_from_db()
         return Response(_user_payload(user))
 
 
