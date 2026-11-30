@@ -22,6 +22,7 @@ from dr_saadat.apps.audit.application.record import record_event
 from dr_saadat.apps.core.api.exceptions import Conflict
 from dr_saadat.apps.core.api.pagination import BoundedPageNumberPagination
 from dr_saadat.apps.organizations.application.assign_patient_organization import (
+    get_patient_organization_history,
     synchronize_patient_organization,
 )
 from dr_saadat.apps.patients.api.permissions import HasPatientPermissions
