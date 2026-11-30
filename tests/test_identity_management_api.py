@@ -175,3 +175,38 @@ def test_admin_password_reset_uses_django_password_validators() -> None:
     assert response.status_code == 400
     target.refresh_from_db()
     assert target.check_password("Strong-test-password-123")
+
+
+@pytest.mark.django_db
+def test_role_manager_cannot_grant_permissions_they_do_not_hold() -> None:
+    _, client = _manager("roles.manage")
+    privileged_permission = PermissionCode.objects.get(code="users.manage")
+
+    response = client.post(
+        f"{BASE}roles/",
+        {
+            "code": "privilege_escalation",
+            "name": "Privilege escalation",
+            "permission_ids": [privileged_permission.pk],
+        },
+        format="json",
+    )
+
+    assert response.status_code == 403
+    assert not Role.objects.filter(code="privilege_escalation").exists()
+
+
+@pytest.mark.django_db
+def test_role_manager_cannot_escalate_own_role() -> None:
+    manager, client = _manager("roles.manage")
+    privileged_permission = PermissionCode.objects.get(code="users.manage")
+    role = manager.identity_profile.roles.get(code="test_manager")
+
+    response = client.patch(
+        f"{BASE}roles/{role.pk}/",
+        {"permission_ids": [privileged_permission.pk]},
+        format="json",
+    )
+
+    assert response.status_code == 403
+    assert not role.permissions.filter(code="users.manage").exists()
