@@ -1,5 +1,6 @@
 """Permission-checked appointment endpoints."""
 
+from collections.abc import Sequence
 from typing import Any
 from uuid import UUID
 
@@ -68,7 +69,7 @@ class AppointmentListCreateView(APIView):
     permission_classes = [IsAuthenticated, HasAppointmentPermission]
     serializer_class = AppointmentCreateSerializer
 
-    def get_permissions(self) -> list[BasePermission]:
+    def get_permissions(self) -> Sequence[Any]:
         self.required_permission = (
             "appointments.read"
             if self.request.method in {"GET", "HEAD"}
@@ -185,7 +186,7 @@ class AppointmentDetailView(APIView):
         serializer.is_valid(raise_exception=True)
         values = dict(serializer.validated_data)
         try:
-            updated = update_appointment(
+            result = update_appointment(
                 appointment_id=appointment_id, actor=request.user, values=values
             )
         except AppointmentReferenceUnavailable as exc:
@@ -194,27 +195,27 @@ class AppointmentDetailView(APIView):
             raise Conflict(str(exc)) from exc
         except AppointmentTimeConflict as exc:
             raise Conflict(str(exc)) from exc
-        if updated is None:
+        if result is None:
             raise Http404
-        updated, before = updated
+        appointment, before = result
         record_event(
             actor=request.user,
             action="appointments.updated",
             module="appointments",
             object_type="appointment",
-            object_id=str(updated.pk),
+            object_id=str(appointment.pk),
             before_data=before,
             after_data={
-                "appointment_date": updated.appointment_date.isoformat(),
-                "start_time": updated.start_time.isoformat(),
-                "duration_minutes": updated.duration_minutes,
-                "status": updated.status,
-                "followup_status": updated.followup_status,
+                "appointment_date": appointment.appointment_date.isoformat(),
+                "start_time": appointment.start_time.isoformat(),
+                "duration_minutes": appointment.duration_minutes,
+                "status": appointment.status,
+                "followup_status": appointment.followup_status,
                 "changed_fields": sorted(values),
             },
             request=request._request,
         )
-        return Response(AppointmentReadSerializer(updated).data)
+        return Response(AppointmentReadSerializer(appointment).data)
 
 
 class AppointmentCancelView(APIView):

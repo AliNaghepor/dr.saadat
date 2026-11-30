@@ -12,6 +12,9 @@ class AppointmentNumberSequence(models.Model):
     id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
     next_value = models.PositiveBigIntegerField(default=1)
 
+    def __str__(self) -> str:
+        return f"Appointment number sequence (next={self.next_value})"
+
     class Meta:
         constraints = [
             models.CheckConstraint(condition=models.Q(id=1), name="appt_seq_singleton"),
@@ -106,6 +109,9 @@ class AppointmentHistory(models.Model):
     )
     changed_at = models.DateTimeField(auto_now_add=True)
     note = models.CharField(max_length=250, blank=True)
+
+    def __str__(self) -> str:
+        return f"{self.appointment.appointment_number}: {self.change_type}"
 
     class Meta:
         ordering = ("-changed_at", "-pk")

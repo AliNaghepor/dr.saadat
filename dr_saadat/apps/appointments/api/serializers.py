@@ -6,7 +6,7 @@ from rest_framework import serializers
 
 from dr_saadat.apps.appointments.models import Appointment, AppointmentHistory
 from dr_saadat.apps.core.api.serializers import StrictSerializer
-from dr_saadat.apps.workforce.application.doctors import get_doctor_summary, get_doctor_summaries
+from dr_saadat.apps.workforce.application.doctors import get_doctor_summaries, get_doctor_summary
 
 
 class TemporaryPatientInfoSerializer(StrictSerializer):

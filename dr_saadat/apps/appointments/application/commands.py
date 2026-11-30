@@ -97,6 +97,7 @@ def create_appointment(*, actor: Any, values: dict[str, Any]) -> Appointment:
         duration_minutes=values["duration_minutes"],
         patient_id=patient_id,
     )
+    AppointmentNumberSequence.objects.get_or_create(pk=1, defaults={"next_value": 1})
     sequence = AppointmentNumberSequence.objects.select_for_update().get(pk=1)
     number = sequence.next_value
     sequence.next_value = number + 1
@@ -159,7 +160,7 @@ def update_appointment(
         raise AppointmentStateConflict("A closed appointment cannot be rescheduled or edited.")
 
     next_status = values.get("status", appointment.status)
-    allowed_transitions = {
+    allowed_transitions: dict[str, set[str]] = {
         Appointment.Status.SCHEDULED: {
             Appointment.Status.CONFIRMED,
             Appointment.Status.ATTENDED,
