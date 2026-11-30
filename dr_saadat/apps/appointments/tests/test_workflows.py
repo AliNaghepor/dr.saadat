@@ -1,6 +1,6 @@
 """Regression tests for appointment linking, replacement rescheduling and follow-up history."""
 
-from datetime import datetime, timedelta, timezone as datetime_timezone
+from datetime import datetime, timedelta, timezone as datetime_timezone, UTC
 from typing import Any
 from unittest.mock import patch
 
@@ -410,7 +410,7 @@ def test_upcoming_appointments_and_jalali_conversion_respect_local_midnight_boun
         client, doctor, patient, day=local_day, start="00:30:00", duration=1
     )
     local_tz = datetime_timezone(timedelta(hours=3, minutes=30))
-    fixed_utc_now = datetime(2026, 3, 20, 20, 45, tzinfo=datetime_timezone.utc)
+    fixed_utc_now = datetime(2026, 3, 20, 20, 45, tzinfo=UTC)
 
     with timezone.override(local_tz), patch(
         "django.utils.timezone.now", return_value=fixed_utc_now
