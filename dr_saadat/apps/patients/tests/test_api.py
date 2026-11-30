@@ -567,7 +567,6 @@ def test_archived_patient_list_requires_explicit_archive_permission() -> None:
     assert [item["id"] for item in visible_on_request.data["results"]] == [str(patient.pk)]
 
 
-
 @pytest.mark.django_db
 def test_patient_create_cannot_assign_primary_doctor_without_assignment_permission() -> None:
     admin = User.objects.create_superuser(
