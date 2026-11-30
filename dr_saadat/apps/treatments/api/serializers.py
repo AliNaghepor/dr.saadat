@@ -95,7 +95,7 @@ class TreatmentItemCreateSerializer(StrictSerializer):
             )
         alternative_id = attrs.get("insurance_alternative_id")
         alternative_snapshot = attrs.get("insurance_alternative_snapshot", {})
-        if alternative_id is not None and not isinstance(alternative_snapshot, dict):
+        if not isinstance(alternative_snapshot, dict):
             raise serializers.ValidationError(
                 {"insurance_alternative_snapshot": "The insurance snapshot must be an object."}
             )
@@ -140,7 +140,9 @@ class TreatmentItemUpdateSerializer(StrictSerializer):
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         if not attrs:
             raise serializers.ValidationError("At least one field is required.")
-        instance: TreatmentItem = self.instance
+        instance = self.instance
+        if not isinstance(instance, TreatmentItem):
+            raise AssertionError("TreatmentItemUpdateSerializer requires an item instance.")
         discount = attrs.get("discount_amount", instance.discount_amount)
         reason = attrs.get("discount_reason", instance.discount_reason)
         insurance_share = attrs.get("insurance_share", instance.insurance_share)
@@ -186,7 +188,11 @@ class ToothReadSerializer(serializers.ModelSerializer):
 
     def get_display_code(self, obj: Tooth) -> str:
         notation = self.context.get("notation", DentalNotationPreference.Notation.FDI)
-        return obj.palmer_code if notation == DentalNotationPreference.Notation.PALMER else obj.fdi_code
+        return (
+            obj.palmer_code
+            if notation == DentalNotationPreference.Notation.PALMER
+            else obj.fdi_code
+        )
 
     def get_display_notation(self, obj: Tooth) -> str:
         return self.context.get("notation", DentalNotationPreference.Notation.FDI)
@@ -319,3 +325,11 @@ class PatientToothStatusHistorySerializer(serializers.ModelSerializer):
             "changed_by_id",
             "changed_at",
         )
+
+
+class PatientToothStatusReadSerializer(serializers.ModelSerializer):
+    fdi_code = serializers.CharField(source="tooth.fdi_code", read_only=True)
+
+    class Meta:
+        model = PatientToothStatus
+        fields = ("fdi_code", "status", "recorded_on", "note")
