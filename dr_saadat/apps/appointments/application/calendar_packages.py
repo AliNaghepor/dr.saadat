@@ -77,7 +77,7 @@ def _read_archive(upload: Any) -> tuple[bytes, bytes, bytes]:
 def _json_object(raw: bytes, label: str) -> dict[str, Any]:
     try:
         value = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_object)
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+    except (UnicodeDecodeError, json.JSONDecodeError, RecursionError) as exc:
         raise CalendarPackageError(f"{label} must be valid UTF-8 JSON.") from exc
     if not isinstance(value, dict):
         raise CalendarPackageError(f"{label} must contain a JSON object.")
@@ -161,7 +161,7 @@ def _validate_days(
 ) -> list[dict[str, Any]]:
     try:
         rows = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_object)
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+    except (UnicodeDecodeError, json.JSONDecodeError, RecursionError) as exc:
         raise CalendarPackageError("days.json must be valid UTF-8 JSON.") from exc
     if not isinstance(rows, list) or len(rows) not in {365, 366} or expected_count != len(rows):
         raise CalendarPackageError("days.json must contain the complete calendar year.")
