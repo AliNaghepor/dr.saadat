@@ -13,8 +13,9 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
-from rest_framework.test import APIClient
+from django.test import override_settings
 from persiantools.jdatetime import JalaliDate
+from rest_framework.test import APIClient
 
 from dr_saadat.apps.appointments.models import (
     CalendarDay,
@@ -115,8 +116,6 @@ def test_signed_calendar_package_imports_all_days_and_serves_month() -> None:
         format=serialization.PublicFormat.Raw,
     )
     encoded_public_key = base64.b64encode(public_key).decode()
-    from django.test import override_settings
-
     with override_settings(APPOINTMENT_CALENDAR_PUBLIC_KEYS={"test-key": encoded_public_key}):
         imported = client.post(
             "/api/v1/appointments/calendar/packages/",
@@ -151,8 +150,6 @@ def test_invalid_signature_does_not_install_or_activate_calendar_package() -> No
         encoding=serialization.Encoding.Raw,
         format=serialization.PublicFormat.Raw,
     )
-    from django.test import override_settings
-
     with override_settings(
         APPOINTMENT_CALENDAR_PUBLIC_KEYS={
             "test-key": base64.b64encode(public_key).decode()
@@ -178,8 +175,6 @@ def test_failed_new_calendar_version_keeps_previous_active_package() -> None:
         encoding=serialization.Encoding.Raw,
         format=serialization.PublicFormat.Raw,
     )
-    from django.test import override_settings
-
     with override_settings(
         APPOINTMENT_CALENDAR_PUBLIC_KEYS={
             "test-key": base64.b64encode(public_key).decode()
@@ -211,8 +206,6 @@ def test_failed_new_calendar_version_keeps_previous_active_package() -> None:
 def test_calendar_package_import_requires_a_provisioned_trust_anchor() -> None:
     client, _ = _client()
     private_key = Ed25519PrivateKey.generate()
-    from django.test import override_settings
-
     with override_settings(APPOINTMENT_CALENDAR_PUBLIC_KEYS={}):
         response = client.post(
             "/api/v1/appointments/calendar/packages/",
@@ -233,8 +226,6 @@ def test_official_holiday_blocks_booking_until_date_exception_opens_it() -> None
         encoding=serialization.Encoding.Raw,
         format=serialization.PublicFormat.Raw,
     )
-    from django.test import override_settings
-
     with override_settings(
         APPOINTMENT_CALENDAR_PUBLIC_KEYS={
             "test-key": base64.b64encode(public_key).decode()
