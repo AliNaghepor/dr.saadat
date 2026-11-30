@@ -5,10 +5,9 @@ from typing import Any
 
 from django.contrib.auth import get_user_model
 from django.core.validators import RegexValidator
+from dr_saadat.apps.identity.models import PermissionCode, Role
 from rest_framework import serializers
 from rest_framework.validators import UniqueValidator
-
-from dr_saadat.apps.identity.models import PermissionCode, Role
 
 User = get_user_model()
 
@@ -61,6 +60,16 @@ class RoleCreateSerializer(StrictSerializer):
     permission_ids = serializers.ListField(
         child=serializers.IntegerField(min_value=1), required=False, allow_empty=True
     )
+
+    def validate_permission_ids(self, value: list[int]) -> list[int]:
+        found = set(
+            PermissionCode.objects.filter(pk__in=value, is_active=True).values_list("pk", flat=True)
+        )
+        if set(value) - found:
+            raise serializers.ValidationError(
+                "Every assigned permission must exist and be active."
+            )
+        return sorted(set(value))
 
 
 class RoleUpdateSerializer(StrictSerializer):
