@@ -196,4 +196,3 @@ class PatientMedication(_PatientMedicalRecord):
 
     def __str__(self) -> str:
         return f"{self.patient.file_number}: medication — {self.name}"
-
