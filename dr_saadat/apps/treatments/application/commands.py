@@ -118,6 +118,8 @@ def _item_snapshot(item: TreatmentItem) -> dict[str, Any]:
             str(item.insurance_alternative_id) if item.insurance_alternative_id else None
         ),
         "insurance_alternative_snapshot": item.insurance_alternative_snapshot,
+        "insurance_letter_id": str(item.insurance_letter_id) if item.insurance_letter_id else None,
+        "insurance_letter_snapshot": item.insurance_letter_snapshot,
         "doctor_id": str(item.doctor_id),
         "assistant_user_id": item.assistant_user_id,
         "discount_amount": str(item.discount_amount),

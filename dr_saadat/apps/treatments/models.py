@@ -201,6 +201,8 @@ class TreatmentItem(models.Model):
     treatment_price_snapshot = models.DecimalField(max_digits=14, decimal_places=2)
     insurance_alternative_id = models.UUIDField(null=True, blank=True, db_index=True)
     insurance_alternative_snapshot = models.JSONField(default=dict, blank=True)
+    insurance_letter_id = models.UUIDField(null=True, blank=True, db_index=True)
+    insurance_letter_snapshot = models.JSONField(default=dict, blank=True)
     doctor_id = models.UUIDField(db_index=True)
     assistant_user_id = models.PositiveBigIntegerField(null=True, blank=True, db_index=True)
     discount_amount = models.DecimalField(

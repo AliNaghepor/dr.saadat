@@ -454,6 +454,32 @@ def test_discount_share_rules_and_tariff_snapshots_are_enforced() -> None:
         },
         format="json",
     )
+    missing_letter_snapshot = client.post(
+        url,
+        {
+            **base,
+            "insurance_letter_id": "c1b2f3e4-0000-4000-8000-000000000003",
+        },
+        format="json",
+    )
+    orphaned_letter_snapshot = client.post(
+        url,
+        {
+            **base,
+            "insurance_letter_snapshot": {"letter_number": "LTR-100"},
+        },
+        format="json",
+    )
+    letter_snapshot = {
+        "insurer": {"code": "INS-01", "name": "Example insurer"},
+        "letter_number": "LTR-100",
+        "issue_date": "2026-11-30",
+        "expiry_date": "2026-12-30",
+        "franchise_percent": "20.00",
+        "total_cap": "10000000.00",
+        "remaining_cap": "7500000.00",
+        "status": "valid",
+    }
     valid = client.post(
         url,
         {
@@ -466,6 +492,8 @@ def test_discount_share_rules_and_tariff_snapshots_are_enforced() -> None:
                 "name": "Covered crown alternative",
                 "price": "800.00",
             },
+            "insurance_letter_id": "c1b2f3e4-0000-4000-8000-000000000003",
+            "insurance_letter_snapshot": letter_snapshot,
             "discount_amount": "100.00",
             "discount_reason": "Clinic discount",
             "insurance_share": "400.00",
@@ -478,11 +506,19 @@ def test_discount_share_rules_and_tariff_snapshots_are_enforced() -> None:
     assert missing_reason.status_code == 400
     assert over_allocated.status_code == 400
     assert missing_alternative_snapshot.status_code == 400
+    assert missing_letter_snapshot.status_code == 400
+    assert orphaned_letter_snapshot.status_code == 400
     assert valid.status_code == 201
     assert valid.data["insurance_alternative_snapshot"]["code"] == "INS-CRN-01"
+    assert valid.data["insurance_letter_id"] == "c1b2f3e4-0000-4000-8000-000000000003"
+    assert valid.data["insurance_letter_snapshot"] == letter_snapshot
     immutable = client.patch(
         f"/api/v1/treatments/items/{valid.data['id']}/",
-        {"treatment_name_snapshot": "Changed snapshot", "treatment_price_snapshot": "1.00"},
+        {
+            "treatment_name_snapshot": "Changed snapshot",
+            "treatment_price_snapshot": "1.00",
+            "insurance_letter_snapshot": {"letter_number": "CHANGED"},
+        },
         format="json",
     )
     assert immutable.status_code == 400
@@ -504,6 +540,7 @@ def test_discount_share_rules_and_tariff_snapshots_are_enforced() -> None:
     item_history = history.data["item_history"][0]["history"]
     assert item_history[-1]["before_data"]["discount_amount"] == "100.00"
     assert item_history[-1]["after_data"]["discount_amount"] == "150.00"
+    assert item_history[0]["after_data"]["insurance_letter_snapshot"] == letter_snapshot
 
 
 @pytest.mark.django_db

@@ -57,6 +57,8 @@ class TreatmentItemCreateSerializer(StrictSerializer):
     )
     insurance_alternative_id = serializers.UUIDField(required=False, allow_null=True)
     insurance_alternative_snapshot = serializers.JSONField(required=False)
+    insurance_letter_id = serializers.UUIDField(required=False, allow_null=True)
+    insurance_letter_snapshot = serializers.JSONField(required=False)
     doctor_id = serializers.UUIDField()
     assistant_user_id = serializers.IntegerField(required=False, allow_null=True, min_value=1)
     discount_amount = serializers.DecimalField(
@@ -99,6 +101,21 @@ class TreatmentItemCreateSerializer(StrictSerializer):
         if alternative_id is not None and not alternative_snapshot:
             raise serializers.ValidationError(
                 {"insurance_alternative_snapshot": "An insurance alternative requires a snapshot."}
+            )
+
+        letter_id = attrs.get("insurance_letter_id")
+        letter_snapshot = attrs.get("insurance_letter_snapshot", {})
+        if not isinstance(letter_snapshot, dict):
+            raise serializers.ValidationError(
+                {"insurance_letter_snapshot": "The insurance letter snapshot must be an object."}
+            )
+        if letter_id is not None and not letter_snapshot:
+            raise serializers.ValidationError(
+                {"insurance_letter_snapshot": "An insurance letter requires a snapshot."}
+            )
+        if letter_id is None and letter_snapshot:
+            raise serializers.ValidationError(
+                {"insurance_letter_id": "An insurance letter snapshot requires its identifier."}
             )
 
         tooth_links = attrs.get("tooth_links", [])
@@ -223,6 +240,8 @@ class TreatmentItemReadSerializer(serializers.ModelSerializer):
             "treatment_price_snapshot",
             "insurance_alternative_id",
             "insurance_alternative_snapshot",
+            "insurance_letter_id",
+            "insurance_letter_snapshot",
             "doctor_id",
             "assistant_user_id",
             "discount_amount",
