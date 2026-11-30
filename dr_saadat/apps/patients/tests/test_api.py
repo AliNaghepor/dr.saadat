@@ -36,7 +36,7 @@ def test_patient_create_generates_separate_uuid_and_file_number() -> None:
     response = client.post(
         "/api/v1/patients/",
         {
-            "national_id": "۰۰۱۲۳۴۵۶۷۱",
+            "national_id": "۰۰۱۲۳۴۵۶۷۲",
             "first_name": "علی",
             "last_name": "رضایی",
             "mobile": "۰۹۱۲۰۰۰۰۰۰۰",
@@ -143,7 +143,7 @@ def test_duplicate_national_id_is_rejected() -> None:
     )
     client.force_authenticate(user=user)
     payload = {
-        "national_id": "0012345671",
+        "national_id": "0012345672",
         "first_name": "Ali",
         "last_name": "Rezaei",
     }
