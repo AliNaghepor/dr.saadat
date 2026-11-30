@@ -1,7 +1,6 @@
 from rest_framework import serializers
 
 from dr_saadat.apps.core.api.serializers import StrictModelSerializer
-
 from dr_saadat.apps.organizations.models import Organization
 
 
