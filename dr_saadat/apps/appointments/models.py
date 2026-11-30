@@ -52,6 +52,9 @@ class Appointment(models.Model):
     followup_status = models.CharField(
         max_length=24, choices=FollowupStatus.choices, default=FollowupStatus.NOT_CONTACTED
     )
+    rescheduled_to = models.OneToOneField(
+        "self", null=True, blank=True, on_delete=models.PROTECT, related_name="rescheduled_from"
+    )
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="created_appointments"
     )
@@ -92,11 +95,13 @@ class AppointmentHistory(models.Model):
     class ChangeType(models.TextChoices):
         STATUS = "status", "Appointment status"
         FOLLOWUP = "followup", "Follow-up status"
+        PATIENT_LINK = "patient_link", "Temporary patient linked to a patient record"
 
     appointment = models.ForeignKey(Appointment, on_delete=models.PROTECT, related_name="history")
     change_type = models.CharField(max_length=16, choices=ChangeType.choices)
-    old_value = models.CharField(max_length=24, blank=True)
-    new_value = models.CharField(max_length=24)
+    old_value = models.CharField(max_length=64, blank=True)
+    new_value = models.CharField(max_length=64)
+    temporary_patient_snapshot = models.JSONField(default=dict, blank=True)
     changed_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
