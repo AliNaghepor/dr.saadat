@@ -10,6 +10,7 @@ from rest_framework.test import APIClient
 
 from dr_saadat.apps.appointments.models import Appointment, AppointmentHistory, DoctorWeeklySchedule
 from dr_saadat.apps.audit.models import AuditEvent
+from dr_saadat.apps.identity.models import IdentityProfile, PermissionCode, Role
 from dr_saadat.apps.patients.models import Patient
 from dr_saadat.apps.workforce.models import Doctor
 
@@ -24,6 +25,23 @@ def _admin() -> tuple[Any, APIClient]:
     client = APIClient()
     client.force_authenticate(user=user)
     return user, client
+
+
+def _client_with_permissions(*codes: str) -> APIClient:
+    user = User.objects.create_user(
+        username=f"workflow-user-{User.objects.count()}",
+        password="Strong-test-password-123",
+    )
+    profile = IdentityProfile.objects.create(user=user)
+    role = Role.objects.create(
+        code=f"workflow-role-{User.objects.count()}",
+        name="Workflow test role",
+    )
+    role.permissions.set(PermissionCode.objects.filter(code__in=codes))
+    profile.roles.add(role)
+    client = APIClient()
+    client.force_authenticate(user=user)
+    return client
 
 
 def _doctor(actor: Any) -> Doctor:
@@ -338,3 +356,33 @@ def test_patient_upcoming_endpoint_excludes_past_cancelled_and_rescheduled_origi
     assert past["id"] not in result_ids
     assert cancelled["id"] not in result_ids
     assert moved["id"] not in result_ids
+
+
+@pytest.mark.django_db
+def test_patient_link_and_reschedule_require_separate_permissions() -> None:
+    admin, admin_client = _admin()
+    doctor = _doctor(admin)
+    patient = _patient(admin)
+    day = timezone.localdate() + timedelta(days=20)
+    created = _create(admin_client, doctor, patient, day=day)
+    limited = _client_with_permissions("appointments.read", "patients.read")
+
+    link = limited.post(
+        f"/api/v1/appointments/{created['id']}/link-patient/",
+        {"patient_id": str(patient.pk)},
+        format="json",
+    )
+    reschedule = limited.post(
+        f"/api/v1/appointments/{created['id']}/reschedule/",
+        {
+            "appointment_date": (day + timedelta(days=1)).isoformat(),
+            "start_time": "10:00:00",
+        },
+        format="json",
+    )
+
+    assert link.status_code == 403
+    assert reschedule.status_code == 403
+    unchanged = Appointment.objects.get(pk=created["id"])
+    assert unchanged.status == Appointment.Status.SCHEDULED
+    assert unchanged.rescheduled_to_id is None
