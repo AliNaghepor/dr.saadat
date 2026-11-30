@@ -205,7 +205,9 @@ class PatientDetailView(APIView):
                         object_id=str(patient.pk),
                         before_data={
                             "organization_id": previous_organization_id,
-                            "primary_doctor_id": str(previous_doctor_id) if previous_doctor_id else None,
+                            "primary_doctor_id": (
+                                str(previous_doctor_id) if previous_doctor_id else None
+                            ),
                         },
                         after_data={
                             "changed_fields": changed_fields,
