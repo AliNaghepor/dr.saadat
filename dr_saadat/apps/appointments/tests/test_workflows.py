@@ -228,7 +228,7 @@ def test_failed_reschedule_keeps_original_appointment_unchanged() -> None:
     first_patient, second_patient = _patient(admin), _patient(admin)
     day = timezone.localdate() + timedelta(days=14)
     original = _create(client, doctor, first_patient, day=day)
-    occupied = _create(client, doctor, second_patient, day=day + timedelta(days=1), start="10:00:00")
+    occupied = _create(\n        client, doctor, second_patient, day=day + timedelta(days=1), start="10:00:00"\n    )
 
     response = client.post(
         f"/api/v1/appointments/{original['id']}/reschedule/",
