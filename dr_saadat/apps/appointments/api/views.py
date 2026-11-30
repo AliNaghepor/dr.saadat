@@ -231,10 +231,15 @@ class AppointmentDetailView(APIView):
 
 
 class AppointmentCancelView(APIView):
+    serializer_class = AppointmentReadSerializer
     permission_classes = [IsAuthenticated, HasAppointmentPermission]
     required_permission = "appointments.cancel"
 
-    @extend_schema(operation_id="appointments_cancel", responses=AppointmentReadSerializer)
+    @extend_schema(
+        operation_id="appointments_cancel",
+        request=None,
+        responses=AppointmentReadSerializer,
+    )
     @transaction.atomic
     def post(self, request: Request, appointment_id: UUID) -> Response:
         _get_appointment(appointment_id, user=request.user)
