@@ -1,0 +1,239 @@
+"""Patient identity, search, pagination, audit and medical privacy tests."""
+
+import pytest
+from django.contrib.auth import get_user_model
+from rest_framework.test import APIClient
+
+from dr_saadat.apps.identity.models import IdentityProfile, PermissionCode, Role
+from dr_saadat.apps.patients.models import Patient, PatientAllergy
+
+User = get_user_model()
+
+
+def _client_with_permissions(*codes: str) -> APIClient:
+    user = User.objects.create_user(
+        username=f"user-{User.objects.count()}",
+        password="Strong-test-password-123",
+    )
+    profile = IdentityProfile.objects.create(user=user)
+    role = Role.objects.create(code=f"test_role_{User.objects.count()}", name="Test role")
+    permissions = PermissionCode.objects.filter(code__in=codes)
+    role.permissions.set(permissions)
+    profile.roles.add(role)
+    client = APIClient()
+    client.force_authenticate(user=user)
+    return client
+
+
+@pytest.mark.django_db
+def test_patient_create_generates_separate_uuid_and_file_number() -> None:
+    client = APIClient()
+    user = User.objects.create_superuser(
+        username="patient-admin", password="Strong-test-password-123"
+    )
+    client.force_authenticate(user=user)
+
+    response = client.post(
+        "/api/v1/patients/",
+        {
+            "national_id": "۰۰۱۲۳۴۵۶۷۱",
+            "first_name": "علی",
+            "last_name": "رضایی",
+            "mobile": "۰۹۱۲۰۰۰۰۰۰۰",
+            "birth_date_jalali": "۱۴۰۲/۰۱/۰۱",
+        },
+        format="json",
+    )
+
+    assert response.status_code == 201
+    patient = Patient.objects.get(pk=response.data["id"])
+    assert patient.file_number == "00000001"
+    assert str(patient.pk) != patient.file_number
+    assert patient.national_id == "0012345671"
+    assert patient.mobile == "09120000000"
+    assert patient.birth_date.isoformat() == "2023-03-21"
+    assert patient.birth_date_jalali == "1402/01/01"
+
+
+@pytest.mark.django_db
+def test_patient_requires_exactly_one_national_or_alternate_identifier() -> None:
+    client = APIClient()
+    user = User.objects.create_superuser(
+        username="patient-admin-2", password="Strong-test-password-123"
+    )
+    client.force_authenticate(user=user)
+
+    response = client.post(
+        "/api/v1/patients/",
+        {"first_name": "مریم", "last_name": "محمدی"},
+        format="json",
+    )
+
+    assert response.status_code == 400
+    assert "alternate_identifier" in response.data["error"]["details"][0]["field"]
+
+
+@pytest.mark.django_db
+def test_patient_without_national_id_can_use_unique_alternate_identifier() -> None:
+    client = APIClient()
+    user = User.objects.create_superuser(
+        username="patient-admin-3", password="Strong-test-password-123"
+    )
+    client.force_authenticate(user=user)
+
+    response = client.post(
+        "/api/v1/patients/",
+        {
+            "alternate_identifier": "FOREIGN-123",
+            "first_name": "Sara",
+            "last_name": "Smith",
+        },
+        format="json",
+    )
+
+    assert response.status_code == 201
+    assert response.data["alternate_identifier"] == "FOREIGN-123"
+
+
+@pytest.mark.django_db
+def test_duplicate_national_id_is_rejected() -> None:
+    client = APIClient()
+    user = User.objects.create_superuser(
+        username="patient-admin-4", password="Strong-test-password-123"
+    )
+    client.force_authenticate(user=user)
+    payload = {
+        "national_id": "0012345671",
+        "first_name": "Ali",
+        "last_name": "Rezaei",
+    }
+    assert client.post("/api/v1/patients/", payload, format="json").status_code == 201
+    duplicate = client.post(
+        "/api/v1/patients/",
+        {**payload, "first_name": "Another"},
+        format="json",
+    )
+    assert duplicate.status_code == 400
+
+
+@pytest.mark.django_db
+def test_patient_search_normalizes_persian_letters_and_digits() -> None:
+    admin = User.objects.create_superuser(
+        username="patient-search-admin", password="Strong-test-password-123"
+    )
+    patient = Patient.objects.create(
+        file_number="00000001",
+        national_id="0012345671",
+        first_name="کیان",
+        last_name="محمدی",
+        created_by=admin,
+        updated_by=admin,
+    )
+    client = APIClient()
+    client.force_authenticate(user=admin)
+
+    response = client.get("/api/v1/patients/", {"q": "كيان ۰۰۱۲۳۴۵۶۷۱"})
+
+    assert response.status_code == 200
+    assert [item["id"] for item in response.data["results"]] == [str(patient.pk)]
+
+
+@pytest.mark.django_db
+def test_patient_list_caps_page_size_at_fifty() -> None:
+    admin = User.objects.create_superuser(
+        username="patient-page-admin", password="Strong-test-password-123"
+    )
+    for index in range(55):
+        Patient.objects.create(
+            file_number=f"{index + 1:08d}",
+            national_id=f"{index + 1000000000:010d}",
+            first_name="Test",
+            last_name=f"Patient {index}",
+            created_by=admin,
+            updated_by=admin,
+        )
+    client = APIClient()
+    client.force_authenticate(user=admin)
+
+    response = client.get("/api/v1/patients/", {"page_size": 500})
+
+    assert response.status_code == 200
+    assert len(response.data["results"]) == 50
+    assert response.data["count"] == 55
+
+
+@pytest.mark.django_db
+def test_medical_records_are_not_available_without_confidential_permission() -> None:
+    admin = User.objects.create_superuser(
+        username="patient-medical-admin", password="Strong-test-password-123"
+    )
+    patient = Patient.objects.create(
+        file_number="00000001",
+        national_id="0012345671",
+        first_name="Test",
+        last_name="Patient",
+        created_by=admin,
+        updated_by=admin,
+    )
+    PatientAllergy.objects.create(
+        patient=patient,
+        created_by=admin,
+        substance="Penicillin",
+        reaction="Rash",
+        severity="moderate",
+    )
+    client = _client_with_permissions("patients.read")
+
+    response = client.get(f"/api/v1/patients/{patient.pk}/medical/")
+
+    assert response.status_code == 403
+
+
+@pytest.mark.django_db
+def test_medical_update_preserves_history_and_requires_confidential_permission() -> None:
+    admin = User.objects.create_superuser(
+        username="patient-medical-admin-2", password="Strong-test-password-123"
+    )
+    patient = Patient.objects.create(
+        file_number="00000001",
+        national_id="0012345671",
+        first_name="Test",
+        last_name="Patient",
+        created_by=admin,
+        updated_by=admin,
+    )
+    client = APIClient()
+    client.force_authenticate(user=admin)
+
+    response = client.put(
+        f"/api/v1/patients/{patient.pk}/medical/",
+        {
+            "has_opg": True,
+            "allergies": [
+                {"substance": "Penicillin", "reaction": "Rash", "severity": "moderate"}
+            ],
+            "conditions": [{"name": "Hypertension"}],
+            "medications": [{"name": "Drug A", "dose": "10 mg", "frequency": "Daily"}],
+        },
+        format="json",
+    )
+
+    assert response.status_code == 200
+    assert response.data["has_opg"] is True
+    assert len(response.data["allergies"]) == 1
+    assert PatientAllergy.objects.filter(patient=patient, is_active=True).count() == 1
+
+    second = client.put(
+        f"/api/v1/patients/{patient.pk}/medical/",
+        {"allergies": [{"substance": "Latex", "severity": "mild"}]},
+        format="json",
+    )
+
+    assert second.status_code == 200
+    assert PatientAllergy.objects.filter(patient=patient).count() == 2
+    assert PatientAllergy.objects.filter(patient=patient, is_active=True).count() == 1
+
+
+@pytest.mark.django_db
+def test_anonymous_patient_api_request_is_rejected() -> None:
+    assert APIClient().get("/api/v1/patients/").status_code == 401

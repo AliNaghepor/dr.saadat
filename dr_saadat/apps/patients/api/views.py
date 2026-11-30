@@ -1,0 +1,265 @@
+"""Permission-checked patient and medical-history endpoints."""
+
+from __future__ import annotations
+
+from uuid import UUID
+
+from django.db import IntegrityError, transaction
+from django.db.models import QuerySet
+from django.http import Http404
+from django.shortcuts import get_object_or_404
+from rest_framework import status
+from rest_framework.exceptions import ValidationError
+from rest_framework.permissions import BasePermission, IsAuthenticated
+from rest_framework.request import Request
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from dr_saadat.apps.audit.application.record import record_event
+from dr_saadat.apps.core.api.exceptions import Conflict
+from dr_saadat.apps.core.api.pagination import BoundedPageNumberPagination
+from dr_saadat.apps.patients.api.permissions import HasPatientPermissions
+from dr_saadat.apps.patients.api.serializers import (
+    PatientAllergyReadSerializer,
+    PatientConditionReadSerializer,
+    PatientMedicationReadSerializer,
+    PatientMedicalUpdateSerializer,
+    PatientOptionSerializer,
+    PatientReadSerializer,
+    PatientWriteSerializer,
+)
+from dr_saadat.apps.patients.application.patient_numbers import create_patient
+from dr_saadat.apps.patients.domain.normalization import normalize_text
+from dr_saadat.apps.patients.models import (
+    Patient,
+    PatientAllergy,
+    PatientCondition,
+    PatientMedication,
+    PatientOption,
+)
+
+
+def _get_patient(patient_id: UUID) -> Patient:
+    return get_object_or_404(Patient, pk=patient_id)
+
+
+class PatientListCreateView(APIView):
+    permission_classes = [IsAuthenticated, HasPatientPermissions]
+
+    def get_permissions(self) -> list[BasePermission]:
+        self.required_permissions = (
+            ("patients.read",) if self.request.method == "GET" else ("patients.create",)
+        )
+        return super().get_permissions()
+
+    def get(self, request: Request) -> Response:
+        allowed = {"q", "gender", "page", "page_size"}
+        unknown = set(request.query_params) - allowed
+        if unknown:
+            raise ValidationError({"query": f"Unsupported parameters: {', '.join(sorted(unknown))}."})
+
+        queryset: QuerySet[Patient] = Patient.objects.filter(is_archived=False)
+        query = request.query_params.get("q", "")
+        if query:
+            for term in normalize_text(query).split():
+                queryset = queryset.filter(search_document__icontains=term)
+        gender = request.query_params.get("gender")
+        if gender:
+            if gender not in Patient.Gender.values:
+                raise ValidationError({"gender": "Unsupported gender filter."})
+            queryset = queryset.filter(gender=gender)
+
+        paginator = BoundedPageNumberPagination()
+        page = paginator.paginate_queryset(queryset, request, view=self)
+        return paginator.get_paginated_response(PatientReadSerializer(page, many=True).data)
+
+    def post(self, request: Request) -> Response:
+        serializer = PatientWriteSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            with transaction.atomic():
+                patient = create_patient(actor=request.user, values=dict(serializer.validated_data))
+                record_event(
+                    actor=request.user,
+                    action="patients.patient.created",
+                    module="patients",
+                    object_type="patient",
+                    object_id=str(patient.pk),
+                    after_data={"file_number": patient.file_number},
+                    request=request._request,
+                )
+        except IntegrityError as exc:
+            raise Conflict("The patient identity or generated file number already exists.") from exc
+        return Response(PatientReadSerializer(patient).data, status=status.HTTP_201_CREATED)
+
+
+class PatientDetailView(APIView):
+    permission_classes = [IsAuthenticated, HasPatientPermissions]
+
+    def get_permissions(self) -> list[BasePermission]:
+        self.required_permissions = (
+            ("patients.read",) if self.request.method == "GET" else ("patients.update",)
+        )
+        return super().get_permissions()
+
+    def get(self, request: Request, patient_id: UUID) -> Response:
+        return Response(PatientReadSerializer(_get_patient(patient_id)).data)
+
+    @transaction.atomic
+    def patch(self, request: Request, patient_id: UUID) -> Response:
+        patient = Patient.objects.select_for_update().filter(pk=patient_id).first()
+        if patient is None:
+            raise Http404
+        serializer = PatientWriteSerializer(patient, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        changed_fields = sorted(serializer.validated_data.keys())
+        patient = serializer.save(updated_by=request.user)
+        if changed_fields:
+            record_event(
+                actor=request.user,
+                action="patients.patient.updated",
+                module="patients",
+                object_type="patient",
+                object_id=str(patient.pk),
+                after_data={"changed_fields": changed_fields},
+                request=request._request,
+            )
+        return Response(PatientReadSerializer(patient).data)
+
+
+class PatientArchiveView(APIView):
+    permission_classes = [IsAuthenticated, HasPatientPermissions]
+    required_permissions = ("patients.archive",)
+
+    @transaction.atomic
+    def post(self, request: Request, patient_id: UUID) -> Response:
+        patient = Patient.objects.select_for_update().filter(pk=patient_id).first()
+        if patient is None:
+            raise Http404
+        if not patient.is_archived:
+            patient.is_archived = True
+            patient.updated_by = request.user
+            patient.save(update_fields=["is_archived", "updated_by", "updated_at"])
+            record_event(
+                actor=request.user,
+                action="patients.patient.archived",
+                module="patients",
+                object_type="patient",
+                object_id=str(patient.pk),
+                after_data={"is_archived": True},
+                request=request._request,
+            )
+        return Response(PatientReadSerializer(patient).data)
+
+
+class PatientMedicalView(APIView):
+    permission_classes = [IsAuthenticated, HasPatientPermissions]
+
+    def get_permissions(self) -> list[BasePermission]:
+        self.required_permissions = (
+            ("clinical.confidential.read",)
+            if self.request.method == "GET"
+            else ("patients.update", "clinical.confidential.read")
+        )
+        return super().get_permissions()
+
+    def get(self, request: Request, patient_id: UUID) -> Response:
+        patient = _get_patient(patient_id)
+        return Response(
+            {
+                "has_opg": patient.has_opg,
+                "allergies": PatientAllergyReadSerializer(
+                    PatientAllergy.objects.filter(patient=patient, is_active=True), many=True
+                ).data,
+                "conditions": PatientConditionReadSerializer(
+                    PatientCondition.objects.filter(patient=patient, is_active=True), many=True
+                ).data,
+                "medications": PatientMedicationReadSerializer(
+                    PatientMedication.objects.filter(patient=patient, is_active=True), many=True
+                ).data,
+            }
+        )
+
+    @transaction.atomic
+    def put(self, request: Request, patient_id: UUID) -> Response:
+        patient = Patient.objects.select_for_update().filter(pk=patient_id).first()
+        if patient is None:
+            raise Http404
+        serializer = PatientMedicalUpdateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        values = serializer.validated_data
+        counts: dict[str, int] = {}
+
+        if "has_opg" in values:
+            patient.has_opg = values["has_opg"]
+            patient.updated_by = request.user
+            patient.save(update_fields=["has_opg", "updated_by", "updated_at"])
+
+        if "allergies" in values:
+            PatientAllergy.objects.filter(patient=patient, is_active=True).update(is_active=False)
+            for item in values["allergies"]:
+                PatientAllergy.objects.create(patient=patient, created_by=request.user, **item)
+            counts["allergies"] = len(values["allergies"])
+
+        if "conditions" in values:
+            PatientCondition.objects.filter(patient=patient, is_active=True).update(is_active=False)
+            for item in values["conditions"]:
+                PatientCondition.objects.create(patient=patient, created_by=request.user, **item)
+            counts["conditions"] = len(values["conditions"])
+
+        if "medications" in values:
+            PatientMedication.objects.filter(patient=patient, is_active=True).update(is_active=False)
+            for item in values["medications"]:
+                PatientMedication.objects.create(patient=patient, created_by=request.user, **item)
+            counts["medications"] = len(values["medications"])
+
+        if values:
+            record_event(
+                actor=request.user,
+                action="patients.medical.updated",
+                module="patients",
+                object_type="patient",
+                object_id=str(patient.pk),
+                after_data={"updated_sections": sorted(values.keys()), "active_counts": counts},
+                request=request._request,
+            )
+        return self.get(request, patient_id)
+
+
+class PatientOptionListCreateView(APIView):
+    permission_classes = [IsAuthenticated, HasPatientPermissions]
+
+    def get_permissions(self) -> list[BasePermission]:
+        self.required_permissions = (
+            ("patients.read",) if self.request.method == "GET" else ("settings.manage",)
+        )
+        return super().get_permissions()
+
+    def get(self, request: Request) -> Response:
+        allowed = {"category"}
+        unknown = set(request.query_params) - allowed
+        if unknown:
+            raise ValidationError({"query": "Unsupported option query parameter."})
+        queryset = PatientOption.objects.filter(is_active=True)
+        category = request.query_params.get("category")
+        if category:
+            if category not in PatientOption.Category.values:
+                raise ValidationError({"category": "Unsupported option category."})
+            queryset = queryset.filter(category=category)
+        return Response(PatientOptionSerializer(queryset, many=True).data)
+
+    @transaction.atomic
+    def post(self, request: Request) -> Response:
+        serializer = PatientOptionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        option = serializer.save()
+        record_event(
+            actor=request.user,
+            action="patients.option.created",
+            module="patients",
+            object_type="patient_option",
+            object_id=str(option.pk),
+            after_data={"category": option.category, "value": option.value},
+            request=request._request,
+        )
+        return Response(PatientOptionSerializer(option).data, status=status.HTTP_201_CREATED)
