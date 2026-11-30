@@ -328,6 +328,7 @@ def test_newer_calendar_package_activates_and_downgrade_is_rejected() -> None:
 
     assert first.status_code == 201
     assert second.status_code == 201
+    assert second.data is not None
     assert downgrade.status_code == 400
     assert CalendarPackage.objects.filter(calendar_year=1405).count() == 2
     assert CalendarPackage.objects.filter(
