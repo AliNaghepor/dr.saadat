@@ -29,6 +29,47 @@ from dr_saadat.apps.audit.application.record import record_event
 from dr_saadat.apps.workforce.application.doctors import get_doctor_summary, lock_doctor
 
 
+def _time_value(value: Any) -> str | None:
+    return value.isoformat() if value is not None else None
+
+
+def _weekly_schedule_data(schedules: list[DoctorWeeklySchedule]) -> dict[str, Any]:
+    return {
+        "days": [
+            {
+                "weekday": item.weekday,
+                "is_working": item.is_working,
+                "start_time": _time_value(item.start_time),
+                "end_time": _time_value(item.end_time),
+                "break_start": _time_value(item.break_start),
+                "break_end": _time_value(item.break_end),
+            }
+            for item in schedules
+        ]
+    }
+
+
+def _exception_data(exception: DoctorScheduleException) -> dict[str, Any]:
+    return {
+        "doctor_id": str(exception.doctor_id),
+        "exception_date": exception.exception_date.isoformat(),
+        "is_working": exception.is_working,
+        "start_time": _time_value(exception.start_time),
+        "end_time": _time_value(exception.end_time),
+        "break_start": _time_value(exception.break_start),
+        "break_end": _time_value(exception.break_end),
+        "reason": exception.reason,
+    }
+
+
+def _policy_data(policy: AppointmentSchedulingPolicy) -> dict[str, Any]:
+    return {
+        "allow_outside_working_hours": policy.allow_outside_working_hours,
+        "allow_on_non_working_days": policy.allow_on_non_working_days,
+        "default_duration_minutes": policy.default_duration_minutes,
+    }
+
+
 class HasSchedulePermission(BasePermission):
     """Require the explicit permission declared by a schedule endpoint."""
 
@@ -70,6 +111,8 @@ class DoctorWeeklyScheduleView(APIView):
         serializer = DoctorWeeklyScheduleReplaceSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         days = serializer.validated_data["days"]
+        existing_schedules = list(DoctorWeeklySchedule.objects.filter(doctor_id=doctor_id))
+        before_data = _weekly_schedule_data(existing_schedules)
         DoctorWeeklySchedule.objects.filter(doctor_id=doctor_id).delete()
         DoctorWeeklySchedule.objects.bulk_create(
             [
@@ -83,7 +126,8 @@ class DoctorWeeklyScheduleView(APIView):
             module="appointments",
             object_type="doctor_schedule",
             object_id=str(doctor_id),
-            after_data={"days_configured": len(days)},
+            before_data=before_data,
+            after_data=_weekly_schedule_data(list(DoctorWeeklySchedule.objects.filter(doctor_id=doctor_id))),
             request=request._request,
         )
         schedules = DoctorWeeklySchedule.objects.filter(doctor_id=doctor_id)
@@ -123,6 +167,10 @@ class DoctorScheduleExceptionListCreateView(APIView):
         serializer = DoctorScheduleExceptionSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         values = serializer.validated_data
+        existing_exception = DoctorScheduleException.objects.filter(
+            doctor_id=doctor_id, exception_date=values["exception_date"]
+        ).first()
+        before_data = _exception_data(existing_exception) if existing_exception else None
         exception, created = DoctorScheduleException.objects.get_or_create(
             doctor_id=doctor_id,
             exception_date=values["exception_date"],
@@ -144,11 +192,10 @@ class DoctorScheduleExceptionListCreateView(APIView):
             object_type="doctor_schedule_exception",
             object_id=str(exception.pk),
             after_data={
-                "doctor_id": str(doctor_id),
-                "exception_date": exception.exception_date.isoformat(),
-                "is_working": exception.is_working,
+                **_exception_data(exception),
                 "created": created,
             },
+            before_data=before_data,
             request=request._request,
         )
         return Response(
@@ -234,6 +281,7 @@ class AppointmentSchedulingPolicyView(APIView):
             },
         )
         policy = AppointmentSchedulingPolicy.objects.select_for_update().get(pk=1)
+        before_data = _policy_data(policy)
         for field, value in serializer.validated_data.items():
             setattr(policy, field, value)
         policy.updated_by = request.user
@@ -244,7 +292,8 @@ class AppointmentSchedulingPolicyView(APIView):
             module="appointments",
             object_type="appointment_scheduling_policy",
             object_id="1",
-            after_data=serializer.validated_data,
+            before_data=before_data,
+            after_data=_policy_data(policy),
             request=request._request,
         )
         return Response(AppointmentSchedulingPolicyReadSerializer(policy).data)
