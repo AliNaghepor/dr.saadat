@@ -52,8 +52,16 @@ from dr_saadat.apps.patients.models import (
 from dr_saadat.apps.workforce.application.doctors import get_doctor_summaries
 
 
-def _get_patient(patient_id: UUID) -> Patient:
-    return get_object_or_404(Patient.objects.select_related("organization"), pk=patient_id)
+def _patient_queryset_for_user(user: Any) -> QuerySet[Patient]:
+    """Hide archived records unless the actor has explicit archive access."""
+    queryset = Patient.objects.select_related("organization")
+    if not user.has_perm("patients.archive"):
+        queryset = queryset.filter(is_archived=False)
+    return queryset
+
+
+def _get_patient(patient_id: UUID, *, user: Any) -> Patient:
+    return get_object_or_404(_patient_queryset_for_user(user), pk=patient_id)
 
 
 class PatientListCreateView(APIView):
@@ -167,7 +175,7 @@ class PatientDetailView(APIView):
 
     @extend_schema(operation_id="patients_retrieve", responses=PatientReadSerializer)
     def get(self, request: Request, patient_id: UUID) -> Response:
-        return Response(PatientReadSerializer(_get_patient(patient_id)).data)
+        return Response(PatientReadSerializer(_get_patient(patient_id, user=request.user)).data)
 
     @extend_schema(
         operation_id="patients_update",
@@ -177,7 +185,7 @@ class PatientDetailView(APIView):
     def patch(self, request: Request, patient_id: UUID) -> Response:
         try:
             with transaction.atomic():
-                patient = Patient.objects.select_for_update().filter(pk=patient_id).first()
+                patient = _patient_queryset_for_user(request.user).select_for_update().filter(pk=patient_id).first()
                 if patient is None:
                     raise Http404
                 previous_organization_id = patient.organization_id
@@ -273,7 +281,7 @@ class PatientMedicalView(APIView):
 
     @extend_schema(operation_id="patients_medical_retrieve")
     def get(self, request: Request, patient_id: UUID) -> Response:
-        patient = _get_patient(patient_id)
+        patient = _get_patient(patient_id, user=request.user)
         return Response(
             {
                 "has_opg": patient.has_opg,
@@ -423,7 +431,7 @@ class PatientOrganizationHistoryView(APIView):
 
     @extend_schema(operation_id="patient_organization_history")
     def get(self, request: Request, patient_id: UUID) -> Response:
-        _get_patient(patient_id)
+        _get_patient(patient_id, user=request.user)
         return Response(get_patient_organization_history(patient_id))
 
 
@@ -433,5 +441,5 @@ class PatientPrimaryDoctorHistoryView(APIView):
 
     @extend_schema(operation_id="patients_primary_doctor_history")
     def get(self, request: Request, patient_id: UUID) -> Response:
-        _get_patient(patient_id)
+        _get_patient(patient_id, user=request.user)
         return Response(get_primary_doctor_history(patient_id))
