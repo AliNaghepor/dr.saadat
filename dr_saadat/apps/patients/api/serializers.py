@@ -58,7 +58,12 @@ class PatientReadSerializer(serializers.ModelSerializer):
 
 
 class PatientWriteSerializer(serializers.ModelSerializer):
-    organization_id = serializers.PrimaryKeyRelatedField(\n        source="organization",\n        queryset=Organization.objects.filter(is_active=True),\n        required=False,\n        allow_null=True,\n    )
+    organization_id = serializers.PrimaryKeyRelatedField(
+        source="organization",
+        queryset=Organization.objects.filter(is_active=True),
+        required=False,
+        allow_null=True,
+    )
     _birth_date: date | None = None
     birth_date_jalali = serializers.CharField(required=False, allow_blank=True, max_length=10)
 
