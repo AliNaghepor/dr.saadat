@@ -17,7 +17,6 @@ class PrimaryDoctorUnavailable(Exception):
     """Raised when a doctor became inactive before an assignment committed."""
 
 
-
 @transaction.atomic
 def synchronize_primary_doctor(
     *, patient: Any, actor: Any, previous_doctor_id: UUID | None

@@ -199,3 +199,17 @@ def test_doctor_management_requires_workforce_permission() -> None:
         format="json",
     )
     assert response.status_code == 403
+
+
+@pytest.mark.django_db
+def test_doctor_directory_requires_doctors_read_permission() -> None:
+    client = _client_with_permissions("patients.read")
+    assert client.get("/api/v1/doctors/").status_code == 403
+
+    reader = _client_with_permissions("doctors.read")
+    assert reader.get("/api/v1/doctors/").status_code == 200
+    assert reader.post(
+        "/api/v1/doctors/",
+        {"first_name": "Read", "last_name": "Only"},
+        format="json",
+    ).status_code == 403

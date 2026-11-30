@@ -26,8 +26,6 @@ class HasWorkforcePermission(BasePermission):
                 request.user.has_perm(code)
                 for code in (
                     "doctors.read",
-                    "patients.read",
-                    "patients.create",
                     "workforce.manage",
                 )
             )
