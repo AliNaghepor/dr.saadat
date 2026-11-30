@@ -70,7 +70,6 @@ class PatientListCreateView(APIView):
             queryset = queryset.filter(gender=gender)
 
         ordering = request.query_params.get("ordering", "file_number")
-        descending = ordering.startswith("-")
         ordering_field = ordering[1:] if descending else ordering
         allowed_ordering = {"file_number", "first_name", "last_name", "created_at"}
         if ordering_field not in allowed_ordering:
