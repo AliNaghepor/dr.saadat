@@ -676,7 +676,7 @@ def test_treatment_session_number_sequence_is_safe_under_concurrent_creation() -
     if connection.vendor != "postgresql":
         pytest.skip("Row-lock concurrency is verified on PostgreSQL.")
     admin, _ = _admin()
-    patient = _patient(admin)
+    patients = (_patient(admin), _patient(admin))
     barrier = Barrier(2)
 
     def create_session(index: int) -> str:
@@ -685,7 +685,7 @@ def test_treatment_session_number_sequence_is_safe_under_concurrent_creation() -
             actor = User.objects.get(pk=admin.pk)
             barrier.wait(timeout=10)
             session = create_treatment_session(
-                patient_id=patient.pk,
+                patient_id=patients[index - 1].pk,
                 appointment_id=None,
                 session_date=timezone.localdate(),
                 note=f"Concurrent session {index}",
@@ -699,4 +699,4 @@ def test_treatment_session_number_sequence_is_safe_under_concurrent_creation() -
         numbers = list(executor.map(create_session, (1, 2)))
 
     assert sorted(numbers) == ["TR-000001", "TR-000002"]
-    assert TreatmentSession.objects.filter(patient_id=patient.pk).count() == 2
+    assert TreatmentSession.objects.count() == 2
