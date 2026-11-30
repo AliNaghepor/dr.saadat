@@ -277,9 +277,9 @@ class AppointmentRescheduleView(APIView):
     @extend_schema(operation_id="appointments_reschedule", request=AppointmentRescheduleSerializer)
     @transaction.atomic
     def post(self, request: Request, appointment_id: UUID) -> Response:
-        _get_appointment(appointment_id, user=request.user)
         if not request.user.has_perm("appointments.read"):
             raise PermissionDenied("You do not have permission to read appointment details.")
+        _get_appointment(appointment_id, user=request.user)
         serializer = AppointmentRescheduleSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:
@@ -335,9 +335,11 @@ class AppointmentPatientLinkView(APIView):
     )
     @transaction.atomic
     def post(self, request: Request, appointment_id: UUID) -> Response:
-        _get_appointment(appointment_id, user=request.user)
+        if not request.user.has_perm("appointments.read"):
+            raise PermissionDenied("You do not have permission to read appointment details.")
         if not request.user.has_perm("patients.read"):
             raise PermissionDenied("You do not have permission to read patient records.")
+        _get_appointment(appointment_id, user=request.user)
         serializer = AppointmentPatientLinkSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:
