@@ -300,7 +300,12 @@ class PatientMedicalView(APIView):
     @extend_schema(operation_id="patients_medical_update", request=PatientMedicalUpdateSerializer)
     @transaction.atomic
     def put(self, request: Request, patient_id: UUID) -> Response:
-        patient = Patient.objects.select_for_update().filter(pk=patient_id).first()
+        patient = (
+            _patient_queryset_for_user(request.user)
+            .select_for_update()
+            .filter(pk=patient_id)
+            .first()
+        )
         if patient is None:
             raise Http404
         serializer = PatientMedicalUpdateSerializer(data=request.data)
