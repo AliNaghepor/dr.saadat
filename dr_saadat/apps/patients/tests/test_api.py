@@ -334,7 +334,6 @@ def test_anonymous_patient_api_request_is_rejected() -> None:
 
 
 @pytest.mark.django_db
-
 @pytest.mark.parametrize(
     "birth_date",
     ["1402/13/01", "1402/01/32", "1402/12/30", "1402-1-01"],
@@ -473,7 +472,6 @@ def test_medical_write_rejects_unknown_top_level_and_nested_fields() -> None:
 
 
 @pytest.mark.django_db
-
 @pytest.mark.parametrize(
     ("method", "suffix", "payload"),
     [
