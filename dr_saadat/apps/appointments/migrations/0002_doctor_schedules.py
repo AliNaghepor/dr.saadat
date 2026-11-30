@@ -26,7 +26,7 @@ def remove_permissions(apps: Any, schema_editor: Any) -> None:
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("appointments", "0001_initial"),
+        ("appointments", "0002_permissions"),
         ("identity", "0003_organization_permissions"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
