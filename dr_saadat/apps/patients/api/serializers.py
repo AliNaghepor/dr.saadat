@@ -170,6 +170,18 @@ class PatientMedicationReadSerializer(serializers.ModelSerializer):
 
 
 class PatientOptionSerializer(serializers.ModelSerializer):
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        category = attrs.get("category", getattr(self.instance, "category", ""))
+        value = attrs.get("value", getattr(self.instance, "value", ""))
+        duplicates = PatientOption.objects.filter(category=category, value=value)
+        if self.instance is not None:
+            duplicates = duplicates.exclude(pk=self.instance.pk)
+        if duplicates.exists():
+            raise serializers.ValidationError(
+                {"value": "This option already exists in the selected category."}
+            )
+        return attrs
+
     class Meta:
         model = PatientOption
         fields = ["id", "category", "value", "label", "is_active", "sort_order"]
