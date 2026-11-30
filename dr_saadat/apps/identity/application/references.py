@@ -7,7 +7,6 @@ from dr_saadat.apps.identity.models import IdentityProfile
 
 def is_active_staff_user(user_id: int) -> bool:
     """Return whether a user has an active, unlocked clinic identity profile."""
-    user_model = get_user_model()
     return IdentityProfile.objects.filter(
         user_id=user_id,
         is_locked=False,
