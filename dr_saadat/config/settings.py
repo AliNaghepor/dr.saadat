@@ -208,6 +208,7 @@ INSTALLED_APPS = [
     "dr_saadat.apps.identity.apps.IdentityConfig",
     "dr_saadat.apps.audit.apps.AuditConfig",
     "dr_saadat.apps.clinic.apps.ClinicConfig",
+    "dr_saadat.apps.patients.apps.PatientsConfig",
 ]
 
 MIDDLEWARE = [
