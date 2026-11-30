@@ -165,8 +165,8 @@ def update_appointment(
         Appointment.Status.RESCHEDULED,
         Appointment.Status.ATTENDED,
         Appointment.Status.NO_SHOW,
-    } and any(field in values for field in ("doctor_id", "appointment_date", "start_time", "duration_minutes")):
-        raise AppointmentStateConflict("A closed appointment cannot be rescheduled or edited.")
+    } and set(values) - {"followup_status", "followup_note"}:
+        raise AppointmentStateConflict("A closed appointment cannot be edited.")
 
     next_status = values.get("status", appointment.status)
     allowed_transitions: dict[str, set[str]] = {
