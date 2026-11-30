@@ -41,7 +41,9 @@ def _user_payload(user: Any) -> dict[str, Any]:
     except IdentityProfile.DoesNotExist:
         profile = None
     roles = (
-        list(profile.roles.order_by("code").values_list("code", flat=True))
+        list(
+            profile.roles.filter(is_active=True).order_by("code").values_list("code", flat=True)
+        )
         if profile is not None
         else []
     )
@@ -52,7 +54,9 @@ def _user_payload(user: Any) -> dict[str, Any]:
         "last_name": user.last_name,
         "is_active": user.is_active,
         "is_locked": bool(profile and profile.is_locked),
-        "account_status": profile.account_status if profile else "active",
+        "account_status": (
+            profile.account_status if profile else ("active" if user.is_active else "inactive")
+        ),
         "date_joined": user.date_joined,
         "last_login": user.last_login,
         "roles": roles,
@@ -81,7 +85,7 @@ class UserListCreateView(APIView):
 
     @extend_schema(operation_id="identity_admin_users_list", tags=["Identity administration"])
     def get(self, request: Request) -> Response:
-        queryset = User.objects.order_by("username", "pk")
+        queryset = User.objects.prefetch_related("identity_profile__roles").order_by("username", "pk")
         paginator = BoundedPageNumberPagination()
         page = paginator.paginate_queryset(queryset, request, view=self) or []
         return paginator.get_paginated_response([_user_payload(user) for user in page])
@@ -137,6 +141,7 @@ class UserRoleAssignmentView(APIView):
             is_active=True,
         )
         profile.roles.set(roles)
+        user.refresh_from_db()
         return Response(_user_payload(user))
 
 
@@ -201,7 +206,7 @@ class RoleListCreateView(APIView):
                 "name": role.name,
                 "is_active": role.is_active,
                 "permissions": list(
-                    role.permissions.order_by("code").values_list("code", flat=True)
+                    role.permissions.filter(is_active=True).order_by("code").values_list("code", flat=True)
                 ),
             }
             for role in page
