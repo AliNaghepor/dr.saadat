@@ -16,8 +16,19 @@ class CalendarPackageReadSerializer(serializers.ModelSerializer):
     class Meta:
         model = CalendarPackage
         fields = [
-            "id", "calendar_year", "package_version", "source_name", "source_url",
-            "published_at", "received_at", "day_count", "event_count", "content_sha256",
-            "signing_key_id", "is_active", "validated_at", "imported_by_id",
+            "id",
+            "calendar_year",
+            "package_version",
+            "source_name",
+            "source_url",
+            "published_at",
+            "received_at",
+            "day_count",
+            "event_count",
+            "content_sha256",
+            "signing_key_id",
+            "is_active",
+            "validated_at",
+            "imported_by_id",
         ]
         read_only_fields = fields
