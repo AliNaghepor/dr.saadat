@@ -54,11 +54,14 @@ class Migration(migrations.Migration):
                 ("is_active", models.BooleanField(default=True)),
                 ("validated_at", models.DateTimeField()),
                 ("created_at", models.DateTimeField(auto_now_add=True)),
-                ("imported_by", models.ForeignKey(
-                    on_delete=django.db.models.deletion.PROTECT,
-                    related_name="imported_calendar_packages",
-                    to=settings.AUTH_USER_MODEL,
-                )),
+                (
+                    "imported_by",
+                    models.ForeignKey(
+                        on_delete=django.db.models.deletion.PROTECT,
+                        related_name="imported_calendar_packages",
+                        to=settings.AUTH_USER_MODEL,
+                    ),
+                ),
             ],
             options={"ordering": ("-calendar_year", "-received_at")},
         ),
@@ -79,13 +82,15 @@ class Migration(migrations.Migration):
         migrations.AddConstraint(
             model_name="calendarpackage",
             constraint=models.UniqueConstraint(
-                fields=("calendar_year", "package_version"), name="appt_calendar_year_version_uniq"
+                fields=("calendar_year", "package_version"),
+                name="appt_calendar_year_version_uniq",
             ),
         ),
         migrations.AddConstraint(
             model_name="calendarpackage",
             constraint=models.UniqueConstraint(
-                fields=("calendar_year",), condition=models.Q(is_active=True),
+                fields=("calendar_year",),
+                condition=models.Q(is_active=True),
                 name="appt_calendar_one_active_year",
             ),
         ),
@@ -104,17 +109,22 @@ class Migration(migrations.Migration):
                 ("jalali_day", models.PositiveSmallIntegerField()),
                 ("is_official_holiday", models.BooleanField(default=False)),
                 ("events", models.JSONField(default=list)),
-                ("calendar_package", models.ForeignKey(
-                    on_delete=django.db.models.deletion.CASCADE,
-                    related_name="days", to="appointments.calendarpackage",
-                )),
+                (
+                    "calendar_package",
+                    models.ForeignKey(
+                        on_delete=django.db.models.deletion.CASCADE,
+                        related_name="days",
+                        to="appointments.calendarpackage",
+                    ),
+                ),
             ],
             options={"ordering": ("date",)},
         ),
         migrations.AddConstraint(
             model_name="calendarday",
             constraint=models.UniqueConstraint(
-                fields=("calendar_package", "date"), name="appt_calendar_package_date_uniq"
+                fields=("calendar_package", "date"),
+                name="appt_calendar_package_date_uniq",
             ),
         ),
         migrations.AddConstraint(
