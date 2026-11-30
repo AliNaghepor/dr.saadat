@@ -26,6 +26,9 @@ class PatientNumberSequence(models.Model):
             ),
         ]
 
+    def __str__(self) -> str:
+        return f"Patient number sequence (next={self.next_value})"
+
 
 class Patient(models.Model):
     class Gender(models.TextChoices):
@@ -133,6 +136,9 @@ class PatientOption(models.Model):
             ),
         ]
 
+    def __str__(self) -> str:
+        return f"{self.category}: {self.label}"
+
 
 class _PatientMedicalRecord(models.Model):
     patient = models.ForeignKey(Patient, on_delete=models.PROTECT)
@@ -160,6 +166,9 @@ class PatientAllergy(_PatientMedicalRecord):
     class Meta:
         ordering = ("-created_at", "-pk")
 
+    def __str__(self) -> str:
+        return f"{self.patient.file_number}: allergy — {self.substance}"
+
 
 class PatientCondition(_PatientMedicalRecord):
     name = models.CharField(max_length=150)
@@ -168,6 +177,9 @@ class PatientCondition(_PatientMedicalRecord):
 
     class Meta:
         ordering = ("-created_at", "-pk")
+
+    def __str__(self) -> str:
+        return f"{self.patient.file_number}: condition — {self.name}"
 
 
 class PatientMedication(_PatientMedicalRecord):
@@ -178,3 +190,7 @@ class PatientMedication(_PatientMedicalRecord):
 
     class Meta:
         ordering = ("-created_at", "-pk")
+
+    def __str__(self) -> str:
+        return f"{self.patient.file_number}: medication — {self.name}"
+
