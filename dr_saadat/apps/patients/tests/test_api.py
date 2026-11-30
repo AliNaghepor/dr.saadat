@@ -558,9 +558,7 @@ def test_archived_patient_list_requires_explicit_archive_permission() -> None:
 
     archive_client = _client_with_permissions("patients.read", "patients.archive")
     hidden_by_default = archive_client.get("/api/v1/patients/")
-    visible_on_request = archive_client.get(
-        "/api/v1/patients/", {"include_archived": "true"}
-    )
+    visible_on_request = archive_client.get("/api/v1/patients/", {"include_archived": "true"})
 
     assert hidden_by_default.status_code == 200
     assert hidden_by_default.data["count"] == 0
