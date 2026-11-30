@@ -102,8 +102,19 @@ def _verify_signature(manifest_bytes: bytes, signature_bytes: bytes, key_id: str
 def _validate_manifest(
     manifest: dict[str, Any], days_bytes: bytes
 ) -> tuple[int, str, str, datetime]:
-    if set(manifest) != MANIFEST_FIELDS or manifest["schema_version"] != 1:
+    if set(manifest) != MANIFEST_FIELDS:
         raise CalendarPackageError("Calendar manifest has unsupported or missing fields.")
+    schema_version = manifest["schema_version"]
+    if (
+        not isinstance(schema_version, int)
+        or isinstance(schema_version, bool)
+        or schema_version != 1
+    ):
+        raise CalendarPackageError("Calendar manifest has an unsupported schema version.")
+    for field in ("day_count", "event_count"):
+        value = manifest[field]
+        if not isinstance(value, int) or isinstance(value, bool) or value < 0:
+            raise CalendarPackageError(f"Manifest {field} must be a non-negative integer.")
     year, version = manifest["calendar_year"], manifest["package_version"]
     if not isinstance(year, int) or isinstance(year, bool) or not 1300 <= year <= 1500:
         raise CalendarPackageError("Calendar year must be between 1300 and 1500.")
@@ -128,7 +139,11 @@ def _validate_manifest(
         raise CalendarPackageError("published_at must be a timezone-aware ISO datetime.") from exc
     if timezone.is_naive(published_at):
         raise CalendarPackageError("published_at must include a timezone.")
-    if manifest["days_sha256"] != hashlib.sha256(days_bytes).hexdigest():
+    if (
+        not isinstance(manifest["days_sha256"], str)
+        or not re.fullmatch(r"[a-f0-9]{64}", manifest["days_sha256"])
+        or manifest["days_sha256"] != hashlib.sha256(days_bytes).hexdigest()
+    ):
         raise CalendarPackageError("Calendar day data checksum does not match the manifest.")
     key_id = manifest["key_id"]
     if (
