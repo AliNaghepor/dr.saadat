@@ -16,6 +16,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from drf_spectacular.utils import extend_schema
 
 from dr_saadat.apps.audit.application.record import record_event
 from dr_saadat.apps.core.api.exceptions import Conflict
@@ -55,11 +56,14 @@ class PatientListCreateView(APIView):
         )
         return super().get_permissions()
 
+    @extend_schema(operation_id="patients_list")
     def get(self, request: Request) -> Response:
         allowed = {"q", "gender", "ordering", "page", "page_size"}
         unknown = set(request.query_params) - allowed
         if unknown:
-            raise ValidationError({"query": f"Unsupported parameters: {', '.join(sorted(unknown))}."})
+            raise ValidationError(
+                {"query": f"Unsupported parameters: {', '.join(sorted(unknown))}."}
+            )
 
         queryset: QuerySet[Patient] = Patient.objects.filter(is_archived=False)
         query = request.query_params.get("q", "")
@@ -86,6 +90,7 @@ class PatientListCreateView(APIView):
         page = paginator.paginate_queryset(queryset, request, view=self)
         return paginator.get_paginated_response(PatientReadSerializer(page, many=True).data)
 
+    @extend_schema(operation_id="patients_create")
     def post(self, request: Request) -> Response:
         serializer = PatientWriteSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -120,9 +125,11 @@ class PatientDetailView(APIView):
             self.required_permissions = ("patients.update", "patients.read")
         return super().get_permissions()
 
+    @extend_schema(operation_id="patients_retrieve", responses=PatientReadSerializer)
     def get(self, request: Request, patient_id: UUID) -> Response:
         return Response(PatientReadSerializer(_get_patient(patient_id)).data)
 
+    @extend_schema(operation_id="patients_update", request=PatientWriteSerializer, responses=PatientReadSerializer)
     def patch(self, request: Request, patient_id: UUID) -> Response:
         try:
             with transaction.atomic():
@@ -154,6 +161,7 @@ class PatientArchiveView(APIView):
     permission_classes = [IsAuthenticated, HasPatientPermissions]
     required_permissions = ("patients.archive",)
 
+    @extend_schema(operation_id="patients_archive", request=None, responses={204: None})
     @transaction.atomic
     def post(self, request: Request, patient_id: UUID) -> Response:
         patient = Patient.objects.select_for_update().filter(pk=patient_id).first()
@@ -187,6 +195,7 @@ class PatientMedicalView(APIView):
         )
         return super().get_permissions()
 
+    @extend_schema(operation_id="patients_medical_retrieve")
     def get(self, request: Request, patient_id: UUID) -> Response:
         patient = _get_patient(patient_id)
         return Response(
@@ -204,6 +213,7 @@ class PatientMedicalView(APIView):
             }
         )
 
+    @extend_schema(operation_id="patients_medical_update", request=PatientMedicalUpdateSerializer)
     @transaction.atomic
     def put(self, request: Request, patient_id: UUID) -> Response:
         patient = Patient.objects.select_for_update().filter(pk=patient_id).first()
@@ -225,19 +235,25 @@ class PatientMedicalView(APIView):
             patient.save(update_fields=update_fields)
 
         if "allergies" in values:
-            PatientAllergy.objects.filter(patient=patient, is_active=True).update(is_active=False, updated_at=timezone.now())
+            PatientAllergy.objects.filter(
+                patient=patient, is_active=True
+            ).update(is_active=False, updated_at=timezone.now())
             for item in values["allergies"]:
                 PatientAllergy.objects.create(patient=patient, created_by=actor, **item)
             counts["allergies"] = len(values["allergies"])
 
         if "conditions" in values:
-            PatientCondition.objects.filter(patient=patient, is_active=True).update(is_active=False, updated_at=timezone.now())
+            PatientCondition.objects.filter(
+                patient=patient, is_active=True
+            ).update(is_active=False, updated_at=timezone.now())
             for item in values["conditions"]:
                 PatientCondition.objects.create(patient=patient, created_by=cast(Any, request.user), **item)
             counts["conditions"] = len(values["conditions"])
 
         if "medications" in values:
-            PatientMedication.objects.filter(patient=patient, is_active=True).update(is_active=False, updated_at=timezone.now())
+            PatientMedication.objects.filter(
+                patient=patient, is_active=True
+            ).update(is_active=False, updated_at=timezone.now())
             for item in values["medications"]:
                 PatientMedication.objects.create(patient=patient, created_by=request.user, **item)
             counts["medications"] = len(values["medications"])
@@ -265,6 +281,7 @@ class PatientOptionListCreateView(APIView):
         )
         return super().get_permissions()
 
+    @extend_schema(operation_id="patient_options_list")
     def get(self, request: Request) -> Response:
         allowed = {"category"}
         unknown = set(request.query_params) - allowed
@@ -278,6 +295,7 @@ class PatientOptionListCreateView(APIView):
             queryset = queryset.filter(category=category)
         return Response(PatientOptionSerializer(queryset, many=True).data)
 
+    @extend_schema(operation_id="patient_options_create", request=PatientOptionSerializer)
     @transaction.atomic
     def post(self, request: Request) -> Response:
         serializer = PatientOptionSerializer(data=request.data)
@@ -300,6 +318,7 @@ class PatientOptionDetailView(APIView):
     permission_classes = [IsAuthenticated, HasPatientPermissions]
     required_permissions = ("settings.manage",)
 
+    @extend_schema(operation_id="patient_options_update", request=PatientOptionSerializer)
     @transaction.atomic
     def patch(self, request: Request, option_id: int) -> Response:
         option = PatientOption.objects.select_for_update().filter(pk=option_id).first()
