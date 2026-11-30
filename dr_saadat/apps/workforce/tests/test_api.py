@@ -125,6 +125,13 @@ def test_primary_doctor_assignment_preserves_effective_dated_history() -> None:
     assert history.data[1]["doctor_id"] == first.data["id"]
     assert history.data[1]["ended_at"] is not None
 
+    cleared = client.patch(
+        f"/api/v1/patients/{patient.pk}/", {"primary_doctor_id": None}, format="json"
+    )
+    assert cleared.status_code == 200
+    assert cleared.data["primary_doctor_id"] is None
+    assert PatientDoctorHistory.objects.filter(patient=patient, ended_at__isnull=True).count() == 0
+
 
 @pytest.mark.django_db
 def test_inactive_or_unknown_doctor_cannot_be_assigned() -> None:
@@ -212,3 +219,60 @@ def test_doctor_directory_requires_doctors_read_permission() -> None:
         {"first_name": "Read", "last_name": "Only"},
         format="json",
     ).status_code == 403
+
+
+@pytest.mark.django_db
+def test_patient_creation_rolls_back_if_doctor_deactivates_before_assignment_commit() -> None:
+    from unittest.mock import patch
+
+    admin = User.objects.create_superuser(
+        username="doctor-race-admin", password="Strong-test-password-123"
+    )
+    client = APIClient()
+    client.force_authenticate(user=admin)
+    doctor = client.post(
+        "/api/v1/doctors/",
+        {"first_name": "Race", "last_name": "Doctor"},
+        format="json",
+    )
+    with patch(
+        "dr_saadat.apps.patients.application.primary_doctor.lock_active_doctor",
+        return_value=False,
+    ):
+        response = client.post(
+            "/api/v1/patients/",
+            {
+                "alternate_identifier": "DOCTOR-RACE-PAT",
+                "first_name": "Race",
+                "last_name": "Patient",
+                "primary_doctor_id": doctor.data["id"],
+            },
+            format="json",
+        )
+    assert response.status_code == 400
+    assert not Patient.objects.filter(alternate_identifier="DOCTOR-RACE-PAT").exists()
+    assert PatientDoctorHistory.objects.count() == 0
+
+
+@pytest.mark.django_db
+def test_patient_creation_with_primary_doctor_requires_assignment_permission() -> None:
+    admin = User.objects.create_superuser(
+        username="doctor-create-permission-admin",
+        password="Strong-test-password-123",
+    )
+    doctor = Doctor.objects.create(
+        first_name="Assigned", last_name="Doctor", created_by=admin, updated_by=admin
+    )
+    client = _client_with_permissions("patients.create", "doctors.read")
+    response = client.post(
+        "/api/v1/patients/",
+        {
+            "alternate_identifier": "NO-ASSIGN-CREATE",
+            "first_name": "Patient",
+            "last_name": "NoPermission",
+            "primary_doctor_id": str(doctor.pk),
+        },
+        format="json",
+    )
+    assert response.status_code == 403
+    assert not Patient.objects.filter(alternate_identifier="NO-ASSIGN-CREATE").exists()
