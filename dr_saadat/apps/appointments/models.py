@@ -176,6 +176,9 @@ class DoctorWeeklySchedule(models.Model):
             ),
         ]
 
+    def __str__(self) -> str:
+        return f"Doctor {self.doctor_id} — weekday {self.weekday}"
+
 
 class DoctorScheduleException(models.Model):
     """A date-specific closure or replacement working interval for one doctor."""
@@ -235,6 +238,9 @@ class DoctorScheduleException(models.Model):
             ),
         ]
 
+    def __str__(self) -> str:
+        return f"Doctor {self.doctor_id} — exception {self.exception_date}"
+
 
 class AppointmentSchedulingPolicy(models.Model):
     """Installation-wide explicit exceptions to configured doctor schedules."""
@@ -260,3 +266,6 @@ class AppointmentSchedulingPolicy(models.Model):
                 name="appt_policy_duration_valid",
             ),
         ]
+
+    def __str__(self) -> str:
+        return "Appointment scheduling policy"
