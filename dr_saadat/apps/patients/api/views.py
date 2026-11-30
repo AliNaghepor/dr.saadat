@@ -175,9 +175,9 @@ class PatientMedicalView(APIView):
 
     def get_permissions(self) -> list[BasePermission]:
         self.required_permissions = (
-            ("clinical.confidential.read",)
+            ("patients.read", "clinical.confidential.read")
             if self.request.method in {"GET", "HEAD"}
-            else ("patients.update", "clinical.confidential.read")
+            else ("patients.read", "patients.update", "clinical.confidential.read")
         )
         return super().get_permissions()
 
