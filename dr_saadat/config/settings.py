@@ -129,8 +129,7 @@ def _calendar_public_keys() -> dict[str, str]:
             "APPOINTMENT_CALENDAR_PUBLIC_KEYS must be a JSON object."
         ) from exc
     if not isinstance(value, dict) or any(
-        not isinstance(key, str) or not key or len(key) > 64
-        or not isinstance(public_key, str)
+        not isinstance(key, str) or not key or len(key) > 64 or not isinstance(public_key, str)
         for key, public_key in value.items()
     ):
         raise ImproperlyConfigured(
@@ -269,9 +268,7 @@ SECURE_HSTS_SECONDS = _positive_int(
 )
 SECURE_HSTS_INCLUDE_SUBDOMAINS = _boolean("DJANGO_SECURE_HSTS_INCLUDE_SUBDOMAINS", False)
 SECURE_HSTS_PRELOAD = _boolean("DJANGO_SECURE_HSTS_PRELOAD", False)
-if SECURE_HSTS_PRELOAD and (
-    not SECURE_HSTS_INCLUDE_SUBDOMAINS or SECURE_HSTS_SECONDS < 31_536_000
-):
+if SECURE_HSTS_PRELOAD and (not SECURE_HSTS_INCLUDE_SUBDOMAINS or SECURE_HSTS_SECONDS < 31_536_000):
     raise ImproperlyConfigured(
         "HSTS preload requires include-subdomains and a max-age of at least one year."
     )

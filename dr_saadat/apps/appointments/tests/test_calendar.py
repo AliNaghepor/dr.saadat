@@ -71,9 +71,7 @@ def _signed_package(
         "days_sha256": hashlib.sha256(days_bytes).hexdigest(),
         "key_id": "test-key",
     }
-    manifest_bytes = json.dumps(
-        manifest, sort_keys=True, separators=(",", ":")
-    ).encode()
+    manifest_bytes = json.dumps(manifest, sort_keys=True, separators=(",", ":")).encode()
     signature = private_key.sign(manifest_bytes)
     if corrupt_signature:
         signature = bytes([signature[0] ^ 1]) + signature[1:]
@@ -101,24 +99,18 @@ def _upload(content: bytes) -> SimpleUploadedFile:
 @pytest.mark.django_db
 def test_jalali_conversion_accepts_persian_digits_and_rejects_invalid_leap_day() -> None:
     client, _ = _client()
-    converted = client.get(
-        "/api/v1/appointments/calendar/convert/?jalali_date=۱۴۰۳-۱۲-۳۰"
-    )
+    converted = client.get("/api/v1/appointments/calendar/convert/?jalali_date=۱۴۰۳-۱۲-۳۰")
     assert converted.status_code == 200
     assert converted.data == {
         "jalali_date": "1403-12-30",
         "gregorian_date": "2025-03-20",
     }
 
-    reverse = client.get(
-        "/api/v1/appointments/calendar/convert/?gregorian_date=2025-03-20"
-    )
+    reverse = client.get("/api/v1/appointments/calendar/convert/?gregorian_date=2025-03-20")
     assert reverse.status_code == 200
     assert reverse.data["jalali_date"] == "1403-12-30"
 
-    invalid = client.get(
-        "/api/v1/appointments/calendar/convert/?jalali_date=1402-12-30"
-    )
+    invalid = client.get("/api/v1/appointments/calendar/convert/?jalali_date=1402-12-30")
     assert invalid.status_code == 400
 
 
@@ -154,9 +146,7 @@ def test_signed_calendar_package_imports_all_days_and_serves_month() -> None:
             action="appointments.calendar.package_imported", object_id=str(package.pk)
         ).exists()
 
-        month = client.get(
-            "/api/v1/appointments/calendar/month/?year=1405&month=1"
-        )
+        month = client.get("/api/v1/appointments/calendar/month/?year=1405&month=1")
         assert month.status_code == 200
         assert month.data["package"]["package_version"] == "1.0.0"
         assert len(month.data["days"]) == 31
@@ -172,9 +162,7 @@ def test_invalid_signature_does_not_install_or_activate_calendar_package() -> No
         format=serialization.PublicFormat.Raw,
     )
     with override_settings(
-        APPOINTMENT_CALENDAR_PUBLIC_KEYS={
-            "test-key": base64.b64encode(public_key).decode()
-        }
+        APPOINTMENT_CALENDAR_PUBLIC_KEYS={"test-key": base64.b64encode(public_key).decode()}
     ):
         response = client.post(
             "/api/v1/appointments/calendar/packages/",
@@ -204,9 +192,7 @@ def test_failed_new_calendar_version_keeps_previous_active_package() -> None:
         format=serialization.PublicFormat.Raw,
     )
     with override_settings(
-        APPOINTMENT_CALENDAR_PUBLIC_KEYS={
-            "test-key": base64.b64encode(public_key).decode()
-        }
+        APPOINTMENT_CALENDAR_PUBLIC_KEYS={"test-key": base64.b64encode(public_key).decode()}
     ):
         first = client.post(
             "/api/v1/appointments/calendar/packages/",
@@ -246,9 +232,11 @@ def test_calendar_package_import_requires_a_provisioned_trust_anchor() -> None:
     with override_settings(APPOINTMENT_CALENDAR_PUBLIC_KEYS={}):
         response = client.post(
             "/api/v1/appointments/calendar/packages/",
-            {"package_file": _upload(_signed_package(
-                year=1405, version="1.0.0", private_key=private_key
-            ))},
+            {
+                "package_file": _upload(
+                    _signed_package(year=1405, version="1.0.0", private_key=private_key)
+                )
+            },
             format="multipart",
         )
     assert response.status_code == 503
@@ -264,9 +252,7 @@ def test_official_holiday_blocks_booking_until_date_exception_opens_it() -> None
         format=serialization.PublicFormat.Raw,
     )
     with override_settings(
-        APPOINTMENT_CALENDAR_PUBLIC_KEYS={
-            "test-key": base64.b64encode(public_key).decode()
-        }
+        APPOINTMENT_CALENDAR_PUBLIC_KEYS={"test-key": base64.b64encode(public_key).decode()}
     ):
         imported = client.post(
             "/api/v1/appointments/calendar/packages/",
@@ -335,9 +321,7 @@ def test_newer_calendar_package_activates_and_downgrade_is_rejected() -> None:
         format=serialization.PublicFormat.Raw,
     )
     with override_settings(
-        APPOINTMENT_CALENDAR_PUBLIC_KEYS={
-            "test-key": base64.b64encode(public_key).decode()
-        }
+        APPOINTMENT_CALENDAR_PUBLIC_KEYS={"test-key": base64.b64encode(public_key).decode()}
     ):
         first = client.post(
             "/api/v1/appointments/calendar/packages/",
@@ -442,4 +426,3 @@ def test_booking_serializes_with_calendar_package_activation() -> None:
         )
 
     calendar_lock.assert_called_once_with(1405)
-

@@ -7,7 +7,6 @@ from uuid import UUID
 from persiantools.jdatetime import JalaliDate
 
 from dr_saadat.apps.appointments.application.calendar_locks import lock_calendar_year
-
 from dr_saadat.apps.appointments.models import (
     AppointmentSchedulingPolicy,
     CalendarDay,

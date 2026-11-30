@@ -57,9 +57,7 @@ def _assert_slot_available(
     if exclude_appointment_id is not None:
         existing = existing.exclude(pk=exclude_appointment_id)
 
-    for appointment in existing.only(
-        "id", "start_time", "duration_minutes", "appointment_date"
-    ):
+    for appointment in existing.only("id", "start_time", "duration_minutes", "appointment_date"):
         existing_start, existing_end = _appointment_interval(appointment)
         if start < existing_end and existing_start < end:
             raise AppointmentTimeConflict(
@@ -161,10 +159,7 @@ def update_appointment(
     appointment = Appointment.objects.select_for_update().filter(pk=appointment_id).first()
     if appointment is None:
         return None
-    if (
-        appointment.doctor_id != snapshot.doctor_id
-        or appointment.updated_at != snapshot.updated_at
-    ):
+    if appointment.doctor_id != snapshot.doctor_id or appointment.updated_at != snapshot.updated_at:
         raise AppointmentStateConflict("The appointment changed concurrently. Reload and retry.")
     if appointment.status in {
         Appointment.Status.CANCELLED,
@@ -262,11 +257,7 @@ def update_appointment(
 def link_temporary_patient(
     *, appointment_id: UUID, patient_id: UUID, actor: Any, note: str = ""
 ) -> Appointment | None:
-    snapshot = (
-        Appointment.objects.filter(pk=appointment_id)
-        .only("doctor_id")
-        .first()
-    )
+    snapshot = Appointment.objects.filter(pk=appointment_id).only("doctor_id").first()
     if snapshot is None:
         return None
     if not lock_doctor(snapshot.doctor_id):
@@ -316,9 +307,11 @@ def link_temporary_patient(
 def reschedule_appointment(
     *, appointment_id: UUID, actor: Any, values: dict[str, Any]
 ) -> tuple[Appointment, Appointment, dict[str, Any]] | None:
-    snapshot = Appointment.objects.filter(pk=appointment_id).only(
-        "doctor_id", "patient_id", "updated_at"
-    ).first()
+    snapshot = (
+        Appointment.objects.filter(pk=appointment_id)
+        .only("doctor_id", "patient_id", "updated_at")
+        .first()
+    )
     if snapshot is None:
         return None
     target_doctor_id = values.get("doctor_id", snapshot.doctor_id)

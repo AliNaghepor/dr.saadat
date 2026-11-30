@@ -149,12 +149,9 @@ class CalendarMonthView(CalendarPermissionView):
         package = CalendarPackage.objects.filter(calendar_year=year, is_active=True).first()
         if package is None:
             return Response({"package": None, "days": []})
-        days = (
-            CalendarDay.objects.filter(
-                calendar_package=package, date__gte=start_date, date__lt=end_date
-            )
-            .order_by("date")
-        )
+        days = CalendarDay.objects.filter(
+            calendar_package=package, date__gte=start_date, date__lt=end_date
+        ).order_by("date")
         return Response(
             {
                 "package": CalendarPackageReadSerializer(package).data,

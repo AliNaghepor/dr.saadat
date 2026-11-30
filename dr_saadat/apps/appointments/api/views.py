@@ -418,13 +418,18 @@ class PatientUpcomingAppointmentsView(APIView):
             raise Http404
         today = timezone.localdate()
         current_time = timezone.localtime().replace(tzinfo=None).time()
-        appointments = _visible_appointments(request.user).filter(
-            patient_id=patient_id,
-            status__in=[Appointment.Status.SCHEDULED, Appointment.Status.CONFIRMED],
-        ).filter(
-            Q(appointment_date__gt=today)
-            | Q(appointment_date=today, start_time__gt=current_time)
-        ).order_by("appointment_date", "start_time", "pk")
+        appointments = (
+            _visible_appointments(request.user)
+            .filter(
+                patient_id=patient_id,
+                status__in=[Appointment.Status.SCHEDULED, Appointment.Status.CONFIRMED],
+            )
+            .filter(
+                Q(appointment_date__gt=today)
+                | Q(appointment_date=today, start_time__gt=current_time)
+            )
+            .order_by("appointment_date", "start_time", "pk")
+        )
         paginator = BoundedPageNumberPagination()
         page = paginator.paginate_queryset(appointments, request, view=self)
         items = list(page or [])

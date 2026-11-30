@@ -1,4 +1,5 @@
 """Verify and atomically install offline Persian calendar packages."""
+
 from __future__ import annotations
 
 import base64
@@ -160,11 +161,7 @@ def _validate_manifest(
     year, version = manifest["calendar_year"], manifest["package_version"]
     if not isinstance(year, int) or isinstance(year, bool) or not 1300 <= year <= 1500:
         raise CalendarPackageError("Calendar year must be between 1300 and 1500.")
-    if (
-        not isinstance(version, str)
-        or len(version) > 40
-        or not VERSION_PATTERN.fullmatch(version)
-    ):
+    if not isinstance(version, str) or len(version) > 40 or not VERSION_PATTERN.fullmatch(version):
         raise CalendarPackageError("Package version must use MAJOR.MINOR.PATCH format.")
     if manifest["source"] != "tehran_university_calendar_center":
         raise CalendarPackageError("Calendar source is not an approved official source.")
@@ -200,10 +197,7 @@ def _validate_manifest(
     ):
         raise CalendarPackageError("Calendar day data checksum does not match the manifest.")
     key_id = manifest["key_id"]
-    if (
-        not isinstance(key_id, str)
-        or not re.fullmatch(r"[A-Za-z0-9._-]{1,64}", key_id)
-    ):
+    if not isinstance(key_id, str) or not re.fullmatch(r"[A-Za-z0-9._-]{1,64}", key_id):
         raise CalendarPackageError("Manifest key_id is invalid.")
     return year, version, source_url, published_at
 
@@ -227,16 +221,18 @@ def _validate_days(
     event_count = 0
     for offset, row in enumerate(rows):
         if not isinstance(row, dict) or set(row) != {
-            "date", "jalali_date", "is_official_holiday", "events"
+            "date",
+            "jalali_date",
+            "is_official_holiday",
+            "events",
         }:
             raise CalendarPackageError("Each calendar day has an invalid structure.")
         try:
             if not isinstance(row["date"], str) or not ISO_DATE_PATTERN.fullmatch(row["date"]):
                 raise ValueError
             gregorian = date.fromisoformat(row["date"])
-            if (
-                not isinstance(row["jalali_date"], str)
-                or not JALALI_DATE_PATTERN.fullmatch(row["jalali_date"])
+            if not isinstance(row["jalali_date"], str) or not JALALI_DATE_PATTERN.fullmatch(
+                row["jalali_date"]
             ):
                 raise ValueError
             parts = row["jalali_date"].split("-")
@@ -259,9 +255,11 @@ def _validate_days(
             if (
                 not isinstance(event, dict)
                 or set(event) != {"title", "category", "is_official_holiday"}
-                or not isinstance(event["title"], str) or not event["title"].strip()
+                or not isinstance(event["title"], str)
+                or not event["title"].strip()
                 or len(event["title"]) > 250
-                or not isinstance(event["category"], str) or not event["category"].strip()
+                or not isinstance(event["category"], str)
+                or not event["category"].strip()
                 or len(event["category"]) > 32
                 or not isinstance(event["is_official_holiday"], bool)
             ):

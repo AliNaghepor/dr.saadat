@@ -354,9 +354,7 @@ def test_patient_upcoming_endpoint_excludes_past_cancelled_and_rescheduled_origi
     )
     assert replacement.status_code == 201
 
-    response = client.get(
-        f"/api/v1/appointments/patients/{patient.pk}/upcoming/"
-    )
+    response = client.get(f"/api/v1/appointments/patients/{patient.pk}/upcoming/")
 
     assert response.status_code == 200
     result_ids = {item["id"] for item in response.data["results"]}
@@ -415,23 +413,16 @@ def test_upcoming_appointments_and_jalali_conversion_respect_local_midnight_boun
     local_tz = datetime_timezone(timedelta(hours=3, minutes=30))
     fixed_utc_now = datetime(2026, 3, 20, 20, 45, tzinfo=UTC)
 
-    with timezone.override(local_tz), patch(
-        "django.utils.timezone.now", return_value=fixed_utc_now
+    with (
+        timezone.override(local_tz),
+        patch("django.utils.timezone.now", return_value=fixed_utc_now),
     ):
-        upcoming = client.get(
-            f"/api/v1/appointments/patients/{patient.pk}/upcoming/"
-        )
-        converted = client.get(
-            "/api/v1/appointments/calendar/convert/?gregorian_date=2026-03-20"
-        )
+        upcoming = client.get(f"/api/v1/appointments/patients/{patient.pk}/upcoming/")
+        converted = client.get("/api/v1/appointments/calendar/convert/?gregorian_date=2026-03-20")
 
     assert upcoming.status_code == 200
-    assert {item["id"] for item in upcoming.data["results"]} == {
-        just_after_midnight["id"]
-    }
-    assert just_before_midnight["id"] not in {
-        item["id"] for item in upcoming.data["results"]
-    }
+    assert {item["id"] for item in upcoming.data["results"]} == {just_after_midnight["id"]}
+    assert just_before_midnight["id"] not in {item["id"] for item in upcoming.data["results"]}
     assert converted.status_code == 200
     assert converted.data == {
         "jalali_date": "1404-12-29",
