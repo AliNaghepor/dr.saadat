@@ -95,6 +95,9 @@ class Patient(models.Model):
             models.Index(fields=("last_name", "first_name"), name="patients_name_idx"),
         ]
 
+    def __str__(self) -> str:
+        return f"{self.file_number} — {self.first_name} {self.last_name}"
+
     def save(self, *args: Any, **kwargs: Any) -> None:
         self.search_document = normalize_search_document(
             self.file_number,
@@ -109,9 +112,6 @@ class Patient(models.Model):
         if update_fields is not None:
             kwargs["update_fields"] = set(update_fields) | {"search_document"}
         super().save(*args, **kwargs)
-
-    def __str__(self) -> str:
-        return f"{self.file_number} — {self.first_name} {self.last_name}"
 
 
 class PatientOption(models.Model):
