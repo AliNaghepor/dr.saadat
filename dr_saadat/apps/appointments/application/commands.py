@@ -1,6 +1,6 @@
 """Transactional appointment commands and slot-conflict enforcement."""
 
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta
 from typing import Any
 from uuid import UUID
 
@@ -12,7 +12,11 @@ from dr_saadat.apps.appointments.models import (
     AppointmentNumberSequence,
 )
 from dr_saadat.apps.patients.application.appointment_references import lock_active_patient
-from dr_saadat.apps.workforce.application.doctors import is_active_doctor, lock_active_doctor, lock_doctor
+from dr_saadat.apps.workforce.application.doctors import (
+    is_active_doctor,
+    lock_active_doctor,
+    lock_doctor,
+)
 
 
 class AppointmentReferenceUnavailable(Exception):
@@ -43,16 +47,25 @@ def _assert_slot_available(
 ) -> None:
     start = datetime.combine(appointment_date, start_time)
     end = start + timedelta(minutes=duration_minutes)
+    next_midnight = datetime.combine(appointment_date + timedelta(days=1), time.min)
+    if end > next_midnight:
+        raise AppointmentTimeConflict(
+            "An appointment cannot extend beyond the selected day."
+        )
     existing = Appointment.objects.filter(
         doctor_id=doctor_id, appointment_date=appointment_date
     ).exclude(status__in=[Appointment.Status.CANCELLED, Appointment.Status.RESCHEDULED])
     if exclude_appointment_id is not None:
         existing = existing.exclude(pk=exclude_appointment_id)
 
-    for appointment in existing.only("id", "start_time", "duration_minutes", "appointment_date"):
+    for appointment in existing.only(
+        "id", "start_time", "duration_minutes", "appointment_date"
+    ):
         existing_start, existing_end = _appointment_interval(appointment)
         if start < existing_end and existing_start < end:
-            raise AppointmentTimeConflict("The selected doctor already has an appointment in this time range.")
+            raise AppointmentTimeConflict(
+                "The selected doctor already has an appointment in this time range."
+            )
 
     if patient_id is not None:
         duplicate = Appointment.objects.filter(
@@ -61,7 +74,9 @@ def _assert_slot_available(
         if exclude_appointment_id is not None:
             duplicate = duplicate.exclude(pk=exclude_appointment_id)
         if duplicate.exists():
-            raise AppointmentTimeConflict("This patient already has an appointment at the selected date and time.")
+            raise AppointmentTimeConflict(
+                "This patient already has an appointment at the selected date and time."
+            )
 
 
 @transaction.atomic
@@ -117,7 +132,9 @@ def create_appointment(*, actor: Any, values: dict[str, Any]) -> Appointment:
 def update_appointment(
     *, appointment_id: UUID, actor: Any, values: dict[str, Any]
 ) -> tuple[Appointment, dict[str, Any]] | None:
-    snapshot = Appointment.objects.filter(pk=appointment_id).only("doctor_id", "patient_id").first()
+    snapshot = Appointment.objects.filter(pk=appointment_id).only(
+        "doctor_id", "patient_id"
+    ).first()
     if snapshot is None:
         return None
     if not lock_doctor(snapshot.doctor_id):

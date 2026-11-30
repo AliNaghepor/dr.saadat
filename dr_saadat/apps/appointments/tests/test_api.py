@@ -1,5 +1,8 @@
 """Appointment API regression tests."""
 
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+
 import pytest
 from django.contrib.auth import get_user_model
 from django.db import close_old_connections
@@ -63,7 +66,6 @@ def _payload(doctor: Doctor, patient: Patient, **overrides):
         **overrides,
     }
 
-
 @pytest.mark.django_db
 def test_appointment_create_generates_number_and_audits_without_contact_data():
     admin = User.objects.create_superuser(
@@ -122,7 +124,11 @@ def test_overlapping_slots_conflict_but_adjacent_and_other_doctor_slots_are_allo
         username="appointment-overlap-admin", password="Strong-test-password-123"
     )
     doctor, other_doctor = _doctor(admin), _doctor(admin)
-    first_patient, second_patient = _patient(admin), _patient(admin)
+    first_patient, second_patient, third_patient = (
+        _patient(admin),
+        _patient(admin),
+        _patient(admin),
+    )
     client = APIClient()
     client.force_authenticate(user=admin)
 
@@ -144,7 +150,7 @@ def test_overlapping_slots_conflict_but_adjacent_and_other_doctor_slots_are_allo
     assert adjacent.status_code == 201
     other_slot = client.post(
         "/api/v1/appointments/",
-        _payload(other_doctor, first_patient, start_time="09:00:00"),
+        _payload(other_doctor, third_patient, start_time="09:00:00"),
         format="json",
     )
     assert other_slot.status_code == 201
@@ -385,3 +391,36 @@ def test_booking_an_existing_patient_requires_patient_read_permission():
         format="json",
     )
     assert temporary.status_code == 201
+
+
+
+@pytest.mark.django_db(transaction=True)
+def test_concurrent_bookings_for_one_doctor_cannot_take_the_same_slot():
+    admin = User.objects.create_superuser(
+        username="appointment-concurrency-admin",
+        password="Strong-test-password-123",
+    )
+    doctor = _doctor(admin)
+    first_patient, second_patient = _patient(admin), _patient(admin)
+    barrier = Barrier(2)
+
+    def book(patient: Patient) -> int:
+        close_old_connections()
+        client = APIClient()
+        client.force_authenticate(user=admin)
+        barrier.wait(timeout=10)
+        try:
+            response = client.post(
+                "/api/v1/appointments/",
+                _payload(doctor, patient),
+                format="json",
+            )
+            return response.status_code
+        finally:
+            close_old_connections()
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        results = list(executor.map(book, [first_patient, second_patient]))
+
+    assert sorted(results) == [201, 409]
+    assert Appointment.objects.filter(doctor_id=doctor.pk).count() == 1

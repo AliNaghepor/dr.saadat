@@ -4,8 +4,7 @@ from typing import Any
 from uuid import UUID
 
 from django.db import transaction
-from django.db.models import QuerySet
-from django.db.models import Q
+from django.db.models import Q, QuerySet
 from django.http import Http404
 from django.utils.dateparse import parse_date
 from drf_spectacular.utils import extend_schema
@@ -58,7 +57,7 @@ def _visible_appointments(user: Any) -> QuerySet[Appointment]:
     return queryset
 
 
-def _get_appointment(appointment_id: UUID, *, user) -> Appointment:
+def _get_appointment(appointment_id: UUID, *, user: Any) -> Appointment:
     appointment = _visible_appointments(user).filter(pk=appointment_id).first()
     if appointment is None:
         raise Http404
