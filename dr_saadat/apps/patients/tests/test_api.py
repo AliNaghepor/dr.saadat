@@ -36,7 +36,7 @@ def test_patient_create_generates_separate_uuid_and_file_number() -> None:
     response = client.post(
         "/api/v1/patients/",
         {
-            "national_id": "۰۰۱۲۳۴۵۶۷۲",
+            "national_id": "۰۰۱۲۳۴۵۶۷۴",
             "first_name": "علی",
             "last_name": "رضایی",
             "mobile": "۰۹۱۲۰۰۰۰۰۰۰",
@@ -49,7 +49,7 @@ def test_patient_create_generates_separate_uuid_and_file_number() -> None:
     patient = Patient.objects.get(pk=response.data["id"])
     assert patient.file_number == "00000001"
     assert str(patient.pk) != patient.file_number
-    assert patient.national_id == "0012345671"
+    assert patient.national_id == "0012345674"
     assert patient.mobile == "09120000000"
     assert patient.birth_date is not None
     assert patient.birth_date.isoformat() == "2023-03-21"
@@ -143,7 +143,7 @@ def test_duplicate_national_id_is_rejected() -> None:
     )
     client.force_authenticate(user=user)
     payload = {
-        "national_id": "0012345672",
+        "national_id": "0012345674",
         "first_name": "Ali",
         "last_name": "Rezaei",
     }
@@ -249,9 +249,13 @@ def test_medical_update_preserves_history_and_requires_confidential_permission()
         f"/api/v1/patients/{patient.pk}/medical/",
         {
             "has_opg": True,
-            "allergies": [{"substance": "Penicillin", "reaction": "Rash", "severity": "moderate"}],
+            "allergies": [
+                {"substance": "Penicillin", "reaction": "Rash", "severity": "moderate"}
+            ],
             "conditions": [{"name": "Hypertension"}],
-            "medications": [{"name": "Drug A", "dose": "10 mg", "frequency": "Daily"}],
+            "medications": [
+                {"name": "Drug A", "dose": "10 mg", "frequency": "Daily"}
+            ],
         },
         format="json",
     )
