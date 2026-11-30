@@ -18,6 +18,7 @@ from rest_framework.views import APIView
 from dr_saadat.apps.identity.api.management_serializers import (
     PasswordResetSerializer,
     RoleCreateSerializer,
+    RoleAssignmentSerializer,
     RoleUpdateSerializer,
     UserCreateSerializer,
     UserUpdateSerializer,
@@ -130,6 +131,27 @@ class UserDetailView(APIView):
         return Response(_user_payload(user))
 
 
+class UserRoleAssignmentView(APIView):
+    permission_classes = [IsAuthenticated, HasClinicPermission]
+    required_permission = "roles.manage"
+
+    @extend_schema(operation_id="identity_admin_user_roles_replace", tags=["Identity administration"])
+    @transaction.atomic
+    def put(self, request: Request, user_id: int) -> Response:
+        user = _get_managed_user(user_id)
+        if user.is_superuser:
+            raise serializers.ValidationError("Superuser permissions are managed by Django.")
+        serializer = RoleAssignmentSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        profile, _ = IdentityProfile.objects.select_for_update().get_or_create(user=user)
+        roles = Role.objects.filter(
+            pk__in=serializer.validated_data["role_ids"],
+            is_active=True,
+        )
+        profile.roles.set(roles)
+        return Response(_user_payload(user))
+
+
 class UserPasswordResetView(APIView):
     permission_classes = [IsAuthenticated, HasClinicPermission]
     required_permission = "users.manage"
@@ -239,7 +261,7 @@ class RoleDetailView(APIView):
     @extend_schema(operation_id="identity_admin_role_update", tags=["Identity administration"])
     @transaction.atomic
     def patch(self, request: Request, role_id: int) -> Response:
-        role = Role.objects.select_for_update().get(pk=role_id)
+        role = self._get_role(role_id)
         serializer = RoleUpdateSerializer(data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         values = dict(serializer.validated_data)
