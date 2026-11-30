@@ -362,7 +362,6 @@ def test_invalid_jalali_birth_date_is_rejected(birth_date: str) -> None:
 
 
 @pytest.mark.django_db(transaction=True)
-
 @pytest.mark.skipif(
     connection.vendor != "postgresql",
     reason="Row-lock concurrency guarantees are verified on PostgreSQL.",
