@@ -2,7 +2,7 @@
 
 from collections.abc import Sequence
 from datetime import date
-from typing import Any
+from typing import Any, cast
 from uuid import UUID
 
 from django.db import transaction
@@ -56,7 +56,6 @@ from dr_saadat.apps.treatments.models import (
     PatientToothStatusHistory,
     Tooth,
     TreatmentItem,
-    TreatmentItemHistory,
     TreatmentSession,
 )
 
@@ -166,7 +165,7 @@ class TreatmentSessionListCreateView(APIView):
             sessions = sessions.filter(status=status_value)
 
         paginator = BoundedPageNumberPagination()
-        page = paginator.paginate_queryset(sessions, request, view=self)
+        page: list[TreatmentSession] | None = paginator.paginate_queryset(sessions, request, view=self)
         serializer = TreatmentSessionReadSerializer(page or [], many=True)
         return paginator.get_paginated_response(serializer.data)
 
@@ -270,6 +269,7 @@ class TreatmentSessionDetailView(APIView):
 
 
 class TreatmentItemListCreateView(APIView):
+    serializer_class = TreatmentItemReadSerializer
     permission_classes = (IsAuthenticated, HasTreatmentPermission)
 
     def get_permissions(self) -> Sequence[Any]:
@@ -379,6 +379,7 @@ class TreatmentItemDetailView(APIView):
 
 
 class TreatmentSessionHistoryView(APIView):
+    serializer_class = TreatmentSessionHistorySerializer
     permission_classes = (IsAuthenticated, HasTreatmentPermission)
     required_permission = "treatments.history.read"
 
@@ -403,6 +404,7 @@ class TreatmentSessionHistoryView(APIView):
 
 
 class ToothCatalogView(APIView):
+    serializer_class = ToothReadSerializer
     permission_classes = (IsAuthenticated, HasTreatmentPermission)
     required_permission = "treatments.read"
 
@@ -415,6 +417,7 @@ class ToothCatalogView(APIView):
 
 
 class DentalNotationPreferenceView(APIView):
+    serializer_class = DentalNotationPreferenceSerializer
     permission_classes = (IsAuthenticated,)
 
     def get(self, request: Request) -> Response:
@@ -424,13 +427,14 @@ class DentalNotationPreferenceView(APIView):
         serializer = DentalNotationPreferenceSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         preference, _ = DentalNotationPreference.objects.update_or_create(
-            user=request.user,
+            user=cast(Any, request.user),
             defaults={"notation": serializer.validated_data["notation"]},
         )
         return Response({"notation": preference.notation})
 
 
 class PatientToothChartView(APIView):
+    serializer_class = PatientToothChartItemSerializer
     permission_classes = (IsAuthenticated, HasTreatmentPermission)
     required_permission = "treatments.tooth_chart.read"
 
@@ -521,6 +525,7 @@ class PatientToothStatusView(APIView):
 
 
 class PatientToothStatusHistoryView(APIView):
+    serializer_class = PatientToothStatusHistorySerializer
     permission_classes = (IsAuthenticated, HasTreatmentPermission)
     required_permission = "treatments.history.read"
 

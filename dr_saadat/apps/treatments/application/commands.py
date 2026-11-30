@@ -233,7 +233,7 @@ def update_treatment_session(
     old_status = session.status
     new_status = values.get("status", old_status)
     if new_status != old_status:
-        if new_status not in SESSION_TRANSITIONS[old_status]:
+        if new_status not in SESSION_TRANSITIONS[TreatmentSession.Status(old_status)]:
             raise TreatmentStateConflict("This treatment session status transition is not allowed.")
         if new_status in {
             TreatmentSession.Status.COMPLETED,
@@ -375,7 +375,7 @@ def update_treatment_item(
 
     old_status = item.status
     new_status = values.get("status", old_status)
-    if new_status != old_status and new_status not in ITEM_TRANSITIONS[old_status]:
+    if new_status != old_status and new_status not in ITEM_TRANSITIONS[TreatmentItem.Status(old_status)]:
         raise TreatmentStateConflict("This treatment item status transition is not allowed.")
 
     before = _item_snapshot(item)

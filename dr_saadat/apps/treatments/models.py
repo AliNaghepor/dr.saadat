@@ -43,6 +43,9 @@ class Tooth(models.Model):
             ),
         ]
 
+    def __str__(self) -> str:
+        return f"Tooth {self.fdi_code}"
+
     @property
     def palmer_code(self) -> str:
         symbols = {
@@ -56,7 +59,7 @@ class Tooth(models.Model):
             if self.dentition == self.Dentition.DECIDUOUS
             else str(self.position)
         )
-        symbol = symbols[self.quadrant]
+        symbol = symbols[self.Quadrant(self.quadrant)]
         return f"{position}{symbol}" if self.quadrant in {
             self.Quadrant.UPPER_RIGHT,
             self.Quadrant.LOWER_RIGHT,
@@ -90,6 +93,9 @@ class Tooth(models.Model):
 
 
 class TreatmentSessionSequence(models.Model):
+    def __str__(self) -> str:
+        return f"Treatment session sequence ({self.next_number})"
+
     id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
     next_number = models.PositiveBigIntegerField(default=1)
 
@@ -105,6 +111,9 @@ class TreatmentSessionSequence(models.Model):
 
 
 class TreatmentSession(models.Model):
+    def __str__(self) -> str:
+        return self.session_number
+
     class Status(models.TextChoices):
         OPEN = "open", "Open"
         IN_PROGRESS = "in_progress", "In progress"
@@ -144,6 +153,9 @@ class TreatmentSession(models.Model):
 
 
 class TreatmentSessionHistory(models.Model):
+    def __str__(self) -> str:
+        return f"{self.session.session_number}: {self.change_type}"
+
     class ChangeType(models.TextChoices):
         CREATED = "created", "Created"
         UPDATED = "updated", "Updated"
@@ -170,6 +182,9 @@ class TreatmentSessionHistory(models.Model):
 
 
 class TreatmentItem(models.Model):
+    def __str__(self) -> str:
+        return self.treatment_name_snapshot
+
     class Status(models.TextChoices):
         PLANNED = "planned", "Planned"
         IN_PROGRESS = "in_progress", "In progress"
@@ -255,6 +270,9 @@ class TreatmentItem(models.Model):
 
 
 class TreatmentItemTooth(models.Model):
+    def __str__(self) -> str:
+        return f"{self.tooth.fdi_code} {self.surface_code}".strip()
+
     class Surface(models.TextChoices):
         MESIAL = "M", "Mesial"
         DISTAL = "D", "Distal"
@@ -292,6 +310,9 @@ class TreatmentItemTooth(models.Model):
 
 
 class TreatmentItemHistory(models.Model):
+    def __str__(self) -> str:
+        return f"{self.treatment_item_id}: {self.change_type}"
+
     class ChangeType(models.TextChoices):
         CREATED = "created", "Created"
         UPDATED = "updated", "Updated"
@@ -322,6 +343,9 @@ class TreatmentItemHistory(models.Model):
 
 
 class PatientToothStatus(models.Model):
+    def __str__(self) -> str:
+        return f"{self.patient_id}: {self.tooth.fdi_code} ({self.status})"
+
     class Status(models.TextChoices):
         HEALTHY = "healthy", "Healthy"
         CARIES = "caries", "Caries"
@@ -364,6 +388,9 @@ class PatientToothStatus(models.Model):
 
 
 class PatientToothStatusHistory(models.Model):
+    def __str__(self) -> str:
+        return f"{self.patient_id}: {self.tooth.fdi_code} ({self.old_status} → {self.new_status})"
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     patient_id = models.UUIDField(db_index=True)
     tooth = models.ForeignKey(Tooth, on_delete=models.PROTECT, related_name="status_history")
@@ -389,6 +416,9 @@ class PatientToothStatusHistory(models.Model):
 
 
 class DentalNotationPreference(models.Model):
+    def __str__(self) -> str:
+        return f"{self.user_id}: {self.notation}"
+
     class Notation(models.TextChoices):
         FDI = "fdi", "FDI"
         PALMER = "palmer", "Palmer"
