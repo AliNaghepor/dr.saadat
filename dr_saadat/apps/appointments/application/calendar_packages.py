@@ -70,7 +70,7 @@ def _read_archive(upload: Any) -> tuple[bytes, bytes, bytes]:
                 archive.read("days.json"),
                 archive.read("manifest.sig"),
             )
-    except (OSError, zipfile.BadZipFile, zipfile.LargeZipFile, RuntimeError, EOFError, zlib.error) as exc:
+    except (\n        OSError, zipfile.BadZipFile, zipfile.LargeZipFile, RuntimeError, EOFError, zlib.error\n    ) as exc:
         raise CalendarPackageError("Uploaded calendar package is not a valid ZIP archive.") from exc
 
 
