@@ -138,6 +138,7 @@ def _calendar_public_keys() -> dict[str, str]:
         )
     return value
 
+
 def _positive_int(name: str, default: int, *, allow_zero: bool = False) -> int:
     raw_value = os.environ.get(name, str(default)).strip()
     try:
