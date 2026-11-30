@@ -48,6 +48,18 @@ class Migration(migrations.Migration):
         ),
         migrations.AlterField(
             model_name="appointmenthistory",
+            name="change_type",
+            field=models.CharField(
+                choices=[
+                    ("status", "Appointment status"),
+                    ("followup", "Follow-up status"),
+                    ("patient_link", "Temporary patient linked to a patient record"),
+                ],
+                max_length=16,
+            ),
+        ),
+        migrations.AlterField(
+            model_name="appointmenthistory",
             name="old_value",
             field=models.CharField(blank=True, max_length=64),
         ),
