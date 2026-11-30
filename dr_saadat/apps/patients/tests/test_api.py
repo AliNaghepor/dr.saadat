@@ -54,6 +54,9 @@ def test_patient_create_generates_separate_uuid_and_file_number() -> None:
     assert patient.birth_date.isoformat() == "2023-03-21"
     assert patient.birth_date_jalali == "1402/01/01"
     assert "has_opg" not in response.data
+    detail = client.get(f"/api/v1/patients/{patient.pk}/")
+    assert detail.status_code == 200
+    assert "has_opg" not in detail.data
 
     second = client.post(
         "/api/v1/patients/",
