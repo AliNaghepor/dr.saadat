@@ -1,10 +1,12 @@
 """Complete treatment share allocation and clinical tooth statuses."""
 
+from typing import Any
+
 from django.db import migrations, models
 from django.db.models import F
 
 
-def backfill_patient_share(apps, schema_editor):
+def backfill_patient_share(apps: Any, schema_editor: Any) -> None:
     TreatmentItem = apps.get_model("treatments", "TreatmentItem")
     TreatmentItem.objects.using(schema_editor.connection.alias).update(
         patient_share=(
