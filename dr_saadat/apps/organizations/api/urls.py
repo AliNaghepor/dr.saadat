@@ -1,12 +1,9 @@
 from django.urls import path
 
-from dr_saadat.apps.organizations.api.views import (
-    OrganizationDetailView,
-    OrganizationListCreateView,
-)
+from dr_saadat.apps.organizations.api import views
 
 
 urlpatterns = [
-    path("", OrganizationListCreateView.as_view(), name="organization-list-create"),
-    path("<int:organization_id>/", OrganizationDetailView.as_view(), name="organization-detail"),
+    path("", views.OrganizationListCreateView.as_view(), name="organization-list-create"),
+    path("<int:organization_id>/", views.OrganizationDetailView.as_view(), name="organization-detail"),
 ]
