@@ -71,8 +71,24 @@ class RoleUpdateSerializer(StrictSerializer):
     )
 
     def validate_permission_ids(self, value: list[int]) -> list[int]:
-        found = set(PermissionCode.objects.filter(pk__in=value).values_list("pk", flat=True))
+        found = set(
+            PermissionCode.objects.filter(pk__in=value, is_active=True).values_list("pk", flat=True)
+        )
         missing = sorted(set(value) - found)
         if missing:
-            raise serializers.ValidationError("One or more permission IDs do not exist.")
+            raise serializers.ValidationError(
+                "Every assigned permission must exist and be active."
+            )
+        return sorted(set(value))
+
+
+class RoleAssignmentSerializer(StrictSerializer):
+    role_ids = serializers.ListField(
+        child=serializers.IntegerField(min_value=1), allow_empty=True
+    )
+
+    def validate_role_ids(self, value: list[int]) -> list[int]:
+        found = set(Role.objects.filter(pk__in=value, is_active=True).values_list("pk", flat=True))
+        if set(value) - found:
+            raise serializers.ValidationError("Every assigned role must exist and be active.")
         return sorted(set(value))
