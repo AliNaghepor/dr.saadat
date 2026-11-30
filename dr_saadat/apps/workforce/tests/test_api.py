@@ -1,7 +1,8 @@
 """Doctor profiles and primary-doctor assignment contract tests."""
 
-import pytest
 from uuid import UUID
+
+import pytest
 
 from django.contrib.auth import get_user_model
 from rest_framework.test import APIClient

@@ -53,7 +53,6 @@ class Patient(models.Model):
     education = models.CharField(max_length=100, blank=True)
     marital_status = models.CharField(max_length=32, blank=True)
     referral_source = models.CharField(max_length=100, blank=True)
-    primary_doctor_id = models.UUIDField(null=True, blank=True, db_index=True)
     organization = models.ForeignKey(
         "organizations.Organization",
         on_delete=models.PROTECT,
@@ -61,6 +60,7 @@ class Patient(models.Model):
         blank=True,
         related_name="patients",
     )
+    primary_doctor_id = models.UUIDField(null=True, blank=True, db_index=True)
     has_opg = models.BooleanField(default=False)
     is_archived = models.BooleanField(default=False)
     search_document = models.TextField(blank=True, editable=False)

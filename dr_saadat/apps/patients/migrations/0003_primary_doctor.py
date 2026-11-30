@@ -29,9 +29,6 @@ class Migration(migrations.Migration):
                         verbose_name="ID",
                     ),
                 ),
-                ("doctor_id", models.UUIDField()),
-                ("assigned_at", models.DateTimeField()),
-                ("ended_at", models.DateTimeField(blank=True, null=True)),
                 (
                     "patient",
                     models.ForeignKey(
@@ -40,6 +37,9 @@ class Migration(migrations.Migration):
                         to="patients.patient",
                     ),
                 ),
+                ("doctor_id", models.UUIDField()),
+                ("assigned_at", models.DateTimeField()),
+                ("ended_at", models.DateTimeField(blank=True, null=True)),
                 (
                     "changed_by",
                     models.ForeignKey(
