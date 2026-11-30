@@ -251,7 +251,7 @@ class TreatmentItem(models.Model):
                     Q(insurance_share__gte=0)
                     & Q(patient_share__gte=0)
                     & Q(
-                        insurance_share__lte=F("treatment_price_snapshot")
+                        insurance_share=F("treatment_price_snapshot")
                         - F("discount_amount")
                         - F("patient_share")
                     )
@@ -357,6 +357,8 @@ class PatientToothStatus(models.Model):
         IMPLANT = "implant", "Implant"
         FRACTURED = "fractured", "Fractured"
         UNDER_OBSERVATION = "under_observation", "Under observation"
+        UNTREATED = "untreated", "Untreated"
+        NEEDS_EVALUATION = "needs_evaluation", "Needs evaluation"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     patient_id = models.UUIDField(db_index=True)

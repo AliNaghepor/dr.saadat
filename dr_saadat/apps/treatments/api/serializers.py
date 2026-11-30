@@ -79,7 +79,6 @@ class TreatmentItemCreateSerializer(StrictSerializer):
         discount = attrs.get("discount_amount", Decimal("0"))
         discount_reason = attrs.get("discount_reason", "")
         insurance_share = attrs.get("insurance_share", Decimal("0"))
-        patient_share = attrs.get("patient_share", Decimal("0"))
         if discount > price:
             raise serializers.ValidationError(
                 {"discount_amount": "Discount cannot exceed the treatment price."}
@@ -88,9 +87,12 @@ class TreatmentItemCreateSerializer(StrictSerializer):
             raise serializers.ValidationError(
                 {"discount_reason": "A reason is required when a discount is applied."}
             )
-        if insurance_share + patient_share > price - discount:
+        net_price = price - discount
+        patient_share = attrs.get("patient_share", net_price - insurance_share)
+        attrs["patient_share"] = patient_share
+        if patient_share < 0 or insurance_share + patient_share != net_price:
             raise serializers.ValidationError(
-                "Insurance and patient shares cannot exceed the net treatment price."
+                "Insurance and patient shares must equal the net treatment price."
             )
         alternative_id = attrs.get("insurance_alternative_id")
         alternative_snapshot = attrs.get("insurance_alternative_snapshot", {})
@@ -161,7 +163,6 @@ class TreatmentItemUpdateSerializer(StrictSerializer):
         reason = attrs.get("discount_reason", instance.discount_reason)
         insurance_share = attrs.get("insurance_share", instance.insurance_share)
         patient_share = attrs.get("patient_share", instance.patient_share)
-        net_price = instance.treatment_price_snapshot - discount
         if discount > instance.treatment_price_snapshot:
             raise serializers.ValidationError(
                 {"discount_amount": "Discount cannot exceed the treatment price."}
@@ -170,9 +171,13 @@ class TreatmentItemUpdateSerializer(StrictSerializer):
             raise serializers.ValidationError(
                 {"discount_reason": "A reason is required when a discount is applied."}
             )
-        if insurance_share + patient_share > net_price:
+        net_price = instance.treatment_price_snapshot - discount
+        if "patient_share" not in attrs and {"discount_amount", "insurance_share"} & attrs.keys():
+            patient_share = net_price - insurance_share
+            attrs["patient_share"] = patient_share
+        if patient_share < 0 or insurance_share + patient_share != net_price:
             raise serializers.ValidationError(
-                "Insurance and patient shares cannot exceed the net treatment price."
+                "Insurance and patient shares must equal the net treatment price."
             )
         return attrs
 

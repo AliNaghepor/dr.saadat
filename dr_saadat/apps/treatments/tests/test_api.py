@@ -446,6 +446,14 @@ def test_discount_share_rules_and_tariff_snapshots_are_enforced() -> None:
         },
         format="json",
     )
+    under_allocated = client.post(
+        url,
+        {"doctor_id": str(doctor.pk), "treatment_name_snapshot": "Partial",
+         "treatment_price_snapshot": "1000.00", "insurance_share": "400.00",
+         "patient_share": "400.00"},
+        format="json",
+    )
+    uninsured = client.post(url, base, format="json")
     missing_alternative_snapshot = client.post(
         url,
         {
@@ -505,6 +513,10 @@ def test_discount_share_rules_and_tariff_snapshots_are_enforced() -> None:
     assert too_large.status_code == 400
     assert missing_reason.status_code == 400
     assert over_allocated.status_code == 400
+    assert under_allocated.status_code == 400
+    assert uninsured.status_code == 201
+    assert uninsured.data["insurance_share"] == "0.00"
+    assert uninsured.data["patient_share"] == "1000.00"
     assert missing_alternative_snapshot.status_code == 400
     assert missing_letter_snapshot.status_code == 400
     assert orphaned_letter_snapshot.status_code == 400
@@ -626,6 +638,28 @@ def test_item_and_session_status_transitions_require_approval_and_keep_history()
         entry["changed_by_id"] == admin.pk and entry["changed_at"]
         for entry in history.data["session_history"]
     )
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "tooth_status",
+    [
+        PatientToothStatus.Status.UNTREATED,
+        PatientToothStatus.Status.NEEDS_EVALUATION,
+    ],
+)
+def test_patient_tooth_chart_accepts_required_clinical_statuses(
+    tooth_status: str,
+) -> None:
+    admin, client = _admin()
+    patient = _patient(admin)
+    response = client.patch(
+        f"/api/v1/treatments/patients/{patient.pk}/teeth/16/status/",
+        {"status": tooth_status},
+        format="json",
+    )
+    assert response.status_code == 200
+    assert response.data["status"] == tooth_status
 
 
 @pytest.mark.django_db
