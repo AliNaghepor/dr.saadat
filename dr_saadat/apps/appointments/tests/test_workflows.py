@@ -81,7 +81,13 @@ def _patient(actor: Any, *, archived: bool = False) -> Patient:
 
 
 def _create(
-    client: APIClient, doctor: Doctor, patient: Patient, *, day: Any, start: str = "09:00:00"
+    client: APIClient,
+    doctor: Doctor,
+    patient: Patient,
+    *,
+    day: Any,
+    start: str = "09:00:00",
+    duration: int = 30,
 ) -> dict[str, Any]:
     response = client.post(
         "/api/v1/appointments/",
@@ -90,7 +96,7 @@ def _create(
             "doctor_id": str(doctor.pk),
             "appointment_date": day.isoformat(),
             "start_time": start,
-            "duration_minutes": 30,
+            "duration_minutes": duration,
             "reason": "Check-up",
         },
         format="json",
@@ -398,10 +404,10 @@ def test_upcoming_appointments_and_jalali_conversion_respect_local_midnight_boun
     patient = _patient(admin)
     local_day = timezone.localdate().replace(year=2026, month=3, day=21)
     just_before_midnight = _create(
-        client, doctor, patient, day=local_day, start="00:10:00"
+        client, doctor, patient, day=local_day, start="00:10:00", duration=1
     )
     just_after_midnight = _create(
-        client, doctor, patient, day=local_day, start="00:30:00"
+        client, doctor, patient, day=local_day, start="00:30:00", duration=1
     )
     local_tz = datetime_timezone(timedelta(hours=3, minutes=30))
     fixed_utc_now = datetime(2026, 3, 20, 20, 45, tzinfo=datetime_timezone.utc)
