@@ -16,7 +16,11 @@ from dr_saadat.apps.treatments.api.views import (
 )
 
 urlpatterns = [
-    path("sessions/", TreatmentSessionListCreateView.as_view(), name="treatment-session-list-create"),
+    path(
+        "sessions/",
+        TreatmentSessionListCreateView.as_view(),
+        name="treatment-session-list-create",
+    ),
     path(
         "sessions/<uuid:session_id>/",
         TreatmentSessionDetailView.as_view(),
