@@ -211,6 +211,7 @@ def update_appointment(
         "appointment_date": appointment.appointment_date.isoformat(),
         "start_time": appointment.start_time.isoformat(),
         "duration_minutes": appointment.duration_minutes,
+        "reason": appointment.reason,
         "status": appointment.status,
         "followup_status": appointment.followup_status,
     }
