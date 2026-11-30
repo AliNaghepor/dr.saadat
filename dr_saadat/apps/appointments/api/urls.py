@@ -16,9 +16,17 @@ from dr_saadat.apps.appointments.api.views import (
     AppointmentDetailView,
     AppointmentHistoryView,
     AppointmentListCreateView,
+    AppointmentPatientLinkView,
+    AppointmentRescheduleView,
+    PatientUpcomingAppointmentsView,
 )
 
 urlpatterns = [
+    path(
+        "patients/<uuid:patient_id>/upcoming/",
+        PatientUpcomingAppointmentsView.as_view(),
+        name="patient-upcoming-appointments",
+    ),
     path("calendar/convert/", CalendarDateConversionView.as_view(), name="calendar-convert"),
     path("calendar/month/", CalendarMonthView.as_view(), name="calendar-month"),
     path("calendar/packages/", CalendarPackageListImportView.as_view(), name="calendar-packages"),
@@ -48,6 +56,16 @@ urlpatterns = [
         "<uuid:appointment_id>/cancel/",
         AppointmentCancelView.as_view(),
         name="appointment-cancel",
+    ),
+    path(
+        "<uuid:appointment_id>/link-patient/",
+        AppointmentPatientLinkView.as_view(),
+        name="appointment-link-patient",
+    ),
+    path(
+        "<uuid:appointment_id>/reschedule/",
+        AppointmentRescheduleView.as_view(),
+        name="appointment-reschedule",
     ),
     path(
         "<uuid:appointment_id>/history/",
