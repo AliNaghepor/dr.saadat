@@ -120,7 +120,10 @@ class TreatmentSessionListCreateView(APIView):
         )
         return super().get_permissions()
 
-    @extend_schema(operation_id="treatments_list_sessions", responses=TreatmentSessionReadSerializer)
+    @extend_schema(
+        operation_id="treatments_list_sessions",
+        responses={200: TreatmentSessionReadSerializer(many=True)},
+    )
     def get(self, request: Request) -> Response:
         _require_patient_read(request)
         allowed = {"patient_id", "session_date", "status", "page", "page_size"}
@@ -193,7 +196,10 @@ class TreatmentSessionListCreateView(APIView):
             before_data=None,
             after_data=after,
         )
-        return Response(TreatmentSessionReadSerializer(session).data, status=status.HTTP_201_CREATED)
+        return Response(
+            TreatmentSessionReadSerializer(session).data,
+            status=status.HTTP_201_CREATED,
+        )
 
 
 class TreatmentSessionDetailView(APIView):
@@ -205,7 +211,10 @@ class TreatmentSessionDetailView(APIView):
         )
         return super().get_permissions()
 
-    @extend_schema(operation_id="treatments_retrieve_session", responses=TreatmentSessionReadSerializer)
+    @extend_schema(
+        operation_id="treatments_retrieve_session",
+        responses=TreatmentSessionReadSerializer,
+    )
     def get(self, request: Request, session_id: UUID) -> Response:
         _require_patient_read(request)
         session = _get_session(session_id, request.user)
