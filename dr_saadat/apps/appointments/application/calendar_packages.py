@@ -208,7 +208,7 @@ def _validate_days(
             if len(parts) != 3 or any(not part.isascii() or not part.isdigit() for part in parts):
                 raise ValueError
             jy, jm, jd = (int(part) for part in parts)
-            converted = JalaliDate.fromgregorian(date=gregorian)
+            converted = JalaliDate.to_jalali(gregorian)
         except (TypeError, ValueError) as exc:
             raise CalendarPackageError("Calendar day contains an invalid date.") from exc
         if (
