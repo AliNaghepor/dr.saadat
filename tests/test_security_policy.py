@@ -86,6 +86,8 @@ def test_api_does_not_enable_wildcard_or_implicit_cors() -> None:
         "https://clinic.example?query=1",
         "https://clinic.example#fragment",
         "https://clinic.example:99999",
+        "https://*.example.com",
+        "https://*",
         "http://insecure.example",
     ],
 )
