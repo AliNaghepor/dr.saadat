@@ -17,6 +17,9 @@ from rest_framework.views import APIView
 from dr_saadat.apps.core.api.pagination import BoundedPageNumberPagination
 from dr_saadat.apps.identity.api.management_serializers import (
     PasswordResetSerializer,
+    PermissionCatalogItemSerializer,
+    RoleAdminPageSerializer,
+    RoleAdminSerializer,
     RoleAssignmentSerializer,
     RoleCreateSerializer,
     RoleUpdateSerializer,
@@ -24,9 +27,6 @@ from dr_saadat.apps.identity.api.management_serializers import (
     UserAdminSerializer,
     UserCreateSerializer,
     UserUpdateSerializer,
-    RoleAdminPageSerializer,
-    RoleAdminSerializer,
-    PermissionCatalogItemSerializer,
 )
 from dr_saadat.apps.identity.models import IdentityProfile, PermissionCode, Role
 
