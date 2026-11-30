@@ -28,3 +28,11 @@ class AuditEventSerializer(serializers.ModelSerializer):
 
     def get_actor_username(self, obj: AuditEvent) -> str | None:
         return obj.actor.get_username() if obj.actor_id else None
+
+
+
+class AuditEventPageSerializer(serializers.Serializer):
+    count = serializers.IntegerField()
+    next = serializers.URLField(allow_null=True)
+    previous = serializers.URLField(allow_null=True)
+    results = AuditEventSerializer(many=True)

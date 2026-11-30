@@ -9,7 +9,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from dr_saadat.apps.audit.api.serializers import AuditEventSerializer
+from dr_saadat.apps.audit.api.serializers import AuditEventPageSerializer, AuditEventSerializer
 from dr_saadat.apps.audit.models import AuditEvent
 from dr_saadat.apps.core.api.pagination import BoundedPageNumberPagination
 
@@ -34,7 +34,7 @@ class AuditEventListView(APIView):
     @extend_schema(
         operation_id="audit_events_list",
         tags=["Audit"],
-        responses=AuditEventSerializer(many=True),
+        responses=AuditEventPageSerializer,
     )
     def get(self, request: Request) -> Response:
         allowed = {
