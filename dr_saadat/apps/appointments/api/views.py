@@ -16,6 +16,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from dr_saadat.apps.appointments.calendar import parse_jalali_date
 from dr_saadat.apps.appointments.api.serializers import (
     AppointmentCreateSerializer,
     AppointmentHistorySerializer,
@@ -80,6 +81,7 @@ class AppointmentListCreateView(APIView):
     def get(self, request: Request) -> Response:
         allowed = {
             "date",
+            "date_jalali",
             "doctor_id",
             "patient_id",
             "status",
@@ -93,6 +95,14 @@ class AppointmentListCreateView(APIView):
                 {"query": f"Unsupported parameters: {', '.join(sorted(unknown))}."}
             )
         queryset = _visible_appointments(request.user)
+        if "date" in request.query_params and "date_jalali" in request.query_params:
+            raise ValidationError({"date": "Provide date or date_jalali, not both."})
+        if "date_jalali" in request.query_params:
+            try:
+                appointment_date = parse_jalali_date(request.query_params["date_jalali"])
+            except ValueError as exc:
+                raise ValidationError({"date_jalali": str(exc)}) from exc
+            queryset = queryset.filter(appointment_date=appointment_date)
         if "date" in request.query_params:
             appointment_date = parse_date(request.query_params["date"])
             if appointment_date is None:

@@ -269,3 +269,74 @@ class AppointmentSchedulingPolicy(models.Model):
 
     def __str__(self) -> str:
         return "Appointment scheduling policy"
+
+
+class IranianCalendarPackage(models.Model):
+    """Validated, versioned annual calendar data from the official Iranian source."""
+
+    jalali_year = models.PositiveSmallIntegerField()
+    version = models.CharField(max_length=50)
+    source_name = models.CharField(max_length=160)
+    source_url = models.URLField(max_length=500)
+    published_at = models.DateTimeField(null=True, blank=True)
+    received_at = models.DateTimeField(auto_now_add=True)
+    validated_at = models.DateTimeField()
+    payload_sha256 = models.CharField(max_length=64)
+    day_count = models.PositiveSmallIntegerField()
+    occasion_count = models.PositiveSmallIntegerField(default=0)
+    validation_status = models.CharField(
+        max_length=16, choices=[("validated", "Validated")], default="validated"
+    )
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ("-jalali_year", "-received_at")
+        constraints = [
+            models.UniqueConstraint(
+                fields=("jalali_year", "version"), name="appt_calendar_year_version_uniq"
+            ),
+            models.UniqueConstraint(
+                fields=("jalali_year",),
+                condition=models.Q(is_active=True),
+                name="appt_calendar_active_year_uniq",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(jalali_year__gte=1206, jalali_year__lte=1498),
+                name="appt_calendar_year_range",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(day_count__gt=0), name="appt_calendar_day_count_positive"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"Iranian calendar {self.jalali_year} ({self.version})"
+
+
+class IranianCalendarDay(models.Model):
+    """One canonical Jalali/Gregorian day and its official occasions."""
+
+    package = models.ForeignKey(
+        IranianCalendarPackage, on_delete=models.PROTECT, related_name="days"
+    )
+    gregorian_date = models.DateField()
+    jalali_date = models.CharField(max_length=10)
+    is_official_holiday = models.BooleanField(default=False)
+    occasions = models.JSONField(default=list, blank=True)
+
+    class Meta:
+        ordering = ("gregorian_date",)
+        constraints = [
+            models.UniqueConstraint(
+                fields=("package", "gregorian_date"), name="appt_calendar_pkg_greg_date_uniq"
+            ),
+            models.UniqueConstraint(
+                fields=("package", "jalali_date"), name="appt_calendar_pkg_jal_date_uniq"
+            ),
+        ]
+        indexes = [
+            models.Index(fields=("package", "gregorian_date"), name="appt_cal_pkg_greg_idx"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.jalali_date} — {self.gregorian_date}"

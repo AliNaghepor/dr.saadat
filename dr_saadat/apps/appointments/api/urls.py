@@ -1,5 +1,9 @@
 from django.urls import path
 
+from dr_saadat.apps.appointments.api.calendar_views import (
+    IranianCalendarMonthView,
+    IranianCalendarPackageImportView,
+)
 from dr_saadat.apps.appointments.api.schedule_views import (
     AppointmentSchedulingPolicyView,
     DoctorScheduleExceptionDeleteView,
@@ -14,6 +18,12 @@ from dr_saadat.apps.appointments.api.views import (
 )
 
 urlpatterns = [
+    path("calendar/", IranianCalendarMonthView.as_view(), name="iranian-calendar-month"),
+    path(
+        "calendar/packages/",
+        IranianCalendarPackageImportView.as_view(),
+        name="iranian-calendar-package-import",
+    ),
     path(
         "scheduling-policy/",
         AppointmentSchedulingPolicyView.as_view(),
