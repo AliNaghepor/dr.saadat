@@ -9,7 +9,7 @@ User = get_user_model()
 
 
 @pytest.mark.django_db
-def test_organization_create_search_and_patient_assignment_history():
+def test_organization_create_search_and_patient_assignment_history() -> None:
     admin = User.objects.create_superuser(
         username="org-admin",
         password="Strong-test-password-123",
@@ -78,7 +78,7 @@ def test_organization_create_search_and_patient_assignment_history():
 
 
 @pytest.mark.django_db
-def test_organization_names_are_case_insensitively_unique():
+def test_organization_names_are_case_insensitively_unique() -> None:
     admin = User.objects.create_superuser(
         username="org-duplicate-admin",
         password="Strong-test-password-123",
@@ -101,7 +101,7 @@ def test_organization_names_are_case_insensitively_unique():
 
 
 @pytest.mark.django_db
-def test_inactive_organization_cannot_be_assigned_to_new_patient():
+def test_inactive_organization_cannot_be_assigned_to_new_patient() -> None:
     admin = User.objects.create_superuser(
         username="org-inactive-admin",
         password="Strong-test-password-123",
@@ -131,7 +131,7 @@ def test_inactive_organization_cannot_be_assigned_to_new_patient():
 
 
 @pytest.mark.django_db
-def test_organization_management_requires_explicit_permission():
+def test_organization_management_requires_explicit_permission() -> None:
     user = User.objects.create_user(
         username="org-no-permission",
         password="Strong-test-password-123",

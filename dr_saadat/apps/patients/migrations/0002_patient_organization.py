@@ -15,9 +15,7 @@ def migrate_legacy_organizations(apps: Any, schema_editor: Any) -> None:
         name = patient.organization_name.strip()
         if not name:
             continue
-        organization = (
-            organization_model.objects.using(database).filter(name__iexact=name).first()
-        )
+        organization = organization_model.objects.using(database).filter(name__iexact=name).first()
         if organization is None:
             organization = organization_model.objects.using(database).create(
                 name=name,

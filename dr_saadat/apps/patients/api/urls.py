@@ -5,9 +5,9 @@ from dr_saadat.apps.patients.api.views import (
     PatientDetailView,
     PatientListCreateView,
     PatientMedicalView,
-    PatientOrganizationHistoryView,
     PatientOptionDetailView,
     PatientOptionListCreateView,
+    PatientOrganizationHistoryView,
 )
 
 urlpatterns = [

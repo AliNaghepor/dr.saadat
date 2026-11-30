@@ -75,3 +75,6 @@ class PatientOrganizationHistory(models.Model):
             ),
         ]
         indexes = [models.Index(fields=("patient", "-assigned_at"), name="org_patient_hist_idx")]
+
+    def __str__(self) -> str:
+        return f"{self.patient_id} — {self.organization.name} ({self.assigned_at:%Y-%m-%d})"

@@ -1,9 +1,6 @@
 from django.urls import path
 
-from dr_saadat.apps.organizations.api.views import (
-    OrganizationDetailView,
-    OrganizationListCreateView,
-)
+from dr_saadat.apps.organizations.api.views import OrganizationDetailView, OrganizationListCreateView
 
 
 urlpatterns = [
