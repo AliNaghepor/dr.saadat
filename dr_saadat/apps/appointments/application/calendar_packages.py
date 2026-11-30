@@ -7,6 +7,7 @@ import io
 import json
 import re
 import zipfile
+import zlib
 from datetime import date, datetime
 from typing import Any
 from urllib.parse import urlsplit
@@ -69,7 +70,7 @@ def _read_archive(upload: Any) -> tuple[bytes, bytes, bytes]:
                 archive.read("days.json"),
                 archive.read("manifest.sig"),
             )
-    except (OSError, zipfile.BadZipFile, RuntimeError) as exc:
+    except (OSError, zipfile.BadZipFile, zipfile.LargeZipFile, RuntimeError, EOFError, zlib.error) as exc:
         raise CalendarPackageError("Uploaded calendar package is not a valid ZIP archive.") from exc
 
 
