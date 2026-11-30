@@ -210,7 +210,7 @@ class TreatmentItem(models.Model):
     )
     discount_reason = models.CharField(max_length=250, blank=True, default="")
     insurance_share = models.DecimalField(max_digits=14, decimal_places=2, default=0)
-    patient_share = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    patient_share = models.DecimalField(max_digits=14, decimal_places=2)
     status = models.CharField(
         max_length=20, choices=Status.choices, default=Status.PLANNED
     )

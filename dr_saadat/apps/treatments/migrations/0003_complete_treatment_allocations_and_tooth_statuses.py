@@ -44,6 +44,11 @@ class Migration(migrations.Migration):
             ),
         ),
         migrations.AlterField(
+            model_name="treatmentitem",
+            name="patient_share",
+            field=models.DecimalField(decimal_places=2, max_digits=14),
+        ),
+        migrations.AlterField(
             model_name="patienttoothstatus",
             name="status",
             field=models.CharField(
