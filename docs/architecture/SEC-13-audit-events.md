@@ -22,6 +22,10 @@ PostgreSQL rejects row updates and deletes through a database trigger. The API e
 - User-role assignment
 - Role creation and permission changes
 
+## Login throttling
+
+Login attempts are limited using HMAC-derived bucket identifiers, so raw usernames and source IP addresses are not stored. The account/IP bucket allows five failures in 15 minutes; the source-IP bucket allows 20 failures in 15 minutes. A locked bucket returns HTTP 429 with Retry-After for 15 minutes. A successful login clears both matching buckets.
+
 ## Remaining work
 
 Future module commands must call the shared audit writer inside the same transaction as the business mutation. Additional work includes audit coverage for patient/clinical/financial operations, retention and export policy, and security-event alerting.

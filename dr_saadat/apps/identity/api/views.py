@@ -14,6 +14,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from dr_saadat.apps.audit.application.record import record_event
 from dr_saadat.apps.identity.api.serializers import (
     AuthenticatedUserSerializer,
     CSRFTokenResponseSerializer,
@@ -21,7 +22,6 @@ from dr_saadat.apps.identity.api.serializers import (
     LoginResponseSerializer,
     PermissionsResponseSerializer,
 )
-from dr_saadat.apps.audit.application.record import record_event
 from dr_saadat.apps.identity.infrastructure.login_throttle import (
     clear_login_throttle,
     get_login_throttle_wait,
@@ -98,7 +98,7 @@ class LoginView(APIView):
         tags=["Identity"],
         summary="Sign in with a clinic username and password",
         request=LoginRequestSerializer,
-        responses={200: LoginResponseSerializer, 400: None, 401: None},
+        responses={200: LoginResponseSerializer, 400: None, 401: None, 429: None},
     )
     def post(self, request: Request) -> Response:
         SessionAuthentication().enforce_csrf(request)
