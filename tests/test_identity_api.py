@@ -183,7 +183,14 @@ def test_logout_requires_csrf_protection() -> None:
     user = User.objects.create_user(username="doctor", password="Strong-test-password-123")
     IdentityProfile.objects.create(user=user)
     client = APIClient(enforce_csrf_checks=True)
-    client.force_authenticate(user=user)
+    token = _csrf_token(client)
+    login_response = client.post(
+        "/api/v1/auth/login/",
+        {"username": "doctor", "password": "Strong-test-password-123"},
+        format="json",
+        HTTP_X_CSRFTOKEN=token,
+    )
+    assert login_response.status_code == 200
 
     response = client.post("/api/v1/auth/logout/", {}, format="json")
 
