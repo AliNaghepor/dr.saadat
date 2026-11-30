@@ -103,6 +103,7 @@ def _trusted_origins() -> list[str]:
             parsed.scheme not in {"http", "https"}
             or (not DEBUG and parsed.scheme != "https")
             or not parsed.hostname
+            or "*" in parsed.hostname
             or not parsed.netloc
             or parsed.path
             or "?" in origin
