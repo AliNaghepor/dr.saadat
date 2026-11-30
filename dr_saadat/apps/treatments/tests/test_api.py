@@ -1,7 +1,6 @@
 """Regression coverage for treatment sessions, dental notation, and tooth chart history."""
 
 from datetime import date, time
-from decimal import Decimal
 from typing import Any
 
 import pytest
@@ -48,7 +47,7 @@ def _limited_client(*permissions: str) -> APIClient:
         password="Strong-test-password-123",
     )
     profile = IdentityProfile.objects.create(user=user)
-    role = Role.objects.create(code=f"trm-role-{count}", name="Treatment test role")
+    role = Role.objects.create(code=f"trm_role_{count}", name="Treatment test role")
     role.permissions.set(PermissionCode.objects.filter(code__in=permissions))
     profile.roles.add(role)
     client = APIClient()
@@ -410,7 +409,7 @@ def test_discount_share_rules_and_tariff_snapshots_are_enforced() -> None:
 
     edited = client.patch(
         f"/api/v1/treatments/items/{valid.data['id']}/",
-        {"note": "Reviewed", "discount_amount": "150.00", "discount_reason": "Revised discount"},
+        {"note": "Reviewed", "discount_amount": "150.00", "discount_reason": "Revised discount", "patient_share": "450.00"},
         format="json",
     )
     assert edited.status_code == 200
