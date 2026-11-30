@@ -512,6 +512,10 @@ def test_doctor_weekly_schedule_requires_all_seven_days_and_has_manage_permissio
     assert reader.put(
         f"/api/v1/appointments/schedules/{doctor.pk}/", {"days": days}, format="json"
     ).status_code == 403
+    no_schedule_permission = _client_with_permissions("patients.read")
+    assert no_schedule_permission.get(
+        f"/api/v1/appointments/schedules/{doctor.pk}/"
+    ).status_code == 403
 
 
 @pytest.mark.django_db
@@ -644,3 +648,42 @@ def test_scheduling_policy_controls_default_duration_and_closed_day_override() -
     assert created.status_code == 201
     assert created.data["duration_minutes"] == 45
     assert AppointmentSchedulingPolicy.objects.get(pk=1).default_duration_minutes == 45
+
+
+@pytest.mark.django_db
+def test_outside_hours_policy_does_not_allow_booking_during_breaks() -> None:
+    admin = User.objects.create_superuser(
+        username="outside-hours-policy-admin", password="Strong-test-password-123"
+    )
+    doctor, first_patient, second_patient = (
+        _doctor(admin),
+        _patient(admin),
+        _patient(admin),
+    )
+    DoctorWeeklySchedule.objects.filter(doctor_id=doctor.pk, weekday=4).update(
+        start_time="08:00",
+        end_time="17:00",
+        break_start="12:00",
+        break_end="13:00",
+    )
+    client = APIClient()
+    client.force_authenticate(user=admin)
+    policy = client.patch(
+        "/api/v1/appointments/scheduling-policy/",
+        {"allow_outside_working_hours": True},
+        format="json",
+    )
+    assert policy.status_code == 200
+
+    outside = client.post(
+        "/api/v1/appointments/",
+        _payload(doctor, first_patient, start_time="07:30:00"),
+        format="json",
+    )
+    during_break = client.post(
+        "/api/v1/appointments/",
+        _payload(doctor, second_patient, start_time="12:00:00"),
+        format="json",
+    )
+    assert outside.status_code == 201
+    assert during_break.status_code == 409
