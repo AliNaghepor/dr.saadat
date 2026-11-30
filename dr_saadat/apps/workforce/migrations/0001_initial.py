@@ -59,8 +59,6 @@ class Migration(migrations.Migration):
         ),
         migrations.AddIndex(
             model_name="doctor",
-            index=models.Index(
-                fields=["is_active", "last_name"], name="workforce_doc_active_idx"
-            ),
+            index=models.Index(fields=["is_active", "last_name"], name="workforce_doc_active_idx"),
         ),
     ]

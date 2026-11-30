@@ -54,9 +54,7 @@ def test_doctor_profile_create_search_and_update() -> None:
     assert search.status_code == 200
     assert [item["id"] for item in search.data["results"]] == [doctor_id]
 
-    updated = client.patch(
-        f"/api/v1/doctors/{doctor_id}/", {"phone": "09120000000"}, format="json"
-    )
+    updated = client.patch(f"/api/v1/doctors/{doctor_id}/", {"phone": "09120000000"}, format="json")
     assert updated.status_code == 200
     assert updated.data["phone"] == "09120000000"
 
@@ -70,9 +68,12 @@ def test_doctor_license_number_is_unique() -> None:
     client.force_authenticate(user=admin)
     payload = {"first_name": "Ali", "last_name": "Rezaei", "license_number": "LIC-77"}
     assert client.post("/api/v1/doctors/", payload, format="json").status_code == 201
-    assert client.post(
-        "/api/v1/doctors/", {**payload, "first_name": "Sara"}, format="json"
-    ).status_code == 400
+    assert (
+        client.post(
+            "/api/v1/doctors/", {**payload, "first_name": "Sara"}, format="json"
+        ).status_code
+        == 400
+    )
     assert Doctor.objects.count() == 1
 
 
@@ -106,9 +107,12 @@ def test_primary_doctor_assignment_preserves_effective_dated_history() -> None:
     assert patient_response.status_code == 201
     patient = Patient.objects.get(pk=patient_response.data["id"])
     assert patient.primary_doctor_id == UUID(first.data["id"])
-    assert PatientDoctorHistory.objects.filter(
-        patient=patient, doctor_id=first.data["id"], ended_at__isnull=True
-    ).count() == 1
+    assert (
+        PatientDoctorHistory.objects.filter(
+            patient=patient, doctor_id=first.data["id"], ended_at__isnull=True
+        ).count()
+        == 1
+    )
 
     changed = client.patch(
         f"/api/v1/patients/{patient.pk}/",
@@ -131,7 +135,10 @@ def test_primary_doctor_assignment_preserves_effective_dated_history() -> None:
     )
     assert cleared.status_code == 200
     assert cleared.data["primary_doctor_id"] is None
-    assert PatientDoctorHistory.objects.filter(patient=patient, ended_at__isnull=True).count() == 0
+    assert (
+        PatientDoctorHistory.objects.filter(patient=patient, ended_at__isnull=True).count()
+        == 0
+    )
 
 
 @pytest.mark.django_db
@@ -215,11 +222,14 @@ def test_doctor_directory_requires_doctors_read_permission() -> None:
 
     reader = _client_with_permissions("doctors.read")
     assert reader.get("/api/v1/doctors/").status_code == 200
-    assert reader.post(
-        "/api/v1/doctors/",
-        {"first_name": "Read", "last_name": "Only"},
-        format="json",
-    ).status_code == 403
+    assert (
+        reader.post(
+            "/api/v1/doctors/",
+            {"first_name": "Read", "last_name": "Only"},
+            format="json",
+        ).status_code
+        == 403
+    )
 
 
 @pytest.mark.django_db

@@ -27,15 +27,11 @@ class DoctorSerializer(serializers.ModelSerializer):
 
     def validate_license_number(self, value: str) -> str:
         value = value.strip()
-        duplicates = (
-            Doctor.objects.filter(license_number=value) if value else Doctor.objects.none()
-        )
+        duplicates = Doctor.objects.filter(license_number=value) if value else Doctor.objects.none()
         if self.instance is not None:
             duplicates = duplicates.exclude(pk=self.instance.pk)
         if duplicates.exists():
-            raise serializers.ValidationError(
-                "This professional license number is already in use."
-            )
+            raise serializers.ValidationError("This professional license number is already in use.")
         return value
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
