@@ -236,20 +236,26 @@ def test_appointment_can_be_reassigned_to_another_active_doctor() -> None:
     day = timezone.localdate() + timedelta(days=16)
     created = _create(client, doctor, patient, day=day)
 
-    response = client.patch(
-        f"/api/v1/appointments/{created['id']}/",
-        {"doctor_id": str(new_doctor.pk)},
+    response = client.post(
+        f"/api/v1/appointments/{created['id']}/reschedule/",
+        {
+            "appointment_date": (day + timedelta(days=1)).isoformat(),
+            "start_time": "10:00:00",
+            "doctor_id": str(new_doctor.pk),
+        },
         format="json",
     )
 
-    assert response.status_code == 200, response.data
-    appointment = Appointment.objects.get(pk=created["id"])
-    assert appointment.doctor_id == new_doctor.pk
-    event = AuditEvent.objects.get(action="appointments.updated", object_id=str(appointment.pk))
+    assert response.status_code == 201, response.data
+    original = Appointment.objects.get(pk=created["id"])
+    replacement = Appointment.objects.get(pk=response.data["replacement"]["id"])
+    assert original.status == Appointment.Status.RESCHEDULED
+    assert replacement.doctor_id == new_doctor.pk
+    event = AuditEvent.objects.get(action="appointments.rescheduled", object_id=str(original.pk))
     before = event.before_data if isinstance(event.before_data, dict) else {}
     after = event.after_data if isinstance(event.after_data, dict) else {}
     assert before["doctor_id"] == str(doctor.pk)
-    assert after["doctor_id"] == str(new_doctor.pk)
+    assert after["replacement_doctor_id"] == str(new_doctor.pk)
 
 
 @pytest.mark.django_db
