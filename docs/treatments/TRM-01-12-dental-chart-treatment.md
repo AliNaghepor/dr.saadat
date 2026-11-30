@@ -1,0 +1,59 @@
+# TRM-01/12 — Dental chart and treatment records
+
+## Scope
+
+This bounded context implements the clinical dental chart and treatment record workflow. It does not create invoices, payment ledger entries, insurance claims, or tariff administration. Tariff and insurance identifiers are external UUID references until those bounded contexts are implemented.
+
+## Tooth catalog and notation
+
+- The catalog is seeded with all 52 permanent and deciduous teeth.
+- FDI is the canonical stored identifier. The API never changes stored tooth identity when a user changes display preference.
+- Palmer notation is derived from the FDI quadrant and position. Deciduous teeth use A–E; permanent teeth use 1–8.
+- Each user can store an independent FDI/Palmer display preference. The default is FDI.
+- Tooth names and quadrant metadata are returned with both notations.
+
+## Patient tooth chart
+
+- Each patient's tooth status is a separate clinical record keyed by patient UUID and catalog tooth.
+- Status options include healthy, caries, restored, crowned, root-canal-treated, missing, extracted, implant, fractured, and under observation.
+- A tooth without a recorded clinical status is returned as `unrecorded`; no false clinical state is inserted.
+- Registering a treatment item does not automatically alter the patient's tooth status.
+- Status changes create append-only history with old/new values, actor, timestamp, date, and note.
+- Archived patient charts are read-only and require the archive permission.
+
+## Treatment sessions and items
+
+- A treatment session belongs to one active patient, can reference a matching appointment, and receives a sequential `TR-000001`-style number under a database row lock.
+- A session can contain multiple treatment items. An item can cover multiple teeth and multiple surfaces per tooth.
+- FDI remains canonical in the database; item responses include both FDI and Palmer identifiers.
+- Surface validation distinguishes anterior/posterior and upper/lower anatomy: incisal/occlusal, facial/buccal, and palatal/lingual are not interchangeable.
+- Treatment items store immutable name/code/price snapshots, optional tariff UUID, optional insurance alternative UUID and snapshot, doctor, optional active assistant user, discount amount/reason, and patient/insurance shares.
+- Manual treatment is represented by a null tariff UUID with the same required name and price snapshots.
+- Price and tariff snapshots cannot be changed through the item update API. A correction should be represented by a new item, not by rewriting the original snapshot or tooth links.
+- Discount cannot exceed the snapshot price and requires a reason. Patient and insurance shares cannot exceed the net price.
+- Treatment item and session status changes are validated as state transitions. Completion requires the separate `treatments.approve` permission and all items to be closed.
+- There are no hard-delete endpoints for sessions, items, tooth links, or clinical tooth status.
+
+## History, permissions, and boundaries
+
+- Session, item, and patient-tooth-status changes retain before/after snapshots, actor, and timestamp.
+- Dedicated permissions are used for treatment read/create/update/approval, treatment history, and tooth-chart read/manage. Patient data access also requires `patients.read`.
+- Archived patients are hidden from ordinary treatment queries; users with `patients.archive` can read archived treatment history, but cannot create or modify clinical records for archived patients.
+- Patient, doctor, assistant, appointment, tariff, and insurance references are validated through their owning bounded-context contracts or stored as scalar identifiers. No cross-module ORM foreign keys were added.
+
+## API
+
+- `GET /api/v1/treatments/teeth/`
+- `GET/PUT /api/v1/treatments/preferences/dental-notation/`
+- `GET/POST /api/v1/treatments/sessions/`
+- `GET/PATCH /api/v1/treatments/sessions/{session_id}/`
+- `GET/POST /api/v1/treatments/sessions/{session_id}/items/`
+- `PATCH /api/v1/treatments/items/{item_id}/`
+- `GET /api/v1/treatments/sessions/{session_id}/history/`
+- `GET /api/v1/treatments/patients/{patient_id}/tooth-chart/`
+- `PATCH /api/v1/treatments/patients/{patient_id}/teeth/{fdi_code}/status/`
+- `GET /api/v1/treatments/patients/{patient_id}/teeth/{fdi_code}/history/`
+
+## Verification status
+
+Implementation and regression tests are on branch `feature/TRM-01-12-dental-chart-treatment`. Local Ruff, mypy, Django checks, migration-drift checks, and pytest are pending. The migration file is committed to the branch but has not been executed against any database.
