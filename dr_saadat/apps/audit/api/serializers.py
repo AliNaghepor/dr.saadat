@@ -27,8 +27,7 @@ class AuditEventSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
     def get_actor_username(self, obj: AuditEvent) -> str | None:
-        return obj.actor.get_username() if obj.actor_id else None
-
+        return obj.actor.get_username() if obj.actor is not None else None
 
 
 class AuditEventPageSerializer(serializers.Serializer):
