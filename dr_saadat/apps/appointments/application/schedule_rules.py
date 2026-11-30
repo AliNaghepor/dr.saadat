@@ -4,8 +4,13 @@ from datetime import datetime, timedelta
 from typing import Any
 from uuid import UUID
 
+from persiantools.jdatetime import JalaliDate
+
+from dr_saadat.apps.appointments.application.calendar_locks import lock_calendar_year
 from dr_saadat.apps.appointments.models import (
     AppointmentSchedulingPolicy,
+    CalendarDay,
+    CalendarPackage,
     DoctorScheduleException,
     DoctorWeeklySchedule,
 )
@@ -29,6 +34,26 @@ def assert_within_doctor_schedule(
     exception = DoctorScheduleException.objects.filter(
         doctor_id=doctor_id, exception_date=appointment_date
     ).first()
+    jalali_year = JalaliDate.to_jalali(appointment_date).year
+    lock_calendar_year(jalali_year)
+    calendar_package = (
+        CalendarPackage.objects.select_for_update()
+        .filter(calendar_year=jalali_year, is_active=True)
+        .first()
+    )
+    is_official_holiday = bool(
+        calendar_package
+        and CalendarDay.objects.filter(
+            calendar_package=calendar_package,
+            date=appointment_date,
+            is_official_holiday=True,
+        ).exists()
+    )
+    if is_official_holiday and exception is None:
+        if allow_closed_day:
+            return
+        raise AppointmentScheduleConflict("The selected date is an official holiday.")
+
     if exception is not None:
         is_working = exception.is_working
         start = exception.start_time

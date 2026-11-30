@@ -52,14 +52,12 @@ class AppointmentCreateSerializer(StrictSerializer):
 
 
 class AppointmentUpdateSerializer(StrictSerializer):
-    appointment_date = serializers.DateField(required=False)
-    start_time = serializers.TimeField(required=False)
-    duration_minutes = serializers.IntegerField(min_value=1, max_value=480, required=False)
     reason = serializers.CharField(required=False, allow_blank=True)
     status = serializers.ChoiceField(choices=Appointment.Status.choices, required=False)
     followup_status = serializers.ChoiceField(
         choices=Appointment.FollowupStatus.choices, required=False
     )
+    followup_note = serializers.CharField(required=False, allow_blank=True, max_length=250)
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         if not attrs:
@@ -71,8 +69,23 @@ class AppointmentUpdateSerializer(StrictSerializer):
         return attrs
 
 
+class AppointmentRescheduleSerializer(StrictSerializer):
+    appointment_date = serializers.DateField()
+    start_time = serializers.TimeField()
+    doctor_id = serializers.UUIDField(required=False)
+    duration_minutes = serializers.IntegerField(min_value=1, max_value=480, required=False)
+    reason = serializers.CharField(required=False, allow_blank=True, max_length=2000)
+    note = serializers.CharField(required=False, allow_blank=True, max_length=250)
+
+
+class AppointmentPatientLinkSerializer(StrictSerializer):
+    patient_id = serializers.UUIDField()
+    note = serializers.CharField(required=False, allow_blank=True, max_length=250)
+
+
 class AppointmentReadSerializer(serializers.ModelSerializer):
     doctor = serializers.SerializerMethodField()
+    rescheduled_to_id = serializers.UUIDField(read_only=True, allow_null=True)
     created_by_id = serializers.IntegerField(read_only=True)
     updated_by_id = serializers.IntegerField(read_only=True)
 
@@ -91,6 +104,7 @@ class AppointmentReadSerializer(serializers.ModelSerializer):
             "reason",
             "status",
             "followup_status",
+            "rescheduled_to_id",
             "created_by_id",
             "updated_by_id",
             "created_at",
@@ -116,6 +130,7 @@ class AppointmentHistorySerializer(serializers.ModelSerializer):
             "changed_by_id",
             "changed_at",
             "note",
+            "temporary_patient_snapshot",
         ]
         read_only_fields = fields
 

@@ -12,6 +12,8 @@ dependencies = [
   "djangorestframework==3.18.3",
   "psycopg[binary,pool]==3.3.9",
   "drf-spectacular==0.30.0",
+  "persiantools==6.2.0",
+  "cryptography==50.0.2",
 ]
 
 [project.optional-dependencies]
