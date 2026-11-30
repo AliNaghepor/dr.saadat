@@ -1,5 +1,6 @@
 import pytest
 from django.contrib.auth import get_user_model
+from dr_saadat.apps.audit.models import AuditEvent
 from dr_saadat.apps.identity.models import IdentityProfile, LoginThrottle
 from rest_framework.test import APIClient
 
@@ -23,6 +24,7 @@ def test_login_is_throttled_after_five_failed_attempts_from_same_source() -> Non
         assert response.status_code == 401
 
     assert LoginThrottle.objects.filter(bucket_type="account_ip", failed_attempts=5).exists()
+    assert AuditEvent.objects.filter(action="identity.login.throttled").count() == 1
 
     blocked = client.post(
         "/api/v1/auth/login/",
@@ -31,6 +33,7 @@ def test_login_is_throttled_after_five_failed_attempts_from_same_source() -> Non
         HTTP_X_CSRFTOKEN=csrf,
     )
     assert blocked.status_code == 429
+    assert AuditEvent.objects.filter(action="identity.login.throttled").count() == 1
 
 
 @pytest.mark.django_db
