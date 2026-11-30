@@ -37,6 +37,10 @@ def assert_within_doctor_schedule(
     calendar_package = CalendarPackage.objects.select_for_update().filter(
         calendar_year=jalali_year, is_active=True
     ).first()
+    if calendar_package is None:
+        calendar_package = CalendarPackage.objects.filter(
+            calendar_year=jalali_year, is_active=True
+        ).first()
     is_official_holiday = bool(
         calendar_package
         and CalendarDay.objects.filter(
