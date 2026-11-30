@@ -37,6 +37,7 @@ from dr_saadat.apps.patients.api.serializers import (
 )
 from dr_saadat.apps.patients.application.patient_numbers import create_patient
 from dr_saadat.apps.patients.application.primary_doctor import (
+    PrimaryDoctorUnavailable,
     get_primary_doctor_history,
     synchronize_primary_doctor,
 )
@@ -138,6 +139,10 @@ class PatientListCreateView(APIView):
                     },
                     request=request._request,
                 )
+        except PrimaryDoctorUnavailable as exc:
+            raise ValidationError(
+                {"primary_doctor_id": "The selected doctor is no longer active."}
+            ) from exc
         except IntegrityError as exc:
             raise Conflict("The patient identity or generated file number already exists.") from exc
         return Response(
@@ -213,6 +218,10 @@ class PatientDetailView(APIView):
                         },
                         request=request._request,
                     )
+        except PrimaryDoctorUnavailable as exc:
+            raise ValidationError(
+                {"primary_doctor_id": "The selected doctor is no longer active."}
+            ) from exc
         except IntegrityError as exc:
             raise Conflict("The patient identity already exists.") from exc
         return Response(PatientReadSerializer(patient).data)

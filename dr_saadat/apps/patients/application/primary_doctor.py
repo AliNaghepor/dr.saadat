@@ -7,7 +7,15 @@ from django.db import transaction
 from django.utils import timezone
 
 from dr_saadat.apps.patients.models import PatientDoctorHistory
-from dr_saadat.apps.workforce.application.doctors import get_doctor_summaries
+from dr_saadat.apps.workforce.application.doctors import (
+    get_doctor_summaries,
+    lock_active_doctor,
+)
+
+
+class PrimaryDoctorUnavailable(Exception):
+    """Raised when a doctor became inactive before an assignment committed."""
+
 
 
 @transaction.atomic
@@ -18,6 +26,8 @@ def synchronize_primary_doctor(
     current_id = patient.primary_doctor_id
     if current_id == previous_doctor_id:
         return
+    if current_id is not None and not lock_active_doctor(current_id):
+        raise PrimaryDoctorUnavailable
     now = timezone.now()
     PatientDoctorHistory.objects.filter(
         patient_id=patient.pk, ended_at__isnull=True
