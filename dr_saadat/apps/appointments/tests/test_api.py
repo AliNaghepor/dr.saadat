@@ -276,9 +276,12 @@ def test_patient_duplicate_same_time_is_rejected_even_for_another_doctor() -> No
     patient = _patient(admin)
     client = APIClient()
     client.force_authenticate(user=admin)
-    assert client.post(
-        "/api/v1/appointments/", _payload(first_doctor, patient), format="json"
-    ).status_code == 201
+    assert (
+        client.post(
+            "/api/v1/appointments/", _payload(first_doctor, patient), format="json"
+        ).status_code
+        == 201
+    )
     duplicate = client.post(
         "/api/v1/appointments/", _payload(second_doctor, patient), format="json"
     )
