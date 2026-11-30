@@ -2,6 +2,7 @@
 
 import pytest
 from django.contrib.auth import get_user_model
+from django.db import close_old_connections
 from rest_framework.test import APIClient
 
 from dr_saadat.apps.appointments.models import Appointment, AppointmentHistory
@@ -302,3 +303,22 @@ def test_appointment_permissions_are_explicit():
 
     no_permissions = _client_with_permissions("patients.read")
     assert no_permissions.get("/api/v1/appointments/").status_code == 403
+
+
+
+@pytest.mark.django_db
+def test_appointment_cannot_extend_into_the_next_day():
+    admin = User.objects.create_superuser(
+        username="appointment-midnight-admin",
+        password="Strong-test-password-123",
+    )
+    doctor, patient = _doctor(admin), _patient(admin)
+    client = APIClient()
+    client.force_authenticate(user=admin)
+    response = client.post(
+        "/api/v1/appointments/",
+        _payload(doctor, patient, start_time="23:45:00", duration_minutes=30),
+        format="json",
+    )
+    assert response.status_code == 409
+    assert Appointment.objects.count() == 0

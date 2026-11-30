@@ -1,18 +1,19 @@
 import uuid
+from typing import Any
 
 import django.db.models.deletion
 from django.conf import settings
 from django.db import migrations, models
 
 
-def create_sequence(apps, schema_editor):
+def create_sequence(apps: Any, schema_editor: Any) -> None:
     sequence_model = apps.get_model("appointments", "AppointmentNumberSequence")
     sequence_model.objects.using(schema_editor.connection.alias).get_or_create(
         pk=1, defaults={"next_value": 1}
     )
 
 
-def remove_sequence(apps, schema_editor):
+def remove_sequence(apps: Any, schema_editor: Any) -> None:
     sequence_model = apps.get_model("appointments", "AppointmentNumberSequence")
     sequence_model.objects.using(schema_editor.connection.alias).filter(pk=1).delete()
 
