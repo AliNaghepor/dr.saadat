@@ -107,7 +107,9 @@ class LoginView(APIView):
             raise AuthenticationFailed("Invalid username or password.")
 
         login(request._request, user)
-        return Response({"user": _user_payload(user)})
+        return Response(
+            {"user": _user_payload(user), "csrf_token": get_token(request._request)}
+        )
 
 
 class LogoutView(APIView):
