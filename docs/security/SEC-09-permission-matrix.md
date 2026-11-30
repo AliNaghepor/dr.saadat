@@ -49,3 +49,12 @@ Status: in progress. This matrix covers the API surface currently implemented on
 - Existing module tests cover selected positive and negative grants, clinical-data confidentiality, role delegation ceilings, audit restrictions, and doctor/organization management.
 - `tests/test_permission_matrix.py` adds a deny-by-default regression for every currently implemented protected route and supported method, proving an authenticated account with no clinic permissions receives 403 before object lookup.
 - This is a view-level matrix. Positive grant coverage, per-field clinical privacy, URL/body object-ID substitution, and intra-clinic record scope remain explicit follow-up checks; they are not silently considered complete.
+
+
+## Finding SEC-09-A — role reactivation privilege escalation
+
+The audit found that `RoleDetailView.patch` enforced the delegation ceiling only when `permission_ids` was supplied. A role manager who did not hold a role's permissions could therefore reactivate an inactive role and restore those permissions to every user assigned to it.
+
+The fix now evaluates the role's resulting active state and effective permission set before saving. Reactivating an inactive role requires the actor to hold every permission that would become effective, just like explicitly replacing the permission set. A regression test verifies the request is rejected and the role remains inactive.
+
+Status: fix implemented on `security/SEC-09-permission-matrix`; local verification pending.
