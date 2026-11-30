@@ -69,9 +69,6 @@ class TreatmentItemCreateSerializer(StrictSerializer):
     patient_share = serializers.DecimalField(
         max_digits=14, decimal_places=2, min_value=Decimal("0"), required=False
     )
-    status = serializers.ChoiceField(
-        choices=TreatmentItem.Status.choices, required=False
-    )
     note = serializers.CharField(required=False, allow_blank=True, max_length=4000)
     tooth_links = TreatmentToothLinkInputSerializer(many=True, required=False)
 
