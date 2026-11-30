@@ -55,3 +55,9 @@ DATABASES = {
         base_database_config=_BASE_DATABASES["default"],
     )
 }
+
+
+# HTTP-only test server: production HTTPS enforcement is covered with explicit
+# SecurityMiddleware tests in tests/test_security_policy.py.
+SECURE_SSL_REDIRECT = False
+SECURE_HSTS_SECONDS = 0
