@@ -59,7 +59,7 @@ class CalendarPermissionView(APIView):
     def get_permissions(self) -> Sequence[Any]:
         self.required_permission = (
             "appointments.calendar.read"
-            if self.request.method in {"GET", "HEAD"}
+            if self.request.method in {"GET", "HEAD", "OPTIONS"}
             else "appointments.calendar.manage"
         )
         return super().get_permissions()
