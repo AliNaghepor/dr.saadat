@@ -110,11 +110,10 @@ class PatientDetailView(APIView):
     permission_classes = [IsAuthenticated, HasPatientPermissions]
 
     def get_permissions(self) -> list[BasePermission]:
-        self.required_permissions = (
-            ("patients.read",)
-            if self.request.method in {"GET", "HEAD"}
-            else ("patients.update", "patients.read"),
-        )
+        if self.request.method in {"GET", "HEAD"}:
+            self.required_permissions = ("patients.read",)
+        else:
+            self.required_permissions = ("patients.update", "patients.read")
         return super().get_permissions()
 
     def get(self, request: Request, patient_id: UUID) -> Response:
