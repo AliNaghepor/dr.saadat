@@ -109,6 +109,12 @@ class DoctorScheduleExceptionSerializer(ScheduleIntervalSerializer):
             raise serializers.ValidationError(
                 {"exception_date": "Provide exception_date or exception_date_jalali."}
             )
+        try:
+            format_jalali_date(attrs["exception_date"])
+        except ValueError as exc:
+            raise serializers.ValidationError(
+                {"exception_date": "Date is outside the supported calendar range."}
+            ) from exc
         return super().validate(attrs)
 
 

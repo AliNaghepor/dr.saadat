@@ -31,6 +31,13 @@ def _normalize_appointment_date(attrs: dict[str, Any], *, required: bool) -> Non
         raise serializers.ValidationError(
             {"appointment_date": "Provide appointment_date or appointment_date_jalali."}
         )
+    if "appointment_date" in attrs:
+        try:
+            format_jalali_date(attrs["appointment_date"])
+        except ValueError as exc:
+            raise serializers.ValidationError(
+                {"appointment_date": "Date is outside the supported calendar range."}
+            ) from exc
 
 
 class TemporaryPatientInfoSerializer(StrictSerializer):

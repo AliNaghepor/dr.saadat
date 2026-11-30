@@ -72,8 +72,13 @@ def _validated_package(
     if isinstance(schema_version, bool) or schema_version != 1:
         raise CalendarPackageError("Unsupported calendar package schema version.")
     sequence = payload["release_sequence"]
-    if isinstance(sequence, bool) or not isinstance(sequence, int) or sequence < 1:
-        raise CalendarPackageError("release_sequence must be a positive integer.")
+    if (
+        isinstance(sequence, bool)
+        or not isinstance(sequence, int)
+        or sequence < 1
+        or sequence > 9_223_372_036_854_775_807
+    ):
+        raise CalendarPackageError("release_sequence must be a positive 64-bit integer.")
     version = payload["version"]
     if not isinstance(version, str) or not re.fullmatch(
         r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", version
@@ -92,6 +97,7 @@ def _validated_package(
         raise CalendarPackageError("source_url is required.")
     try:
         parsed_url = urlsplit(source_url)
+        port = parsed_url.port
     except ValueError as exc:
         raise CalendarPackageError("source_url is malformed.") from exc
     if (
@@ -99,6 +105,9 @@ def _validated_package(
         or not parsed_url.hostname
         or parsed_url.username is not None
         or parsed_url.password is not None
+        or parsed_url.query
+        or parsed_url.fragment
+        or (port is not None and not 1 <= port <= 65535)
     ):
         raise CalendarPackageError("source_url must be an HTTPS URL without credentials.")
 
