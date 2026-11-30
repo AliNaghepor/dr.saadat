@@ -95,9 +95,9 @@ def _trusted_origins() -> list[str]:
         if (
             parsed.scheme not in {"http", "https"}
             or not parsed.netloc
-            or parsed.path not in {"", "/"}
-            or parsed.query
-            or parsed.fragment
+            or parsed.path != ""
+            or "?" in origin
+            or "#" in origin
             or parsed.username is not None
             or parsed.password is not None
             or any(character.isspace() for character in origin)
@@ -242,6 +242,12 @@ SECURE_HSTS_SECONDS = _positive_int(
 )
 SECURE_HSTS_INCLUDE_SUBDOMAINS = _boolean("DJANGO_SECURE_HSTS_INCLUDE_SUBDOMAINS", False)
 SECURE_HSTS_PRELOAD = _boolean("DJANGO_SECURE_HSTS_PRELOAD", False)
+if SECURE_HSTS_PRELOAD and (
+    not SECURE_HSTS_INCLUDE_SUBDOMAINS or SECURE_HSTS_SECONDS < 31_536_000
+):
+    raise ImproperlyConfigured(
+        "HSTS preload requires include-subdomains and a max-age of at least one year."
+    )
 SECURE_CONTENT_TYPE_NOSNIFF = True
 SECURE_REFERRER_POLICY = "same-origin"
 
