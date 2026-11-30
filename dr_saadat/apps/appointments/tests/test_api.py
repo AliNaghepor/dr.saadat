@@ -378,9 +378,9 @@ def test_moving_appointment_into_an_occupied_slot_is_rejected() -> None:
     )
     assert first.status_code == second.status_code == 201
 
-    moved = client.patch(
-        f"/api/v1/appointments/{second.data['id']}/",
-        {"start_time": "09:15:00"},
+    moved = client.post(
+        f"/api/v1/appointments/{second.data['id']}/reschedule/",
+        {"appointment_date": "2027-01-15", "start_time": "09:15:00"},
         format="json",
     )
     assert moved.status_code == 409
