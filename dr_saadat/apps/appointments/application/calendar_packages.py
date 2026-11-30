@@ -248,7 +248,9 @@ def _validate_days(
 
 
 @transaction.atomic
-def install_calendar_package(\n    *, upload: Any, actor: Any\n) -> tuple[CalendarPackage, dict[str, Any] | None]:
+def install_calendar_package(
+    *, upload: Any, actor: Any
+) -> tuple[CalendarPackage, dict[str, Any] | None]:
     manifest_bytes, days_bytes, signature = _read_archive(upload)
     manifest = _json_object(manifest_bytes, "manifest.json")
     year, version, source_url, published_at = _validate_manifest(manifest, days_bytes)
