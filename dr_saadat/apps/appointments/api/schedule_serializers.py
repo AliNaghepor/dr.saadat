@@ -63,6 +63,8 @@ class DoctorWeeklyScheduleReplaceSerializer(StrictSerializer):
 
 
 class DoctorWeeklyScheduleReadSerializer(serializers.ModelSerializer):
+    updated_by_id = serializers.IntegerField(read_only=True)
+
     class Meta:
         model = DoctorWeeklySchedule
         fields = [
@@ -79,6 +81,9 @@ class DoctorScheduleExceptionSerializer(ScheduleIntervalSerializer):
 
 
 class DoctorScheduleExceptionReadSerializer(serializers.ModelSerializer):
+    created_by_id = serializers.IntegerField(read_only=True)
+    updated_by_id = serializers.IntegerField(read_only=True)
+
     class Meta:
         model = DoctorScheduleException
         fields = [
@@ -101,6 +106,8 @@ class AppointmentSchedulingPolicySerializer(StrictSerializer):
 
 
 class AppointmentSchedulingPolicyReadSerializer(serializers.ModelSerializer):
+    updated_by_id = serializers.IntegerField(read_only=True)
+
     class Meta:
         model = AppointmentSchedulingPolicy
         fields = [
