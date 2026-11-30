@@ -13,6 +13,9 @@ from dr_saadat.apps.appointments.models import (
     Appointment,
     AppointmentHistory,
     AppointmentNumberSequence,
+    AppointmentSchedulingPolicy,
+    DoctorScheduleException,
+    DoctorWeeklySchedule,
 )
 from dr_saadat.apps.audit.models import AuditEvent
 from dr_saadat.apps.identity.models import IdentityProfile, PermissionCode, Role
@@ -39,13 +42,27 @@ def _client_with_permissions(*codes: str) -> APIClient:
 
 
 def _doctor(actor: Any, *, active: bool = True) -> Doctor:
-    return Doctor.objects.create(
+    doctor = Doctor.objects.create(
         first_name="Sara",
         last_name=f"Doctor{Doctor.objects.count()}",
         is_active=active,
         created_by=actor,
         updated_by=actor,
     )
+    DoctorWeeklySchedule.objects.bulk_create(
+        [
+            DoctorWeeklySchedule(
+                doctor_id=doctor.pk,
+                weekday=weekday,
+                is_working=True,
+                start_time="00:00",
+                end_time="23:59",
+                updated_by=actor,
+            )
+            for weekday in range(7)
+        ]
+    )
+    return doctor
 
 
 def _patient(actor: Any, *, archived: bool = False) -> Patient:
@@ -451,3 +468,172 @@ def test_appointment_number_sequence_is_recreated_when_missing() -> None:
 
     assert response.status_code == 201
     assert response.data["appointment_number"] == "0000000001"
+
+
+@pytest.mark.django_db
+def test_doctor_weekly_schedule_requires_all_seven_days_and_has_manage_permission() -> None:
+    admin = User.objects.create_superuser(
+        username="schedule-admin", password="Strong-test-password-123"
+    )
+    doctor = _doctor(admin)
+    client = APIClient()
+    client.force_authenticate(user=admin)
+
+    invalid = client.put(
+        f"/api/v1/appointments/schedules/{doctor.pk}/",
+        {"days": [{"weekday": 0, "is_working": False}]},
+        format="json",
+    )
+    assert invalid.status_code == 400
+    assert DoctorWeeklySchedule.objects.filter(doctor_id=doctor.pk).count() == 7
+
+    days = [
+        {
+            "weekday": weekday,
+            "is_working": weekday != 4,
+            "start_time": "08:00" if weekday != 4 else None,
+            "end_time": "17:00" if weekday != 4 else None,
+            "break_start": "12:00" if weekday != 4 else None,
+            "break_end": "13:00" if weekday != 4 else None,
+        }
+        for weekday in range(7)
+    ]
+    updated = client.put(
+        f"/api/v1/appointments/schedules/{doctor.pk}/",
+        {"days": days},
+        format="json",
+    )
+    assert updated.status_code == 200
+    assert len(updated.data) == 7
+    assert not DoctorWeeklySchedule.objects.get(doctor_id=doctor.pk, weekday=4).is_working
+
+    reader = _client_with_permissions("appointments.schedule.read")
+    assert reader.get(f"/api/v1/appointments/schedules/{doctor.pk}/").status_code == 200
+    assert reader.put(
+        f"/api/v1/appointments/schedules/{doctor.pk}/", {"days": days}, format="json"
+    ).status_code == 403
+
+
+@pytest.mark.django_db
+def test_booking_rejects_closed_days_outside_hours_and_break_overlap() -> None:
+    admin = User.objects.create_superuser(
+        username="schedule-enforcement-admin", password="Strong-test-password-123"
+    )
+    doctor, patient = _doctor(admin), _patient(admin)
+    DoctorWeeklySchedule.objects.filter(doctor_id=doctor.pk, weekday=4).update(
+        start_time="08:00",
+        end_time="17:00",
+        break_start="12:00",
+        break_end="13:00",
+    )
+    client = APIClient()
+    client.force_authenticate(user=admin)
+
+    outside = client.post(
+        "/api/v1/appointments/",
+        _payload(doctor, patient, start_time="07:30:00"),
+        format="json",
+    )
+    during_break = client.post(
+        "/api/v1/appointments/",
+        _payload(doctor, patient, start_time="12:00:00"),
+        format="json",
+    )
+    assert outside.status_code == 409
+    assert during_break.status_code == 409
+    assert Appointment.objects.count() == 0
+
+    DoctorWeeklySchedule.objects.filter(doctor_id=doctor.pk, weekday=4).update(
+        is_working=False,
+        start_time=None,
+        end_time=None,
+        break_start=None,
+        break_end=None,
+    )
+    closed = client.post(
+        "/api/v1/appointments/",
+        _payload(doctor, patient, start_time="10:00:00"),
+        format="json",
+    )
+    assert closed.status_code == 409
+    assert Appointment.objects.count() == 0
+
+
+@pytest.mark.django_db
+def test_date_exception_overrides_weekly_hours_and_can_close_a_working_day() -> None:
+    admin = User.objects.create_superuser(
+        username="schedule-exception-admin", password="Strong-test-password-123"
+    )
+    doctor, patient = _doctor(admin), _patient(admin)
+    DoctorWeeklySchedule.objects.filter(doctor_id=doctor.pk, weekday=4).update(
+        start_time="08:00", end_time="17:00"
+    )
+    client = APIClient()
+    client.force_authenticate(user=admin)
+
+    closed = client.post(
+        f"/api/v1/appointments/schedules/{doctor.pk}/exceptions/",
+        {"exception_date": "2027-01-15", "reason": "Clinic closed"},
+        format="json",
+    )
+    assert closed.status_code == 201
+    rejected = client.post(
+        "/api/v1/appointments/",
+        _payload(doctor, patient, start_time="10:00:00"),
+        format="json",
+    )
+    assert rejected.status_code == 409
+
+    opened = client.post(
+        f"/api/v1/appointments/schedules/{doctor.pk}/exceptions/",
+        {
+            "exception_date": "2027-01-15",
+            "is_working": True,
+            "start_time": "10:00",
+            "end_time": "12:00",
+            "reason": "Special clinic hours",
+        },
+        format="json",
+    )
+    assert opened.status_code == 200
+    accepted = client.post(
+        "/api/v1/appointments/",
+        _payload(doctor, patient, start_time="10:00:00"),
+        format="json",
+    )
+    assert accepted.status_code == 201
+    assert DoctorScheduleException.objects.get(
+        doctor_id=doctor.pk, exception_date="2027-01-15"
+    ).is_working
+
+
+@pytest.mark.django_db
+def test_scheduling_policy_controls_default_duration_and_closed_day_override() -> None:
+    admin = User.objects.create_superuser(
+        username="schedule-policy-admin", password="Strong-test-password-123"
+    )
+    doctor, patient = _doctor(admin), _patient(admin)
+    DoctorWeeklySchedule.objects.filter(doctor_id=doctor.pk, weekday=4).update(
+        is_working=False,
+        start_time=None,
+        end_time=None,
+        break_start=None,
+        break_end=None,
+    )
+    client = APIClient()
+    client.force_authenticate(user=admin)
+
+    policy = client.patch(
+        "/api/v1/appointments/scheduling-policy/",
+        {"default_duration_minutes": 45, "allow_on_non_working_days": True},
+        format="json",
+    )
+    assert policy.status_code == 200
+    created = client.post(
+        "/api/v1/appointments/",
+        _payload(doctor, patient, start_time="10:00:00"),
+        format="json",
+    )
+    assert created.status_code == 201
+    assert created.data["duration_minutes"] == 45
+    assert AppointmentSchedulingPolicy.objects.get(pk=1).default_duration_minutes == 45
