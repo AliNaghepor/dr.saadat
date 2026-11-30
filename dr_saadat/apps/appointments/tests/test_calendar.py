@@ -342,8 +342,12 @@ def test_newer_calendar_package_activates_and_downgrade_is_rejected() -> None:
         action="appointments.calendar.package_imported",
         object_id=str(second_data["id"]),
     )
-    assert upgrade_event.before_data["package_version"] == "1.0.0"
-    assert upgrade_event.after_data["package_version"] == "1.1.0"
+    before_data = upgrade_event.before_data
+    after_data = upgrade_event.after_data
+    assert before_data is not None
+    assert after_data is not None
+    assert before_data["package_version"] == "1.0.0"
+    assert after_data["package_version"] == "1.1.0"
 
 
 @pytest.mark.django_db
