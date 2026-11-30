@@ -7,6 +7,7 @@ from collections.abc import Sequence
 from datetime import date
 from typing import Any
 
+from django.db import transaction
 from django.db.models import QuerySet
 from drf_spectacular.utils import extend_schema
 from persiantools.jdatetime import JalaliDate
@@ -76,6 +77,8 @@ class CalendarDateConversionView(CalendarPermissionView):
                 raise ValidationError({"jalali_date": "Invalid Jalali date."}) from exc
         else:
             value = (gregorian_value or "").translate(DIGIT_TRANSLATION)
+            if not GREGORIAN_DATE_PATTERN.fullmatch(value):
+                raise ValidationError({"gregorian_date": "Use YYYY-MM-DD."})
             try:
                 gregorian = date.fromisoformat(value)
                 jalali = JalaliDate.fromgregorian(date=gregorian)
@@ -134,6 +137,7 @@ class CalendarPackageListImportView(CalendarPermissionView):
         request=CalendarPackageUploadSerializer,
         responses=CalendarPackageReadSerializer,
     )
+    @transaction.atomic
     def post(self, request: Request) -> Response:
         serializer = CalendarPackageUploadSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
