@@ -57,11 +57,7 @@ def seed_reference_data(apps: Any, schema_editor: Any) -> None:
 
 def remove_reference_data(apps: Any, schema_editor: Any) -> None:
     database = schema_editor.connection.alias
-    Tooth = apps.get_model("treatments", "Tooth")
-    Sequence = apps.get_model("treatments", "TreatmentSessionSequence")
     PermissionCode = apps.get_model("identity", "PermissionCode")
-    Tooth.objects.using(database).all().delete()
-    Sequence.objects.using(database).filter(pk=1).delete()
     PermissionCode.objects.using(database).filter(
         code__in=[
             "treatments.history.read",
