@@ -51,6 +51,7 @@ def test_patient_create_generates_separate_uuid_and_file_number() -> None:
     assert str(patient.pk) != patient.file_number
     assert patient.national_id == "0012345671"
     assert patient.mobile == "09120000000"
+    assert patient.birth_date is not None
     assert patient.birth_date.isoformat() == "2023-03-21"
     assert patient.birth_date_jalali == "1402/01/01"
     assert "has_opg" not in response.data
