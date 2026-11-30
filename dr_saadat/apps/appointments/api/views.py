@@ -9,8 +9,8 @@ from django.db.models import Q, QuerySet
 from django.http import Http404
 from django.utils import timezone
 from django.utils.dateparse import parse_date
-from drf_spectacular.utils import extend_schema
-from rest_framework import status
+from drf_spectacular.utils import extend_schema, inline_serializer
+from rest_framework import serializers, status
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import BasePermission, IsAuthenticated
 from rest_framework.request import Request
@@ -234,7 +234,7 @@ class AppointmentCancelView(APIView):
     permission_classes = [IsAuthenticated, HasAppointmentPermission]
     required_permission = "appointments.cancel"
 
-    @extend_schema(operation_id="appointments_cancel")
+    @extend_schema(operation_id="appointments_cancel", responses=AppointmentReadSerializer)
     @transaction.atomic
     def post(self, request: Request, appointment_id: UUID) -> Response:
         _get_appointment(appointment_id, user=request.user)
@@ -263,7 +263,7 @@ class AppointmentHistoryView(APIView):
     permission_classes = [IsAuthenticated, HasAppointmentPermission]
     required_permission = "appointments.read"
 
-    @extend_schema(operation_id="appointments_history")
+    @extend_schema(operation_id="appointments_history", responses=AppointmentHistorySerializer(many=True))
     def get(self, request: Request, appointment_id: UUID) -> Response:
         appointment = _get_appointment(appointment_id, user=request.user)
         history = appointment.history.select_related("changed_by").all()
@@ -274,7 +274,17 @@ class AppointmentRescheduleView(APIView):
     permission_classes = [IsAuthenticated, HasAppointmentPermission]
     required_permission = "appointments.reschedule"
 
-    @extend_schema(operation_id="appointments_reschedule", request=AppointmentRescheduleSerializer)
+    @extend_schema(
+        operation_id="appointments_reschedule",
+        request=AppointmentRescheduleSerializer,
+        responses=inline_serializer(
+            name="AppointmentRescheduleResponse",
+            fields={
+                "appointment": AppointmentReadSerializer(),
+                "replacement": AppointmentReadSerializer(),
+            },
+        ),
+    )
     @transaction.atomic
     def post(self, request: Request, appointment_id: UUID) -> Response:
         if not request.user.has_perm("appointments.read"):
@@ -332,6 +342,7 @@ class AppointmentPatientLinkView(APIView):
     @extend_schema(
         operation_id="appointments_link_temporary_patient",
         request=AppointmentPatientLinkSerializer,
+        responses=AppointmentReadSerializer,
     )
     @transaction.atomic
     def post(self, request: Request, appointment_id: UUID) -> Response:
@@ -374,7 +385,18 @@ class PatientUpcomingAppointmentsView(APIView):
     permission_classes = [IsAuthenticated, HasAppointmentPermission]
     required_permission = "appointments.read"
 
-    @extend_schema(operation_id="patient_upcoming_appointments")
+    @extend_schema(
+        operation_id="patient_upcoming_appointments",
+        responses=inline_serializer(
+            name="PatientUpcomingAppointmentsResponse",
+            fields={
+                "count": serializers.IntegerField(),
+                "next": serializers.URLField(allow_null=True),
+                "previous": serializers.URLField(allow_null=True),
+                "results": AppointmentReadSerializer(many=True),
+            },
+        ),
+    )
     def get(self, request: Request, patient_id: UUID) -> Response:
         if not request.user.has_perm("patients.read"):
             raise PermissionDenied("You do not have permission to read patient records.")
