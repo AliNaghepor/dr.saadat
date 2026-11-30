@@ -53,7 +53,7 @@ class PatientListCreateView(APIView):
         return super().get_permissions()
 
     def get(self, request: Request) -> Response:
-        allowed = {"q", "gender", "page", "page_size"}
+        allowed = {"q", "gender", "ordering", "page", "page_size"}
         unknown = set(request.query_params) - allowed
         if unknown:
             raise ValidationError({"query": f"Unsupported parameters: {', '.join(sorted(unknown))}."})
@@ -68,6 +68,17 @@ class PatientListCreateView(APIView):
             if gender not in Patient.Gender.values:
                 raise ValidationError({"gender": "Unsupported gender filter."})
             queryset = queryset.filter(gender=gender)
+
+        ordering = request.query_params.get("ordering", "file_number")
+        descending = ordering.startswith("-")
+        ordering_field = ordering[1:] if descending else ordering
+        allowed_ordering = {"file_number", "first_name", "last_name", "created_at"}
+        if ordering_field not in allowed_ordering:
+            raise ValidationError({"ordering": "Unsupported patient ordering field."})
+        ordering_terms = [ordering]
+        if ordering_field != "file_number":
+            ordering_terms.append("pk")
+        queryset = queryset.order_by(*ordering_terms)
 
         paginator = BoundedPageNumberPagination()
         page = paginator.paginate_queryset(queryset, request, view=self)
@@ -263,3 +274,30 @@ class PatientOptionListCreateView(APIView):
             request=request._request,
         )
         return Response(PatientOptionSerializer(option).data, status=status.HTTP_201_CREATED)
+
+
+
+class PatientOptionDetailView(APIView):
+    permission_classes = [IsAuthenticated, HasPatientPermissions]
+    required_permissions = ("settings.manage",)
+
+    @transaction.atomic
+    def patch(self, request: Request, option_id: int) -> Response:
+        option = PatientOption.objects.select_for_update().filter(pk=option_id).first()
+        if option is None:
+            raise Http404
+        serializer = PatientOptionSerializer(option, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        changed_fields = sorted(serializer.validated_data.keys())
+        option = serializer.save()
+        if changed_fields:
+            record_event(
+                actor=request.user,
+                action="patients.option.updated",
+                module="patients",
+                object_type="patient_option",
+                object_id=str(option.pk),
+                after_data={"changed_fields": changed_fields, "is_active": option.is_active},
+                request=request._request,
+            )
+        return Response(PatientOptionSerializer(option).data)
