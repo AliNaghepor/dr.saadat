@@ -270,6 +270,31 @@ def test_medical_update_preserves_history_and_requires_confidential_permission()
 
 
 @pytest.mark.django_db
+def test_patient_medical_write_requires_confidential_permission() -> None:
+    admin = User.objects.create_superuser(
+        username="patient-medical-write-admin", password="Strong-test-password-123"
+    )
+    patient = Patient.objects.create(
+        file_number="00000001",
+        national_id="0012345671",
+        first_name="Test",
+        last_name="Patient",
+        created_by=admin,
+        updated_by=admin,
+    )
+    client = _client_with_permissions("patients.update")
+
+    response = client.put(
+        f"/api/v1/patients/{patient.pk}/medical/",
+        {"allergies": [{"substance": "Penicillin"}]},
+        format="json",
+    )
+
+    assert response.status_code == 403
+    assert PatientAllergy.objects.filter(patient=patient).count() == 0
+
+
+@pytest.mark.django_db
 def test_patient_options_can_be_created_updated_and_deactivated() -> None:
     admin = User.objects.create_superuser(
         username="patient-options-admin", password="Strong-test-password-123"
