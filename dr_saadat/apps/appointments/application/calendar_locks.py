@@ -9,6 +9,6 @@ def lock_calendar_year(year: int) -> None:
     """Serialize calendar package activation with bookings for the same Jalali year."""
     with connection.cursor() as cursor:
         cursor.execute(
-            "SELECT pg_advisory_xact_lock(%s, %s)",
+            "SELECT pg_advisory_xact_lock(%s::integer, %s::integer)",
             [_ADVISORY_LOCK_NAMESPACE, year],
         )
