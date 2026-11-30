@@ -63,9 +63,11 @@ def _read_archive(upload: Any) -> tuple[bytes, bytes, bytes]:
                 raise CalendarPackageError("Package contains an invalid or oversized entry.")
             if sum(entry.file_size for entry in entries) > MAX_PACKAGE_BYTES:
                 raise CalendarPackageError("Uncompressed calendar package exceeds 5 MiB.")
-            return tuple(archive.read(name) for name in (
-                "manifest.json", "days.json", "manifest.sig"
-            ))  # type: ignore[return-value]
+            return (
+                archive.read("manifest.json"),
+                archive.read("days.json"),
+                archive.read("manifest.sig"),
+            )
     except (OSError, zipfile.BadZipFile, RuntimeError) as exc:
         raise CalendarPackageError("Uploaded calendar package is not a valid ZIP archive.") from exc
 
@@ -112,7 +114,7 @@ def _validate_manifest(
     source_url = manifest["source_url"]
     try:
         parsed = urlsplit(source_url)
-    except (TypeError, ValueError) as exc:
+    except (AttributeError, TypeError, ValueError) as exc:
         raise CalendarPackageError("Official source URL is invalid.") from exc
     if (
         not isinstance(source_url, str) or parsed.scheme != "https"
@@ -128,8 +130,12 @@ def _validate_manifest(
         raise CalendarPackageError("published_at must include a timezone.")
     if manifest["days_sha256"] != hashlib.sha256(days_bytes).hexdigest():
         raise CalendarPackageError("Calendar day data checksum does not match the manifest.")
-    if not isinstance(manifest["key_id"], str) or not manifest["key_id"]:
-        raise CalendarPackageError("Manifest key_id is required.")
+    key_id = manifest["key_id"]
+    if (
+        not isinstance(key_id, str)
+        or not re.fullmatch(r"[A-Za-z0-9._-]{1,64}", key_id)
+    ):
+        raise CalendarPackageError("Manifest key_id is invalid.")
     return year, version, source_url, published_at
 
 
