@@ -1,9 +1,10 @@
 """Offline import and validation for official annual Iranian calendar packages."""
 
 import hashlib
+import hmac
 import json
 import re
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from urllib.parse import urlparse
 
 from django.db import transaction
@@ -86,7 +87,7 @@ def validate_calendar_package(payload: dict, expected_sha256: str) -> dict:
     ) is None:
         raise CalendarPackageValidationError("sha256 must contain 64 hexadecimal characters.")
     actual_digest = calendar_package_digest(payload)
-    if not hashlib.compare_digest(actual_digest, expected_sha256.lower()):
+    if not hmac.compare_digest(actual_digest, expected_sha256.lower()):
         raise CalendarPackageValidationError("Package SHA-256 checksum does not match.")
 
     days = payload["days"]

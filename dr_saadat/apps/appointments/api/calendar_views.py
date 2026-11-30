@@ -1,7 +1,5 @@
 """Official Iranian calendar read and offline package import endpoints."""
 
-from typing import Any
-
 from django.db import IntegrityError
 from django.http import Http404
 from drf_spectacular.utils import extend_schema
