@@ -101,10 +101,12 @@ class CalendarDateConversionView(CalendarPermissionView):
                 jalali = JalaliDate.to_jalali(gregorian)
             except (TypeError, ValueError) as exc:
                 raise ValidationError({"gregorian_date": "Use a valid YYYY-MM-DD date."}) from exc
-        return Response({
-            "jalali_date": f"{jalali.year:04d}-{jalali.month:02d}-{jalali.day:02d}",
-            "gregorian_date": gregorian.isoformat(),
-        })
+        return Response(
+            {
+                "jalali_date": f"{jalali.year:04d}-{jalali.month:02d}-{jalali.day:02d}",
+                "gregorian_date": gregorian.isoformat(),
+            }
+        )
 
 
 class CalendarMonthView(CalendarPermissionView):
@@ -135,7 +137,8 @@ class CalendarMonthView(CalendarPermissionView):
             start_date = JalaliDate(year, month, 1).to_gregorian()
             end_date = (
                 JalaliDate(year + 1, 1, 1).to_gregorian()
-                if month == 12 else JalaliDate(year, month + 1, 1).to_gregorian()
+                if month == 12
+                else JalaliDate(year, month + 1, 1).to_gregorian()
             )
         except (KeyError, TypeError, ValueError) as exc:
             raise ValidationError(
@@ -146,20 +149,28 @@ class CalendarMonthView(CalendarPermissionView):
         package = CalendarPackage.objects.filter(calendar_year=year, is_active=True).first()
         if package is None:
             return Response({"package": None, "days": []})
-        days = CalendarDay.objects.filter(
-            calendar_package=package, date__gte=start_date, date__lt=end_date
-        ).order_by("date")
-        return Response({
-            "package": CalendarPackageReadSerializer(package).data,
-            "days": [{
-                "date": item.date.isoformat(),
-                "jalali_date": (
-                    f"{item.jalali_year:04d}-{item.jalali_month:02d}-{item.jalali_day:02d}"
-                ),
-                "is_official_holiday": item.is_official_holiday,
-                "events": item.events,
-            } for item in days],
-        })
+        days = (
+            CalendarDay.objects.filter(
+                calendar_package=package, date__gte=start_date, date__lt=end_date
+            )
+            .order_by("date")
+        )
+        return Response(
+            {
+                "package": CalendarPackageReadSerializer(package).data,
+                "days": [
+                    {
+                        "date": item.date.isoformat(),
+                        "jalali_date": (
+                            f"{item.jalali_year:04d}-{item.jalali_month:02d}-{item.jalali_day:02d}"
+                        ),
+                        "is_official_holiday": item.is_official_holiday,
+                        "events": item.events,
+                    }
+                    for item in days
+                ],
+            }
+        )
 
 
 class CalendarPackageListImportView(CalendarPermissionView):
