@@ -535,3 +535,34 @@ def test_archived_patient_is_visible_to_user_with_archive_permission() -> None:
 
     assert response.status_code == 200
     assert response.data["id"] == str(patient.pk)
+
+
+@pytest.mark.django_db
+def test_archived_patient_list_requires_explicit_archive_permission() -> None:
+    admin = User.objects.create_superuser(
+        username="archived-patient-list-owner", password="Strong-test-password-123"
+    )
+    patient = Patient.objects.create(
+        file_number="00000001",
+        alternate_identifier="ARCHIVED-LIST-1",
+        first_name="Archived",
+        last_name="Patient",
+        is_archived=True,
+        created_by=admin,
+        updated_by=admin,
+    )
+    ordinary_client = _client_with_permissions("patients.read")
+
+    denied = ordinary_client.get("/api/v1/patients/", {"include_archived": "true"})
+    assert denied.status_code == 403
+
+    archive_client = _client_with_permissions("patients.read", "patients.archive")
+    hidden_by_default = archive_client.get("/api/v1/patients/")
+    visible_on_request = archive_client.get(
+        "/api/v1/patients/", {"include_archived": "true"}
+    )
+
+    assert hidden_by_default.status_code == 200
+    assert hidden_by_default.data["count"] == 0
+    assert visible_on_request.status_code == 200
+    assert [item["id"] for item in visible_on_request.data["results"]] == [str(patient.pk)]
