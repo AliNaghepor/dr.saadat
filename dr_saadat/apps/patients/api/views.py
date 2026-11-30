@@ -120,25 +120,28 @@ class PatientDetailView(APIView):
     def get(self, request: Request, patient_id: UUID) -> Response:
         return Response(PatientReadSerializer(_get_patient(patient_id)).data)
 
-    @transaction.atomic
     def patch(self, request: Request, patient_id: UUID) -> Response:
-        patient = Patient.objects.select_for_update().filter(pk=patient_id).first()
-        if patient is None:
-            raise Http404
-        serializer = PatientWriteSerializer(patient, data=request.data, partial=True)
-        serializer.is_valid(raise_exception=True)
-        changed_fields = sorted(set(request.data.keys()) & set(serializer.fields.keys()))
-        patient = serializer.save(updated_by=request.user)
-        if changed_fields:
-            record_event(
-                actor=request.user,
-                action="patients.patient.updated",
-                module="patients",
-                object_type="patient",
-                object_id=str(patient.pk),
-                after_data={"changed_fields": changed_fields},
-                request=request._request,
-            )
+        try:
+            with transaction.atomic():
+                patient = Patient.objects.select_for_update().filter(pk=patient_id).first()
+                if patient is None:
+                    raise Http404
+                serializer = PatientWriteSerializer(patient, data=request.data, partial=True)
+                serializer.is_valid(raise_exception=True)
+                changed_fields = sorted(set(request.data.keys()) & set(serializer.fields.keys()))
+                patient = serializer.save(updated_by=request.user)
+                if changed_fields:
+                    record_event(
+                        actor=request.user,
+                        action="patients.patient.updated",
+                        module="patients",
+                        object_type="patient",
+                        object_id=str(patient.pk),
+                        after_data={"changed_fields": changed_fields},
+                        request=request._request,
+                    )
+        except IntegrityError as exc:
+            raise Conflict("The patient identity already exists.") from exc
         return Response(PatientReadSerializer(patient).data)
 
 
