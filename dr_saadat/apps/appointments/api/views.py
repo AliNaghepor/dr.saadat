@@ -69,7 +69,7 @@ class AppointmentListCreateView(APIView):
     permission_classes = [IsAuthenticated, HasAppointmentPermission]
     serializer_class = AppointmentCreateSerializer
 
-    def get_permissions(self):
+    def get_permissions(self) -> list[BasePermission]:
         self.required_permission = (
             "appointments.read"
             if self.request.method in {"GET", "HEAD"}
@@ -160,7 +160,7 @@ class AppointmentDetailView(APIView):
     permission_classes = [IsAuthenticated, HasAppointmentPermission]
     serializer_class = AppointmentReadSerializer
 
-    def get_permissions(self):
+    def get_permissions(self) -> list[BasePermission]:
         self.required_permission = (
             "appointments.read"
             if self.request.method in {"GET", "HEAD"}
