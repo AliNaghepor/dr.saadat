@@ -1,5 +1,5 @@
 from django.db import migrations, models
-import django.db.models.functions
+import django.utils.timezone
 
 
 class Migration(migrations.Migration):
@@ -15,7 +15,7 @@ class Migration(migrations.Migration):
                 ("bucket_type", models.CharField(choices=[("account_ip", "Account and IP"), ("ip", "IP address")], max_length=16)),
                 ("bucket_hash", models.CharField(max_length=64)),
                 ("failed_attempts", models.PositiveSmallIntegerField(default=0)),
-                ("window_started_at", models.DateTimeField()),
+                ("window_started_at", models.DateTimeField(default=django.utils.timezone.now)),
                 ("locked_until", models.DateTimeField(blank=True, null=True)),
                 ("updated_at", models.DateTimeField(auto_now=True)),
             ],

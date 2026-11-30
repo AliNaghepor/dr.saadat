@@ -282,11 +282,11 @@ class UserStatusView(APIView):
             raise serializers.ValidationError("You cannot change your own account status.")
         if user.is_superuser:
             raise serializers.ValidationError("A superuser account cannot be changed here.")
-        before_status = "locked" if user.identity_profile.is_locked else ("active" if user.is_active else "inactive")
         try:
             profile = IdentityProfile.objects.select_for_update().get(user=user)
         except IdentityProfile.DoesNotExist as exc:
             raise serializers.ValidationError("The user has no clinic identity profile.") from exc
+        before_status = profile.account_status
 
         if action == "lock":
             profile.lock_account()

@@ -19,7 +19,7 @@ class HasAuditReadPermission(BasePermission):
         return bool(request.user.has_perm("audit.read"))
 
 
-def _parse_bound(value: str, *, parameter: str):
+def _parse_bound(value: str, *, parameter: str) -> datetime:
     parsed = parse_datetime(value)
     if parsed is None:
         raise ValidationError({parameter: "Use an ISO-8601 datetime."})
