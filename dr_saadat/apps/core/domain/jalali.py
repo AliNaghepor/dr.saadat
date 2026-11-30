@@ -61,12 +61,16 @@ def jalali_to_gregorian(year: int, month: int, day: int) -> date:
 
 def gregorian_to_jalali(value: date) -> tuple[int, int, int]:
     year = value.year - 621
-    if year < 1200 or year > 1599:
+    if year < 1200 or year > 1600:
         raise ValueError("Gregorian date is outside the supported Jalali conversion range.")
     start = jalali_to_gregorian(year, 1, 1)
     while value < start:
         year -= 1
+        if year < 1200:
+            raise ValueError("Gregorian date is outside the supported Jalali conversion range.")
         start = jalali_to_gregorian(year, 1, 1)
+    if year > 1599:
+        raise ValueError("Gregorian date is outside the supported Jalali conversion range.")
     next_start = jalali_to_gregorian(year + 1, 1, 1)
     while value >= next_start:
         year += 1

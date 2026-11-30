@@ -37,6 +37,8 @@ def test_jalali_conversion_known_boundaries_and_persian_digits() -> None:
     assert parse_jalali_date("١٤٠٥-٠١-٠١") == date(2026, 3, 21)
     assert gregorian_to_jalali(date(2026, 3, 21)) == (1405, 1, 1)
     assert format_jalali_date(date(2026, 3, 21)) == "1405/01/01"
+    assert gregorian_to_jalali(date(1821, 3, 21)) == (1200, 1, 1)
+    assert gregorian_to_jalali(date(2221, 3, 20)) == (1599, 12, 29)
 
 
 @pytest.mark.parametrize(
