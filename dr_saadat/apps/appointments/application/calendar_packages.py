@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import base64
+import binascii
 import hashlib
 import io
 import json
@@ -76,7 +77,8 @@ def _read_archive(upload: Any) -> tuple[bytes, bytes, bytes]:
                 raise CalendarPackageError("Uncompressed calendar package exceeds 5 MiB.")
             return contents[0], contents[1], contents[2]
     except (
-        OSError, zipfile.BadZipFile, zipfile.LargeZipFile, RuntimeError, EOFError, zlib.error
+        OSError, zipfile.BadZipFile, zipfile.LargeZipFile, RuntimeError, EOFError,
+        NotImplementedError, zlib.error
     ) as exc:
         raise CalendarPackageError("Uploaded calendar package is not a valid ZIP archive.") from exc
 
@@ -84,7 +86,9 @@ def _read_archive(upload: Any) -> tuple[bytes, bytes, bytes]:
 def _json_object(raw: bytes, label: str) -> dict[str, Any]:
     try:
         value = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_object)
-    except (UnicodeDecodeError, json.JSONDecodeError, RecursionError) as exc:
+    except CalendarPackageError:
+        raise
+    except (UnicodeDecodeError, ValueError, RecursionError) as exc:
         raise CalendarPackageError(f"{label} must be valid UTF-8 JSON.") from exc
     if not isinstance(value, dict):
         raise CalendarPackageError(f"{label} must contain a JSON object.")
@@ -100,12 +104,28 @@ def _verify_signature(manifest_bytes: bytes, signature_bytes: bytes, key_id: str
         )
     try:
         public_key = base64.b64decode(encoded_key, validate=True)
+    except (ValueError, binascii.Error) as exc:
+        raise CalendarSigningConfigurationError(
+            "The configured calendar public key is not valid Base64."
+        ) from exc
+    if len(public_key) != 32:
+        raise CalendarSigningConfigurationError(
+            "The configured calendar public key must decode to 32 bytes."
+        )
+    try:
         signature = base64.b64decode(signature_bytes.strip(), validate=True)
-        if len(public_key) != 32 or len(signature) != 64:
-            raise ValueError
+    except (ValueError, binascii.Error) as exc:
+        raise CalendarPackageError("Calendar package signature is not valid Base64.") from exc
+    if len(signature) != 64:
+        raise CalendarPackageError("Calendar package signature has an invalid length.")
+    try:
         Ed25519PublicKey.from_public_bytes(public_key).verify(signature, manifest_bytes)
-    except (ValueError, InvalidSignature) as exc:
+    except InvalidSignature as exc:
         raise CalendarPackageError("Calendar package signature is invalid.") from exc
+    except ValueError as exc:
+        raise CalendarSigningConfigurationError(
+            "The configured calendar public key is invalid."
+        ) from exc
 
 
 def _validate_manifest(
@@ -180,7 +200,9 @@ def _validate_days(
 ) -> list[dict[str, Any]]:
     try:
         rows = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_object)
-    except (UnicodeDecodeError, json.JSONDecodeError, RecursionError) as exc:
+    except CalendarPackageError:
+        raise
+    except (UnicodeDecodeError, ValueError, RecursionError) as exc:
         raise CalendarPackageError("days.json must be valid UTF-8 JSON.") from exc
     if not isinstance(rows, list) or len(rows) not in {365, 366} or expected_count != len(rows):
         raise CalendarPackageError("days.json must contain the complete calendar year.")
