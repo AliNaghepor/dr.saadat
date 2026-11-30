@@ -82,6 +82,13 @@ class Migration(migrations.Migration):
         migrations.AddConstraint(
             model_name="doctorweeklyschedule",
             constraint=models.CheckConstraint(
+                condition=models.Q(weekday__gte=0, weekday__lte=6),
+                name="appt_weekday_range_valid",
+            ),
+        ),
+        migrations.AddConstraint(
+            model_name="doctorweeklyschedule",
+            constraint=models.CheckConstraint(
                 condition=(
                     models.Q(
                         is_working=False,
