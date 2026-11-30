@@ -86,9 +86,7 @@ def _trusted_origins() -> list[str]:
 
     values = [origin.strip() for origin in raw_value.split(",")]
     if any(not origin for origin in values):
-        raise ImproperlyConfigured(
-            "DJANGO_CSRF_TRUSTED_ORIGINS must not contain empty entries."
-        )
+        raise ImproperlyConfigured("DJANGO_CSRF_TRUSTED_ORIGINS must not contain empty entries.")
 
     for origin in values:
         try:
@@ -246,9 +244,7 @@ SECURE_HSTS_SECONDS = _positive_int(
 )
 SECURE_HSTS_INCLUDE_SUBDOMAINS = _boolean("DJANGO_SECURE_HSTS_INCLUDE_SUBDOMAINS", False)
 SECURE_HSTS_PRELOAD = _boolean("DJANGO_SECURE_HSTS_PRELOAD", False)
-if SECURE_HSTS_PRELOAD and (
-    not SECURE_HSTS_INCLUDE_SUBDOMAINS or SECURE_HSTS_SECONDS < 31_536_000
-):
+if SECURE_HSTS_PRELOAD and (not SECURE_HSTS_INCLUDE_SUBDOMAINS or SECURE_HSTS_SECONDS < 31_536_000):
     raise ImproperlyConfigured(
         "HSTS preload requires include-subdomains and a max-age of at least one year."
     )
