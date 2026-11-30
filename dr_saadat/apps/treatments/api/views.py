@@ -175,6 +175,7 @@ class TreatmentSessionListCreateView(APIView):
         request=TreatmentSessionCreateSerializer,
         responses={201: TreatmentSessionReadSerializer},
     )
+    @transaction.atomic
     def post(self, request: Request) -> Response:
         _require_patient_read(request)
         serializer = TreatmentSessionCreateSerializer(data=request.data)
@@ -231,6 +232,7 @@ class TreatmentSessionDetailView(APIView):
         request=TreatmentSessionUpdateSerializer,
         responses=TreatmentSessionReadSerializer,
     )
+    @transaction.atomic
     def patch(self, request: Request, session_id: UUID) -> Response:
         _require_patient_read(request)
         session = _get_session(session_id, request.user)
@@ -285,6 +287,7 @@ class TreatmentItemListCreateView(APIView):
         request=TreatmentItemCreateSerializer,
         responses={201: TreatmentItemReadSerializer},
     )
+    @transaction.atomic
     def post(self, request: Request, session_id: UUID) -> Response:
         _require_patient_read(request)
         _get_session(session_id, request.user)
@@ -324,6 +327,7 @@ class TreatmentItemDetailView(APIView):
         request=TreatmentItemUpdateSerializer,
         responses=TreatmentItemReadSerializer,
     )
+    @transaction.atomic
     def patch(self, request: Request, item_id: UUID) -> Response:
         _require_patient_read(request)
         item = (
