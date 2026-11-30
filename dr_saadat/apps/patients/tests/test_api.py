@@ -127,7 +127,8 @@ def test_patient_without_national_id_can_use_unique_alternate_identifier() -> No
     )
 
     assert response.status_code == 201
-    assert response.data["alternate_identifier"] == "FOREIGN-123"
+    patient = Patient.objects.get(pk=response.data["id"])
+    assert patient.alternate_identifier == "FOREIGN-123"
 
 
 @pytest.mark.django_db
