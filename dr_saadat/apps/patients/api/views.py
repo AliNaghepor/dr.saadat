@@ -10,8 +10,8 @@ from django.db.models import QuerySet
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
-from drf_spectacular.utils import extend_schema
-from rest_framework import status
+from drf_spectacular.utils import extend_schema, inline_serializer
+from rest_framework import serializers, status
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
@@ -446,7 +446,21 @@ class PatientOrganizationHistoryView(APIView):
     permission_classes = [IsAuthenticated, HasPatientPermissions]
     required_permissions = ("patients.read",)
 
-    @extend_schema(operation_id="patient_organization_history")
+    @extend_schema(
+        operation_id="patient_organization_history",
+        responses=inline_serializer(
+            name="PatientOrganizationHistoryItem",
+            many=True,
+            fields={
+                "id": serializers.IntegerField(),
+                "organization_id": serializers.IntegerField(),
+                "organization_name": serializers.CharField(),
+                "assigned_at": serializers.DateTimeField(),
+                "ended_at": serializers.DateTimeField(allow_null=True),
+                "changed_by_id": serializers.IntegerField(allow_null=True),
+            },
+        ),
+    )
     def get(self, request: Request, patient_id: UUID) -> Response:
         _get_patient(patient_id, user=request.user)
         return Response(get_patient_organization_history(patient_id))
@@ -456,7 +470,20 @@ class PatientPrimaryDoctorHistoryView(APIView):
     permission_classes = [IsAuthenticated, HasPatientPermissions]
     required_permissions = ("patients.read", "doctors.read")
 
-    @extend_schema(operation_id="patients_primary_doctor_history")
+    @extend_schema(
+        operation_id="patients_primary_doctor_history",
+        responses=inline_serializer(
+            name="PatientPrimaryDoctorHistoryItem",
+            many=True,
+            fields={
+                "doctor_id": serializers.UUIDField(),
+                "doctor_name": serializers.CharField(),
+                "assigned_at": serializers.DateTimeField(),
+                "ended_at": serializers.DateTimeField(allow_null=True),
+                "changed_by_id": serializers.IntegerField(allow_null=True),
+            },
+        ),
+    )
     def get(self, request: Request, patient_id: UUID) -> Response:
         _get_patient(patient_id, user=request.user)
         return Response(get_primary_doctor_history(patient_id))

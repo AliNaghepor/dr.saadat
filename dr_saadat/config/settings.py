@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
@@ -116,6 +117,25 @@ def _trusted_origins() -> list[str]:
             )
 
     return list(dict.fromkeys(values))
+
+
+def _calendar_public_keys() -> dict[str, str]:
+    """Load public trust anchors for signed offline calendar packages."""
+    raw_value = os.environ.get("APPOINTMENT_CALENDAR_PUBLIC_KEYS", "{}")
+    try:
+        value = json.loads(raw_value)
+    except json.JSONDecodeError as exc:
+        raise ImproperlyConfigured(
+            "APPOINTMENT_CALENDAR_PUBLIC_KEYS must be a JSON object."
+        ) from exc
+    if not isinstance(value, dict) or any(
+        not isinstance(key, str) or not key or len(key) > 64 or not isinstance(public_key, str)
+        for key, public_key in value.items()
+    ):
+        raise ImproperlyConfigured(
+            "APPOINTMENT_CALENDAR_PUBLIC_KEYS must map key IDs to Base64 public keys."
+        )
+    return value
 
 
 def _positive_int(name: str, default: int, *, allow_zero: bool = False) -> int:
@@ -262,6 +282,8 @@ AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
 ]
+
+APPOINTMENT_CALENDAR_PUBLIC_KEYS = _calendar_public_keys()
 
 LANGUAGE_CODE = "fa-ir"
 TIME_ZONE = "Asia/Tehran"
