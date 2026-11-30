@@ -233,7 +233,9 @@ def test_admin_password_reset_invalidates_existing_user_session() -> None:
 @pytest.mark.django_db
 def test_role_manager_cannot_reactivate_role_with_unheld_permissions() -> None:
     manager, client = _manager("roles.manage")
-    target = User.objects.create_user(username="privileged_target", password="Strong-test-password-123")
+    target = User.objects.create_user(
+        username="privileged_target", password="Strong-test-password-123"
+    )
     target_profile = IdentityProfile.objects.create(user=target)
     privileged_permission = PermissionCode.objects.get(code="users.manage")
     privileged_role = Role.objects.create(
