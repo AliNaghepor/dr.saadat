@@ -6,7 +6,7 @@
 - CSRF token bootstrap returns a masked token in the response body and sets an HttpOnly cookie. Browser clients send the returned token in the CSRF request header.
 - Session and CSRF cookies are Secure outside DEBUG, HttpOnly, and SameSite=Lax.
 - Production defaults to HTTPS redirect and one-year HSTS. HSTS subdomain coverage and preload are opt-in and disabled by default.
-- Additional CSRF trusted origins must be explicitly configured with `DJANGO_CSRF_TRUSTED_ORIGINS` as comma-separated plain HTTP(S) origins. Paths, credentials, query strings, fragments, invalid ports, and empty entries are rejected.
+- Additional CSRF trusted origins must be explicitly configured with `DJANGO_CSRF_TRUSTED_ORIGINS` as comma-separated plain origins; production requires HTTPS and HTTP is accepted only with DEBUG enabled. Paths, credentials, query strings, fragments, invalid ports, and empty entries are rejected.
 - CORS is intentionally not enabled. The API is same-origin by default; do not add wildcard origins or credentialed cross-origin access without a separately reviewed client-origin policy.
 - The application does not trust forwarded-protocol headers by default. A future reverse-proxy deployment must document and constrain the trusted proxy boundary before enabling proxy SSL headers.
 
