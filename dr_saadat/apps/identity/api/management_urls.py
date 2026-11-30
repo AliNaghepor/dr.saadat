@@ -9,12 +9,18 @@ from dr_saadat.apps.identity.api.management_views import (
     UserDetailView,
     UserListCreateView,
     UserPasswordResetView,
+    UserRoleAssignmentView,
     UserStatusView,
 )
 
 urlpatterns = [
     path("users/", UserListCreateView.as_view(), name="identity-admin-users"),
     path("users/<int:user_id>/", UserDetailView.as_view(), name="identity-admin-user-detail"),
+    path(
+        "users/<int:user_id>/roles/",
+        UserRoleAssignmentView.as_view(),
+        name="identity-admin-user-roles",
+    ),
     path(
         "users/<int:user_id>/password/",
         UserPasswordResetView.as_view(),
