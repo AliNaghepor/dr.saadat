@@ -268,7 +268,10 @@ class AppointmentHistoryView(APIView):
     permission_classes = [IsAuthenticated, HasAppointmentPermission]
     required_permission = "appointments.read"
 
-    @extend_schema(operation_id="appointments_history", responses=AppointmentHistorySerializer(many=True))
+    @extend_schema(
+        operation_id="appointments_history",
+        responses=AppointmentHistorySerializer(many=True),
+    )
     def get(self, request: Request, appointment_id: UUID) -> Response:
         appointment = _get_appointment(appointment_id, user=request.user)
         history = appointment.history.select_related("changed_by").all()
