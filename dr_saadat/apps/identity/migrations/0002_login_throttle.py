@@ -1,5 +1,4 @@
 import django.utils.timezone
-
 from django.db import migrations, models
 
 
@@ -41,6 +40,6 @@ class Migration(migrations.Migration):
         ),
         migrations.AddIndex(
             model_name="loginthrottle",
-            index=models.Index(fields=["locked_until"], name="identity_login_throttle_lock_idx"),
+            index=models.Index(fields=["locked_until"], name="id_login_throttle_lock_idx"),
         ),
     ]
