@@ -54,17 +54,19 @@ def _doctor(actor: Any) -> Doctor:
         created_by=actor,
         updated_by=actor,
     )
-    DoctorWeeklySchedule.objects.bulk_create([
-        DoctorWeeklySchedule(
-            doctor_id=doctor.pk,
-            weekday=weekday,
-            is_working=True,
-            start_time="00:00",
-            end_time="23:59",
-            updated_by=actor,
-        )
-        for weekday in range(7)
-    ])
+    DoctorWeeklySchedule.objects.bulk_create(
+        [
+            DoctorWeeklySchedule(
+                doctor_id=doctor.pk,
+                weekday=weekday,
+                is_working=True,
+                start_time="00:00",
+                end_time="23:59",
+                updated_by=actor,
+            )
+            for weekday in range(7)
+        ]
+    )
     return doctor
 
 
