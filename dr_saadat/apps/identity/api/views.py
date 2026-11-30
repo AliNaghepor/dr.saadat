@@ -8,18 +8,24 @@ from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import ensure_csrf_cookie
 from drf_spectacular.utils import extend_schema
 from rest_framework.authentication import BaseAuthentication, SessionAuthentication
-from rest_framework.exceptions import AuthenticationFailed
+from rest_framework.exceptions import AuthenticationFailed, Throttled
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from dr_saadat.apps.audit.application.record import record_event
 from dr_saadat.apps.identity.api.serializers import (
     AuthenticatedUserSerializer,
     CSRFTokenResponseSerializer,
     LoginRequestSerializer,
     LoginResponseSerializer,
     PermissionsResponseSerializer,
+)
+from dr_saadat.apps.identity.infrastructure.login_throttle import (
+    clear_login_throttle,
+    get_login_throttle_wait,
+    record_login_failure,
 )
 from dr_saadat.apps.identity.models import IdentityProfile, PermissionCode
 
@@ -92,21 +98,52 @@ class LoginView(APIView):
         tags=["Identity"],
         summary="Sign in with a clinic username and password",
         request=LoginRequestSerializer,
-        responses={200: LoginResponseSerializer, 400: None, 401: None},
+        responses={200: LoginResponseSerializer, 400: None, 401: None, 429: None},
     )
     def post(self, request: Request) -> Response:
         SessionAuthentication().enforce_csrf(request)
         serializer = LoginRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        username = serializer.validated_data["username"]
+        wait = get_login_throttle_wait(request._request, username)
+        if wait is not None:
+            raise Throttled(wait=wait)
+
         user = authenticate(
             request=request._request,
-            username=serializer.validated_data["username"],
+            username=username,
             password=serializer.validated_data["password"],
         )
         if user is None:
+            newly_locked = record_login_failure(request._request, username)
+            record_event(
+                action="identity.login.failed",
+                module="identity",
+                outcome="failure",
+                description="Credential authentication failed.",
+                request=request._request,
+            )
+            if newly_locked:
+                record_event(
+                    action="identity.login.throttled",
+                    module="identity",
+                    outcome="failure",
+                    description="Login attempt rate limit reached.",
+                    request=request._request,
+                )
             raise AuthenticationFailed("Invalid username or password.")
 
+        clear_login_throttle(request._request, username)
         login(request._request, user)
+        record_event(
+            actor=user,
+            action="identity.login.succeeded",
+            module="identity",
+            object_type="user",
+            object_id=str(user.pk),
+            after_data={"username": user.get_username()},
+            request=request._request,
+        )
         return Response({"user": _user_payload(user), "csrf_token": get_token(request._request)})
 
 
@@ -123,6 +160,14 @@ class LogoutView(APIView):
         responses={204: None},
     )
     def post(self, request: Request) -> Response:
+        record_event(
+            actor=request.user,
+            action="identity.logout",
+            module="identity",
+            object_type="user",
+            object_id=str(request.user.pk),
+            request=request._request,
+        )
         logout(request._request)
         return Response(status=204)
 

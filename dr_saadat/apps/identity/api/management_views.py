@@ -14,6 +14,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from dr_saadat.apps.audit.application.record import record_event
 from dr_saadat.apps.core.api.pagination import BoundedPageNumberPagination
 from dr_saadat.apps.identity.api.management_serializers import (
     PasswordResetSerializer,
@@ -138,6 +139,15 @@ class UserListCreateView(APIView):
         user = User.objects.create_user(**values)
         IdentityProfile.objects.create(user=user)
         _set_password(user, raw_password)
+        record_event(
+            actor=request.user,
+            action="identity.user.created",
+            module="identity",
+            object_type="user",
+            object_id=str(user.pk),
+            after_data={"username": user.get_username(), "is_active": user.is_active},
+            request=request._request,
+        )
         return Response(_user_payload(user), status=201)
 
 
@@ -159,14 +169,26 @@ class UserDetailView(APIView):
         request=UserUpdateSerializer,
         responses=UserAdminSerializer,
     )
+    @transaction.atomic
     def patch(self, request: Request, user_id: int) -> Response:
         user = _get_managed_user(user_id)
+        before_data = {"first_name": user.first_name, "last_name": user.last_name}
         serializer = UserUpdateSerializer(data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         for field, value in serializer.validated_data.items():
             setattr(user, field, value)
         if serializer.validated_data:
             user.save(update_fields=list(serializer.validated_data))
+            record_event(
+                actor=request.user,
+                action="identity.user.updated",
+                module="identity",
+                object_type="user",
+                object_id=str(user.pk),
+                before_data=before_data,
+                after_data={"first_name": user.first_name, "last_name": user.last_name},
+                request=request._request,
+            )
         return Response(_user_payload(user))
 
 
@@ -199,7 +221,18 @@ class UserRoleAssignmentView(APIView):
             ).values_list("code", flat=True)
         )
         _ensure_permission_delegation(request.user, requested_codes)
+        before_roles = list(profile.roles.order_by("code").values_list("code", flat=True))
         profile.roles.set(roles)
+        record_event(
+            actor=request.user,
+            action="identity.user.roles_changed",
+            module="identity",
+            object_type="user",
+            object_id=str(user.pk),
+            before_data={"roles": before_roles},
+            after_data={"roles": list(roles.order_by("code").values_list("code", flat=True))},
+            request=request._request,
+        )
         user.refresh_from_db()
         return Response(_user_payload(user))
 
@@ -214,11 +247,21 @@ class UserPasswordResetView(APIView):
         request=PasswordResetSerializer,
         responses={204: None},
     )
+    @transaction.atomic
     def post(self, request: Request, user_id: int) -> Response:
         user = _get_managed_user(user_id)
         serializer = PasswordResetSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         _set_password(user, serializer.validated_data["password"])
+        record_event(
+            actor=request.user,
+            action="identity.user.password_reset",
+            module="identity",
+            object_type="user",
+            object_id=str(user.pk),
+            after_data={"password_reset": True},
+            request=request._request,
+        )
         return Response(status=204)
 
 
@@ -243,6 +286,7 @@ class UserStatusView(APIView):
             profile = IdentityProfile.objects.select_for_update().get(user=user)
         except IdentityProfile.DoesNotExist as exc:
             raise serializers.ValidationError("The user has no clinic identity profile.") from exc
+        before_status = profile.account_status
 
         if action == "lock":
             profile.lock_account()
@@ -256,6 +300,17 @@ class UserStatusView(APIView):
         else:
             raise Http404
         user.refresh_from_db()
+        profile.refresh_from_db()
+        record_event(
+            actor=request.user,
+            action=f"identity.user.{action}",
+            module="identity",
+            object_type="user",
+            object_id=str(user.pk),
+            before_data={"account_status": before_status},
+            after_data={"account_status": profile.account_status},
+            request=request._request,
+        )
         return Response(_user_payload(user))
 
 
@@ -309,6 +364,15 @@ class RoleListCreateView(APIView):
         _ensure_permission_delegation(request.user, requested_codes)
         role = Role.objects.create(**values)
         role.permissions.set(permission_ids)
+        record_event(
+            actor=request.user,
+            action="identity.role.created",
+            module="identity",
+            object_type="role",
+            object_id=str(role.pk),
+            after_data={"code": role.code, "permissions": sorted(requested_codes)},
+            request=request._request,
+        )
         return Response(self._payload(role), status=201)
 
     @staticmethod
@@ -354,6 +418,11 @@ class RoleDetailView(APIView):
     @transaction.atomic
     def patch(self, request: Request, role_id: int) -> Response:
         role = self._get_role(role_id)
+        before_data = {
+            "name": role.name,
+            "is_active": role.is_active,
+            "permissions": list(role.permissions.order_by("code").values_list("code", flat=True)),
+        }
         serializer = RoleUpdateSerializer(data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         values = dict(serializer.validated_data)
@@ -371,6 +440,16 @@ class RoleDetailView(APIView):
             )
             _ensure_permission_delegation(request.user, requested_codes)
             role.permissions.set(permission_ids)
+        record_event(
+            actor=request.user,
+            action="identity.role.updated",
+            module="identity",
+            object_type="role",
+            object_id=str(role.pk),
+            before_data=before_data,
+            after_data=RoleListCreateView._payload(role),
+            request=request._request,
+        )
         return Response(RoleListCreateView._payload(role))
 
 

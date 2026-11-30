@@ -14,6 +14,7 @@ urlpatterns = [
         "api/v1/admin/identity/",
         include("dr_saadat.apps.identity.api.management_urls"),
     ),
+    path("api/v1/admin/audit/", include("dr_saadat.apps.audit.api.urls")),
     path(
         "api/schema/", SpectacularAPIView.as_view(permission_classes=[AllowAny]), name="api-schema"
     ),
