@@ -7,6 +7,7 @@ import json
 import zipfile
 from datetime import timedelta
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 from cryptography.hazmat.primitives import serialization
@@ -364,3 +365,42 @@ def test_invalid_configured_public_key_is_reported_as_service_unavailable() -> N
 
     assert response.status_code == 503
     assert CalendarPackage.objects.filter(calendar_year=1405).count() == 0
+
+@pytest.mark.django_db
+def test_booking_serializes_with_calendar_package_activation() -> None:
+    from datetime import date, time
+
+    from dr_saadat.apps.appointments.application.schedule_rules import (
+        assert_within_doctor_schedule,
+    )
+
+    admin, _ = _client()
+    doctor = Doctor.objects.create(
+        first_name="Calendar",
+        last_name="Lock",
+        is_active=True,
+        created_by=admin,
+        updated_by=admin,
+    )
+    appointment_date = date(2026, 12, 15)
+    DoctorWeeklySchedule.objects.create(
+        doctor_id=doctor.pk,
+        weekday=appointment_date.weekday(),
+        is_working=True,
+        start_time=time(9, 0),
+        end_time=time(17, 0),
+        updated_by=admin,
+    )
+
+    with patch(
+        "dr_saadat.apps.appointments.application.schedule_rules.lock_calendar_year"
+    ) as calendar_lock:
+        assert_within_doctor_schedule(
+            doctor_id=doctor.pk,
+            appointment_date=appointment_date,
+            start_time=time(10, 0),
+            duration_minutes=30,
+        )
+
+    calendar_lock.assert_called_once_with(1405)
+
