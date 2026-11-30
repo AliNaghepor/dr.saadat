@@ -329,7 +329,10 @@ class AppointmentPatientLinkView(APIView):
     permission_classes = [IsAuthenticated, HasAppointmentPermission]
     required_permission = "appointments.patient.link"
 
-    @extend_schema(\n        operation_id="appointments_link_temporary_patient",\n        request=AppointmentPatientLinkSerializer,\n    )
+    @extend_schema(
+        operation_id="appointments_link_temporary_patient",
+        request=AppointmentPatientLinkSerializer,
+    )
     @transaction.atomic
     def post(self, request: Request, appointment_id: UUID) -> Response:
         _get_appointment(appointment_id, user=request.user)
