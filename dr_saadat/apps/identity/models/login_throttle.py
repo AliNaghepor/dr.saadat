@@ -17,7 +17,7 @@ class LoginThrottle(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
     def __str__(self) -> str:
-        return f"{self.bucket_type}:{self.bucket_hash[:12]}"
+        return f"{self.bucket_type} ({self.failed_attempts} failures)"
 
     class Meta:
         constraints = [
