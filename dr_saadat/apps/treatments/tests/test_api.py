@@ -846,7 +846,6 @@ def test_tooth_chart_read_and_manage_permissions_are_separate() -> None:
     assert denied_write.status_code == 403
     assert allowed_write.status_code == 200
 
-
 @pytest.mark.django_db(transaction=True)
 def test_treatment_session_number_sequence_is_safe_under_concurrent_creation() -> None:
     if connection.vendor != "postgresql":
