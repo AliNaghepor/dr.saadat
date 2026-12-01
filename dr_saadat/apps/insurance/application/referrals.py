@@ -29,8 +29,10 @@ class ReferralDuplicate(Exception):
 
 
 def referral_snapshot(referral: InsuranceReferral) -> dict[str, Any]:
-    used = referral.treatment_items.exclude(
-        status="cancelled"
+    from dr_saadat.apps.treatments.models import TreatmentItem
+
+    used = TreatmentItem.objects.filter(insurance_letter_id=referral.pk).exclude(
+        status=TreatmentItem.Status.CANCELLED
     ).aggregate(total=Sum("insurance_share"))["total"] or 0
     used_rial = int(used)
     cap = int(referral.cap_amount_rial)
