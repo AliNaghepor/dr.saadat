@@ -70,14 +70,13 @@ def _doctor(actor: Any) -> Doctor:
     return doctor
 
 
-def _patient(actor: Any, *, archived: bool = False) -> Patient:
+def _patient(actor: Any) -> Patient:
     number = Patient.objects.count() + 1
     return Patient.objects.create(
         file_number=f"{number:08d}",
         alternate_identifier=f"APT-WF-{number}",
         first_name="Nima",
         last_name="Patient",
-        is_archived=archived,
         created_by=actor,
         updated_by=actor,
     )
@@ -159,10 +158,9 @@ def test_temporary_appointment_links_to_patient_and_preserves_original_snapshot(
 
 
 @pytest.mark.django_db
-def test_temporary_appointment_cannot_link_to_archived_patient() -> None:
+def test_temporary_appointment_cannot_link_to_missing_patient() -> None:
     admin, client = _admin()
     doctor = _doctor(admin)
-    patient = _patient(admin, archived=True)
     day = timezone.localdate() + timedelta(days=10)
     created = client.post(
         "/api/v1/appointments/",
@@ -178,7 +176,7 @@ def test_temporary_appointment_cannot_link_to_archived_patient() -> None:
 
     response = client.post(
         f"/api/v1/appointments/{created.data['id']}/link-patient/",
-        {"patient_id": str(patient.pk)},
+        {"patient_id": "00000000-0000-4000-8000-000000000099"},
         format="json",
     )
 
