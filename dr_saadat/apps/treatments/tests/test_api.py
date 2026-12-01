@@ -584,6 +584,7 @@ def test_discount_share_rules_and_tariff_snapshots_are_enforced() -> None:
             "note": "Reviewed",
             "discount_amount": "150.00",
             "discount_reason": "Revised discount",
+            "confirm_referral_cap_overflow": True,
         },
         format="json",
     )
