@@ -295,7 +295,9 @@ class TreatmentItemListCreateView(APIView):
         if serializer.validated_data.get("insurance_only") and not request.user.has_perm(
             "treatments.insurance_only.create"
         ):
-            raise PermissionDenied("You do not have permission to create insurance-only treatments.")
+            raise PermissionDenied(
+                "You do not have permission to create insurance-only treatments."
+            )
         try:
             item = create_treatment_item(
                 session_id, values=dict(serializer.validated_data), actor=request.user
