@@ -77,6 +77,7 @@ class InsuranceReferralReadSerializer(serializers.ModelSerializer):
 
     def get_remaining_cap_rial(self, obj: InsuranceReferral) -> int:
         from dr_saadat.apps.insurance.application.referrals import referral_remaining_capacity
+
         return referral_remaining_capacity(obj)
 
     def get_alerts(self, obj: InsuranceReferral) -> list[str]:
