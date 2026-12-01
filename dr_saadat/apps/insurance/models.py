@@ -359,6 +359,90 @@ class TariffInsuranceServiceMapping(models.Model):
 
 
 
+class InsuranceTariffVersion(models.Model):
+    """A complete, immutable tariff catalogue version owned by one insurer."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    insurer = models.ForeignKey(
+        Insurer,
+        on_delete=models.PROTECT,
+        related_name="tariff_versions",
+    )
+    version_number = models.PositiveIntegerField()
+    is_active = models.BooleanField(default=False)
+    notes = models.TextField(blank=True, default="")
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="created_insurance_tariff_versions",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-version_number",)
+        constraints = [
+            models.UniqueConstraint(
+                fields=("insurer", "version_number"),
+                name="ins_tariff_ver_insurer_num_uniq",
+            ),
+            models.UniqueConstraint(
+                fields=("insurer",),
+                condition=Q(is_active=True),
+                name="ins_tariff_one_active_per_insurer",
+            ),
+            models.CheckConstraint(
+                condition=Q(version_number__gte=1),
+                name="ins_tariff_ver_num_positive",
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=("insurer", "is_active", "-version_number"),
+                name="ins_tariff_ver_active_idx",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.insurer.code} tariff v{self.version_number}"
+
+
+class InsuranceTariffItem(models.Model):
+    """One insurer-facing service and its price inside a tariff version."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    tariff_version = models.ForeignKey(
+        InsuranceTariffVersion,
+        on_delete=models.PROTECT,
+        related_name="items",
+    )
+    code = models.CharField(max_length=64)
+    description = models.CharField(max_length=500)
+    price_rial = models.PositiveBigIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("code", "pk")
+        constraints = [
+            models.UniqueConstraint(
+                fields=("tariff_version", "code"),
+                name="ins_tariff_item_version_code_uniq",
+            ),
+            models.CheckConstraint(
+                condition=Q(price_rial__gte=0),
+                name="ins_tariff_item_price_nonnegative",
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=("tariff_version", "code"),
+                name="ins_tariff_item_code_idx",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.code} — {self.description}"
+
+
 class InsuranceContractServiceTariffVersion(models.Model):
     """Immutable, effective-dated insurer tariff for one service in one contract."""
 
@@ -429,9 +513,22 @@ class InsuranceReferral(models.Model):
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     patient_id = models.UUIDField(db_index=True)
-    contract = models.ForeignKey(
-        InsuranceContract, on_delete=models.PROTECT, related_name="referrals"
+    # insurer is authoritative; contract is retained only for legacy referral history.
+    insurer = models.ForeignKey(
+        Insurer,
+        on_delete=models.PROTECT,
+        related_name="referrals",
+        null=True,
+        blank=True,
     )
+    contract = models.ForeignKey(
+        InsuranceContract,
+        on_delete=models.PROTECT,
+        related_name="referrals",
+        null=True,
+        blank=True,
+    )
+    expires_at = models.DateField(null=True, blank=True)
     referral_number = models.CharField(max_length=64)
     policy_number = models.CharField(max_length=64, blank=True, default="")
     cap_amount_rial = models.PositiveBigIntegerField()
@@ -458,7 +555,13 @@ class InsuranceReferral(models.Model):
         constraints = [
             models.UniqueConstraint(
                 fields=("contract", "referral_number"),
+                condition=Q(contract__isnull=False),
                 name="ins_ref_contract_number_uniq",
+            ),
+            models.UniqueConstraint(
+                fields=("insurer", "referral_number"),
+                condition=Q(insurer__isnull=False),
+                name="ins_ref_insurer_number_uniq",
             ),
             models.CheckConstraint(
                 condition=Q(cap_amount_rial__gte=0),
@@ -476,19 +579,24 @@ class InsuranceReferral(models.Model):
         ]
         indexes = [
             models.Index(fields=("patient_id", "created_at"), name="ins_ref_patient_date_idx"),
-            models.Index(fields=("contract", "sent_at"), name="ins_ref_contract_sent_idx"),
+            models.Index(fields=("insurer", "sent_at"), name="ins_ref_insurer_sent_idx"),
+            models.Index(fields=("expires_at", "sent_at"), name="ins_ref_expiry_sent_idx"),
         ]
 
-    def __str__(self) -> str:
-        return f"{self.contract.insurer.code}/{self.referral_number}"
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        if self.insurer_id is None and self.contract_id is not None:
+            self.insurer_id = self.contract.insurer_id
+        if self.expires_at is None and self.contract_id is not None:
+            self.expires_at = self.contract.valid_to
+        super().save(*args, **kwargs)
 
-    @property
-    def insurer_id(self) -> uuid.UUID:
-        return self.contract.insurer_id
+    def __str__(self) -> str:
+        insurer_code = self.insurer.code if self.insurer_id else "unknown"
+        return f"{insurer_code}/{self.referral_number}"
 
     @property
     def expiry_date(self) -> date | None:
-        return self.contract.valid_to
+        return self.expires_at
 
     @property
     def is_sent(self) -> bool:
@@ -503,8 +611,8 @@ class InsuranceReferral(models.Model):
         created_date = timezone.localdate(self.created_at)
         if (today - created_date).days >= 20:
             result.append("created_20_days")
-        if self.contract.valid_to is not None:
-            remaining = (self.contract.valid_to - today).days
+        if self.expires_at is not None:
+            remaining = (self.expires_at - today).days
             if remaining <= 10:
                 result.append("contract_ends_within_10_days")
         return result
