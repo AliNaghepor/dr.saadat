@@ -89,7 +89,12 @@ def test_insurance_services_are_permissioned_audited_searchable_and_updatable() 
     reader = _client_with_permissions("insurance.services.read")
     detail_url = f"/api/v1/insurance/services/{created.data['id']}/"
     assert reader.get(detail_url).status_code == 200
-    assert reader.patch(detail_url, {"title": "Unauthorized update"}, format="json").status_code == 403
+    denied_update = reader.patch(
+        detail_url,
+        {"title": "Unauthorized update"},
+        format="json",
+    )
+    assert denied_update.status_code == 403
 
     assert AuditEvent.objects.filter(
         module="insurance",
@@ -147,7 +152,7 @@ def test_service_code_is_unique_per_insurer_case_insensitively() -> None:
     assert InsuranceService.objects.count() == 2
 
     # Exercise the database constraint directly, bypassing API normalization.
-    actor = User.objects.order_by("-pk").first()
+    actor = User.objects.order_by("-pk").get()
     insurer = Insurer.objects.get(pk=insurer_a)
     with pytest.raises(IntegrityError), transaction.atomic():
         InsuranceService.objects.create(
