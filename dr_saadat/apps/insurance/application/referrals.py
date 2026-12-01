@@ -115,15 +115,14 @@ def referral_remaining_capacity(referral: InsuranceReferral) -> int:
     """Return fixed remaining Rial capacity; cancelled treatment items release usage."""
     from dr_saadat.apps.treatments.models import TreatmentItem
 
-    used = (
-        TreatmentItem.objects.filter(insurance_referral=referral)
-        .exclude(status=TreatmentItem.Status.CANCELLED)
-        .aggregate(total=Sum("insurance_share"))["total"]
-        or 0
-    )
+    used = TreatmentItem.objects.filter(insurance_referral=referral).exclude(
+        status=TreatmentItem.Status.CANCELLED
+    ).aggregate(total=Sum("insurance_share"))["total"] or 0
     return max(int(referral.cap_amount_rial) - int(used), 0)
 
 
 def assert_referral_editable(referral: InsuranceReferral) -> None:
     if referral.is_sent:
-        raise ReferralStateConflict("Treatments cannot be added or edited after referral submission.")
+        raise ReferralStateConflict(
+            "Treatments cannot be added or edited after referral submission."
+        )
