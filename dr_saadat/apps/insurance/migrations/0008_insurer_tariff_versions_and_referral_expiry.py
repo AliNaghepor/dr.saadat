@@ -1,6 +1,7 @@
 """Add insurer-owned tariff versions and referral-level insurer expiry."""
 
 import uuid
+from typing import Any
 
 import django.db.models.deletion
 from django.conf import settings
@@ -8,7 +9,7 @@ from django.db import migrations, models
 from django.db.models import Q
 
 
-def backfill_referral_insurer(apps, schema_editor):
+def backfill_referral_insurer(apps: Any, schema_editor: Any) -> None:
     Referral = apps.get_model("insurance", "InsuranceReferral")
     alias = schema_editor.connection.alias
     referrals = Referral.objects.using(alias).select_related("contract")
@@ -79,7 +80,7 @@ class Migration(migrations.Migration):
             model_name="insurancetariffversion",
             constraint=models.CheckConstraint(
                 condition=Q(version_number__gte=1),
-                name="ins_tariff_ver_num_positive",
+                name="ins_insurer_tariff_ver_positive",
             ),
         ),
         migrations.AddIndex(
