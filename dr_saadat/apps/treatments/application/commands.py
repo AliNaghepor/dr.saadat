@@ -9,9 +9,9 @@ from uuid import UUID
 from django.db import IntegrityError, transaction
 
 from dr_saadat.apps.appointments.application.references import appointment_matches_patient
+from dr_saadat.apps.identity.application.references import lock_active_staff_user
 from dr_saadat.apps.insurance.application.commands import resolve_tariff_version
 from dr_saadat.apps.insurance.models import Tariff, TariffInsuranceServiceMapping
-from dr_saadat.apps.identity.application.references import lock_active_staff_user
 from dr_saadat.apps.patients.application.references import lock_patient
 from dr_saadat.apps.treatments.models import (
     PatientToothStatus,
