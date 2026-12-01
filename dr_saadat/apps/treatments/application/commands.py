@@ -446,15 +446,6 @@ def create_treatment_item(
                 raise TreatmentReferenceUnavailable(
                     "The replacement tariff item must belong to the referral insurer."
                 )
-            values["insurance_alternative_snapshot"] = {
-                "tariff_item_id": str(replacement_item.pk),
-                "tariff_version_id": str(replacement_item.tariff_version_id),
-                "version_number": replacement_item.tariff_version.version_number,
-                "insurer_id": str(replacement_item.tariff_version.insurer_id),
-                "code": replacement_item.code,
-                "description": replacement_item.description,
-                "price_rial": replacement_item.price_rial,
-            }
         values["insurance_alternative_tariff_item"] = replacement_item
         if replacement_item is not None:
             values["insurance_alternative_tariff_snapshot"] = {
