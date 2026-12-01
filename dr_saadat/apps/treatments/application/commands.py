@@ -520,13 +520,14 @@ def create_treatment_item(
             status=TreatmentItem.Status.CANCELLED
         ).aggregate(total=Sum("insurance_share"))["total"] or Decimal("0")
         remaining = max(Decimal(referral.cap_amount_rial) - used, Decimal("0"))
-        if theoretical_insurance_share > remaining and not confirm_cap_overflow:
+        claimable_before_cap = min(theoretical_insurance_share, gross_amount)
+        if claimable_before_cap > remaining and not confirm_cap_overflow:
             raise TreatmentReferenceUnavailable(
                 "The referral cap is insufficient; explicit confirmation is required to transfer "
                 "the excess to the patient."
             )
-        cap_limited_share = min(theoretical_insurance_share, remaining)
-        insurance_share = min(cap_limited_share, gross_amount)
+        cap_limited_share = min(claimable_before_cap, remaining)
+        insurance_share = cap_limited_share
         patient_gross_share = gross_amount - insurance_share
         if discount > patient_gross_share:
             raise TreatmentReferenceUnavailable(
@@ -559,8 +560,9 @@ def create_treatment_item(
             ),
             "franchise_amount_rial": int(franchise_amount),
             "insurance_share_before_cap_rial": int(theoretical_insurance_share),
-            "cap_overage_rial": int(theoretical_insurance_share - cap_limited_share),
-            "actual_amount_limit_overage_rial": int(cap_limited_share - insurance_share),
+            "claimable_before_cap_rial": int(claimable_before_cap),
+            "cap_overage_rial": int(claimable_before_cap - insurance_share),
+            "actual_amount_limit_overage_rial": int(theoretical_insurance_share - claimable_before_cap),
             "insurance_share_rial": int(insurance_share),
             "patient_share_rial": int(values["patient_share"]),
         }
@@ -709,7 +711,7 @@ def update_treatment_item(
         ).exclude(pk=item.pk).aggregate(total=Sum("insurance_share"))["total"] or Decimal("0")
         remaining = max(Decimal(referral.cap_amount_rial) - used, Decimal("0"))
         if (
-            theoretical_insurance_share > remaining
+            claimable_before_cap > remaining
             and {"discount_amount", "insurance_share", "patient_share"} & values.keys()
             and not confirm_cap_overflow
         ):
@@ -717,8 +719,9 @@ def update_treatment_item(
                 "The referral cap is insufficient; explicit confirmation is required to transfer "
                 "the excess to the patient."
             )
-        cap_limited_share = min(theoretical_insurance_share, remaining)
-        insurance_share = min(cap_limited_share, gross_amount)
+        claimable_before_cap = min(theoretical_insurance_share, gross_amount)
+        cap_limited_share = min(claimable_before_cap, remaining)
+        insurance_share = cap_limited_share
         patient_gross_share = gross_amount - insurance_share
         if discount > patient_gross_share:
             raise TreatmentReferenceUnavailable(
@@ -749,8 +752,9 @@ def update_treatment_item(
             ),
             "franchise_amount_rial": int(franchise_amount),
             "insurance_share_before_cap_rial": int(theoretical_insurance_share),
-            "cap_overage_rial": int(theoretical_insurance_share - cap_limited_share),
-            "actual_amount_limit_overage_rial": int(cap_limited_share - insurance_share),
+            "claimable_before_cap_rial": int(claimable_before_cap),
+            "cap_overage_rial": int(claimable_before_cap - insurance_share),
+            "actual_amount_limit_overage_rial": int(theoretical_insurance_share - claimable_before_cap),
             "insurance_share_rial": int(insurance_share),
             "patient_share_rial": int(values["patient_share"]),
         }
