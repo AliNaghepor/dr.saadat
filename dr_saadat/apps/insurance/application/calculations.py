@@ -1,9 +1,7 @@
 """Exact Rial arithmetic primitives for insurance calculations."""
 
 from decimal import ROUND_CEILING, Decimal
-from typing import TypeAlias
-
-RialInput: TypeAlias = Decimal | int
+type RialInput = Decimal | int
 
 
 def _as_decimal(value: RialInput, *, field_name: str) -> Decimal:
