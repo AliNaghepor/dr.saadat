@@ -19,6 +19,8 @@ from dr_saadat.apps.insurance.models import (
     InsuranceContract,
     InsuranceReferral,
     InsuranceService,
+    InsuranceTariffItem,
+    InsuranceTariffVersion,
     Insurer,
     Tariff,
     TariffCategory,
@@ -877,12 +879,11 @@ def test_treatment_session_number_sequence_is_safe_under_concurrent_creation() -
 
 
 @pytest.mark.django_db
-def test_tariff_backed_treatment_uses_server_resolved_tariff_and_mapping_snapshots() -> None:
+def test_tariff_backed_treatment_rejects_legacy_mapping_and_uses_server_tariff() -> None:
     actor, client = _admin()
     patient = _patient(actor)
     doctor = _doctor(actor)
-    session_date = date(2026, 12, 1)
-    session = _create_session(client, patient, session_date=session_date)
+    session = _create_session(client, patient, session_date=date(2026, 12, 1))
 
     insurer = Insurer.objects.create(
         code="INS-INS04",
@@ -913,7 +914,7 @@ def test_tariff_backed_treatment_uses_server_resolved_tariff_and_mapping_snapsho
     service = InsuranceService.objects.create(
         insurer=insurer,
         code="INS04-SVC",
-        title="Insurer accepted treatment",
+        title="Legacy insurer service mapping",
         created_by=actor,
         updated_by=actor,
     )
@@ -924,11 +925,22 @@ def test_tariff_backed_treatment_uses_server_resolved_tariff_and_mapping_snapsho
         updated_by=actor,
     )
 
-    response = client.post(
+    legacy_mapping_response = client.post(
         f"/api/v1/treatments/sessions/{session['id']}/items/",
         {
             "tariff_reference_id": str(tariff.pk),
             "insurance_alternative_mapping_id": str(mapping.pk),
+            "doctor_id": str(doctor.pk),
+        },
+        format="json",
+    )
+    assert legacy_mapping_response.status_code == 400
+    assert TreatmentItem.objects.filter(session_id=session["id"]).count() == 0
+
+    response = client.post(
+        f"/api/v1/treatments/sessions/{session['id']}/items/",
+        {
+            "tariff_reference_id": str(tariff.pk),
             "treatment_code_snapshot": "CLIENT-CODE",
             "doctor_id": str(doctor.pk),
         },
@@ -943,8 +955,8 @@ def test_tariff_backed_treatment_uses_server_resolved_tariff_and_mapping_snapsho
     assert response.data["treatment_price_snapshot"] == "2000000.00"
     assert response.data["patient_share"] == "2000000.00"
     assert response.data["tariff_snapshot"]["version"]["id"] == str(version.pk)
-    assert response.data["insurance_alternative_mapping_id"] == str(mapping.pk)
-    assert response.data["insurance_alternative_snapshot"]["code"] == service.code
+    assert response.data["insurance_alternative_mapping_id"] is None
+    assert response.data["insurance_alternative_snapshot"] == {}
 
 
 @pytest.mark.django_db(transaction=True)
@@ -1432,3 +1444,108 @@ def test_mode_a_update_cannot_reassign_patient_share_to_insurer() -> None:
     assert discounted.status_code == 200, discounted.data
     assert discounted.data["insurance_share"] == "0.00"
     assert discounted.data["patient_share"] == "1499900.00"
+
+
+@pytest.mark.django_db
+def test_mode_c_uses_insurer_tariff_item_and_preserves_its_snapshot() -> None:
+    actor, client = _admin()
+    patient = _patient(actor)
+    doctor = _doctor(actor)
+    session = _create_session(client, patient, session_date=date(2026, 12, 1))
+    insurer = Insurer.objects.create(
+        code="INS11-NEW-C",
+        name="INS-11 New catalogue insurer",
+        created_by=actor,
+        updated_by=actor,
+    )
+    referral = InsuranceReferral.objects.create(
+        patient_id=patient.pk,
+        insurer=insurer,
+        expires_at=date(2027, 12, 31),
+        referral_number="INS11-NEW-C-REF",
+        cap_amount_rial=5000,
+        franchise_percent=Decimal("20.00"),
+        created_by=actor,
+    )
+    category = TariffCategory.objects.create(
+        code="INS11-NEW-CAT",
+        name="INS-11 New catalogue category",
+        created_by=actor,
+        updated_by=actor,
+    )
+    actual_tariff = Tariff.objects.create(
+        code="INS11-NEW-ACTUAL",
+        name="Actual treatment",
+        category=category,
+        created_by=actor,
+        updated_by=actor,
+    )
+    TariffVersion.objects.create(
+        tariff=actual_tariff,
+        version_number=1,
+        price_rial=1500,
+        valid_from=date(2026, 1, 1),
+        created_by=actor,
+    )
+
+    first_version = client.post(
+        f"/api/v1/insurance/insurers/{insurer.pk}/tariff-versions/",
+        {
+            "items": [
+                {"code": "INS-REPL-01", "description": "Replacement service", "price_rial": 1000}
+            ]
+        },
+        format="json",
+    )
+    assert first_version.status_code == 201, first_version.data
+    first_item_id = first_version.data["items"][0]["id"]
+
+    response = client.post(
+        f"/api/v1/treatments/sessions/{session['id']}/items/",
+        {
+            "tariff_reference_id": str(actual_tariff.pk),
+            "insurance_referral_id": str(referral.pk),
+            "insurance_alternative_tariff_item_id": first_item_id,
+            "doctor_id": str(doctor.pk),
+        },
+        format="json",
+    )
+    assert response.status_code == 201, response.data
+    assert response.data["treatment_name_snapshot"] == actual_tariff.name
+    assert response.data["treatment_code_snapshot"] == actual_tariff.code
+    assert response.data["treatment_price_snapshot"] == "1500.00"
+    assert response.data["insurance_alternative_tariff_item_id"] == first_item_id
+    assert response.data["insurance_alternative_tariff_snapshot"]["price_rial"] == 1000
+    assert response.data["insurance_share"] == "800.00"
+    assert response.data["patient_share"] == "700.00"
+    assert response.data["insurance_letter_snapshot"]["tariff_difference_patient_rial"] == 500
+
+    second_version = client.post(
+        f"/api/v1/insurance/insurers/{insurer.pk}/tariff-versions/",
+        {
+            "items": [
+                {"code": "INS-REPL-01", "description": "Replacement service", "price_rial": 1200}
+            ]
+        },
+        format="json",
+    )
+    assert second_version.status_code == 201, second_version.data
+    assert second_version.data["version_number"] == 2
+    assert second_version.data["is_active"] is True
+    assert InsuranceTariffVersion.objects.get(pk=first_version.data["id"]).is_active is False
+
+    persisted = TreatmentItem.objects.get(pk=response.data["id"])
+    assert str(persisted.insurance_alternative_tariff_item_id) == first_item_id
+    assert persisted.insurance_alternative_tariff_snapshot["price_rial"] == 1000
+    assert InsuranceTariffItem.objects.get(pk=first_item_id).price_rial == 1000
+
+    updated = client.patch(
+        f"/api/v1/treatments/items/{response.data['id']}/",
+        {"discount_amount": "100.00", "discount_reason": "Approved patient discount"},
+        format="json",
+    )
+    assert updated.status_code == 200, updated.data
+    assert updated.data["treatment_price_snapshot"] == "1500.00"
+    assert updated.data["insurance_alternative_tariff_item_id"] == first_item_id
+    assert updated.data["insurance_share"] == "800.00"
+    assert updated.data["patient_share"] == "600.00"

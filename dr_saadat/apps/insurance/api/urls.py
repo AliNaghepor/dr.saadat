@@ -13,6 +13,10 @@ from dr_saadat.apps.insurance.api.service_views import (
     InsuranceServiceDetailView,
     InsuranceServiceListCreateView,
 )
+from dr_saadat.apps.insurance.api.tariff_version_views import (
+    InsuranceTariffVersionDetailView,
+    InsuranceTariffVersionListCreateView,
+)
 from dr_saadat.apps.insurance.api.views import (
     InsuranceContractActivateView,
     InsuranceContractDetailView,
@@ -28,6 +32,16 @@ from dr_saadat.apps.insurance.api.views import (
 )
 
 urlpatterns = [
+    path(
+        "insurers/<uuid:insurer_id>/tariff-versions/",
+        InsuranceTariffVersionListCreateView.as_view(),
+        name="insurance-insurer-tariff-version-list-create",
+    ),
+    path(
+        "insurers/<uuid:insurer_id>/tariff-versions/<uuid:version_id>/",
+        InsuranceTariffVersionDetailView.as_view(),
+        name="insurance-insurer-tariff-version-detail",
+    ),
     path(
         "referrals/",
         InsuranceReferralListCreateView.as_view(),

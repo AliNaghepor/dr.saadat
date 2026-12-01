@@ -163,9 +163,8 @@ def test_referral_alerts_use_exact_thresholds_and_are_hidden_after_submission() 
         "contract_ends_within_10_days",
     ]
 
-    contract.valid_to = today + timedelta(days=11)
-    contract.save(update_fields=("valid_to",))
-    referral.refresh_from_db()
+    referral.expires_at = today + timedelta(days=11)
+    referral.save(update_fields=("expires_at",))
     assert referral.alerts(today) == ["created_20_days"]
 
     referral.sent_at = timezone.now()
@@ -224,3 +223,59 @@ def test_referral_submit_revert_history_and_permissions_are_enforced() -> None:
         object_id=str(referral.pk),
     ).exists()
     assert actor.pk != reader_user.pk
+
+
+@pytest.mark.django_db
+def test_referral_can_be_created_directly_for_insurer_with_personal_expiry() -> None:
+    actor, _ = _client()
+    patient = _patient(actor)
+    insurer = Insurer.objects.create(
+        code="INS-REF-DIRECT",
+        name="Direct insurer referral",
+        created_by=actor,
+        updated_by=actor,
+    )
+    creator_user, creator = _client(
+        "patients.read",
+        "insurance.referrals.create",
+    )
+    expiry = timezone.localdate() + timedelta(days=90)
+    created = creator.post(
+        "/api/v1/insurance/referrals/",
+        {
+            "patient_id": str(patient.pk),
+            "insurer_id": str(insurer.pk),
+            "expires_at": expiry.isoformat(),
+            "referral_number": "REF-DIRECT-001",
+            "cap_amount_rial": 3_000_000,
+            "franchise_percent": "15.00",
+        },
+        format="json",
+    )
+
+    assert created.status_code == 201, created.data
+    assert created.data["contract_id"] is None
+    assert created.data["insurer_id"] == str(insurer.pk)
+    assert created.data["insurer_name"] == insurer.name
+    assert created.data["expires_at"] == expiry.isoformat()
+    assert created.data["expiry_date"] == expiry.isoformat()
+    assert InsuranceReferral.objects.filter(
+        insurer=insurer,
+        patient_id=patient.pk,
+        expires_at=expiry,
+    ).exists()
+    assert creator_user.pk != actor.pk
+
+    duplicate = creator.post(
+        "/api/v1/insurance/referrals/",
+        {
+            "patient_id": str(patient.pk),
+            "insurer_id": str(insurer.pk),
+            "expires_at": expiry.isoformat(),
+            "referral_number": "REF-DIRECT-001",
+            "cap_amount_rial": 3_000_000,
+            "franchise_percent": "15.00",
+        },
+        format="json",
+    )
+    assert duplicate.status_code == 409

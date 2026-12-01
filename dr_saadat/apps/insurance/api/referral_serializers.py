@@ -1,6 +1,7 @@
 """Strict serializers for insurance referral workflows."""
 
 from decimal import Decimal
+from typing import Any
 
 from rest_framework import serializers
 
@@ -10,7 +11,9 @@ from dr_saadat.apps.insurance.models import InsuranceReferral, InsuranceReferral
 
 class InsuranceReferralCreateSerializer(StrictSerializer):
     patient_id = serializers.UUIDField()
-    contract_id = serializers.UUIDField()
+    insurer_id = serializers.UUIDField(required=False)
+    contract_id = serializers.UUIDField(required=False)
+    expires_at = serializers.DateField(required=False)
     referral_number = serializers.CharField(max_length=64)
     policy_number = serializers.CharField(required=False, allow_blank=True, max_length=64)
     cap_amount_rial = serializers.IntegerField(min_value=0)
@@ -18,6 +21,13 @@ class InsuranceReferralCreateSerializer(StrictSerializer):
         max_digits=5, decimal_places=2, min_value=Decimal("0"), max_value=Decimal("100")
     )
     notes = serializers.CharField(required=False, allow_blank=True, max_length=4000)
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        if attrs.get("insurer_id") is None and attrs.get("contract_id") is None:
+            raise serializers.ValidationError("An insurer is required.")
+        if attrs.get("insurer_id") is not None and attrs.get("expires_at") is None:
+            raise serializers.ValidationError({"expires_at": "This field is required."})
+        return attrs
 
     def validate_referral_number(self, value: str) -> str:
         value = value.strip()
@@ -39,9 +49,9 @@ class InsuranceReferralStatusHistorySerializer(serializers.ModelSerializer):
 
 
 class InsuranceReferralReadSerializer(serializers.ModelSerializer):
-    insurer_id = serializers.UUIDField(source="contract.insurer_id", read_only=True)
-    insurer_name = serializers.CharField(source="contract.insurer.name", read_only=True)
-    expiry_date = serializers.DateField(source="contract.valid_to", read_only=True)
+    insurer_id = serializers.UUIDField(read_only=True)
+    insurer_name = serializers.CharField(source="insurer.name", read_only=True)
+    expiry_date = serializers.DateField(source="expires_at", read_only=True)
     is_sent = serializers.SerializerMethodField()
     used_cap_rial = serializers.SerializerMethodField()
     remaining_cap_rial = serializers.SerializerMethodField()
@@ -54,6 +64,7 @@ class InsuranceReferralReadSerializer(serializers.ModelSerializer):
             "patient_id",
             "contract_id",
             "insurer_id",
+            "expires_at",
             "insurer_name",
             "referral_number",
             "policy_number",

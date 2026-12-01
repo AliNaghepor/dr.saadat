@@ -1,5 +1,7 @@
 """Insurance service catalog API regression tests."""
 
+from typing import Any
+
 import pytest
 from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
@@ -7,7 +9,11 @@ from rest_framework.test import APIClient
 
 from dr_saadat.apps.audit.models import AuditEvent
 from dr_saadat.apps.identity.models import IdentityProfile, PermissionCode, Role
-from dr_saadat.apps.insurance.models import InsuranceService, Insurer
+from dr_saadat.apps.insurance.models import (
+    InsuranceService,
+    InsuranceTariffVersion,
+    Insurer,
+)
 
 User = get_user_model()
 
@@ -232,3 +238,44 @@ def test_service_update_does_not_allow_changing_its_identity_or_deleting_history
     )
     assert client.delete(f"/api/v1/insurance/services/{service_id}/").status_code == 405
     assert InsuranceService.objects.filter(pk=service_id).exists()
+
+
+@pytest.mark.django_db
+def test_insurer_tariff_versions_activate_only_within_their_own_insurer() -> None:
+    client = _client_with_permissions(
+        "insurance.insurers.create",
+        "insurance.tariff_versions.read",
+        "insurance.tariff_versions.create",
+    )
+    first_id = _create_insurer(client, code="INS11-V1")
+    second_id = _create_insurer(client, code="INS11-V2")
+
+    def create_version(insurer_id: str, code: str, price: int) -> Any:
+        return client.post(
+            f"/api/v1/insurance/insurers/{insurer_id}/tariff-versions/",
+            {
+                "notes": "annual catalogue",
+                "items": [{"code": code, "description": "Dental service", "price_rial": price}],
+            },
+            format="json",
+        )
+
+    first_v1 = create_version(first_id, "A-01", 1000)
+    second_v1 = create_version(second_id, "B-01", 2000)
+    first_v2 = create_version(first_id, "A-01", 1200)
+
+    assert first_v1.status_code == 201, first_v1.data
+    assert second_v1.status_code == 201, second_v1.data
+    assert first_v2.status_code == 201, first_v2.data
+    assert first_v1.data["version_number"] == 1
+    assert second_v1.data["version_number"] == 1
+    assert first_v2.data["version_number"] == 2
+
+    first_versions = list(
+        InsuranceTariffVersion.objects.filter(insurer_id=first_id).order_by("version_number")
+    )
+    second_versions = list(InsuranceTariffVersion.objects.filter(insurer_id=second_id))
+    assert [version.is_active for version in first_versions] == [False, True]
+    assert [version.is_active for version in second_versions] == [True]
+    assert first_versions[0].items.get().price_rial == 1000
+    assert first_versions[1].items.get().price_rial == 1200
