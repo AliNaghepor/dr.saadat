@@ -55,13 +55,9 @@ class InsuranceServiceListCreateView(APIView):
         allowed = {"q", "insurer_id", "is_active", "page", "page_size"}
         unknown = set(request.query_params) - allowed
         if unknown:
-            raise ValidationError(
-                {"query": f"Unsupported filters: {', '.join(sorted(unknown))}."}
-            )
+            raise ValidationError({"query": f"Unsupported filters: {', '.join(sorted(unknown))}."})
 
-        queryset = InsuranceService.objects.select_related(
-            "insurer", "created_by", "updated_by"
-        )
+        queryset = InsuranceService.objects.select_related("insurer", "created_by", "updated_by")
         query = request.query_params.get("q", "").strip()
         if query:
             queryset = queryset.filter(Q(code__icontains=query) | Q(title__icontains=query))
