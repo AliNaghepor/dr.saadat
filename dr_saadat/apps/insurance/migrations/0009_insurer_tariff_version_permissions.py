@@ -1,10 +1,12 @@
 """Add permissions for insurer tariff catalogue versions."""
 
 from django.conf import settings
+from typing import Any
+
 from django.db import migrations
 
 
-def add_permissions(apps, schema_editor):
+def add_permissions(apps: Any, schema_editor: Any) -> None:
     PermissionCode = apps.get_model("identity", "PermissionCode")
     manager = PermissionCode.objects.using(schema_editor.connection.alias)
     for code, description in (
@@ -17,7 +19,7 @@ def add_permissions(apps, schema_editor):
         )
 
 
-def remove_permissions(apps, schema_editor):
+def remove_permissions(apps: Any, schema_editor: Any) -> None:
     PermissionCode = apps.get_model("identity", "PermissionCode")
     PermissionCode.objects.using(schema_editor.connection.alias).filter(
         code__in=["insurance.tariff_versions.read", "insurance.tariff_versions.create"]
