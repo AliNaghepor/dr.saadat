@@ -10,7 +10,7 @@ from django.utils.dateparse import parse_date
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
 from rest_framework.exceptions import ValidationError
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import BasePermission, IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -98,7 +98,7 @@ class InsurerListCreateView(APIView):
     serializer_class = InsurerReadSerializer
     required_permission = ""
 
-    def get_permissions(self):
+    def get_permissions(self) -> list[BasePermission]:
         self.required_permission = (
             "insurance.insurers.create"
             if self.request.method == "POST"
@@ -152,7 +152,7 @@ class InsurerDetailView(APIView):
     serializer_class = InsurerReadSerializer
     required_permission = ""
 
-    def get_permissions(self):
+    def get_permissions(self) -> list[BasePermission]:
         self.required_permission = (
             "insurance.insurers.update"
             if self.request.method == "PATCH"
@@ -204,7 +204,7 @@ class InsuranceContractListCreateView(APIView):
     serializer_class = InsuranceContractReadSerializer
     required_permission = ""
 
-    def get_permissions(self):
+    def get_permissions(self) -> list[BasePermission]:
         self.required_permission = (
             "insurance.contracts.create"
             if self.request.method == "POST"
@@ -284,7 +284,7 @@ class InsuranceContractDetailView(APIView):
     serializer_class = InsuranceContractReadSerializer
     required_permission = ""
 
-    def get_permissions(self):
+    def get_permissions(self) -> list[BasePermission]:
         self.required_permission = (
             "insurance.contracts.update"
             if self.request.method == "PATCH"
