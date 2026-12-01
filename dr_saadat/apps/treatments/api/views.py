@@ -138,9 +138,7 @@ class TreatmentSessionListCreateView(APIView):
                 patient_id = UUID(patient_value)
             except ValueError as exc:
                 raise ValidationError({"patient_id": "A valid patient UUID is required."}) from exc
-            if not is_visible_patient(
-                patient_id
-            ):
+            if not is_visible_patient(patient_id):
                 raise Http404
             sessions = sessions.filter(patient_id=patient_id)
 
@@ -437,9 +435,7 @@ class PatientToothChartView(APIView):
     )
     def get(self, request: Request, patient_id: UUID) -> Response:
         _require_patient_read(request)
-        if not is_visible_patient(
-            patient_id
-        ):
+        if not is_visible_patient(patient_id):
             raise Http404
         notation = _notation_for(request.user)
         statuses = {
@@ -534,9 +530,7 @@ class PatientToothStatusHistoryView(APIView):
     )
     def get(self, request: Request, patient_id: UUID, fdi_code: str) -> Response:
         _require_patient_read(request)
-        if not is_visible_patient(
-            patient_id
-        ):
+        if not is_visible_patient(patient_id):
             raise Http404
         tooth = Tooth.objects.filter(fdi_code=fdi_code).first()
         if tooth is None:
