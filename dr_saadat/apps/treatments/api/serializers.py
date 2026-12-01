@@ -49,6 +49,7 @@ class TreatmentToothLinkInputSerializer(StrictSerializer):
 class TreatmentItemCreateSerializer(StrictSerializer):
     tariff_reference_id = serializers.UUIDField(required=False, allow_null=True)
     insurance_alternative_mapping_id = serializers.UUIDField(required=False, allow_null=True)
+    insurance_alternative_tariff_item_id = serializers.UUIDField(required=False, allow_null=True)
     treatment_name_snapshot = serializers.CharField(max_length=250, required=False)
     treatment_code_snapshot = serializers.CharField(required=False, allow_blank=True, max_length=64)
     treatment_price_snapshot = serializers.DecimalField(
@@ -87,6 +88,13 @@ class TreatmentItemCreateSerializer(StrictSerializer):
                         "A replacement insurance service requires an insurance referral (Mode C)."
                     )
                 }
+            )
+        if (
+            attrs.get("insurance_alternative_mapping_id") is not None
+            and attrs.get("insurance_alternative_tariff_item_id") is not None
+        ):
+            raise serializers.ValidationError(
+                "Select either an insurance mapping or an insurer tariff item, not both."
             )
         if tariff_reference_id is None:
             missing = {
@@ -276,6 +284,7 @@ class TreatmentItemReadSerializer(serializers.ModelSerializer):
     insurance_referral_id = serializers.UUIDField(read_only=True)
     insurance_alternative_mapping_id = serializers.UUIDField(read_only=True)
     insurance_alternative_tariff_version_id = serializers.UUIDField(read_only=True)
+    insurance_alternative_tariff_item_id = serializers.UUIDField(read_only=True)
     created_by_id = serializers.IntegerField(read_only=True)
     updated_by_id = serializers.IntegerField(read_only=True)
     tooth_links = TreatmentItemToothReadSerializer(many=True, read_only=True)
@@ -296,6 +305,7 @@ class TreatmentItemReadSerializer(serializers.ModelSerializer):
             "insurance_alternative_snapshot",
             "insurance_alternative_mapping_id",
             "insurance_alternative_tariff_version_id",
+            "insurance_alternative_tariff_item_id",
             "insurance_alternative_tariff_snapshot",
             "insurance_letter_id",
             "insurance_referral_id",

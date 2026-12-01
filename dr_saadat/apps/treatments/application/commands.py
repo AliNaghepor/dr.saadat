@@ -21,6 +21,7 @@ from dr_saadat.apps.insurance.application.contract_service_tariff_commands impor
 )
 from dr_saadat.apps.insurance.models import (
     InsuranceReferral,
+    InsuranceTariffItem,
     Tariff,
     TariffInsuranceServiceMapping,
 )
@@ -146,6 +147,11 @@ def _item_snapshot(item: TreatmentItem) -> dict[str, Any]:
             else None
         ),
         "insurance_alternative_tariff_snapshot": item.insurance_alternative_tariff_snapshot,
+        "insurance_alternative_tariff_item_id": (
+            str(item.insurance_alternative_tariff_item_id)
+            if item.insurance_alternative_tariff_item_id
+            else None
+        ),
         "insurance_letter_id": str(item.insurance_letter_id) if item.insurance_letter_id else None,
         "insurance_letter_snapshot": item.insurance_letter_snapshot,
         "doctor_id": str(item.doctor_id),
@@ -335,7 +341,7 @@ def create_treatment_item(
     if referral_id is not None:
         referral = (
             InsuranceReferral.objects.select_for_update()
-            .select_related("contract__insurer")
+            .select_related("insurer", "contract__insurer")
             .filter(pk=referral_id, patient_id=session.patient_id)
             .first()
         )
@@ -347,13 +353,21 @@ def create_treatment_item(
             raise TreatmentStateConflict(
                 "A submitted insurance referral cannot receive new treatments."
             )
-        if not referral.contract.is_valid_on(session.session_date):
+        if (
+            not referral.insurer.is_active
+            or (referral.expires_at is not None and referral.expires_at < session.session_date)
+        ):
             raise TreatmentReferenceUnavailable(
-                "The insurance contract is not active and valid on the treatment date."
+                "The insurance referral is expired or its insurer is inactive on the treatment date."
             )
 
     tariff_reference_id = values.pop("tariff_reference_id", None)
     mapping_id = values.pop("insurance_alternative_mapping_id", None)
+    alternative_item_id = values.pop("insurance_alternative_tariff_item_id", None)
+    if mapping_id is not None and alternative_item_id is not None:
+        raise TreatmentReferenceUnavailable(
+            "Select either a legacy mapping or an insurer tariff item, not both."
+        )
     if tariff_reference_id is not None:
         tariff = (
             Tariff.objects.select_for_update()
@@ -441,6 +455,30 @@ def create_treatment_item(
             if mapping
             else {}
         )
+        replacement_item = None
+        if alternative_item_id is not None:
+            replacement_item = (
+                InsuranceTariffItem.objects.select_for_update()
+                .select_related("tariff_version__insurer")
+                .filter(
+                    pk=alternative_item_id,
+                    tariff_version__is_active=True,
+                    tariff_version__insurer__is_active=True,
+                )
+                .first()
+            )
+            if replacement_item is None:
+                raise TreatmentReferenceUnavailable(
+                    "The selected insurer tariff item is not in an active tariff version."
+                )
+            if referral is None:
+                raise TreatmentReferenceUnavailable(
+                    "An insurer tariff item requires an insurance referral (Mode C)."
+                )
+            if replacement_item.tariff_version.insurer_id != referral.insurer_id:
+                raise TreatmentReferenceUnavailable(
+                    "The replacement tariff item must belong to the referral insurer."
+                )
         replacement_version = None
         if mapping is not None and referral is None:
             raise TreatmentReferenceUnavailable(
@@ -465,8 +503,19 @@ def create_treatment_item(
                     "The replacement insurance tariff exceeds the supported Rial range."
                 )
         values["insurance_alternative_tariff_version"] = replacement_version
-        values["insurance_alternative_tariff_snapshot"] = (
-            {
+        values["insurance_alternative_tariff_item"] = replacement_item
+        if replacement_item is not None:
+            values["insurance_alternative_tariff_snapshot"] = {
+                "id": str(replacement_item.pk),
+                "tariff_version_id": str(replacement_item.tariff_version_id),
+                "version_number": replacement_item.tariff_version.version_number,
+                "insurer_id": str(replacement_item.tariff_version.insurer_id),
+                "code": replacement_item.code,
+                "description": replacement_item.description,
+                "price_rial": replacement_item.price_rial,
+            }
+        elif replacement_version is not None:
+            values["insurance_alternative_tariff_snapshot"] = {
                 "id": str(replacement_version.pk),
                 "contract_id": str(replacement_version.contract_id),
                 "insurance_service_id": str(replacement_version.insurance_service_id),
@@ -479,9 +528,8 @@ def create_treatment_item(
                     else None
                 ),
             }
-            if replacement_version
-            else {}
-        )
+        else:
+            values["insurance_alternative_tariff_snapshot"] = {}
     else:
         if mapping_id is not None:
             raise TreatmentReferenceUnavailable(
@@ -493,14 +541,24 @@ def create_treatment_item(
             insurance_alternative_mapping=None,
             insurance_alternative_id=None,
             insurance_alternative_snapshot={},
+            insurance_alternative_tariff_version=None,
+            insurance_alternative_tariff_item=None,
+            insurance_alternative_tariff_snapshot={},
         )
 
     if referral is not None:
         price = values["treatment_price_snapshot"]
         discount = values.get("discount_amount", Decimal("0"))
         replacement_version = values.get("insurance_alternative_tariff_version")
+        replacement_item = values.get("insurance_alternative_tariff_item")
         insurance_base = (
-            Decimal(replacement_version.price_rial) if replacement_version is not None else price
+            Decimal(replacement_item.price_rial)
+            if replacement_item is not None
+            else (
+                Decimal(replacement_version.price_rial)
+                if replacement_version is not None
+                else price
+            )
         )
         if (
             price != price.to_integral_value()
@@ -541,13 +599,11 @@ def create_treatment_item(
             "referral_id": str(referral.pk),
             "referral_number": referral.referral_number,
             "policy_number": referral.policy_number,
-            "insurer_id": str(referral.contract.insurer_id),
-            "insurer_name": referral.contract.insurer.name,
-            "contract_id": str(referral.contract_id),
+            "insurer_id": str(referral.insurer_id),
+            "insurer_name": referral.insurer.name,
+            "contract_id": str(referral.contract_id) if referral.contract_id else None,
             "issue_date": referral.created_at.date().isoformat(),
-            "expiry_date": referral.contract.valid_to.isoformat()
-            if referral.contract.valid_to
-            else None,
+            "expiry_date": referral.expires_at.isoformat() if referral.expires_at else None,
             "franchise_percent": str(referral.franchise_percent),
             "total_cap_rial": referral.cap_amount_rial,
             "remaining_cap_before_rial": int(remaining),
@@ -557,6 +613,9 @@ def create_treatment_item(
             "tariff_difference_patient_rial": max(int(gross_amount - insurance_base_amount), 0),
             "insurance_alternative_tariff_version_id": (
                 str(replacement_version.pk) if replacement_version is not None else None
+            ),
+            "insurance_alternative_tariff_item_id": (
+                str(replacement_item.pk) if replacement_item is not None else None
             ),
             "franchise_amount_rial": int(franchise_amount),
             "insurance_share_before_cap_rial": int(theoretical_insurance_share),
@@ -695,8 +754,15 @@ def update_treatment_item(
                 "Referral-backed treatment amounts must be whole Rial values."
             )
         replacement_version = item.insurance_alternative_tariff_version
+        replacement_item = item.insurance_alternative_tariff_item
         insurance_base = (
-            Decimal(replacement_version.price_rial) if replacement_version is not None else price
+            Decimal(replacement_item.price_rial)
+            if replacement_item is not None
+            else (
+                Decimal(replacement_version.price_rial)
+                if replacement_version is not None
+                else price
+            )
         )
         if insurance_base != insurance_base.to_integral_value():
             raise TreatmentReferenceUnavailable(

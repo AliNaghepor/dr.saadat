@@ -12,6 +12,7 @@ from django.utils import timezone
 from dr_saadat.apps.insurance.models import (
     InsuranceContract,
     InsuranceReferral,
+    Insurer,
     InsuranceReferralStatusHistory,
 )
 from dr_saadat.apps.patients.application.references import lock_patient
@@ -43,8 +44,8 @@ def referral_snapshot(referral: InsuranceReferral) -> dict[str, Any]:
     return {
         "id": str(referral.pk),
         "patient_id": str(referral.patient_id),
-        "insurer_id": str(referral.contract.insurer_id),
-        "contract_id": str(referral.contract_id),
+        "insurer_id": str(referral.insurer_id),
+        "contract_id": str(referral.contract_id) if referral.contract_id else None,
         "referral_number": referral.referral_number,
         "policy_number": referral.policy_number,
         "cap_amount_rial": cap,
@@ -64,17 +65,38 @@ def referral_snapshot(referral: InsuranceReferral) -> dict[str, Any]:
 def create_referral(*, values: dict[str, Any], actor: Any) -> InsuranceReferral:
     if not lock_patient(values["patient_id"]):
         raise ReferralReferenceUnavailable("The selected patient does not exist.")
-    contract = (
-        InsuranceContract.objects.select_for_update()
-        .select_related("insurer")
-        .filter(pk=values["contract_id"])
-        .first()
-    )
-    if contract is None or not contract.is_valid_on():
-        raise ReferralReferenceUnavailable("The insurance contract is not active and valid today.")
+    contract = None
+    insurer = None
+    if values.get("insurer_id") is not None:
+        insurer = Insurer.objects.select_for_update().filter(
+            pk=values["insurer_id"], is_active=True
+        ).first()
+        if insurer is None:
+            raise ReferralReferenceUnavailable("The selected insurer does not exist or is inactive.")
+        if values.get("contract_id") is not None:
+            contract = (
+                InsuranceContract.objects.select_for_update()
+                .filter(pk=values["contract_id"], insurer=insurer)
+                .first()
+            )
+            if contract is None:
+                raise ReferralReferenceUnavailable("The selected contract does not belong to this insurer.")
+    else:
+        contract = (
+            InsuranceContract.objects.select_for_update()
+            .select_related("insurer")
+            .filter(pk=values["contract_id"])
+            .first()
+        )
+        if contract is None:
+            raise ReferralReferenceUnavailable("The selected insurance contract does not exist.")
+        insurer = contract.insurer
+
     referral = InsuranceReferral.objects.create(
         patient_id=values["patient_id"],
+        insurer=insurer,
         contract=contract,
+        expires_at=values.get("expires_at", contract.valid_to if contract else None),
         referral_number=values["referral_number"],
         policy_number=values.get("policy_number", ""),
         cap_amount_rial=values["cap_amount_rial"],
@@ -91,7 +113,7 @@ def set_referral_sent(
 ) -> InsuranceReferral | None:
     referral = (
         InsuranceReferral.objects.select_for_update()
-        .select_related("contract__insurer")
+        .select_related("insurer", "contract__insurer")
         .filter(pk=referral_id)
         .first()
     )
