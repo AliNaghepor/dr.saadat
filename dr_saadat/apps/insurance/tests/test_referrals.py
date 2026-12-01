@@ -71,9 +71,7 @@ def _contract(actor: Any, *, valid_to: date | None = None) -> InsuranceContract:
     )
 
 
-def _referral(
-    actor: Any, patient: Patient, contract: InsuranceContract
-) -> InsuranceReferral:
+def _referral(actor: Any, patient: Patient, contract: InsuranceContract) -> InsuranceReferral:
     return InsuranceReferral.objects.create(
         patient_id=patient.pk,
         contract=contract,
