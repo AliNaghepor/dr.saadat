@@ -1,13 +1,13 @@
 from django.urls import path
 
+from dr_saadat.apps.insurance.api.mapping_views import (
+    TariffInsuranceMappingDetailView,
+    TariffInsuranceMappingListCreateView,
+)
 from dr_saadat.apps.insurance.api.referral_views import (
     InsuranceReferralDetailView,
     InsuranceReferralHistoryView,
     InsuranceReferralListCreateView,
-)
-from dr_saadat.apps.insurance.api.mapping_views import (
-    TariffInsuranceMappingDetailView,
-    TariffInsuranceMappingListCreateView,
 )
 from dr_saadat.apps.insurance.api.service_views import (
     InsuranceServiceDetailView,
