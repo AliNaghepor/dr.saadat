@@ -819,7 +819,6 @@ def test_treatment_session_number_sequence_is_safe_under_concurrent_creation() -
     assert TreatmentSession.objects.count() == 2
 
 
-
 @pytest.mark.django_db
 def test_tariff_backed_treatment_uses_server_resolved_tariff_and_mapping_snapshots() -> None:
     actor, client = _admin()
