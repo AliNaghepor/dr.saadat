@@ -507,15 +507,7 @@ def create_treatment_item(
         cap_limited_share = min(claimable_before_cap, remaining)
         insurance_share = cap_limited_share
         patient_gross_share = gross_amount - insurance_share
-        if insurance_only and (
-            discount != 0 or values.get("discount_reason", "").strip()
-        ):
-            raise TreatmentReferenceUnavailable(
-                "Insurance-only treatment cannot include a patient discount."
-            )
-        if insurance_only and (
-            discount != 0 or values.get("discount_reason", item.discount_reason).strip()
-        ):
+        if insurance_only and (discount != 0 or values.get("discount_reason", "").strip()):
             raise TreatmentReferenceUnavailable(
                 "Insurance-only treatment cannot include a patient discount."
             )
@@ -525,9 +517,7 @@ def create_treatment_item(
             )
         values["insurance_only"] = insurance_only
         values["insurance_share"] = insurance_share
-        values["patient_share"] = (
-            Decimal("0") if insurance_only else patient_gross_share - discount
-        )
+        values["patient_share"] = Decimal("0") if insurance_only else patient_gross_share - discount
         values["insurance_only_waiver_amount"] = (
             patient_gross_share - discount if insurance_only else Decimal("0")
         )
@@ -562,9 +552,7 @@ def create_treatment_item(
             ),
             "insurance_share_rial": int(insurance_share),
             "patient_share_rial": int(values["patient_share"]),
-            "insurance_only_waiver_amount_rial": int(
-                values["insurance_only_waiver_amount"]
-            ),
+            "insurance_only_waiver_amount_rial": int(values["insurance_only_waiver_amount"]),
         }
 
     else:
@@ -692,11 +680,7 @@ def update_treatment_item(
     if item.updated_at != snapshot.updated_at:
         raise TreatmentStateConflict("The treatment item changed concurrently. Reload and retry.")
 
-    insurance_only = (
-        item.insurance_only
-        if requested_insurance_only is None
-        else requested_insurance_only
-    )
+    insurance_only = item.insurance_only if requested_insurance_only is None else requested_insurance_only
     old_status = item.status
     new_status = values.get("status", old_status)
     if (
@@ -747,6 +731,12 @@ def update_treatment_item(
         cap_limited_share = min(claimable_before_cap, remaining)
         insurance_share = cap_limited_share
         patient_gross_share = gross_amount - insurance_share
+        if insurance_only and (
+            discount != 0 or values.get("discount_reason", item.discount_reason).strip()
+        ):
+            raise TreatmentReferenceUnavailable(
+                "Insurance-only treatment cannot include a patient discount."
+            )
         if discount > patient_gross_share:
             raise TreatmentReferenceUnavailable(
                 "Discount cannot exceed the calculated patient share."
