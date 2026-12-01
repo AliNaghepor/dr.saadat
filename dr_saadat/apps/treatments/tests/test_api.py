@@ -872,9 +872,7 @@ def test_tariff_backed_treatment_uses_server_resolved_tariff_and_mapping_snapsho
         {
             "tariff_reference_id": str(tariff.pk),
             "insurance_alternative_mapping_id": str(mapping.pk),
-            "treatment_name_snapshot": "Client supplied title",
             "treatment_code_snapshot": "CLIENT-CODE",
-            "treatment_price_snapshot": "1.00",
             "doctor_id": str(doctor.pk),
         },
         format="json",
