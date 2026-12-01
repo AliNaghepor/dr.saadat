@@ -1597,10 +1597,20 @@ def test_mode_d_insurance_only_zeroes_patient_share_and_tracks_waiver_separately
         "tariff_reference_id": str(tariff.pk),
         "insurance_referral_id": str(referral.pk),
         "insurance_only": True,
-        "discount_amount": "50.00",
-        "discount_reason": "Approved clinic discount",
         "doctor_id": str(doctor.pk),
     }
+
+    discount_rejected = client.post(
+        url,
+        {
+            **payload,
+            "discount_amount": "50.00",
+            "discount_reason": "Not allowed in Mode D",
+            "confirm_referral_cap_overflow": True,
+        },
+        format="json",
+    )
+    assert discount_rejected.status_code == 400
 
     unconfirmed = client.post(url, payload, format="json")
     assert unconfirmed.status_code == 400
@@ -1615,9 +1625,9 @@ def test_mode_d_insurance_only_zeroes_patient_share_and_tracks_waiver_separately
     assert created.data["insurance_only"] is True
     assert created.data["insurance_share"] == "700.00"
     assert created.data["patient_share"] == "0.00"
-    assert created.data["insurance_only_waiver_amount"] == "250.00"
+    assert created.data["insurance_only_waiver_amount"] == "300.00"
     assert (
-        created.data["insurance_letter_snapshot"]["insurance_only_waiver_amount_rial"] == 250
+        created.data["insurance_letter_snapshot"]["insurance_only_waiver_amount_rial"] == 300
     )
 
     client_override = client.post(
@@ -1633,25 +1643,17 @@ def test_mode_d_insurance_only_zeroes_patient_share_and_tracks_waiver_separately
     assert client_override.status_code == 400
 
     item_url = f"/api/v1/treatments/items/{created.data['id']}/"
-    unconfirmed_update = client.patch(
+    discount_update_rejected = client.patch(
         item_url,
-        {"discount_amount": "100.00", "discount_reason": "Updated discount"},
+        {"discount_amount": "100.00", "discount_reason": "Not allowed in Mode D"},
         format="json",
     )
-    assert unconfirmed_update.status_code == 400
+    assert discount_update_rejected.status_code == 400
 
-    updated = client.patch(
-        item_url,
-        {
-            "discount_amount": "100.00",
-            "discount_reason": "Updated discount",
-            "confirm_referral_cap_overflow": True,
-        },
-        format="json",
-    )
-    assert updated.status_code == 200, updated.data
-    assert updated.data["patient_share"] == "0.00"
-    assert updated.data["insurance_only_waiver_amount"] == "200.00"
+    note_update = client.patch(item_url, {"note": "Still insurance-only"}, format="json")
+    assert note_update.status_code == 200, note_update.data
+    assert note_update.data["patient_share"] == "0.00"
+    assert note_update.data["insurance_only_waiver_amount"] == "300.00"
 
     unconfirmed_mode_change = client.patch(item_url, {"insurance_only": False}, format="json")
     assert unconfirmed_mode_change.status_code == 400
@@ -1663,7 +1665,7 @@ def test_mode_d_insurance_only_zeroes_patient_share_and_tracks_waiver_separately
     )
     assert mode_b.status_code == 200, mode_b.data
     assert mode_b.data["insurance_only"] is False
-    assert mode_b.data["patient_share"] == "200.00"
+    assert mode_b.data["patient_share"] == "300.00"
     assert mode_b.data["insurance_only_waiver_amount"] == "0.00"
 
     history = client.get(
