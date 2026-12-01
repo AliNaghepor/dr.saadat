@@ -3,8 +3,8 @@
 from uuid import UUID
 
 from dr_saadat.apps.patients.application.appointment_references import (
-    patient_exists,
     lock_patient,
+    patient_exists,
 )
 from dr_saadat.apps.patients.models import Patient
 
