@@ -258,6 +258,7 @@ class TreatmentItemReadSerializer(serializers.ModelSerializer):
             "insurance_alternative_snapshot",
             "insurance_alternative_mapping_id",
             "insurance_letter_id",
+            "insurance_referral_id",
             "insurance_letter_snapshot",
             "doctor_id",
             "assistant_user_id",
