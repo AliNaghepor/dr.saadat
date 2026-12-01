@@ -600,7 +600,9 @@ def test_discount_share_rules_and_tariff_snapshots_are_enforced() -> None:
     create_event = next(entry for entry in item_history if entry["change_type"] == "created")
     assert update_event["before_data"]["discount_amount"] == "100.00"
     assert update_event["after_data"]["discount_amount"] == "150.00"
-    assert create_event["after_data"]["insurance_letter_snapshot"]["referral_id"] == str(referral.pk)
+    assert create_event["after_data"]["insurance_letter_snapshot"]["referral_id"] == str(
+        referral.pk
+    )
 
 
 @pytest.mark.django_db
