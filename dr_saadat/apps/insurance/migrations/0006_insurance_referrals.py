@@ -8,7 +8,6 @@ from django.db import migrations, models
 from django.db.models import Q
 
 
-
 def add_permissions(apps, schema_editor):
     permission_model = apps.get_model("identity", "PermissionCode")
     manager = permission_model.objects.using(schema_editor.connection.alias)
