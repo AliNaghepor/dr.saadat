@@ -510,7 +510,7 @@ def test_discount_share_rules_and_tariff_snapshots_are_enforced() -> None:
         contract=contract,
         referral_number="LTR-100",
         policy_number="POL-100",
-        cap_amount_rial=10000,
+        cap_amount_rial=500,
         franchise_percent="20.00",
         created_by=admin,
     )
@@ -539,10 +539,11 @@ def test_discount_share_rules_and_tariff_snapshots_are_enforced() -> None:
     assert valid.status_code == 201
     assert valid.data["insurance_alternative_snapshot"] == {}
     assert valid.data["insurance_referral_id"] == str(referral.pk)
-    assert valid.data["insurance_share"] == "800.00"
-    assert valid.data["patient_share"] == "100.00"
+    assert valid.data["insurance_share"] == "500.00"
+    assert valid.data["patient_share"] == "400.00"
     assert valid.data["insurance_letter_snapshot"]["franchise_amount_rial"] == 200
-    assert valid.data["insurance_letter_snapshot"]["remaining_cap_before_rial"] == 10000
+    assert valid.data["insurance_letter_snapshot"]["remaining_cap_before_rial"] == 500
+    assert valid.data["insurance_letter_snapshot"]["cap_overage_rial"] == 300
     submitted = client.post(
         f"/api/v1/insurance/referrals/{referral.pk}/submit/",
         {"note": "Submitted to insurer"},
@@ -586,8 +587,20 @@ def test_discount_share_rules_and_tariff_snapshots_are_enforced() -> None:
     )
     assert edited.status_code == 200
     assert edited.data["treatment_name_snapshot"] == "Crown"
-    assert edited.data["insurance_share"] == "800.00"
-    assert edited.data["patient_share"] == "50.00"
+    assert edited.data["insurance_share"] == "500.00"
+    assert edited.data["patient_share"] == "350.00"
+    referral_at_cap = client.get(f"/api/v1/insurance/referrals/{referral.pk}/")
+    assert referral_at_cap.status_code == 200
+    assert referral_at_cap.data["used_cap_rial"] == 500
+    assert referral_at_cap.data["remaining_cap_rial"] == 0
+    cancelled = client.patch(
+        f"/api/v1/treatments/items/{valid.data['id']}/",
+        {"status": TreatmentItem.Status.CANCELLED},
+        format="json",
+    )
+    assert cancelled.status_code == 200
+    referral_after_cancel = client.get(f"/api/v1/insurance/referrals/{referral.pk}/")
+    assert referral_after_cancel.data["remaining_cap_rial"] == 500
     history = client.get(f"/api/v1/treatments/sessions/{session['id']}/history/")
     assert history.status_code == 200
     item_history_group = next(
