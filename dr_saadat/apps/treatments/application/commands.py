@@ -531,6 +531,7 @@ def create_treatment_item(
             "issue_date": referral.created_at.date().isoformat(),
             "expiry_date": referral.expires_at.isoformat() if referral.expires_at else None,
             "franchise_percent": str(referral.franchise_percent),
+            "insurance_only": insurance_only,
             "total_cap_rial": referral.cap_amount_rial,
             "remaining_cap_before_rial": int(remaining),
             "gross_service_amount_rial": int(gross_amount),
