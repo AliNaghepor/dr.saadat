@@ -846,6 +846,7 @@ def test_tooth_chart_read_and_manage_permissions_are_separate() -> None:
     assert denied_write.status_code == 403
     assert allowed_write.status_code == 200
 
+
 @pytest.mark.django_db(transaction=True)
 def test_treatment_session_number_sequence_is_safe_under_concurrent_creation() -> None:
     if connection.vendor != "postgresql":
@@ -956,6 +957,7 @@ def test_tariff_backed_treatment_rejects_legacy_mapping_and_uses_server_tariff()
     assert response.data["tariff_snapshot"]["version"]["id"] == str(version.pk)
     assert response.data["insurance_alternative_mapping_id"] is None
     assert response.data["insurance_alternative_snapshot"] == {}
+
 
 @pytest.mark.django_db(transaction=True)
 def test_insurance_referral_capacity_is_safe_under_concurrent_treatment_creation() -> None:
