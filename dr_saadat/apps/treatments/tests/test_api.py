@@ -232,8 +232,6 @@ def test_fdi_catalog_and_palmer_preference_are_complete_and_user_specific() -> N
         ("11", "L"),
     ],
 )
-
-
 @pytest.mark.django_db
 def test_tooth_surface_must_match_anatomical_location(fdi_code: str, surface: str) -> None:
     admin, client = _admin()
