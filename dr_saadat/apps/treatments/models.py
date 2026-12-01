@@ -231,6 +231,8 @@ class TreatmentItem(models.Model):
         related_name="treatment_items",
     )
     insurance_letter_snapshot = models.JSONField(default=dict, blank=True)
+    insurance_only = models.BooleanField(default=False)
+    insurance_only_waiver_amount = models.DecimalField(max_digits=14, decimal_places=2, default=0)
     doctor_id = models.UUIDField(db_index=True)
     assistant_user_id = models.PositiveBigIntegerField(null=True, blank=True, db_index=True)
     discount_amount = models.DecimalField(max_digits=14, decimal_places=2, default=0)
@@ -274,13 +276,24 @@ class TreatmentItem(models.Model):
                 condition=(
                     Q(insurance_share__gte=0)
                     & Q(patient_share__gte=0)
+                    & Q(insurance_only_waiver_amount__gte=0)
                     & Q(
                         insurance_share=F("treatment_price_snapshot")
                         - F("discount_amount")
                         - F("patient_share")
+                        - F("insurance_only_waiver_amount")
                     )
                 ),
                 name="trm_item_shares_within_net_price",
+            ),
+            models.CheckConstraint(
+                condition=Q(
+                    insurance_only=True,
+                    patient_share=0,
+                    insurance_referral__isnull=False,
+                )
+                | Q(insurance_only=False, insurance_only_waiver_amount=0),
+                name="trm_item_ins_only_allocation",
             ),
         ]
         indexes = [

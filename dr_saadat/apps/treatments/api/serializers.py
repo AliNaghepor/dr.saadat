@@ -58,6 +58,7 @@ class TreatmentItemCreateSerializer(StrictSerializer):
     insurance_letter_id = serializers.UUIDField(required=False, allow_null=True)
     insurance_referral_id = serializers.UUIDField(required=False, allow_null=True)
     confirm_referral_cap_overflow = serializers.BooleanField(required=False, default=False)
+    insurance_only = serializers.BooleanField(required=False, default=False)
     insurance_letter_snapshot = serializers.JSONField(required=False)
     doctor_id = serializers.UUIDField()
     assistant_user_id = serializers.IntegerField(required=False, allow_null=True, min_value=1)
@@ -77,6 +78,17 @@ class TreatmentItemCreateSerializer(StrictSerializer):
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         tariff_reference_id = attrs.get("tariff_reference_id")
         referral_id = attrs.get("insurance_referral_id")
+        if attrs.get("insurance_only", False) and referral_id is None:
+            raise serializers.ValidationError(
+                {"insurance_only": "Insurance-only treatment requires an insurance referral."}
+            )
+        if attrs.get("insurance_only", False) and (
+            attrs.get("discount_amount", Decimal("0")) != 0
+            or attrs.get("discount_reason", "").strip()
+        ):
+            raise serializers.ValidationError(
+                {"discount_amount": "Insurance-only treatment cannot include a patient discount."}
+            )
         if referral_id is not None and ("insurance_share" in attrs or "patient_share" in attrs):
             raise serializers.ValidationError(
                 "Referral-backed shares are calculated by the server."
@@ -210,6 +222,7 @@ class TreatmentItemUpdateSerializer(StrictSerializer):
         max_digits=14, decimal_places=2, min_value=Decimal("0"), required=False
     )
     confirm_referral_cap_overflow = serializers.BooleanField(required=False, default=False)
+    insurance_only = serializers.BooleanField(required=False)
     note = serializers.CharField(required=False, allow_blank=True, max_length=4000)
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
@@ -218,6 +231,10 @@ class TreatmentItemUpdateSerializer(StrictSerializer):
         instance = self.instance
         if not isinstance(instance, TreatmentItem):
             raise AssertionError("TreatmentItemUpdateSerializer requires an item instance.")
+        if attrs.get("insurance_only", False) and instance.insurance_referral_id is None:
+            raise serializers.ValidationError(
+                {"insurance_only": "Insurance-only treatment requires an insurance referral."}
+            )
         if instance.insurance_referral_id is not None and (
             {"insurance_share", "patient_share"} & attrs.keys()
         ):
@@ -236,6 +253,14 @@ class TreatmentItemUpdateSerializer(StrictSerializer):
             raise serializers.ValidationError(
                 {"discount_reason": "A reason is required when a discount is applied."}
             )
+        if attrs.get("insurance_only", instance.insurance_only) and (
+            discount != 0 or reason.strip()
+        ):
+            raise serializers.ValidationError(
+                {"discount_amount": "Insurance-only treatment cannot include a patient discount."}
+            )
+        if instance.insurance_referral_id is not None:
+            return attrs
         net_price = instance.treatment_price_snapshot - discount
         if "patient_share" not in attrs and {"discount_amount", "insurance_share"} & attrs.keys():
             patient_share = net_price - insurance_share
@@ -322,6 +347,8 @@ class TreatmentItemReadSerializer(serializers.ModelSerializer):
             "insurance_letter_id",
             "insurance_referral_id",
             "insurance_letter_snapshot",
+            "insurance_only",
+            "insurance_only_waiver_amount",
             "doctor_id",
             "assistant_user_id",
             "discount_amount",

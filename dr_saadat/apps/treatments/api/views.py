@@ -292,6 +292,12 @@ class TreatmentItemListCreateView(APIView):
         _get_session(session_id)
         serializer = TreatmentItemCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        if serializer.validated_data.get("insurance_only") and not request.user.has_perm(
+            "treatments.insurance_only.create"
+        ):
+            raise PermissionDenied(
+                "You do not have permission to create insurance-only treatments."
+            )
         try:
             item = create_treatment_item(
                 session_id, values=dict(serializer.validated_data), actor=request.user
@@ -340,6 +346,10 @@ class TreatmentItemDetailView(APIView):
         _get_session(item.session_id)
         serializer = TreatmentItemUpdateSerializer(instance=item, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
+        if serializer.validated_data.get("insurance_only") is True and not request.user.has_perm(
+            "treatments.insurance_only.create"
+        ):
+            raise PermissionDenied("You do not have permission to enable insurance-only treatment.")
         if serializer.validated_data.get(
             "status"
         ) == TreatmentItem.Status.COMPLETED and not request.user.has_perm("treatments.approve"):
