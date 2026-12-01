@@ -41,10 +41,7 @@ from dr_saadat.apps.appointments.models import Appointment
 from dr_saadat.apps.audit.application.record import record_event
 from dr_saadat.apps.core.api.exceptions import Conflict
 from dr_saadat.apps.core.api.pagination import BoundedPageNumberPagination
-from dr_saadat.apps.patients.application.appointment_references import (
-    is_active_patient,
-    visible_appointment_patient_ids,
-)
+from dr_saadat.apps.patients.application.appointment_references import patient_exists
 
 
 class HasAppointmentPermission(BasePermission):
@@ -55,18 +52,13 @@ class HasAppointmentPermission(BasePermission):
         return bool(required) and request.user.has_perm(required)
 
 
-def _visible_appointments(user: Any) -> QuerySet[Appointment]:
-    queryset = Appointment.objects.all()
-    if not user.has_perm("patients.archive"):
-        visible_patient_ids = visible_appointment_patient_ids()
-        queryset = queryset.filter(
-            Q(patient_id__isnull=True) | Q(patient_id__in=visible_patient_ids)
-        )
-    return queryset
+def _visible_appointments() -> QuerySet[Appointment]:
+    """Return appointments without archive-based patient filtering."""
+    return Appointment.objects.all()
 
 
-def _get_appointment(appointment_id: UUID, *, user: Any) -> Appointment:
-    appointment = _visible_appointments(user).filter(pk=appointment_id).first()
+def _get_appointment(appointment_id: UUID) -> Appointment:
+    appointment = _visible_appointments().filter(pk=appointment_id).first()
     if appointment is None:
         raise Http404
     return appointment
@@ -98,7 +90,7 @@ class AppointmentListCreateView(APIView):
             raise ValidationError(
                 {"query": f"Unsupported parameters: {', '.join(sorted(unknown))}."}
             )
-        queryset = _visible_appointments(request.user)
+        queryset = _visible_appointments()
         if "date" in request.query_params:
             appointment_date = parse_date(request.query_params["date"])
             if appointment_date is None:
@@ -183,13 +175,13 @@ class AppointmentDetailView(APIView):
 
     @extend_schema(operation_id="appointments_retrieve")
     def get(self, request: Request, appointment_id: UUID) -> Response:
-        appointment = _get_appointment(appointment_id, user=request.user)
+        appointment = _get_appointment(appointment_id)
         return Response(AppointmentReadSerializer(appointment).data)
 
     @extend_schema(operation_id="appointments_update", request=AppointmentUpdateSerializer)
     @transaction.atomic
     def patch(self, request: Request, appointment_id: UUID) -> Response:
-        _get_appointment(appointment_id, user=request.user)
+        _get_appointment(appointment_id)
         serializer = AppointmentUpdateSerializer(data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         values = dict(serializer.validated_data)
@@ -242,7 +234,7 @@ class AppointmentCancelView(APIView):
     )
     @transaction.atomic
     def post(self, request: Request, appointment_id: UUID) -> Response:
-        _get_appointment(appointment_id, user=request.user)
+        _get_appointment(appointment_id)
         try:
             result = cancel_appointment(appointment_id=appointment_id, actor=request.user)
         except AppointmentStateConflict as exc:
@@ -273,7 +265,7 @@ class AppointmentHistoryView(APIView):
         responses=AppointmentHistorySerializer(many=True),
     )
     def get(self, request: Request, appointment_id: UUID) -> Response:
-        appointment = _get_appointment(appointment_id, user=request.user)
+        appointment = _get_appointment(appointment_id)
         history = appointment.history.select_related("changed_by").all()
         return Response(AppointmentHistorySerializer(history, many=True).data)
 
@@ -297,7 +289,7 @@ class AppointmentRescheduleView(APIView):
     def post(self, request: Request, appointment_id: UUID) -> Response:
         if not request.user.has_perm("appointments.read"):
             raise PermissionDenied("You do not have permission to read appointment details.")
-        _get_appointment(appointment_id, user=request.user)
+        _get_appointment(appointment_id)
         serializer = AppointmentRescheduleSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:
@@ -358,7 +350,7 @@ class AppointmentPatientLinkView(APIView):
             raise PermissionDenied("You do not have permission to read appointment details.")
         if not request.user.has_perm("patients.read"):
             raise PermissionDenied("You do not have permission to read patient records.")
-        _get_appointment(appointment_id, user=request.user)
+        _get_appointment(appointment_id)
         serializer = AppointmentPatientLinkSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:
@@ -414,12 +406,12 @@ class PatientUpcomingAppointmentsView(APIView):
             raise ValidationError(
                 {"query": f"Unsupported parameters: {', '.join(sorted(unknown))}."}
             )
-        if not is_active_patient(patient_id):
+        if not patient_exists(patient_id):
             raise Http404
         today = timezone.localdate()
         current_time = timezone.localtime().replace(tzinfo=None).time()
         appointments = (
-            _visible_appointments(request.user)
+            _visible_appointments()
             .filter(
                 patient_id=patient_id,
                 status__in=[Appointment.Status.SCHEDULED, Appointment.Status.CONFIRMED],

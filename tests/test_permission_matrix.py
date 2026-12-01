@@ -28,7 +28,6 @@ PROTECTED_OPERATIONS = [
     ("POST", "/api/v1/patients/"),
     ("GET", "/api/v1/patients/00000000-0000-4000-8000-000000000001/"),
     ("PATCH", "/api/v1/patients/00000000-0000-4000-8000-000000000001/"),
-    ("POST", "/api/v1/patients/00000000-0000-4000-8000-000000000001/archive/"),
     ("GET", "/api/v1/patients/00000000-0000-4000-8000-000000000001/medical/"),
     ("PUT", "/api/v1/patients/00000000-0000-4000-8000-000000000001/medical/"),
     ("GET", "/api/v1/patients/options/"),
@@ -66,3 +65,19 @@ def test_protected_operation_rejects_authenticated_user_without_permissions(
         response = getattr(client, method.lower())(path, {}, format="json")
 
     assert response.status_code == 403, f"{method} {path} returned {response.status_code}"
+
+
+@pytest.mark.django_db
+def test_patient_archive_route_is_not_registered_even_for_administrators() -> None:
+    admin = User.objects.create_superuser(
+        username="no-patient-archive-admin",
+        password="Strong-test-password-123",
+    )
+    client = APIClient()
+    client.force_authenticate(user=admin)
+
+    response = client.post(
+        "/api/v1/patients/00000000-0000-4000-8000-000000000001/archive/"
+    )
+
+    assert response.status_code == 404

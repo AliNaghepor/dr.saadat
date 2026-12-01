@@ -8,7 +8,7 @@ Review the current API object identifiers and client-controlled references acros
 
 ## Reviewed enforcement
 
-- Patient path UUIDs are resolved through the shared patient visibility queryset for detail, medical, and patient-history endpoints; archived access is handled separately by SEC-10.
+- Patient path UUIDs are resolved through the normal permission-checked patient queryset for detail, medical, and patient-history endpoints. Patient archiving does not exist.
 - Patient organization references use a queryset restricted to active organizations.
 - Patient primary-doctor references must resolve to an active doctor. Assignment and reassignment additionally require `patients.assign_primary_doctor`; the history service locks and rechecks the active doctor before writing.
 - Organization, doctor, user, role, and patient-option detail/update routes require their corresponding management permissions.

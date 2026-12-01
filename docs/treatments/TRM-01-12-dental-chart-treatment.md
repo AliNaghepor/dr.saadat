@@ -19,7 +19,7 @@ This bounded context implements the clinical dental chart and treatment record w
 - A tooth without a recorded clinical status is returned as `unrecorded`; no false clinical state is inserted.
 - Registering a treatment item does not automatically alter the patient's tooth status.
 - Status changes create append-only history with old/new values, actor, timestamp, date, and note.
-- Archived patient charts are read-only and require the archive permission.
+- Patient charts have no archive state; read/write access is governed only by the relevant patient and treatment permissions.
 
 ## Treatment sessions and items
 
@@ -38,7 +38,7 @@ This bounded context implements the clinical dental chart and treatment record w
 
 - Session, item, and patient-tooth-status changes retain before/after snapshots, actor, and timestamp.
 - Dedicated permissions are used for treatment read/create/update/approval, treatment history, and tooth-chart read/manage. Patient data access also requires `patients.read`.
-- Archived patients are hidden from ordinary treatment queries; users with `patients.archive` can read archived treatment history, but cannot create or modify clinical records for archived patients.
+- All existing patients participate in ordinary treatment queries. Clinical read, update, and approval operations remain controlled by their dedicated permissions and treatment lifecycle.
 - Patient, doctor, assistant, appointment, tariff, and insurance references are validated through their owning bounded-context contracts or stored as scalar identifiers. No cross-module ORM foreign keys were added.
 
 ## API

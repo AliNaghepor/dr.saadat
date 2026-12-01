@@ -32,7 +32,6 @@ Status: in progress. This matrix covers the API surface currently implemented on
 | Patients | /api/v1/patients/ | POST | patients.create |
 | Patients | /api/v1/patients/{uuid}/ | GET | patients.read |
 | Patients | /api/v1/patients/{uuid}/ | PATCH | patients.read AND patients.update |
-| Patients | /api/v1/patients/{uuid}/archive/ | POST | patients.archive |
 | Medical | /api/v1/patients/{uuid}/medical/ | GET | patients.read AND clinical.confidential.read |
 | Medical | /api/v1/patients/{uuid}/medical/ | PUT | patients.read AND patients.update AND clinical.confidential.read |
 | Patient options | /api/v1/patients/options/ | GET | patients.read |

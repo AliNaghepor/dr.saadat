@@ -19,10 +19,7 @@ from rest_framework.views import APIView
 from dr_saadat.apps.audit.application.record import record_event
 from dr_saadat.apps.core.api.exceptions import Conflict
 from dr_saadat.apps.core.api.pagination import BoundedPageNumberPagination
-from dr_saadat.apps.patients.application.references import (
-    is_visible_patient,
-    visible_patient_ids,
-)
+from dr_saadat.apps.patients.application.references import is_visible_patient
 from dr_saadat.apps.treatments.api.serializers import (
     DentalNotationPreferenceSerializer,
     PatientToothChartItemSerializer,
@@ -81,17 +78,15 @@ def _notation_for(user: Any) -> str:
     )
 
 
-def _visible_sessions(user: Any) -> Any:
-    queryset = TreatmentSession.objects.select_related("created_by", "updated_by").prefetch_related(
+def _visible_sessions() -> Any:
+    """Return treatment sessions without archive-based patient filtering."""
+    return TreatmentSession.objects.select_related("created_by", "updated_by").prefetch_related(
         "items__tooth_links__tooth"
     )
-    if not user.has_perm("patients.archive"):
-        queryset = queryset.filter(patient_id__in=visible_patient_ids())
-    return queryset
 
 
-def _get_session(session_id: UUID, user: Any) -> TreatmentSession:
-    session = _visible_sessions(user).filter(pk=session_id).first()
+def _get_session(session_id: UUID) -> TreatmentSession:
+    session = _visible_sessions().filter(pk=session_id).first()
     if session is None:
         raise Http404
     return session
@@ -136,7 +131,7 @@ class TreatmentSessionListCreateView(APIView):
                 {"query": f"Unsupported parameters: {', '.join(sorted(unknown))}."}
             )
 
-        sessions = _visible_sessions(request.user)
+        sessions = _visible_sessions()
         patient_value = request.query_params.get("patient_id")
         if patient_value:
             try:
@@ -144,7 +139,7 @@ class TreatmentSessionListCreateView(APIView):
             except ValueError as exc:
                 raise ValidationError({"patient_id": "A valid patient UUID is required."}) from exc
             if not is_visible_patient(
-                patient_id, include_archived=request.user.has_perm("patients.archive")
+                patient_id
             ):
                 raise Http404
             sessions = sessions.filter(patient_id=patient_id)
@@ -227,7 +222,7 @@ class TreatmentSessionDetailView(APIView):
     )
     def get(self, request: Request, session_id: UUID) -> Response:
         _require_patient_read(request)
-        session = _get_session(session_id, request.user)
+        session = _get_session(session_id)
         return Response(TreatmentSessionReadSerializer(session).data)
 
     @extend_schema(
@@ -238,7 +233,7 @@ class TreatmentSessionDetailView(APIView):
     @transaction.atomic
     def patch(self, request: Request, session_id: UUID) -> Response:
         _require_patient_read(request)
-        session = _get_session(session_id, request.user)
+        session = _get_session(session_id)
         serializer = TreatmentSessionUpdateSerializer(data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         if serializer.validated_data.get(
@@ -284,7 +279,7 @@ class TreatmentItemListCreateView(APIView):
     )
     def get(self, request: Request, session_id: UUID) -> Response:
         _require_patient_read(request)
-        session = _get_session(session_id, request.user)
+        session = _get_session(session_id)
         items = session.items.select_related("session").prefetch_related("tooth_links__tooth")
         return Response(TreatmentItemReadSerializer(items, many=True).data)
 
@@ -296,7 +291,7 @@ class TreatmentItemListCreateView(APIView):
     @transaction.atomic
     def post(self, request: Request, session_id: UUID) -> Response:
         _require_patient_read(request)
-        _get_session(session_id, request.user)
+        _get_session(session_id)
         serializer = TreatmentItemCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:
@@ -344,7 +339,7 @@ class TreatmentItemDetailView(APIView):
         )
         if item is None:
             raise Http404
-        _get_session(item.session_id, request.user)
+        _get_session(item.session_id)
         serializer = TreatmentItemUpdateSerializer(instance=item, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         if serializer.validated_data.get(
@@ -386,7 +381,7 @@ class TreatmentSessionHistoryView(APIView):
     )
     def get(self, request: Request, session_id: UUID) -> Response:
         _require_patient_read(request)
-        session = _get_session(session_id, request.user)
+        session = _get_session(session_id)
         session_history = TreatmentSessionHistorySerializer(
             session.history.select_related("changed_by"), many=True
         ).data
@@ -443,7 +438,7 @@ class PatientToothChartView(APIView):
     def get(self, request: Request, patient_id: UUID) -> Response:
         _require_patient_read(request)
         if not is_visible_patient(
-            patient_id, include_archived=request.user.has_perm("patients.archive")
+            patient_id
         ):
             raise Http404
         notation = _notation_for(request.user)
@@ -540,7 +535,7 @@ class PatientToothStatusHistoryView(APIView):
     def get(self, request: Request, patient_id: UUID, fdi_code: str) -> Response:
         _require_patient_read(request)
         if not is_visible_patient(
-            patient_id, include_archived=request.user.has_perm("patients.archive")
+            patient_id
         ):
             raise Http404
         tooth = Tooth.objects.filter(fdi_code=fdi_code).first()

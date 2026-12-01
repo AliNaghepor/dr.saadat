@@ -9,7 +9,7 @@ from django.db import IntegrityError, transaction
 
 from dr_saadat.apps.appointments.application.references import appointment_matches_patient
 from dr_saadat.apps.identity.application.references import lock_active_staff_user
-from dr_saadat.apps.patients.application.references import lock_active_patient
+from dr_saadat.apps.patients.application.references import lock_patient
 from dr_saadat.apps.treatments.models import (
     PatientToothStatus,
     PatientToothStatusHistory,
@@ -191,8 +191,8 @@ def create_treatment_session(
     note: str,
     actor: Any,
 ) -> TreatmentSession:
-    if not lock_active_patient(patient_id):
-        raise TreatmentReferenceUnavailable("The patient is missing or archived.")
+    if not lock_patient(patient_id):
+        raise TreatmentReferenceUnavailable("The patient does not exist.")
     if appointment_id and not appointment_matches_patient(appointment_id, patient_id):
         raise TreatmentReferenceUnavailable(
             "The appointment does not belong to this patient or is no longer active."
@@ -226,8 +226,8 @@ def update_treatment_session(
     )
     if snapshot is None:
         return None
-    if not lock_active_patient(snapshot.patient_id):
-        raise TreatmentReferenceUnavailable("The patient is missing or archived.")
+    if not lock_patient(snapshot.patient_id):
+        raise TreatmentReferenceUnavailable("The patient does not exist.")
 
     session = TreatmentSession.objects.select_for_update().get(pk=session_id)
     if session.updated_at != snapshot.updated_at:
@@ -288,8 +288,8 @@ def create_treatment_item(
     doctor_id = values["doctor_id"]
     if not lock_active_doctor(doctor_id):
         raise TreatmentReferenceUnavailable("The treating doctor is missing or inactive.")
-    if not lock_active_patient(session_snapshot.patient_id):
-        raise TreatmentReferenceUnavailable("The patient is missing or archived.")
+    if not lock_patient(session_snapshot.patient_id):
+        raise TreatmentReferenceUnavailable("The patient does not exist.")
     assistant_user_id = values.get("assistant_user_id")
     if assistant_user_id is not None and not lock_active_staff_user(assistant_user_id):
         raise TreatmentReferenceUnavailable("The selected assistant is missing or inactive.")
@@ -360,8 +360,8 @@ def update_treatment_item(
         if not locked:
             raise TreatmentReferenceUnavailable("The selected doctor is missing or inactive.")
 
-    if not lock_active_patient(snapshot.session.patient_id):
-        raise TreatmentReferenceUnavailable("The patient is missing or archived.")
+    if not lock_patient(snapshot.session.patient_id):
+        raise TreatmentReferenceUnavailable("The patient does not exist.")
 
     if "assistant_user_id" in values and values["assistant_user_id"] is not None:
         if not lock_active_staff_user(values["assistant_user_id"]):
@@ -417,8 +417,8 @@ def update_patient_tooth_status(
     note: str,
     actor: Any,
 ) -> PatientToothStatus:
-    if not lock_active_patient(patient_id):
-        raise TreatmentReferenceUnavailable("The patient is missing or archived.")
+    if not lock_patient(patient_id):
+        raise TreatmentReferenceUnavailable("The patient does not exist.")
     tooth = Tooth.objects.filter(fdi_code=fdi_code).first()
     if tooth is None:
         raise TreatmentReferenceUnavailable("The FDI tooth code is not in the catalog.")

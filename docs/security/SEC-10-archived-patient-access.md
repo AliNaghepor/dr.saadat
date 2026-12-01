@@ -1,4 +1,7 @@
-# SEC-10 — Archived patient access control
+# SEC-10 — Archived patient access control (superseded)
+
+> Historical implementation note only. On 2026-12-01 the product owner made a binding decision that patient archiving must not exist for any role. The archive permission, model field, endpoint, filters, and archive-specific visibility rules are being removed under PAT-23. This document no longer defines product behavior or acceptance criteria.
+
 
 Status: implementation on branch; local verification pending.
 

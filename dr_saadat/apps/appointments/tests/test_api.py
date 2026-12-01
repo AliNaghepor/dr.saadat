@@ -65,14 +65,13 @@ def _doctor(actor: Any, *, active: bool = True) -> Doctor:
     return doctor
 
 
-def _patient(actor: Any, *, archived: bool = False) -> Patient:
+def _patient(actor: Any) -> Patient:
     number = Patient.objects.count() + 1
     return Patient.objects.create(
         file_number=f"{number:08d}",
         alternate_identifier=f"APT-PAT-{number}",
         first_name="Ali",
         last_name="Patient",
-        is_archived=archived,
         created_by=actor,
         updated_by=actor,
     )
@@ -260,28 +259,28 @@ def test_cancellation_requires_its_own_permission() -> None:
 
 
 @pytest.mark.django_db
-def test_inactive_doctor_and_archived_patient_cannot_be_used_for_new_booking() -> None:
+def test_inactive_doctor_is_rejected_but_existing_patient_can_be_booked() -> None:
     admin = User.objects.create_superuser(
         username="appointment-reference-admin", password="Strong-test-password-123"
     )
     inactive_doctor, active_doctor = _doctor(admin, active=False), _doctor(admin)
-    archived_patient = _patient(admin, archived=True)
+    patient = _patient(admin)
     client = APIClient()
     client.force_authenticate(user=admin)
 
     inactive = client.post(
         "/api/v1/appointments/",
-        _payload(inactive_doctor, archived_patient),
+        _payload(inactive_doctor, patient),
         format="json",
     )
-    archived = client.post(
+    valid = client.post(
         "/api/v1/appointments/",
-        _payload(active_doctor, archived_patient),
+        _payload(active_doctor, patient),
         format="json",
     )
     assert inactive.status_code == 400
-    assert archived.status_code == 400
-    assert Appointment.objects.count() == 0
+    assert valid.status_code == 201
+    assert Appointment.objects.count() == 1
 
 
 @pytest.mark.django_db

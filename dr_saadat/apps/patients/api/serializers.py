@@ -71,7 +71,6 @@ class PatientReadSerializer(serializers.ModelSerializer):
             "organization_name",
             "primary_doctor_id",
             "primary_doctor",
-            "is_archived",
             "created_at",
             "updated_at",
         ]
