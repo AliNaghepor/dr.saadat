@@ -1,8 +1,17 @@
+import json
 from typing import Any
 
+from django.core.serializers.json import DjangoJSONEncoder
 from django.http import HttpRequest
 
 from dr_saadat.apps.audit.models import AuditEvent
+
+
+def _json_compatible(data: dict[str, Any] | None) -> dict[str, Any] | None:
+    """Normalize common Python values before persisting a JSON audit snapshot."""
+    if data is None:
+        return None
+    return json.loads(json.dumps(data, cls=DjangoJSONEncoder))
 
 
 def record_event(
@@ -31,8 +40,8 @@ def record_event(
         module=module,
         object_type=object_type,
         object_id=object_id,
-        before_data=before_data,
-        after_data=after_data,
+        before_data=_json_compatible(before_data),
+        after_data=_json_compatible(after_data),
         description=description,
         outcome=outcome,
         request_id=request_id,
