@@ -75,6 +75,12 @@ class TreatmentItemCreateSerializer(StrictSerializer):
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         tariff_reference_id = attrs.get("tariff_reference_id")
         referral_id = attrs.get("insurance_referral_id")
+        if referral_id is not None and (
+            "insurance_share" in attrs or "patient_share" in attrs
+        ):
+            raise serializers.ValidationError(
+                "Referral-backed shares are calculated by the server."
+            )
         if tariff_reference_id is None:
             missing = {
                 field: "This field is required for a manual treatment."
@@ -100,10 +106,6 @@ class TreatmentItemCreateSerializer(StrictSerializer):
         if tariff_reference_id is None:
             net_price = price - discount
             if referral_id is not None:
-                if "insurance_share" in attrs or "patient_share" in attrs:
-                    raise serializers.ValidationError(
-                        "Referral-backed shares are calculated by the server."
-                    )
                 attrs["insurance_share"] = Decimal("0")
                 attrs["patient_share"] = net_price
             else:
