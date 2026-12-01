@@ -562,7 +562,9 @@ def create_treatment_item(
             "insurance_share_before_cap_rial": int(theoretical_insurance_share),
             "claimable_before_cap_rial": int(claimable_before_cap),
             "cap_overage_rial": int(claimable_before_cap - insurance_share),
-            "actual_amount_limit_overage_rial": int(theoretical_insurance_share - claimable_before_cap),
+            "actual_amount_limit_overage_rial": int(
+                theoretical_insurance_share - claimable_before_cap
+            ),
             "insurance_share_rial": int(insurance_share),
             "patient_share_rial": int(values["patient_share"]),
         }
@@ -754,7 +756,9 @@ def update_treatment_item(
             "insurance_share_before_cap_rial": int(theoretical_insurance_share),
             "claimable_before_cap_rial": int(claimable_before_cap),
             "cap_overage_rial": int(claimable_before_cap - insurance_share),
-            "actual_amount_limit_overage_rial": int(theoretical_insurance_share - claimable_before_cap),
+            "actual_amount_limit_overage_rial": int(
+                theoretical_insurance_share - claimable_before_cap
+            ),
             "insurance_share_rial": int(insurance_share),
             "patient_share_rial": int(values["patient_share"]),
         }
