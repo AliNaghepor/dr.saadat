@@ -1700,3 +1700,45 @@ def test_mode_d_requires_a_referral_and_cannot_be_requested_for_mode_a() -> None
     )
     assert response.status_code == 400
     assert TreatmentItem.objects.filter(session_id=session["id"]).count() == 0
+
+
+
+@pytest.mark.django_db
+def test_mode_d_requires_explicit_permission_to_create() -> None:
+    actor, _ = _admin()
+    patient = _patient(actor)
+    doctor = _doctor(actor)
+    session = _create_session(
+        APIClient(),
+        patient,
+    ) if False else None
+    insurer = Insurer.objects.create(
+        code="INS12-PERM",
+        name="INS-12 Permission insurer",
+        created_by=actor,
+        updated_by=actor,
+    )
+    referral = InsuranceReferral.objects.create(
+        patient_id=patient.pk,
+        insurer=insurer,
+        referral_number="INS12-PERM-REF",
+        cap_amount_rial=1000,
+        franchise_percent=Decimal("0.00"),
+        created_by=actor,
+    )
+    _, admin_client = _admin()
+    session = _create_session(admin_client, patient)
+    limited = _limited_client("patients.read", "treatments.create")
+    response = limited.post(
+        f"/api/v1/treatments/sessions/{session['id']}/items/",
+        {
+            "treatment_name_snapshot": "Permission-protected insurance-only service",
+            "treatment_price_snapshot": "1000.00",
+            "insurance_referral_id": str(referral.pk),
+            "insurance_only": True,
+            "doctor_id": str(doctor.pk),
+        },
+        format="json",
+    )
+    assert response.status_code == 403
+    assert TreatmentItem.objects.filter(session_id=session["id"]).count() == 0
