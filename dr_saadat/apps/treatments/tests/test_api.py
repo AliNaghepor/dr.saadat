@@ -1858,6 +1858,7 @@ def test_insurance_only_item_history_requires_explicit_read_permission() -> None
     # the immutable creation history still contains insurance-only financial data.
     TreatmentItem.objects.filter(pk=protected_item["id"]).update(
         insurance_only=False,
+        insurance_share=Decimal("700.00"),
         insurance_only_waiver_amount=Decimal("0.00"),
         patient_share=Decimal("300.00"),
     )
