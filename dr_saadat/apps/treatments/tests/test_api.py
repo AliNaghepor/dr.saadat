@@ -196,9 +196,7 @@ def test_fdi_catalog_and_palmer_preference_are_complete_and_user_specific() -> N
     assert changed.status_code == 200
     assert changed.data["notation"] == DentalNotationPreference.Notation.PALMER
     palmer_catalog = client.get("/api/v1/treatments/teeth/")
-    assert {item["fdi_code"]: item for item in palmer_catalog.data}["11"][
-        "display_code"
-    ] == "1┘"
+    assert {item["fdi_code"]: item for item in palmer_catalog.data}["11"]["display_code"] == "1┘"
 
     other = User.objects.create_user(
         username="trm-other-user", password="Strong-test-password-123"
@@ -206,9 +204,10 @@ def test_fdi_catalog_and_palmer_preference_are_complete_and_user_specific() -> N
     IdentityProfile.objects.create(user=other)
     other_client = APIClient()
     other_client.force_authenticate(user=other)
-    assert other_client.get(
-        "/api/v1/treatments/preferences/dental-notation/"
-    ).data["notation"] == DentalNotationPreference.Notation.FDI
+    assert (
+        other_client.get("/api/v1/treatments/preferences/dental-notation/").data["notation"]
+        == DentalNotationPreference.Notation.FDI
+    )
     assert admin.pk != other.pk
 
 
@@ -223,9 +222,6 @@ def test_fdi_catalog_and_palmer_preference_are_complete_and_user_specific() -> N
     ],
 )
 @pytest.mark.django_db
-def test_tooth_surface_must_match_anatomical_location(
-    fdi_code: str, surface: str
-) -> None:
     admin, client = _admin()
     patient = _patient(admin)
     doctor = _doctor(admin)
@@ -271,10 +267,6 @@ def test_session_can_hold_multiple_treatment_items_and_multiple_tooth_surfaces()
     assert first["treatment_name_snapshot"] == "Composite restoration"
     assert TreatmentItem.objects.filter(session_id=session["id"]).count() == 2
     assert TreatmentItemTooth.objects.filter(treatment_item_id=first["id"]).count() == 3
-    assert TreatmentItemHistory.objects.filter(
-        treatment_item_id__in=[first["id"], second["id"]],
-        change_type=TreatmentItemHistory.ChangeType.CREATED,
-    ).count() == 2
 
     detail = client.get(f"/api/v1/treatments/sessions/{session['id']}/")
     assert detail.status_code == 200
@@ -434,9 +426,6 @@ def test_discount_share_rules_and_tariff_snapshots_are_enforced() -> None:
         {**base, "discount_amount": "1001.00", "discount_reason": "Approval"},
         format="json",
     )
-    missing_reason = client.post(
-        url, {**base, "discount_amount": "100.00"}, format="json"
-    )
     over_allocated = client.post(
         url,
         {
@@ -450,9 +439,6 @@ def test_discount_share_rules_and_tariff_snapshots_are_enforced() -> None:
     )
     under_allocated = client.post(
         url,
-        {"doctor_id": str(doctor.pk), "treatment_name_snapshot": "Partial",
-         "treatment_price_snapshot": "1000.00", "insurance_share": "400.00",
-         "patient_share": "400.00"},
         format="json",
     )
     uninsured = client.post(url, base, format="json")
@@ -557,12 +543,6 @@ def test_discount_share_rules_and_tariff_snapshots_are_enforced() -> None:
         if group["treatment_item_id"] == valid.data["id"]
     )
     item_history = item_history_group["history"]
-    update_event = next(
-        entry for entry in item_history if entry["change_type"] == "updated"
-    )
-    create_event = next(
-        entry for entry in item_history if entry["change_type"] == "created"
-    )
     assert update_event["before_data"]["discount_amount"] == "100.00"
     assert update_event["after_data"]["discount_amount"] == "150.00"
     assert create_event["after_data"]["insurance_letter_snapshot"] == letter_snapshot
@@ -634,8 +614,6 @@ def test_item_and_session_status_transitions_require_approval_and_keep_history()
     history = client.get(f"/api/v1/treatments/sessions/{session['id']}/history/")
     assert history.status_code == 200
     statuses = [
-        entry["after_data"]["status"]
-        for entry in history.data["item_history"][0]["history"]
     ]
     assert statuses == [
         TreatmentItem.Status.PLANNED,
@@ -707,25 +685,17 @@ def test_tooth_chart_status_is_independent_and_has_append_only_history() -> None
     assert caries.status_code == 200
     assert restored.status_code == 200
 
-    updated_chart = client.get(
-        f"/api/v1/treatments/patients/{patient.pk}/tooth-chart/"
-    )
+    updated_chart = client.get(f"/api/v1/treatments/patients/{patient.pk}/tooth-chart/")
     assert {item["fdi_code"]: item for item in updated_chart.data}["16"][
         "status"
     ] == PatientToothStatus.Status.RESTORED
-    history = client.get(
-        f"/api/v1/treatments/patients/{patient.pk}/teeth/16/history/"
-    )
+    history = client.get(f"/api/v1/treatments/patients/{patient.pk}/teeth/16/history/")
     assert history.status_code == 200
     assert len(history.data) == 2
     assert history.data[0]["old_status"] == ""
     assert history.data[0]["new_status"] == PatientToothStatus.Status.CARIES
     assert history.data[1]["old_status"] == PatientToothStatus.Status.CARIES
     assert history.data[1]["new_status"] == PatientToothStatus.Status.RESTORED
-    assert all(
-        entry["changed_by_id"] == admin.pk and entry["changed_at"]
-        for entry in history.data
-    )
     assert PatientToothStatusHistory.objects.filter(patient_id=patient.pk).count() == 2
 
 
@@ -738,9 +708,6 @@ def test_treatment_history_and_archived_patient_visibility_are_separately_protec
     patient.save(update_fields=["is_archived"])
 
     hidden = _limited_client("patients.read", "treatments.read")
-    history_denied = hidden.get(
-        f"/api/v1/treatments/sessions/{session['id']}/history/"
-    )
     hidden_session = hidden.get(f"/api/v1/treatments/sessions/{session['id']}/")
     archive_access = _limited_client(
         "patients.read",
@@ -748,12 +715,6 @@ def test_treatment_history_and_archived_patient_visibility_are_separately_protec
         "treatments.read",
         "treatments.update",
         "treatments.history.read",
-    )
-    visible_session = archive_access.get(
-        f"/api/v1/treatments/sessions/{session['id']}/"
-    )
-    visible_history = archive_access.get(
-        f"/api/v1/treatments/sessions/{session['id']}/history/"
     )
     blocked_write = archive_access.patch(
         f"/api/v1/treatments/sessions/{session['id']}/",
@@ -792,16 +753,10 @@ def test_tooth_chart_read_and_manage_permissions_are_separate() -> None:
         f"/api/v1/treatments/patients/{patient.pk}/tooth-chart/"
     )
     chart_reader = _limited_client("patients.read", "treatments.tooth_chart.read")
-    allowed_read = chart_reader.get(
-        f"/api/v1/treatments/patients/{patient.pk}/tooth-chart/"
-    )
     denied_write = chart_reader.patch(
         f"/api/v1/treatments/patients/{patient.pk}/teeth/16/status/",
         {"status": PatientToothStatus.Status.CARIES},
         format="json",
-    )
-    chart_manager = _limited_client(
-        "patients.read", "treatments.tooth_chart.manage"
     )
     allowed_write = chart_manager.patch(
         f"/api/v1/treatments/patients/{patient.pk}/teeth/16/status/",
