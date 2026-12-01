@@ -86,10 +86,13 @@ class InsuranceReferralDetailView(APIView):
     required_permission = "insurance.referrals.read"
 
     def get_permissions(self) -> Sequence[Any]:
-        self.required_permission = (
-            "insurance.referrals.read" if self.request.method == "GET"
-            else "insurance.referrals.submit"
-        )
+        action = self.request.path.rstrip("/").rsplit("/", 1)[-1]
+        if self.request.method == "GET":
+            self.required_permission = "insurance.referrals.read"
+        elif action == "revert":
+            self.required_permission = "insurance.referrals.revert"
+        else:
+            self.required_permission = "insurance.referrals.submit"
         return super().get_permissions()
 
     def _get(self, referral_id: UUID) -> InsuranceReferral:
