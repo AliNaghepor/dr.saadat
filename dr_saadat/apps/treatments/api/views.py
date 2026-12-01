@@ -6,6 +6,7 @@ from typing import Any, cast
 from uuid import UUID
 
 from django.db import transaction
+from django.db.models import Prefetch
 from django.http import Http404
 from django.utils import timezone
 from drf_spectacular.utils import extend_schema
@@ -78,15 +79,26 @@ def _notation_for(user: Any) -> str:
     )
 
 
-def _visible_sessions() -> Any:
-    """Return treatment sessions without archive-based patient filtering."""
+def _can_view_insurance_only(request: Request) -> bool:
+    return request.user.has_perm("treatments.insurance_only.read")
+
+
+def _visible_sessions(*, include_insurance_only: bool = True) -> Any:
+    """Return sessions with item prefetching scoped to the caller's data permissions."""
+    items = TreatmentItem.objects.prefetch_related("tooth_links__tooth", "history__changed_by")
+    if not include_insurance_only:
+        items = items.filter(insurance_only=False)
     return TreatmentSession.objects.select_related("created_by", "updated_by").prefetch_related(
-        "items__tooth_links__tooth"
+        Prefetch("items", queryset=items)
     )
 
 
-def _get_session(session_id: UUID) -> TreatmentSession:
-    session = _visible_sessions().filter(pk=session_id).first()
+def _get_session(
+    session_id: UUID, *, include_insurance_only: bool = True
+) -> TreatmentSession:
+    session = _visible_sessions(include_insurance_only=include_insurance_only).filter(
+        pk=session_id
+    ).first()
     if session is None:
         raise Http404
     return session
@@ -131,7 +143,7 @@ class TreatmentSessionListCreateView(APIView):
                 {"query": f"Unsupported parameters: {', '.join(sorted(unknown))}."}
             )
 
-        sessions = _visible_sessions()
+        sessions = _visible_sessions(include_insurance_only=_can_view_insurance_only(request))
         patient_value = request.query_params.get("patient_id")
         if patient_value:
             try:
@@ -220,7 +232,9 @@ class TreatmentSessionDetailView(APIView):
     )
     def get(self, request: Request, session_id: UUID) -> Response:
         _require_patient_read(request)
-        session = _get_session(session_id)
+        session = _get_session(
+            session_id, include_insurance_only=_can_view_insurance_only(request)
+        )
         return Response(TreatmentSessionReadSerializer(session).data)
 
     @extend_schema(
@@ -231,7 +245,9 @@ class TreatmentSessionDetailView(APIView):
     @transaction.atomic
     def patch(self, request: Request, session_id: UUID) -> Response:
         _require_patient_read(request)
-        session = _get_session(session_id)
+        session = _get_session(
+            session_id, include_insurance_only=_can_view_insurance_only(request)
+        )
         serializer = TreatmentSessionUpdateSerializer(data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         if serializer.validated_data.get(
@@ -259,7 +275,10 @@ class TreatmentSessionDetailView(APIView):
             after_data=_session_audit_data(updated),
             request=request._request,
         )
-        return Response(TreatmentSessionReadSerializer(updated).data)
+        updated_session = _get_session(
+            updated.pk, include_insurance_only=_can_view_insurance_only(request)
+        )
+        return Response(TreatmentSessionReadSerializer(updated_session).data)
 
 
 class TreatmentItemListCreateView(APIView):
@@ -277,7 +296,9 @@ class TreatmentItemListCreateView(APIView):
     )
     def get(self, request: Request, session_id: UUID) -> Response:
         _require_patient_read(request)
-        session = _get_session(session_id)
+        session = _get_session(
+            session_id, include_insurance_only=_can_view_insurance_only(request)
+        )
         items = session.items.select_related("session").prefetch_related("tooth_links__tooth")
         return Response(TreatmentItemReadSerializer(items, many=True).data)
 
@@ -292,12 +313,15 @@ class TreatmentItemListCreateView(APIView):
         _get_session(session_id)
         serializer = TreatmentItemCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        if serializer.validated_data.get("insurance_only") and not request.user.has_perm(
-            "treatments.insurance_only.create"
-        ):
-            raise PermissionDenied(
-                "You do not have permission to create insurance-only treatments."
-            )
+        if serializer.validated_data.get("insurance_only"):
+            if not request.user.has_perm("treatments.insurance_only.create"):
+                raise PermissionDenied(
+                    "You do not have permission to create insurance-only treatments."
+                )
+            if not _can_view_insurance_only(request):
+                raise PermissionDenied(
+                    "You also need permission to read insurance-only treatments."
+                )
         try:
             item = create_treatment_item(
                 session_id, values=dict(serializer.validated_data), actor=request.user
@@ -335,21 +359,28 @@ class TreatmentItemDetailView(APIView):
     @transaction.atomic
     def patch(self, request: Request, item_id: UUID) -> Response:
         _require_patient_read(request)
-        item = (
-            TreatmentItem.objects.select_related("session")
-            .prefetch_related("tooth_links__tooth")
-            .filter(pk=item_id)
-            .first()
+        items = TreatmentItem.objects.select_related("session").prefetch_related(
+            "tooth_links__tooth"
         )
+        if not _can_view_insurance_only(request):
+            items = items.filter(insurance_only=False)
+        item = items.filter(pk=item_id).first()
         if item is None:
             raise Http404
-        _get_session(item.session_id)
+        _get_session(
+            item.session_id, include_insurance_only=_can_view_insurance_only(request)
+        )
         serializer = TreatmentItemUpdateSerializer(instance=item, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
-        if serializer.validated_data.get("insurance_only") is True and not request.user.has_perm(
-            "treatments.insurance_only.create"
-        ):
-            raise PermissionDenied("You do not have permission to enable insurance-only treatment.")
+        if serializer.validated_data.get("insurance_only") is True:
+            if not request.user.has_perm("treatments.insurance_only.create"):
+                raise PermissionDenied(
+                    "You do not have permission to enable insurance-only treatment."
+                )
+            if not _can_view_insurance_only(request):
+                raise PermissionDenied(
+                    "You also need permission to read insurance-only treatments."
+                )
         if serializer.validated_data.get(
             "status"
         ) == TreatmentItem.Status.COMPLETED and not request.user.has_perm("treatments.approve"):
@@ -389,16 +420,24 @@ class TreatmentSessionHistoryView(APIView):
     )
     def get(self, request: Request, session_id: UUID) -> Response:
         _require_patient_read(request)
-        session = _get_session(session_id)
+        can_view_insurance_only = _can_view_insurance_only(request)
+        session = _get_session(
+            session_id, include_insurance_only=can_view_insurance_only
+        )
         session_history = TreatmentSessionHistorySerializer(
             session.history.select_related("changed_by"), many=True
         ).data
         item_history = []
-        items = session.items.all().order_by("created_at", "id")
+        items = sorted(session.items.all(), key=lambda item: (item.created_at, str(item.pk)))
         for item in items:
-            history = TreatmentItemHistorySerializer(
-                item.history.select_related("changed_by"), many=True
-            ).data
+            history_records = list(item.history.all())
+            if not can_view_insurance_only and any(
+                (record.before_data or {}).get("insurance_only") is True
+                or (record.after_data or {}).get("insurance_only") is True
+                for record in history_records
+            ):
+                continue
+            history = TreatmentItemHistorySerializer(history_records, many=True).data
             item_history.append({"treatment_item_id": str(item.pk), "history": history})
         return Response({"session_history": session_history, "item_history": item_history})
 
