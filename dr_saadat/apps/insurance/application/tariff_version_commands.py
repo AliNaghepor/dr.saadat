@@ -55,12 +55,10 @@ def create_insurance_tariff_version(
     if not items:
         raise InsuranceTariffVersionInvalid("A tariff version must contain at least one service.")
 
-    next_version = (
-        InsuranceTariffVersion.objects.filter(insurer=insurer).aggregate(value=Max("version_number"))[
-            "value"
-        ]
-        or 0
-    ) + 1
+    latest_version = InsuranceTariffVersion.objects.filter(insurer=insurer).aggregate(
+        value=Max("version_number")
+    )["value"]
+    next_version = (latest_version or 0) + 1
 
     # Locking the insurer serializes version creation for this insurer only.
     InsuranceTariffVersion.objects.filter(insurer=insurer, is_active=True).update(is_active=False)

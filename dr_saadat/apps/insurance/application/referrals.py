@@ -12,8 +12,8 @@ from django.utils import timezone
 from dr_saadat.apps.insurance.models import (
     InsuranceContract,
     InsuranceReferral,
-    Insurer,
     InsuranceReferralStatusHistory,
+    Insurer,
 )
 from dr_saadat.apps.patients.application.references import lock_patient
 
@@ -72,7 +72,9 @@ def create_referral(*, values: dict[str, Any], actor: Any) -> InsuranceReferral:
             pk=values["insurer_id"], is_active=True
         ).first()
         if insurer is None:
-            raise ReferralReferenceUnavailable("The selected insurer does not exist or is inactive.")
+            raise ReferralReferenceUnavailable(
+                "The selected insurer does not exist or is inactive."
+            )
         if values.get("contract_id") is not None:
             contract = (
                 InsuranceContract.objects.select_for_update()
@@ -80,7 +82,9 @@ def create_referral(*, values: dict[str, Any], actor: Any) -> InsuranceReferral:
                 .first()
             )
             if contract is None:
-                raise ReferralReferenceUnavailable("The selected contract does not belong to this insurer.")
+                raise ReferralReferenceUnavailable(
+                    "The selected contract does not belong to this insurer."
+                )
     else:
         contract = (
             InsuranceContract.objects.select_for_update()

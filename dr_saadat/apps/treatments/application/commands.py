@@ -358,7 +358,8 @@ def create_treatment_item(
             or (referral.expires_at is not None and referral.expires_at < session.session_date)
         ):
             raise TreatmentReferenceUnavailable(
-                "The insurance referral is expired or its insurer is inactive on the treatment date."
+                "The insurance referral is expired or its insurer is inactive "
+                "on the treatment date."
             )
 
     tariff_reference_id = values.pop("tariff_reference_id", None)
@@ -496,7 +497,8 @@ def create_treatment_item(
         if referral is not None and mapping is not None:
             if referral.contract_id is None:
                 raise TreatmentReferenceUnavailable(
-                    "Legacy service mappings require a legacy contract; select an insurer tariff item."
+                    "Legacy service mappings require a legacy contract; "
+                    "select an insurer tariff item."
                 )
             if mapping.insurance_service.insurer_id != referral.insurer_id:
                 raise TreatmentReferenceUnavailable(

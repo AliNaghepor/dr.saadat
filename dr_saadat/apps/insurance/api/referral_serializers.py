@@ -1,6 +1,7 @@
 """Strict serializers for insurance referral workflows."""
 
 from decimal import Decimal
+from typing import Any
 
 from rest_framework import serializers
 
@@ -21,7 +22,7 @@ class InsuranceReferralCreateSerializer(StrictSerializer):
     )
     notes = serializers.CharField(required=False, allow_blank=True, max_length=4000)
 
-    def validate(self, attrs):
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         if attrs.get("insurer_id") is None and attrs.get("contract_id") is None:
             raise serializers.ValidationError("An insurer is required.")
         if attrs.get("insurer_id") is not None and attrs.get("expires_at") is None:
