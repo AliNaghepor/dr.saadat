@@ -1705,13 +1705,9 @@ def test_mode_d_requires_a_referral_and_cannot_be_requested_for_mode_a() -> None
 
 @pytest.mark.django_db
 def test_mode_d_requires_explicit_permission_to_create() -> None:
-    actor, _ = _admin()
+    actor, admin_client = _admin()
     patient = _patient(actor)
     doctor = _doctor(actor)
-    session = _create_session(
-        APIClient(),
-        patient,
-    ) if False else None
     insurer = Insurer.objects.create(
         code="INS12-PERM",
         name="INS-12 Permission insurer",
@@ -1726,7 +1722,6 @@ def test_mode_d_requires_explicit_permission_to_create() -> None:
         franchise_percent=Decimal("0.00"),
         created_by=actor,
     )
-    _, admin_client = _admin()
     session = _create_session(admin_client, patient)
     limited = _limited_client("patients.read", "treatments.create")
     response = limited.post(
