@@ -358,7 +358,6 @@ class TariffInsuranceServiceMapping(models.Model):
         return f"{self.tariff.code} → {self.insurance_service.code}"
 
 
-
 class InsuranceReferral(models.Model):
     """A fixed Rial capacity issued to one patient under one insurance contract."""
 
