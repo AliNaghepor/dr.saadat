@@ -543,6 +543,27 @@ def test_discount_share_rules_and_tariff_snapshots_are_enforced() -> None:
     assert valid.data["patient_share"] == "180.00"
     assert valid.data["insurance_letter_snapshot"]["franchise_amount_rial"] == 180
     assert valid.data["insurance_letter_snapshot"]["remaining_cap_before_rial"] == 10000
+    submitted = client.post(
+        f"/api/v1/insurance/referrals/{referral.pk}/submit/",
+        {"note": "Submitted to insurer"},
+        format="json",
+    )
+    blocked_edit = client.patch(
+        f"/api/v1/treatments/items/{valid.data['id']}/",
+        {"note": "Must be blocked"},
+        format="json",
+    )
+    reverted = client.post(
+        f"/api/v1/insurance/referrals/{referral.pk}/revert/",
+        {"note": "Insurer returned the letter"},
+        format="json",
+    )
+    assert submitted.status_code == 200
+    assert submitted.data["is_sent"] is True
+    assert blocked_edit.status_code == 409
+    assert reverted.status_code == 200
+    assert reverted.data["is_sent"] is False
+
     immutable = client.patch(
         f"/api/v1/treatments/items/{valid.data['id']}/",
         {
