@@ -740,7 +740,8 @@ def update_treatment_item(
             ),
             "franchise_amount_rial": int(franchise_amount),
             "insurance_share_before_cap_rial": int(theoretical_insurance_share),
-            "cap_overage_rial": int(theoretical_insurance_share - insurance_share),
+            "cap_overage_rial": int(theoretical_insurance_share - cap_limited_share),
+            "actual_amount_limit_overage_rial": int(cap_limited_share - insurance_share),
             "insurance_share_rial": int(insurance_share),
             "patient_share_rial": int(values["patient_share"]),
         }
