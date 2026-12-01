@@ -7,7 +7,12 @@ from django.db import models
 from django.db.models import F, Q
 from django.utils import timezone
 
-from dr_saadat.apps.insurance.models import InsuranceReferral, Tariff, TariffInsuranceServiceMapping
+from dr_saadat.apps.insurance.models import (
+    InsuranceContractServiceTariffVersion,
+    InsuranceReferral,
+    Tariff,
+    TariffInsuranceServiceMapping,
+)
 
 
 class Tooth(models.Model):
@@ -208,6 +213,14 @@ class TreatmentItem(models.Model):
         on_delete=models.PROTECT,
         related_name="treatment_items",
     )
+    insurance_alternative_tariff_version = models.ForeignKey(
+        InsuranceContractServiceTariffVersion,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="treatment_items",
+    )
+    insurance_alternative_tariff_snapshot = models.JSONField(default=dict, blank=True)
     insurance_letter_id = models.UUIDField(null=True, blank=True, db_index=True)
     insurance_referral = models.ForeignKey(
         InsuranceReferral,
