@@ -146,7 +146,7 @@ def _item_snapshot(item: TreatmentItem) -> dict[str, Any]:
         "insurance_letter_id": str(item.insurance_letter_id) if item.insurance_letter_id else None,
         "insurance_letter_snapshot": item.insurance_letter_snapshot,
         "insurance_only": item.insurance_only,
-        "insurance_only_waiver_amount": str(item.insurance_only_waiver_amount),
+        "insurance_only_waiver_amount": format(item.insurance_only_waiver_amount, ".2f"),
         "doctor_id": str(item.doctor_id),
         "assistant_user_id": item.assistant_user_id,
         "discount_amount": str(item.discount_amount),
@@ -680,7 +680,9 @@ def update_treatment_item(
     if item.updated_at != snapshot.updated_at:
         raise TreatmentStateConflict("The treatment item changed concurrently. Reload and retry.")
 
-    insurance_only = item.insurance_only if requested_insurance_only is None else requested_insurance_only
+    insurance_only = (
+        item.insurance_only if requested_insurance_only is None else requested_insurance_only
+    )
     old_status = item.status
     new_status = values.get("status", old_status)
     if (
