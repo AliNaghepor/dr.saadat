@@ -79,9 +79,10 @@ class TariffInsuranceMappingListCreateView(APIView):
                     parsed = UUID(value)
                 except ValueError as exc:
                     raise ValidationError({field: "Enter a valid UUID."}) from exc
-                queryset = queryset.filter(**{field: parsed}) if field != "insurer_id" else queryset.filter(
-                    insurance_service__insurer_id=parsed
-                )
+                if field == "insurer_id":
+                    queryset = queryset.filter(insurance_service__insurer_id=parsed)
+                else:
+                    queryset = queryset.filter(**{field: parsed})
         active = request.query_params.get("is_active")
         if active is not None:
             if active not in {"true", "false"}:
