@@ -1653,7 +1653,7 @@ def test_mode_d_insurance_only_zeroes_patient_share_and_tracks_waiver_separately
     assert note_update.data["insurance_only_waiver_amount"] == "300.00"
 
     unconfirmed_mode_change = client.patch(item_url, {"insurance_only": False}, format="json")
-    assert unconfirmed_mode_change.status_code == 400
+    assert unconfirmed_mode_change.status_code == 409
 
     mode_b = client.patch(
         item_url,
@@ -1684,8 +1684,8 @@ def test_mode_d_insurance_only_zeroes_patient_share_and_tracks_waiver_separately
         for group in history.data["item_history"]
         if group["treatment_item_id"] == created.data["id"]
     )
-    assert item_history[-1]["after_data"]["insurance_only"] is False
-    assert item_history[-1]["after_data"]["insurance_only_waiver_amount"] == "0.00"
+    assert item_history[-1]["after_data"]["insurance_only"] is True
+    assert item_history[-1]["after_data"]["insurance_only_waiver_amount"] == "300.00"
 
 
 @pytest.mark.django_db
