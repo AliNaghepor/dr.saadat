@@ -49,9 +49,6 @@ class TreatmentToothLinkInputSerializer(StrictSerializer):
 class TreatmentItemCreateSerializer(StrictSerializer):
     tariff_id = serializers.UUIDField(required=False, allow_null=True)
     treatment_name_snapshot = serializers.CharField(max_length=250)
-    treatment_code_snapshot = serializers.CharField(
-        required=False, allow_blank=True, max_length=64
-    )
     treatment_price_snapshot = serializers.DecimalField(
         max_digits=14, decimal_places=2, min_value=Decimal("0")
     )
@@ -147,9 +144,6 @@ class TreatmentItemUpdateSerializer(StrictSerializer):
     )
     patient_share = serializers.DecimalField(
         max_digits=14, decimal_places=2, min_value=Decimal("0"), required=False
-    )
-    status = serializers.ChoiceField(
-        choices=TreatmentItem.Status.choices, required=False
     )
     note = serializers.CharField(required=False, allow_blank=True, max_length=4000)
 

@@ -20,8 +20,5 @@ def lock_active_staff_user(user_id: int) -> bool:
     if user is None:
         return False
     profile = (
-        IdentityProfile.objects.select_for_update()
-        .filter(user_id=user_id, is_locked=False)
-        .first()
     )
     return profile is not None
