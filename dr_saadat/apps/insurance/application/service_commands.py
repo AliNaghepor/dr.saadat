@@ -37,9 +37,7 @@ def create_insurance_service(*, values: dict[str, Any], actor: Any) -> Insurance
                 .first()
             )
             if insurer is None:
-                raise InsuranceServiceReferenceUnavailable(
-                    "Select an existing active insurer."
-                )
+                raise InsuranceServiceReferenceUnavailable("Select an existing active insurer.")
             return InsuranceService.objects.create(
                 insurer=insurer,
                 code=values["code"].strip().upper(),
