@@ -54,8 +54,6 @@ class TreatmentItemCreateSerializer(StrictSerializer):
     treatment_price_snapshot = serializers.DecimalField(
         max_digits=14, decimal_places=2, min_value=Decimal("0")
     )
-    insurance_alternative_id = serializers.UUIDField(required=False, allow_null=True)
-    insurance_alternative_snapshot = serializers.JSONField(required=False)
     insurance_letter_id = serializers.UUIDField(required=False, allow_null=True)
     insurance_letter_snapshot = serializers.JSONField(required=False)
     doctor_id = serializers.UUIDField()
