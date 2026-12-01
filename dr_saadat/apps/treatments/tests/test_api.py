@@ -879,12 +879,11 @@ def test_treatment_session_number_sequence_is_safe_under_concurrent_creation() -
 
 
 @pytest.mark.django_db
-def test_tariff_backed_treatment_uses_server_resolved_tariff_and_mapping_snapshots() -> None:
+def test_tariff_backed_treatment_rejects_legacy_mapping_and_uses_server_tariff() -> None:
     actor, client = _admin()
     patient = _patient(actor)
     doctor = _doctor(actor)
-    session_date = date(2026, 12, 1)
-    session = _create_session(client, patient, session_date=session_date)
+    session = _create_session(client, patient, session_date=date(2026, 12, 1))
 
     insurer = Insurer.objects.create(
         code="INS-INS04",
@@ -915,7 +914,7 @@ def test_tariff_backed_treatment_uses_server_resolved_tariff_and_mapping_snapsho
     service = InsuranceService.objects.create(
         insurer=insurer,
         code="INS04-SVC",
-        title="Insurer accepted treatment",
+        title="Legacy insurer service mapping",
         created_by=actor,
         updated_by=actor,
     )
@@ -926,11 +925,22 @@ def test_tariff_backed_treatment_uses_server_resolved_tariff_and_mapping_snapsho
         updated_by=actor,
     )
 
-    response = client.post(
+    legacy_mapping_response = client.post(
         f"/api/v1/treatments/sessions/{session['id']}/items/",
         {
             "tariff_reference_id": str(tariff.pk),
             "insurance_alternative_mapping_id": str(mapping.pk),
+            "doctor_id": str(doctor.pk),
+        },
+        format="json",
+    )
+    assert legacy_mapping_response.status_code == 400
+    assert TreatmentItem.objects.filter(session_id=session["id"]).count() == 0
+
+    response = client.post(
+        f"/api/v1/treatments/sessions/{session['id']}/items/",
+        {
+            "tariff_reference_id": str(tariff.pk),
             "treatment_code_snapshot": "CLIENT-CODE",
             "doctor_id": str(doctor.pk),
         },
@@ -945,9 +955,8 @@ def test_tariff_backed_treatment_uses_server_resolved_tariff_and_mapping_snapsho
     assert response.data["treatment_price_snapshot"] == "2000000.00"
     assert response.data["patient_share"] == "2000000.00"
     assert response.data["tariff_snapshot"]["version"]["id"] == str(version.pk)
-    assert response.data["insurance_alternative_mapping_id"] == str(mapping.pk)
-    assert response.data["insurance_alternative_snapshot"]["code"] == service.code
-
+    assert response.data["insurance_alternative_mapping_id"] is None
+    assert response.data["insurance_alternative_snapshot"] == {}
 
 @pytest.mark.django_db(transaction=True)
 def test_insurance_referral_capacity_is_safe_under_concurrent_treatment_creation() -> None:
