@@ -1,7 +1,8 @@
 """Add permissions for insurer tariff catalogue versions."""
 
-from django.conf import settings
 from typing import Any
+
+from django.conf import settings
 
 from django.db import migrations
 
