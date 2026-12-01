@@ -437,9 +437,9 @@ def create_treatment_item(
         discount = values.get("discount_amount", Decimal("0"))
         if price != price.to_integral_value() or discount != discount.to_integral_value():
             raise TreatmentReferenceUnavailable("Referral-backed treatment amounts must be whole Rial values.")
-        net_amount = round_rial_up(price - discount)
-        franchise_amount = calculate_franchise_amount(net_amount, referral.franchise_percent)
-        theoretical_insurance_share = net_amount - franchise_amount
+        gross_amount = round_rial_up(price)
+        franchise_amount = calculate_franchise_amount(gross_amount, referral.franchise_percent)
+        theoretical_insurance_share = gross_amount - franchise_amount
         used = (
             TreatmentItem.objects.filter(insurance_referral=referral)
             .exclude(status=TreatmentItem.Status.CANCELLED)
@@ -448,8 +448,11 @@ def create_treatment_item(
         )
         remaining = max(Decimal(referral.cap_amount_rial) - used, Decimal("0"))
         insurance_share = min(theoretical_insurance_share, remaining)
+        patient_gross_share = gross_amount - insurance_share
+        if discount > patient_gross_share:
+            raise TreatmentReferenceUnavailable("Discount cannot exceed the calculated patient share.")
         values["insurance_share"] = insurance_share
-        values["patient_share"] = net_amount - insurance_share
+        values["patient_share"] = patient_gross_share - discount
         values["insurance_referral"] = referral
         values["insurance_letter_id"] = referral.pk
         values["insurance_letter_snapshot"] = {
@@ -570,9 +573,9 @@ def update_treatment_item(
         price = item.treatment_price_snapshot
         if price != price.to_integral_value() or discount != discount.to_integral_value():
             raise TreatmentReferenceUnavailable("Referral-backed treatment amounts must be whole Rial values.")
-        net_amount = round_rial_up(price - discount)
-        franchise_amount = calculate_franchise_amount(net_amount, referral.franchise_percent)
-        theoretical_insurance_share = net_amount - franchise_amount
+        gross_amount = round_rial_up(price)
+        franchise_amount = calculate_franchise_amount(gross_amount, referral.franchise_percent)
+        theoretical_insurance_share = gross_amount - franchise_amount
         used = (
             TreatmentItem.objects.filter(insurance_referral=referral)
             .exclude(status=TreatmentItem.Status.CANCELLED)
@@ -582,8 +585,11 @@ def update_treatment_item(
         )
         remaining = max(Decimal(referral.cap_amount_rial) - used, Decimal("0"))
         insurance_share = min(theoretical_insurance_share, remaining)
+        patient_gross_share = gross_amount - insurance_share
+        if discount > patient_gross_share:
+            raise TreatmentReferenceUnavailable("Discount cannot exceed the calculated patient share.")
         values["insurance_share"] = insurance_share
-        values["patient_share"] = net_amount - insurance_share
+        values["patient_share"] = patient_gross_share - discount
     for field, value in values.items():
         setattr(item, field, value)
     item.updated_by = actor
