@@ -472,9 +472,9 @@ def create_treatment_item(
             "insurer_name": referral.contract.insurer.name,
             "contract_id": str(referral.contract_id),
             "issue_date": referral.created_at.date().isoformat(),
-            "expiry_date": (
-                referral.contract.valid_to.isoformat() if referral.contract.valid_to else None
-            ),
+            "expiry_date": referral.contract.valid_to.isoformat()
+            if referral.contract.valid_to
+            else None,
             "franchise_percent": str(referral.franchise_percent),
             "total_cap_rial": referral.cap_amount_rial,
             "remaining_cap_before_rial": int(remaining),
@@ -586,22 +586,22 @@ def update_treatment_item(
         discount = values.get("discount_amount", item.discount_amount)
         price = item.treatment_price_snapshot
         if price != price.to_integral_value() or discount != discount.to_integral_value():
-            raise TreatmentReferenceUnavailable("Referral-backed treatment amounts must be whole Rial values.")
+            raise TreatmentReferenceUnavailable(
+                "Referral-backed treatment amounts must be whole Rial values."
+            )
         gross_amount = round_rial_up(price)
         franchise_amount = calculate_franchise_amount(gross_amount, referral.franchise_percent)
         theoretical_insurance_share = gross_amount - franchise_amount
-        used = (
-            TreatmentItem.objects.filter(insurance_referral=referral)
-            .exclude(status=TreatmentItem.Status.CANCELLED)
-            .exclude(pk=item.pk)
-            .aggregate(total=Sum("insurance_share"))["total"]
-            or Decimal("0")
-        )
+        used = TreatmentItem.objects.filter(insurance_referral=referral).exclude(
+            status=TreatmentItem.Status.CANCELLED
+        ).exclude(pk=item.pk).aggregate(total=Sum("insurance_share"))["total"] or Decimal("0")
         remaining = max(Decimal(referral.cap_amount_rial) - used, Decimal("0"))
         insurance_share = min(theoretical_insurance_share, remaining)
         patient_gross_share = gross_amount - insurance_share
         if discount > patient_gross_share:
-            raise TreatmentReferenceUnavailable("Discount cannot exceed the calculated patient share.")
+            raise TreatmentReferenceUnavailable(
+                "Discount cannot exceed the calculated patient share."
+            )
         values["insurance_share"] = insurance_share
         values["patient_share"] = patient_gross_share - discount
         values["insurance_letter_snapshot"] = {
