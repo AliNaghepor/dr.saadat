@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
@@ -9,6 +10,8 @@ from django.db import IntegrityError, transaction
 
 from dr_saadat.apps.appointments.application.references import appointment_matches_patient
 from dr_saadat.apps.identity.application.references import lock_active_staff_user
+from dr_saadat.apps.insurance.application.commands import resolve_tariff_version
+from dr_saadat.apps.insurance.models import Tariff, TariffInsuranceServiceMapping
 from dr_saadat.apps.patients.application.references import lock_patient
 from dr_saadat.apps.treatments.models import (
     PatientToothStatus,
@@ -111,6 +114,8 @@ def _item_snapshot(item: TreatmentItem) -> dict[str, Any]:
     )
     return {
         "tariff_id": str(item.tariff_id) if item.tariff_id else None,
+        "tariff_reference_id": str(item.tariff_reference_id) if item.tariff_reference_id else None,
+        "tariff_snapshot": item.tariff_snapshot,
         "treatment_name_snapshot": item.treatment_name_snapshot,
         "treatment_code_snapshot": item.treatment_code_snapshot,
         "treatment_price_snapshot": str(item.treatment_price_snapshot),
@@ -118,6 +123,11 @@ def _item_snapshot(item: TreatmentItem) -> dict[str, Any]:
             str(item.insurance_alternative_id) if item.insurance_alternative_id else None
         ),
         "insurance_alternative_snapshot": item.insurance_alternative_snapshot,
+        "insurance_alternative_mapping_id": (
+            str(item.insurance_alternative_mapping_id)
+            if item.insurance_alternative_mapping_id
+            else None
+        ),
         "insurance_letter_id": str(item.insurance_letter_id) if item.insurance_letter_id else None,
         "insurance_letter_snapshot": item.insurance_letter_snapshot,
         "doctor_id": str(item.doctor_id),
@@ -300,6 +310,108 @@ def create_treatment_item(
         TreatmentSession.Status.IN_PROGRESS,
     }:
         raise TreatmentStateConflict("Items cannot be added to a closed treatment session.")
+
+    tariff_reference_id = values.pop("tariff_reference_id", None)
+    mapping_id = values.pop("insurance_alternative_mapping_id", None)
+    if tariff_reference_id is not None:
+        tariff = (
+            Tariff.objects.select_for_update()
+            .select_related("category")
+            .filter(pk=tariff_reference_id, is_active=True)
+            .first()
+        )
+        if tariff is None:
+            raise TreatmentReferenceUnavailable("The selected tariff is missing or inactive.")
+        version = resolve_tariff_version(tariff.pk, on_date=session.session_date)
+        if version is None:
+            raise TreatmentReferenceUnavailable(
+                "The selected tariff has no price version valid on the treatment date."
+            )
+        mapping = None
+        if mapping_id is not None:
+            mapping = (
+                TariffInsuranceServiceMapping.objects.select_for_update()
+                .select_related("insurance_service__insurer")
+                .filter(
+                    pk=mapping_id,
+                    tariff=tariff,
+                    is_active=True,
+                    insurance_service__is_active=True,
+                    insurance_service__insurer__is_active=True,
+                )
+                .first()
+            )
+            if mapping is None:
+                raise TreatmentReferenceUnavailable(
+                    "The selected insurance mapping is unavailable for this tariff."
+                )
+        if version.price_rial > 999_999_999_999:
+            raise TreatmentReferenceUnavailable(
+                "The resolved tariff price exceeds the supported treatment price range."
+            )
+        price = Decimal(version.price_rial)
+        discount = values.get("discount_amount", Decimal("0"))
+        insurance_share = values.get("insurance_share", Decimal("0"))
+        if discount > price:
+            raise TreatmentReferenceUnavailable("Discount cannot exceed the tariff price.")
+        net_price = price - discount
+        patient_share = values.get("patient_share")
+        if patient_share is None:
+            patient_share = net_price - insurance_share
+        if patient_share < 0 or insurance_share + patient_share != net_price:
+            raise TreatmentReferenceUnavailable(
+                "Insurance and patient shares must equal the server-resolved tariff price."
+            )
+        values.update(
+            tariff_reference=tariff,
+            tariff_id=tariff.pk,
+            tariff_snapshot={
+                "id": str(tariff.pk),
+                "code": tariff.code,
+                "name": tariff.name,
+                "category_id": str(tariff.category_id),
+                "category_code": tariff.category.code,
+                "category_name": tariff.category.name,
+                "version": {
+                    "id": str(version.pk),
+                    "version_number": version.version_number,
+                    "price_rial": version.price_rial,
+                    "valid_from": version.valid_from.isoformat(),
+                    "valid_to": version.valid_to.isoformat() if version.valid_to else None,
+                },
+            },
+            treatment_name_snapshot=tariff.name,
+            treatment_code_snapshot=tariff.code,
+            treatment_price_snapshot=price,
+            patient_share=patient_share,
+        )
+        values["insurance_alternative_mapping"] = mapping
+        values["insurance_alternative_id"] = mapping.pk if mapping else None
+        values["insurance_alternative_snapshot"] = (
+            {
+                "mapping_id": str(mapping.pk),
+                "tariff_id": str(tariff.pk),
+                "insurer_id": str(mapping.insurance_service.insurer_id),
+                "insurer_code": mapping.insurance_service.insurer.code,
+                "insurance_service_id": str(mapping.insurance_service_id),
+                "code": mapping.insurance_service.code,
+                "title": mapping.insurance_service.title,
+            }
+            if mapping
+            else {}
+        )
+    else:
+        if mapping_id is not None:
+            raise TreatmentReferenceUnavailable(
+                "An insurance alternative mapping requires a tariff reference."
+            )
+        values.update(
+            tariff_reference=None,
+            tariff_snapshot={},
+            insurance_alternative_mapping=None,
+            insurance_alternative_id=None,
+            insurance_alternative_snapshot={},
+        )
 
     resolved_links = _resolve_tooth_links(values.pop("tooth_links", []))
     item = TreatmentItem.objects.create(
