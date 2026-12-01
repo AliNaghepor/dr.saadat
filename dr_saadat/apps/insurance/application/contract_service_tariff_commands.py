@@ -68,6 +68,15 @@ def create_contract_service_tariff_version(
 
     valid_from = values["valid_from"]
     valid_to = values.get("valid_to")
+    price_rial = values["price_rial"]
+    if valid_to is not None and valid_to < valid_from:
+        raise ContractServiceTariffReferenceUnavailable(
+            "The tariff end date cannot precede its start date."
+        )
+    if price_rial > 999_999_999_999:
+        raise ContractServiceTariffReferenceUnavailable(
+            "The tariff price exceeds the supported Rial range."
+        )
     if valid_from < contract.valid_from or (
         contract.valid_to is not None
         and (valid_to is None or valid_to > contract.valid_to)
@@ -94,16 +103,17 @@ def create_contract_service_tariff_version(
         or 0
     ) + 1
     try:
-        return InsuranceContractServiceTariffVersion.objects.create(
-            contract=contract,
-            insurance_service=service,
-            version_number=next_version,
-            price_rial=values["price_rial"],
-            valid_from=valid_from,
-            valid_to=valid_to,
-            notes=values.get("notes", "").strip(),
-            created_by=actor,
-        )
+        with transaction.atomic():
+            return InsuranceContractServiceTariffVersion.objects.create(
+                contract=contract,
+                insurance_service=service,
+                version_number=next_version,
+                price_rial=price_rial,
+                valid_from=valid_from,
+                valid_to=valid_to,
+                notes=values.get("notes", "").strip(),
+                created_by=actor,
+            )
     except IntegrityError as exc:
         raise ContractServiceTariffOverlap(
             "A tariff version with the same effective start or overlapping period already exists."
