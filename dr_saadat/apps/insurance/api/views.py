@@ -49,11 +49,7 @@ def _insurer_or_404(insurer_id: UUID) -> Insurer:
 
 
 def _contract_or_404(contract_id: UUID) -> InsuranceContract:
-    contract = (
-        InsuranceContract.objects.select_related("insurer")
-        .filter(pk=contract_id)
-        .first()
-    )
+    contract = InsuranceContract.objects.select_related("insurer").filter(pk=contract_id).first()
     if contract is None:
         raise Http404
     return contract
@@ -104,11 +100,16 @@ class InsurerListCreateView(APIView):
 
     def get_permissions(self):
         self.required_permission = (
-            "insurance.insurers.create" if self.request.method == "POST" else "insurance.insurers.read"
+            "insurance.insurers.create"
+            if self.request.method == "POST"
+            else "insurance.insurers.read"
         )
         return super().get_permissions()
 
-    @extend_schema(operation_id="insurance_insurers_list", responses={200: InsurerReadSerializer(many=True)})
+    @extend_schema(
+        operation_id="insurance_insurers_list",
+        responses={200: InsurerReadSerializer(many=True)},
+    )
     def get(self, request: Request) -> Response:
         allowed = {"q", "is_active", "page", "page_size"}
         unknown = set(request.query_params) - allowed
@@ -129,7 +130,11 @@ class InsurerListCreateView(APIView):
         page = paginator.paginate_queryset(queryset, request, view=self)
         return paginator.get_paginated_response(InsurerReadSerializer(page, many=True).data)
 
-    @extend_schema(operation_id="insurance_insurers_create", request=InsurerWriteSerializer, responses={201: InsurerReadSerializer})
+    @extend_schema(
+        operation_id="insurance_insurers_create",
+        request=InsurerWriteSerializer,
+        responses={201: InsurerReadSerializer},
+    )
     @transaction.atomic
     def post(self, request: Request) -> Response:
         serializer = InsurerWriteSerializer(data=request.data)
@@ -149,15 +154,24 @@ class InsurerDetailView(APIView):
 
     def get_permissions(self):
         self.required_permission = (
-            "insurance.insurers.update" if self.request.method == "PATCH" else "insurance.insurers.read"
+            "insurance.insurers.update"
+            if self.request.method == "PATCH"
+            else "insurance.insurers.read"
         )
         return super().get_permissions()
 
-    @extend_schema(operation_id="insurance_insurers_retrieve", responses={200: InsurerReadSerializer})
+    @extend_schema(
+        operation_id="insurance_insurers_retrieve",
+        responses={200: InsurerReadSerializer},
+    )
     def get(self, request: Request, insurer_id: UUID) -> Response:
         return Response(InsurerReadSerializer(_insurer_or_404(insurer_id)).data)
 
-    @extend_schema(operation_id="insurance_insurers_update", request=InsurerWriteSerializer, responses={200: InsurerReadSerializer})
+    @extend_schema(
+        operation_id="insurance_insurers_update",
+        request=InsurerWriteSerializer,
+        responses={200: InsurerReadSerializer},
+    )
     @transaction.atomic
     def patch(self, request: Request, insurer_id: UUID) -> Response:
         insurer = _insurer_or_404(insurer_id)
@@ -168,7 +182,9 @@ class InsurerDetailView(APIView):
         )
         serializer.is_valid(raise_exception=True)
         try:
-            result = update_insurer(insurer_id, values=serializer.validated_data, actor=request.user)
+            result = update_insurer(
+                insurer_id, values=serializer.validated_data, actor=request.user
+            )
         except InsuranceDuplicate as exc:
             raise Conflict(str(exc)) from exc
         if result is None:
@@ -196,7 +212,10 @@ class InsuranceContractListCreateView(APIView):
         )
         return super().get_permissions()
 
-    @extend_schema(operation_id="insurance_contracts_list", responses={200: InsuranceContractReadSerializer(many=True)})
+    @extend_schema(
+        operation_id="insurance_contracts_list",
+        responses={200: InsuranceContractReadSerializer(many=True)},
+    )
     def get(self, request: Request) -> Response:
         allowed = {"insurer_id", "status", "valid_on", "page", "page_size"}
         unknown = set(request.query_params) - allowed
@@ -234,7 +253,11 @@ class InsuranceContractListCreateView(APIView):
             InsuranceContractReadSerializer(page, many=True).data
         )
 
-    @extend_schema(operation_id="insurance_contracts_create", request=InsuranceContractCreateSerializer, responses={201: InsuranceContractReadSerializer})
+    @extend_schema(
+        operation_id="insurance_contracts_create",
+        request=InsuranceContractCreateSerializer,
+        responses={201: InsuranceContractReadSerializer},
+    )
     @transaction.atomic
     def post(self, request: Request) -> Response:
         serializer = InsuranceContractCreateSerializer(data=request.data)
@@ -269,11 +292,18 @@ class InsuranceContractDetailView(APIView):
         )
         return super().get_permissions()
 
-    @extend_schema(operation_id="insurance_contracts_retrieve", responses={200: InsuranceContractReadSerializer})
+    @extend_schema(
+        operation_id="insurance_contracts_retrieve",
+        responses={200: InsuranceContractReadSerializer},
+    )
     def get(self, request: Request, contract_id: UUID) -> Response:
         return Response(InsuranceContractReadSerializer(_contract_or_404(contract_id)).data)
 
-    @extend_schema(operation_id="insurance_contracts_update", request=InsuranceContractUpdateSerializer, responses={200: InsuranceContractReadSerializer})
+    @extend_schema(
+        operation_id="insurance_contracts_update",
+        request=InsuranceContractUpdateSerializer,
+        responses={200: InsuranceContractReadSerializer},
+    )
     @transaction.atomic
     def patch(self, request: Request, contract_id: UUID) -> Response:
         contract = _contract_or_404(contract_id)
@@ -310,7 +340,11 @@ class InsuranceContractActivateView(APIView):
     required_permission = "insurance.contracts.activate"
     serializer_class = InsuranceContractReadSerializer
 
-    @extend_schema(operation_id="insurance_contracts_activate", request=None, responses={200: InsuranceContractReadSerializer})
+    @extend_schema(
+        operation_id="insurance_contracts_activate",
+        request=None,
+        responses={200: InsuranceContractReadSerializer},
+    )
     @transaction.atomic
     def post(self, request: Request, contract_id: UUID) -> Response:
         try:

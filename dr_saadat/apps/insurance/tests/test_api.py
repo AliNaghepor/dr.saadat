@@ -63,7 +63,10 @@ def _contract_payload(insurer_id: str, **overrides: object) -> dict[str, object]
 def test_insurer_create_update_and_read_are_permissioned_and_audited() -> None:
     denied = _client_with_permissions()
     assert denied.get("/api/v1/insurance/insurers/").status_code == 403
-    assert denied.post("/api/v1/insurance/insurers/", _insurer_payload(), format="json").status_code == 403
+    assert (
+        denied.post("/api/v1/insurance/insurers/", _insurer_payload(), format="json").status_code
+        == 403
+    )
 
     client = _client_with_permissions(
         "insurance.insurers.read",
@@ -157,9 +160,7 @@ def test_contract_draft_activation_immutability_and_effective_date_filter() -> N
     )
     assert updated.status_code == 200
 
-    activated = client.post(
-        f"/api/v1/insurance/contracts/{contract_id}/activate/"
-    )
+    activated = client.post(f"/api/v1/insurance/contracts/{contract_id}/activate/")
     assert activated.status_code == 200
     assert activated.data["status"] == InsuranceContract.Status.ACTIVE
     assert activated.data["is_valid_today"] is True
@@ -248,11 +249,12 @@ def test_contract_read_create_update_and_activate_permissions_are_independent() 
 
     reader = _client_with_permissions("insurance.contracts.read")
     assert reader.get(f"/api/v1/insurance/contracts/{contract.pk}/").status_code == 200
-    assert reader.patch(
-        f"/api/v1/insurance/contracts/{contract.pk}/",
-        {"notes": "No update permission"},
-        format="json",
-    ).status_code == 403
-    assert reader.post(
-        f"/api/v1/insurance/contracts/{contract.pk}/activate/"
-    ).status_code == 403
+    assert (
+        reader.patch(
+            f"/api/v1/insurance/contracts/{contract.pk}/",
+            {"notes": "No update permission"},
+            format="json",
+        ).status_code
+        == 403
+    )
+    assert reader.post(f"/api/v1/insurance/contracts/{contract.pk}/activate/").status_code == 403

@@ -47,7 +47,12 @@ class Migration(migrations.Migration):
         migrations.CreateModel(
             name="Insurer",
             fields=[
-                ("id", models.UUIDField(default=uuid.uuid4, editable=False, primary_key=True, serialize=False)),
+                (
+                    "id",
+                    models.UUIDField(
+                        default=uuid.uuid4, editable=False, primary_key=True, serialize=False
+                    ),
+                ),
                 ("code", models.CharField(max_length=32, unique=True)),
                 ("name", models.CharField(max_length=200)),
                 ("contact_person", models.CharField(blank=True, default="", max_length=150)),
@@ -88,7 +93,12 @@ class Migration(migrations.Migration):
         migrations.CreateModel(
             name="InsuranceContract",
             fields=[
-                ("id", models.UUIDField(default=uuid.uuid4, editable=False, primary_key=True, serialize=False)),
+                (
+                    "id",
+                    models.UUIDField(
+                        default=uuid.uuid4, editable=False, primary_key=True, serialize=False
+                    ),
+                ),
                 ("contract_number", models.CharField(max_length=64)),
                 ("name", models.CharField(max_length=200)),
                 ("valid_from", models.DateField()),
