@@ -54,12 +54,13 @@ def create_tariff_insurance_mapping(
     ).exists():
         raise TariffInsuranceMappingDuplicate("An active mapping already exists for this pair.")
     try:
-        return TariffInsuranceServiceMapping.objects.create(
-            tariff=tariff,
-            insurance_service=service,
-            created_by=actor,
-            updated_by=actor,
-        )
+        with transaction.atomic():
+            return TariffInsuranceServiceMapping.objects.create(
+                tariff=tariff,
+                insurance_service=service,
+                created_by=actor,
+                updated_by=actor,
+            )
     except IntegrityError as exc:
         raise TariffInsuranceMappingDuplicate(
             "An active mapping already exists for this pair."
@@ -90,7 +91,8 @@ def update_tariff_insurance_mapping(
     mapping.is_active = values["is_active"]
     mapping.updated_by = actor
     try:
-        mapping.save(update_fields=("is_active", "updated_by", "updated_at"))
+        with transaction.atomic():
+            mapping.save(update_fields=("is_active", "updated_by", "updated_at"))
     except IntegrityError as exc:
         raise TariffInsuranceMappingDuplicate(
             "An active mapping already exists for this pair."
