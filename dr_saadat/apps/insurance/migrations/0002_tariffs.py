@@ -198,6 +198,10 @@ class Migration(migrations.Migration):
                         name="ins_tariff_version_start_uniq",
                     ),
                     models.CheckConstraint(
+                        condition=Q(version_number__gte=1),
+                        name="ins_tariff_ver_num_positive",
+                    ),
+                    models.CheckConstraint(
                         condition=Q(valid_to__isnull=True) | Q(valid_to__gte=F("valid_from")),
                         name="ins_tariff_version_dates_valid",
                     ),
