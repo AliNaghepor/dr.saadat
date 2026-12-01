@@ -759,7 +759,8 @@ def update_treatment_item(
             or legacy_contract_invalid
         ):
             raise TreatmentReferenceUnavailable(
-                "The insurance referral is expired or its insurer is inactive on the treatment date."
+                "The insurance referral is expired or its insurer is inactive "
+                "on the treatment date."
             )
     item = TreatmentItem.objects.select_for_update().get(pk=item_id)
     if item.updated_at != snapshot.updated_at:
