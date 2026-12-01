@@ -145,6 +145,8 @@ def _item_snapshot(item: TreatmentItem) -> dict[str, Any]:
         ),
         "insurance_letter_id": str(item.insurance_letter_id) if item.insurance_letter_id else None,
         "insurance_letter_snapshot": item.insurance_letter_snapshot,
+        "insurance_only": item.insurance_only,
+        "insurance_only_waiver_amount": str(item.insurance_only_waiver_amount),
         "doctor_id": str(item.doctor_id),
         "assistant_user_id": item.assistant_user_id,
         "discount_amount": str(item.discount_amount),
@@ -327,6 +329,7 @@ def create_treatment_item(
         raise TreatmentStateConflict("Items cannot be added to a closed treatment session.")
 
     confirm_cap_overflow = values.pop("confirm_referral_cap_overflow", False)
+    insurance_only = values.pop("insurance_only", False)
     referral_id = values.pop("insurance_referral_id", None)
     referral = None
     if referral_id is not None:
@@ -508,8 +511,14 @@ def create_treatment_item(
             raise TreatmentReferenceUnavailable(
                 "Discount cannot exceed the calculated patient share."
             )
+        values["insurance_only"] = insurance_only
         values["insurance_share"] = insurance_share
-        values["patient_share"] = patient_gross_share - discount
+        values["patient_share"] = (
+            Decimal("0") if insurance_only else patient_gross_share - discount
+        )
+        values["insurance_only_waiver_amount"] = (
+            patient_gross_share - discount if insurance_only else Decimal("0")
+        )
         values["insurance_referral"] = referral
         values["insurance_letter_id"] = referral.pk
         values["insurance_letter_snapshot"] = {
@@ -540,9 +549,18 @@ def create_treatment_item(
             ),
             "insurance_share_rial": int(insurance_share),
             "patient_share_rial": int(values["patient_share"]),
+            "insurance_only_waiver_amount_rial": int(
+                values["insurance_only_waiver_amount"]
+            ),
         }
 
     else:
+        if insurance_only:
+            raise TreatmentReferenceUnavailable(
+                "Insurance-only treatment requires a registered insurance referral."
+            )
+        values["insurance_only"] = False
+        values["insurance_only_waiver_amount"] = Decimal("0")
         price = values["treatment_price_snapshot"]
         discount = values.get("discount_amount", Decimal("0"))
         expected_patient_share = price - discount
@@ -634,6 +652,7 @@ def update_treatment_item(
         raise TreatmentStateConflict("Items in a closed treatment session cannot be edited.")
 
     confirm_cap_overflow = values.pop("confirm_referral_cap_overflow", False)
+    requested_insurance_only = values.pop("insurance_only", None)
     referral = None
     if snapshot.insurance_referral_id is not None:
         referral = (
@@ -660,6 +679,11 @@ def update_treatment_item(
     if item.updated_at != snapshot.updated_at:
         raise TreatmentStateConflict("The treatment item changed concurrently. Reload and retry.")
 
+    insurance_only = (
+        item.insurance_only
+        if requested_insurance_only is None
+        else requested_insurance_only
+    )
     old_status = item.status
     new_status = values.get("status", old_status)
     if (
@@ -697,7 +721,10 @@ def update_treatment_item(
         claimable_before_cap = min(theoretical_insurance_share, gross_amount)
         if (
             claimable_before_cap > remaining
-            and {"discount_amount", "insurance_share", "patient_share"} & values.keys()
+            and (
+                {"discount_amount", "insurance_share", "patient_share"} & values.keys()
+                or requested_insurance_only is not None
+            )
             and not confirm_cap_overflow
         ):
             raise TreatmentReferenceUnavailable(
@@ -711,8 +738,14 @@ def update_treatment_item(
             raise TreatmentReferenceUnavailable(
                 "Discount cannot exceed the calculated patient share."
             )
+        values["insurance_only"] = insurance_only
         values["insurance_share"] = insurance_share
-        values["patient_share"] = patient_gross_share - discount
+        values["patient_share"] = (
+            Decimal("0") if insurance_only else patient_gross_share - discount
+        )
+        values["insurance_only_waiver_amount"] = (
+            patient_gross_share - discount if insurance_only else Decimal("0")
+        )
         values["insurance_letter_snapshot"] = {
             "referral_id": str(referral.pk),
             "referral_number": referral.referral_number,
@@ -741,8 +774,14 @@ def update_treatment_item(
             ),
             "insurance_share_rial": int(insurance_share),
             "patient_share_rial": int(values["patient_share"]),
+            "insurance_only_waiver_amount_rial": int(
+                values["insurance_only_waiver_amount"]
+            ),
         }
-    elif {"discount_amount", "insurance_share", "patient_share"} & values.keys():
+    elif (
+        {"discount_amount", "insurance_share", "patient_share"} & values.keys()
+        or requested_insurance_only is not None
+    ):
         discount = values.get("discount_amount", item.discount_amount)
         expected_patient_share = item.treatment_price_snapshot - discount
         supplied_insurance_share = values.get("insurance_share", item.insurance_share)
@@ -755,6 +794,12 @@ def update_treatment_item(
             raise TreatmentReferenceUnavailable(
                 "A treatment without an insurance referral must be fully assigned to the patient."
             )
+        if insurance_only:
+            raise TreatmentReferenceUnavailable(
+                "Insurance-only treatment requires a registered insurance referral."
+            )
+        values["insurance_only"] = False
+        values["insurance_only_waiver_amount"] = Decimal("0")
         values["insurance_share"] = Decimal("0")
         values["patient_share"] = expected_patient_share
 
