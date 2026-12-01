@@ -19,6 +19,5 @@ def lock_active_staff_user(user_id: int) -> bool:
     user = user_model.objects.select_for_update().filter(pk=user_id, is_active=True).first()
     if user is None:
         return False
-    profile = (
-    )
+    profile = ()
     return profile is not None

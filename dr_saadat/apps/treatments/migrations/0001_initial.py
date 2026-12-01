@@ -253,8 +253,7 @@ class Migration(migrations.Migration):
             ],
             options={
                 "ordering": ("changed_at", "id"),
-                "indexes": [
-                ],
+                "indexes": [],
             },
         ),
         migrations.CreateModel(
@@ -553,8 +552,7 @@ class Migration(migrations.Migration):
                         name="trm_patient_tooth_status_uniq",
                     )
                 ],
-                "indexes": [
-                ],
+                "indexes": [],
             },
         ),
         migrations.CreateModel(

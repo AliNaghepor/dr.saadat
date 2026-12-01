@@ -8,8 +8,7 @@ from django.db.models import F
 
 def backfill_patient_share(apps: Any, schema_editor: Any) -> None:
     TreatmentItem = apps.get_model("treatments", "TreatmentItem")
-    TreatmentItem.objects.using(schema_editor.connection.alias).update(
-    )
+    TreatmentItem.objects.using(schema_editor.connection.alias).update()
 
 
 class Migration(migrations.Migration):

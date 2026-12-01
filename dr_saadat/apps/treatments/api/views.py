@@ -82,9 +82,8 @@ def _notation_for(user: Any) -> str:
 
 
 def _visible_sessions(user: Any) -> Any:
-    queryset = (
-        TreatmentSession.objects.select_related("created_by", "updated_by")
-        .prefetch_related("items__tooth_links__tooth")
+    queryset = TreatmentSession.objects.select_related("created_by", "updated_by").prefetch_related(
+        "items__tooth_links__tooth"
     )
     if not user.has_perm("patients.archive"):
         queryset = queryset.filter(patient_id__in=visible_patient_ids())
@@ -166,7 +165,9 @@ class TreatmentSessionListCreateView(APIView):
             sessions = sessions.filter(status=status_value)
 
         paginator = BoundedPageNumberPagination()
-        page: list[TreatmentSession] | None = paginator.paginate_queryset(sessions, request, view=self)
+        page: list[TreatmentSession] | None = paginator.paginate_queryset(
+            sessions, request, view=self
+        )
         serializer = TreatmentSessionReadSerializer(page or [], many=True)
         return paginator.get_paginated_response(serializer.data)
 
@@ -240,10 +241,9 @@ class TreatmentSessionDetailView(APIView):
         session = _get_session(session_id, request.user)
         serializer = TreatmentSessionUpdateSerializer(data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
-        if (
-            serializer.validated_data.get("status") == TreatmentSession.Status.COMPLETED
-            and not request.user.has_perm("treatments.approve")
-        ):
+        if serializer.validated_data.get(
+            "status"
+        ) == TreatmentSession.Status.COMPLETED and not request.user.has_perm("treatments.approve"):
             raise PermissionDenied("You do not have permission to approve treatment sessions.")
         before = _session_audit_data(session)
         try:
@@ -279,13 +279,13 @@ class TreatmentItemListCreateView(APIView):
         )
         return super().get_permissions()
 
-    @extend_schema(operation_id="treatments_list_items", responses=TreatmentItemReadSerializer(many=True))
+    @extend_schema(
+        operation_id="treatments_list_items", responses=TreatmentItemReadSerializer(many=True)
+    )
     def get(self, request: Request, session_id: UUID) -> Response:
         _require_patient_read(request)
         session = _get_session(session_id, request.user)
-        items = session.items.select_related("session").prefetch_related(
-            "tooth_links__tooth"
-        )
+        items = session.items.select_related("session").prefetch_related("tooth_links__tooth")
         return Response(TreatmentItemReadSerializer(items, many=True).data)
 
     @extend_schema(
@@ -321,9 +321,7 @@ class TreatmentItemListCreateView(APIView):
             after_data=_item_audit_data(item),
             request=request._request,
         )
-        return Response(
-            TreatmentItemReadSerializer(item).data, status=status.HTTP_201_CREATED
-        )
+        return Response(TreatmentItemReadSerializer(item).data, status=status.HTTP_201_CREATED)
 
 
 class TreatmentItemDetailView(APIView):
@@ -347,14 +345,11 @@ class TreatmentItemDetailView(APIView):
         if item is None:
             raise Http404
         _get_session(item.session_id, request.user)
-        serializer = TreatmentItemUpdateSerializer(
-            instance=item, data=request.data, partial=True
-        )
+        serializer = TreatmentItemUpdateSerializer(instance=item, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
-        if (
-            serializer.validated_data.get("status") == TreatmentItem.Status.COMPLETED
-            and not request.user.has_perm("treatments.approve")
-        ):
+        if serializer.validated_data.get(
+            "status"
+        ) == TreatmentItem.Status.COMPLETED and not request.user.has_perm("treatments.approve"):
             raise PermissionDenied("You do not have permission to approve treatment items.")
         before = _item_audit_data(item)
         try:
@@ -385,7 +380,10 @@ class TreatmentSessionHistoryView(APIView):
     permission_classes = (IsAuthenticated, HasTreatmentPermission)
     required_permission = "treatments.history.read"
 
-    @extend_schema(operation_id="treatments_session_history", responses=TreatmentSessionHistoryResponseSerializer)
+    @extend_schema(
+        operation_id="treatments_session_history",
+        responses=TreatmentSessionHistoryResponseSerializer,
+    )
     def get(self, request: Request, session_id: UUID) -> Response:
         _require_patient_read(request)
         session = _get_session(session_id, request.user)
@@ -398,12 +396,8 @@ class TreatmentSessionHistoryView(APIView):
             history = TreatmentItemHistorySerializer(
                 item.history.select_related("changed_by"), many=True
             ).data
-            item_history.append(
-                {"treatment_item_id": str(item.pk), "history": history}
-            )
-        return Response(
-            {"session_history": session_history, "item_history": item_history}
-        )
+            item_history.append({"treatment_item_id": str(item.pk), "history": history})
+        return Response({"session_history": session_history, "item_history": item_history})
 
 
 class ToothCatalogView(APIView):
@@ -442,7 +436,10 @@ class PatientToothChartView(APIView):
     permission_classes = (IsAuthenticated, HasTreatmentPermission)
     required_permission = "treatments.tooth_chart.read"
 
-    @extend_schema(operation_id="treatments_patient_tooth_chart", responses=PatientToothChartItemSerializer(many=True))
+    @extend_schema(
+        operation_id="treatments_patient_tooth_chart",
+        responses=PatientToothChartItemSerializer(many=True),
+    )
     def get(self, request: Request, patient_id: UUID) -> Response:
         _require_patient_read(request)
         if not is_visible_patient(
@@ -511,9 +508,11 @@ class PatientToothStatusView(APIView):
             )
         except TreatmentReferenceUnavailable as exc:
             raise ValidationError(str(exc)) from exc
-        history_entry = PatientToothStatusHistory.objects.filter(
-            patient_id=patient_id, tooth=record.tooth
-        ).order_by("-changed_at", "-id").first()
+        history_entry = (
+            PatientToothStatusHistory.objects.filter(patient_id=patient_id, tooth=record.tooth)
+            .order_by("-changed_at", "-id")
+            .first()
+        )
         if history_entry is None:
             raise RuntimeError("Patient tooth status history was not recorded.")
         record_event(
@@ -534,7 +533,10 @@ class PatientToothStatusHistoryView(APIView):
     permission_classes = (IsAuthenticated, HasTreatmentPermission)
     required_permission = "treatments.history.read"
 
-    @extend_schema(operation_id="treatments_patient_tooth_status_history", responses=PatientToothStatusHistorySerializer(many=True))
+    @extend_schema(
+        operation_id="treatments_patient_tooth_status_history",
+        responses=PatientToothStatusHistorySerializer(many=True),
+    )
     def get(self, request: Request, patient_id: UUID, fdi_code: str) -> Response:
         _require_patient_read(request)
         if not is_visible_patient(

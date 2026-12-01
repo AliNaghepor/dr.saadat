@@ -221,9 +221,9 @@ def create_treatment_session(
 def update_treatment_session(
     session_id: UUID, *, values: dict[str, Any], actor: Any
 ) -> TreatmentSession | None:
-    snapshot = TreatmentSession.objects.filter(pk=session_id).only(
-        "patient_id", "updated_at"
-    ).first()
+    snapshot = (
+        TreatmentSession.objects.filter(pk=session_id).only("patient_id", "updated_at").first()
+    )
     if snapshot is None:
         return None
     if not lock_active_patient(snapshot.patient_id):
@@ -238,16 +238,20 @@ def update_treatment_session(
     if new_status != old_status:
         if new_status not in SESSION_TRANSITIONS[TreatmentSession.Status(old_status)]:
             raise TreatmentStateConflict("This treatment session status transition is not allowed.")
-        if new_status in {
-            TreatmentSession.Status.COMPLETED,
-            TreatmentSession.Status.CANCELLED,
-        } and session.items.exclude(
-            status__in=[
-                TreatmentItem.Status.COMPLETED,
-                TreatmentItem.Status.CANCELLED,
-                TreatmentItem.Status.STOPPED,
-            ]
-        ).exists():
+        if (
+            new_status
+            in {
+                TreatmentSession.Status.COMPLETED,
+                TreatmentSession.Status.CANCELLED,
+            }
+            and session.items.exclude(
+                status__in=[
+                    TreatmentItem.Status.COMPLETED,
+                    TreatmentItem.Status.CANCELLED,
+                    TreatmentItem.Status.STOPPED,
+                ]
+            ).exists()
+        ):
             raise TreatmentStateConflict(
                 "All treatment items must be closed before the session can be closed."
             )
@@ -277,9 +281,7 @@ def update_treatment_session(
 def create_treatment_item(
     session_id: UUID, *, values: dict[str, Any], actor: Any
 ) -> TreatmentItem | None:
-    session_snapshot = TreatmentSession.objects.filter(pk=session_id).only(
-        "patient_id"
-    ).first()
+    session_snapshot = TreatmentSession.objects.filter(pk=session_id).only("patient_id").first()
     if session_snapshot is None:
         return None
 
@@ -378,7 +380,10 @@ def update_treatment_item(
 
     old_status = item.status
     new_status = values.get("status", old_status)
-    if new_status != old_status and new_status not in ITEM_TRANSITIONS[TreatmentItem.Status(old_status)]:
+    if (
+        new_status != old_status
+        and new_status not in ITEM_TRANSITIONS[TreatmentItem.Status(old_status)]
+    ):
         raise TreatmentStateConflict("This treatment item status transition is not allowed.")
 
     before = _item_snapshot(item)
@@ -418,9 +423,11 @@ def update_patient_tooth_status(
     if tooth is None:
         raise TreatmentReferenceUnavailable("The FDI tooth code is not in the catalog.")
 
-    record = PatientToothStatus.objects.select_for_update().filter(
-        patient_id=patient_id, tooth=tooth
-    ).first()
+    record = (
+        PatientToothStatus.objects.select_for_update()
+        .filter(patient_id=patient_id, tooth=tooth)
+        .first()
+    )
     before = (
         {
             "status": record.status,
