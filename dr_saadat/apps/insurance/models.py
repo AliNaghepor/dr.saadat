@@ -105,6 +105,9 @@ class InsuranceContract(models.Model):
             ),
         ]
 
+    def __str__(self) -> str:
+        return f"{self.insurer.code}/{self.contract_number} — {self.name}"
+
     def is_valid_on(self, on_date: date | None = None) -> bool:
         effective_date = on_date or timezone.localdate()
         return (
@@ -113,6 +116,3 @@ class InsuranceContract(models.Model):
             and self.valid_from <= effective_date
             and (self.valid_to is None or self.valid_to >= effective_date)
         )
-
-    def __str__(self) -> str:
-        return f"{self.insurer.code}/{self.contract_number} — {self.name}"

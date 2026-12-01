@@ -8,6 +8,7 @@ from django.db.models import F, Q
 from django.db.models.functions import Lower
 
 
+
 PERMISSIONS = (
     ("insurance.insurers.read", "Can read insurers"),
     ("insurance.insurers.create", "Can create insurers"),
