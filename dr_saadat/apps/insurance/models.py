@@ -116,3 +116,135 @@ class InsuranceContract(models.Model):
             and self.valid_from <= effective_date
             and (self.valid_to is None or self.valid_to >= effective_date)
         )
+
+
+class TariffCategory(models.Model):
+    """A manageable group for clinic treatment tariffs."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    code = models.CharField(max_length=32, unique=True)
+    name = models.CharField(max_length=150)
+    description = models.TextField(blank=True, default="")
+    sort_order = models.PositiveSmallIntegerField(default=0)
+    is_active = models.BooleanField(default=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="created_tariff_categories",
+    )
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="updated_tariff_categories",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("sort_order", "name", "pk")
+        constraints = [
+            models.UniqueConstraint(Lower("name"), name="ins_tariff_cat_name_ci_uniq"),
+        ]
+        indexes = [
+            models.Index(
+                fields=("is_active", "sort_order"),
+                name="ins_tariff_cat_active_idx",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.name} ({self.code})"
+
+
+class Tariff(models.Model):
+    """A stable clinic service identity with separately versioned prices."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    code = models.CharField(max_length=64, unique=True)
+    name = models.CharField(max_length=250)
+    category = models.ForeignKey(
+        TariffCategory,
+        on_delete=models.PROTECT,
+        related_name="tariffs",
+    )
+    description = models.TextField(blank=True, default="")
+    is_active = models.BooleanField(default=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="created_tariffs",
+    )
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="updated_tariffs",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("category__sort_order", "name", "pk")
+        indexes = [
+            models.Index(
+                fields=("category", "is_active"),
+                name="ins_tariff_category_active_idx",
+            ),
+            models.Index(fields=("is_active", "code"), name="ins_tariff_active_code_idx"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.name} ({self.code})"
+
+
+class TariffVersion(models.Model):
+    """An immutable Rial price valid over an inclusive date interval."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    tariff = models.ForeignKey(
+        Tariff,
+        on_delete=models.PROTECT,
+        related_name="versions",
+    )
+    version_number = models.PositiveIntegerField()
+    price_rial = models.PositiveBigIntegerField()
+    valid_from = models.DateField()
+    valid_to = models.DateField(null=True, blank=True)
+    notes = models.TextField(blank=True, default="")
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="created_tariff_versions",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-version_number",)
+        constraints = [
+            models.UniqueConstraint(
+                fields=("tariff", "version_number"),
+                name="ins_tariff_version_number_uniq",
+            ),
+            models.UniqueConstraint(
+                fields=("tariff", "valid_from"),
+                name="ins_tariff_version_start_uniq",
+            ),
+            models.CheckConstraint(
+                condition=Q(valid_to__isnull=True) | Q(valid_to__gte=F("valid_from")),
+                name="ins_tariff_version_dates_valid",
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=("tariff", "valid_from", "valid_to"),
+                name="ins_tariff_version_dates_idx",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.tariff.code} v{self.version_number}"
+
+    def is_valid_on(self, on_date: date | None = None) -> bool:
+        effective_date = on_date or timezone.localdate()
+        return self.valid_from <= effective_date and (
+            self.valid_to is None or self.valid_to >= effective_date
+        )

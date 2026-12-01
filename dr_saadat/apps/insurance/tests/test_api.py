@@ -9,7 +9,12 @@ from rest_framework.test import APIClient
 
 from dr_saadat.apps.audit.models import AuditEvent
 from dr_saadat.apps.identity.models import IdentityProfile, PermissionCode, Role
-from dr_saadat.apps.insurance.models import InsuranceContract, Insurer
+from dr_saadat.apps.insurance.models import (
+    InsuranceContract,
+    Insurer,
+    Tariff,
+    TariffVersion,
+)
 
 User = get_user_model()
 
@@ -258,3 +263,277 @@ def test_contract_read_create_update_and_activate_permissions_are_independent() 
         == 403
     )
     assert reader.post(f"/api/v1/insurance/contracts/{contract.pk}/activate/").status_code == 403
+
+
+def _tariff_category_payload(**overrides: object) -> dict[str, object]:
+    payload: dict[str, object] = {
+        "code": "REST",
+        "name": "Restorative",
+        "description": "Restorative procedures",
+        "sort_order": 10,
+    }
+    payload.update(overrides)
+    return payload
+
+
+def _tariff_payload(category_id: str, **overrides: object) -> dict[str, object]:
+    payload: dict[str, object] = {
+        "code": "REST-001",
+        "name": "Composite restoration",
+        "category_id": category_id,
+        "description": "One-surface composite restoration",
+    }
+    payload.update(overrides)
+    return payload
+
+
+def _tariff_version_payload(**overrides: object) -> dict[str, object]:
+    today = timezone.localdate()
+    payload: dict[str, object] = {
+        "price_rial": 1_250_000,
+        "valid_from": (today - timedelta(days=1)).isoformat(),
+        "valid_to": today.isoformat(),
+        "notes": "Initial tariff release",
+    }
+    payload.update(overrides)
+    return payload
+
+
+@pytest.mark.django_db
+def test_tariff_categories_and_tariffs_are_permissioned_and_audited() -> None:
+    denied = _client_with_permissions()
+    assert denied.get("/api/v1/insurance/tariff-categories/").status_code == 403
+    assert denied.get("/api/v1/insurance/tariffs/").status_code == 403
+
+    client = _client_with_permissions(
+        "insurance.tariff_categories.read",
+        "insurance.tariff_categories.create",
+        "insurance.tariff_categories.update",
+        "insurance.tariffs.read",
+        "insurance.tariffs.create",
+        "insurance.tariffs.update",
+    )
+    category_response = client.post(
+        "/api/v1/insurance/tariff-categories/",
+        _tariff_category_payload(code="rest"),
+        format="json",
+    )
+    assert category_response.status_code == 201
+    category_id = category_response.data["id"]
+    assert category_response.data["code"] == "REST"
+    assert AuditEvent.objects.filter(
+        module="insurance",
+        action="insurance.tariff_category.created",
+        object_id=category_id,
+    ).exists()
+
+    tariff_response = client.post(
+        "/api/v1/insurance/tariffs/",
+        _tariff_payload(category_id),
+        format="json",
+    )
+    assert tariff_response.status_code == 201
+    tariff_id = tariff_response.data["id"]
+    assert tariff_response.data["category_code"] == "REST"
+    assert AuditEvent.objects.filter(
+        module="insurance",
+        action="insurance.tariff.created",
+        object_id=tariff_id,
+    ).exists()
+
+    updated = client.patch(
+        f"/api/v1/insurance/tariffs/{tariff_id}/",
+        {"name": "Composite restoration — one surface"},
+        format="json",
+    )
+    assert updated.status_code == 200
+    assert updated.data["name"] == "Composite restoration — one surface"
+    assert client.get("/api/v1/insurance/tariffs/").data["count"] == 1
+
+
+@pytest.mark.django_db
+def test_tariff_versioning_is_effective_dated_non_overlapping_and_immutable() -> None:
+    client = _client_with_permissions(
+        "insurance.tariff_categories.create",
+        "insurance.tariffs.create",
+        "insurance.tariffs.read",
+        "insurance.tariff_versions.read",
+        "insurance.tariff_versions.create",
+    )
+    category = client.post(
+        "/api/v1/insurance/tariff-categories/",
+        _tariff_category_payload(),
+        format="json",
+    )
+    assert category.status_code == 201
+    tariff = client.post(
+        "/api/v1/insurance/tariffs/",
+        _tariff_payload(category.data["id"]),
+        format="json",
+    )
+    assert tariff.status_code == 201
+    tariff_id = tariff.data["id"]
+
+    first = client.post(
+        f"/api/v1/insurance/tariffs/{tariff_id}/versions/",
+        _tariff_version_payload(),
+        format="json",
+    )
+    assert first.status_code == 201
+    assert first.data["version_number"] == 1
+    assert first.data["price_rial"] == 1_250_000
+
+    today = timezone.localdate()
+    yesterday = (today - timedelta(days=1)).isoformat()
+    tomorrow = (today + timedelta(days=1)).isoformat()
+    resolved_yesterday = client.get(
+        f"/api/v1/insurance/tariffs/{tariff_id}/version/",
+        {"on": yesterday},
+    )
+    resolved_today = client.get(
+        f"/api/v1/insurance/tariffs/{tariff_id}/version/",
+        {"on": today.isoformat()},
+    )
+    unresolved_tomorrow = client.get(
+        f"/api/v1/insurance/tariffs/{tariff_id}/version/",
+        {"on": tomorrow},
+    )
+    assert resolved_yesterday.status_code == 200
+    assert resolved_today.status_code == 200
+    assert unresolved_tomorrow.status_code == 404
+
+    second = client.post(
+        f"/api/v1/insurance/tariffs/{tariff_id}/versions/",
+        _tariff_version_payload(
+            price_rial=1_400_000,
+            valid_from=tomorrow,
+            valid_to=None,
+        ),
+        format="json",
+    )
+    assert second.status_code == 201
+    assert second.data["version_number"] == 2
+
+    overlap = client.post(
+        f"/api/v1/insurance/tariffs/{tariff_id}/versions/",
+        _tariff_version_payload(
+            price_rial=1_500_000,
+            valid_from=today.isoformat(),
+            valid_to=None,
+        ),
+        format="json",
+    )
+    assert overlap.status_code == 409
+
+    resolved_tomorrow = client.get(
+        f"/api/v1/insurance/tariffs/{tariff_id}/version/",
+        {"on": tomorrow},
+    )
+    assert resolved_tomorrow.status_code == 200
+    assert resolved_tomorrow.data["version_number"] == 2
+    assert resolved_tomorrow.data["price_rial"] == 1_400_000
+
+    versions = client.get(f"/api/v1/insurance/tariffs/{tariff_id}/versions/")
+    assert versions.status_code == 200
+    assert versions.data["count"] == 2
+    assert client.patch(
+        f"/api/v1/insurance/tariffs/{tariff_id}/versions/",
+        {"price_rial": 1},
+        format="json",
+    ).status_code == 405
+    assert TariffVersion.objects.filter(tariff_id=tariff_id).count() == 2
+    assert AuditEvent.objects.filter(
+        module="insurance",
+        action="insurance.tariff_version.created",
+    ).count() == 2
+
+
+@pytest.mark.django_db
+def test_tariff_creation_requires_active_category_and_versions_require_active_tariff() -> None:
+    client = _client_with_permissions(
+        "insurance.tariff_categories.create",
+        "insurance.tariffs.create",
+        "insurance.tariffs.update",
+        "insurance.tariff_versions.create",
+    )
+    inactive_category = client.post(
+        "/api/v1/insurance/tariff-categories/",
+        _tariff_category_payload(code="INACTIVE", is_active=False),
+        format="json",
+    )
+    assert inactive_category.status_code == 201
+
+    rejected_tariff = client.post(
+        "/api/v1/insurance/tariffs/",
+        _tariff_payload(inactive_category.data["id"]),
+        format="json",
+    )
+    assert rejected_tariff.status_code == 400
+
+    category = client.post(
+        "/api/v1/insurance/tariff-categories/",
+        _tariff_category_payload(code="ACTIVE"),
+        format="json",
+    )
+    tariff = client.post(
+        "/api/v1/insurance/tariffs/",
+        _tariff_payload(category.data["id"]),
+        format="json",
+    )
+    assert tariff.status_code == 201
+    tariff_id = tariff.data["id"]
+
+    deactivated = client.patch(
+        f"/api/v1/insurance/tariffs/{tariff_id}/",
+        {"is_active": False},
+        format="json",
+    )
+    assert deactivated.status_code == 200
+    rejected_version = client.post(
+        f"/api/v1/insurance/tariffs/{tariff_id}/versions/",
+        _tariff_version_payload(),
+        format="json",
+    )
+    assert rejected_version.status_code == 400
+    assert Tariff.objects.get(pk=tariff_id).versions.count() == 0
+
+
+@pytest.mark.django_db
+def test_tariff_category_cannot_change_after_price_versions_exist() -> None:
+    client = _client_with_permissions(
+        "insurance.tariff_categories.create",
+        "insurance.tariffs.create",
+        "insurance.tariffs.update",
+        "insurance.tariff_versions.create",
+    )
+    first_category = client.post(
+        "/api/v1/insurance/tariff-categories/",
+        _tariff_category_payload(code="FIRST"),
+        format="json",
+    )
+    second_category = client.post(
+        "/api/v1/insurance/tariff-categories/",
+        _tariff_category_payload(code="SECOND", name="Second category"),
+        format="json",
+    )
+    tariff = client.post(
+        "/api/v1/insurance/tariffs/",
+        _tariff_payload(first_category.data["id"]),
+        format="json",
+    )
+    assert tariff.status_code == 201
+    tariff_id = tariff.data["id"]
+    version = client.post(
+        f"/api/v1/insurance/tariffs/{tariff_id}/versions/",
+        _tariff_version_payload(),
+        format="json",
+    )
+    assert version.status_code == 201
+
+    changed = client.patch(
+        f"/api/v1/insurance/tariffs/{tariff_id}/",
+        {"category_id": second_category.data["id"]},
+        format="json",
+    )
+    assert changed.status_code == 409
+    assert Tariff.objects.get(pk=tariff_id).category_id == first_category.data["id"]

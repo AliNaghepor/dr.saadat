@@ -7,6 +7,7 @@ from uuid import UUID
 from django.db import transaction
 from django.db.models import Q
 from django.http import Http404
+from django.utils import timezone
 from django.utils.dateparse import parse_date
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
@@ -26,20 +27,47 @@ from dr_saadat.apps.insurance.api.serializers import (
     InsuranceContractUpdateSerializer,
     InsurerReadSerializer,
     InsurerWriteSerializer,
+    TariffCategoryCreateSerializer,
+    TariffCategoryReadSerializer,
+    TariffCategoryUpdateSerializer,
+    TariffCreateSerializer,
+    TariffReadSerializer,
+    TariffUpdateSerializer,
+    TariffVersionCreateSerializer,
+    TariffVersionReadSerializer,
 )
 from dr_saadat.apps.insurance.application.commands import (
     InsuranceDuplicate,
     InsuranceReferenceUnavailable,
     InsuranceStateConflict,
+    TariffDuplicate,
+    TariffReferenceUnavailable,
+    TariffStateConflict,
+    TariffVersionOverlap,
     activate_contract,
     contract_snapshot,
     create_contract,
     create_insurer,
+    create_tariff,
+    create_tariff_category,
+    create_tariff_version,
     insurer_snapshot,
+    resolve_tariff_version,
+    tariff_category_snapshot,
+    tariff_snapshot,
+    tariff_version_snapshot,
     update_contract,
     update_insurer,
+    update_tariff,
+    update_tariff_category,
 )
-from dr_saadat.apps.insurance.models import InsuranceContract, Insurer
+from dr_saadat.apps.insurance.models import (
+    InsuranceContract,
+    Insurer,
+    Tariff,
+    TariffCategory,
+    TariffVersion,
+)
 
 
 def _insurer_or_404(insurer_id: UUID) -> Insurer:
@@ -364,3 +392,402 @@ class InsuranceContractActivateView(APIView):
             before=before,
         )
         return Response(InsuranceContractReadSerializer(contract).data)
+
+
+def _category_or_404(category_id: UUID) -> TariffCategory:
+    category = TariffCategory.objects.filter(pk=category_id).first()
+    if category is None:
+        raise Http404
+    return category
+
+
+def _tariff_or_404(tariff_id: UUID) -> Tariff:
+    tariff = Tariff.objects.select_related("category").filter(pk=tariff_id).first()
+    if tariff is None:
+        raise Http404
+    return tariff
+
+
+def _record_category_event(
+    request: Request,
+    *,
+    action: str,
+    category: TariffCategory,
+    before: dict[str, Any] | None = None,
+) -> None:
+    record_event(
+        actor=request.user,
+        action=action,
+        module="insurance",
+        object_type="tariff_category",
+        object_id=str(category.pk),
+        before_data=before,
+        after_data=tariff_category_snapshot(category),
+        request=request._request,
+    )
+
+
+def _record_tariff_event(
+    request: Request,
+    *,
+    action: str,
+    tariff: Tariff,
+    before: dict[str, Any] | None = None,
+) -> None:
+    record_event(
+        actor=request.user,
+        action=action,
+        module="insurance",
+        object_type="tariff",
+        object_id=str(tariff.pk),
+        before_data=before,
+        after_data=tariff_snapshot(tariff),
+        request=request._request,
+    )
+
+
+def _record_tariff_version_event(
+    request: Request,
+    *,
+    version: TariffVersion,
+) -> None:
+    record_event(
+        actor=request.user,
+        action="insurance.tariff_version.created",
+        module="insurance",
+        object_type="tariff_version",
+        object_id=str(version.pk),
+        after_data=tariff_version_snapshot(version),
+        request=request._request,
+    )
+
+
+class TariffCategoryListCreateView(APIView):
+    permission_classes = [IsAuthenticated, HasInsurancePermissions]
+    serializer_class = TariffCategoryReadSerializer
+    required_permission = ""
+
+    def get_permissions(self) -> Sequence[Any]:
+        self.required_permission = (
+            "insurance.tariff_categories.create"
+            if self.request.method == "POST"
+            else "insurance.tariff_categories.read"
+        )
+        return super().get_permissions()
+
+    @extend_schema(
+        operation_id="insurance_tariff_categories_list",
+        responses={200: TariffCategoryReadSerializer(many=True)},
+    )
+    def get(self, request: Request) -> Response:
+        allowed = {"q", "is_active", "page", "page_size"}
+        unknown = set(request.query_params) - allowed
+        if unknown:
+            raise ValidationError(
+                {"query": f"Unsupported filters: {', '.join(sorted(unknown))}."}
+            )
+        queryset = TariffCategory.objects.all()
+        query = request.query_params.get("q", "").strip()
+        if query:
+            queryset = queryset.filter(Q(code__icontains=query) | Q(name__icontains=query))
+        active = request.query_params.get("is_active")
+        if active is not None:
+            if active not in {"true", "false"}:
+                raise ValidationError({"is_active": "Use true or false."})
+            queryset = queryset.filter(is_active=active == "true")
+        paginator = BoundedPageNumberPagination()
+        page = paginator.paginate_queryset(queryset, request, view=self)
+        return paginator.get_paginated_response(
+            TariffCategoryReadSerializer(page, many=True).data
+        )
+
+    @extend_schema(
+        operation_id="insurance_tariff_categories_create",
+        request=TariffCategoryCreateSerializer,
+        responses={201: TariffCategoryReadSerializer},
+    )
+    @transaction.atomic
+    def post(self, request: Request) -> Response:
+        serializer = TariffCategoryCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            category = create_tariff_category(
+                values=serializer.validated_data,
+                actor=request.user,
+            )
+        except TariffDuplicate as exc:
+            raise Conflict(str(exc)) from exc
+        _record_category_event(
+            request,
+            action="insurance.tariff_category.created",
+            category=category,
+        )
+        return Response(
+            TariffCategoryReadSerializer(category).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class TariffCategoryDetailView(APIView):
+    permission_classes = [IsAuthenticated, HasInsurancePermissions]
+    serializer_class = TariffCategoryReadSerializer
+    required_permission = ""
+
+    def get_permissions(self) -> Sequence[Any]:
+        self.required_permission = (
+            "insurance.tariff_categories.update"
+            if self.request.method == "PATCH"
+            else "insurance.tariff_categories.read"
+        )
+        return super().get_permissions()
+
+    @extend_schema(
+        operation_id="insurance_tariff_categories_retrieve",
+        responses={200: TariffCategoryReadSerializer},
+    )
+    def get(self, request: Request, category_id: UUID) -> Response:
+        return Response(TariffCategoryReadSerializer(_category_or_404(category_id)).data)
+
+    @extend_schema(
+        operation_id="insurance_tariff_categories_update",
+        request=TariffCategoryUpdateSerializer,
+        responses={200: TariffCategoryReadSerializer},
+    )
+    @transaction.atomic
+    def patch(self, request: Request, category_id: UUID) -> Response:
+        category = _category_or_404(category_id)
+        serializer = TariffCategoryUpdateSerializer(
+            instance=category,
+            data=request.data,
+            partial=True,
+        )
+        serializer.is_valid(raise_exception=True)
+        try:
+            result = update_tariff_category(
+                category_id,
+                values=serializer.validated_data,
+                actor=request.user,
+            )
+        except TariffDuplicate as exc:
+            raise Conflict(str(exc)) from exc
+        if result is None:
+            raise Http404
+        updated, before = result
+        _record_category_event(
+            request,
+            action="insurance.tariff_category.updated",
+            category=updated,
+            before=before,
+        )
+        return Response(TariffCategoryReadSerializer(updated).data)
+
+
+class TariffListCreateView(APIView):
+    permission_classes = [IsAuthenticated, HasInsurancePermissions]
+    serializer_class = TariffReadSerializer
+    required_permission = ""
+
+    def get_permissions(self) -> Sequence[Any]:
+        self.required_permission = (
+            "insurance.tariffs.create"
+            if self.request.method == "POST"
+            else "insurance.tariffs.read"
+        )
+        return super().get_permissions()
+
+    @extend_schema(
+        operation_id="insurance_tariffs_list",
+        responses={200: TariffReadSerializer(many=True)},
+    )
+    def get(self, request: Request) -> Response:
+        allowed = {"q", "category_id", "is_active", "page", "page_size"}
+        unknown = set(request.query_params) - allowed
+        if unknown:
+            raise ValidationError(
+                {"query": f"Unsupported filters: {', '.join(sorted(unknown))}."}
+            )
+        queryset = Tariff.objects.select_related("category").all()
+        query = request.query_params.get("q", "").strip()
+        if query:
+            queryset = queryset.filter(Q(code__icontains=query) | Q(name__icontains=query))
+        category_id = request.query_params.get("category_id")
+        if category_id:
+            try:
+                queryset = queryset.filter(category_id=UUID(category_id))
+            except ValueError as exc:
+                raise ValidationError({"category_id": "Enter a valid UUID."}) from exc
+        active = request.query_params.get("is_active")
+        if active is not None:
+            if active not in {"true", "false"}:
+                raise ValidationError({"is_active": "Use true or false."})
+            queryset = queryset.filter(is_active=active == "true")
+        paginator = BoundedPageNumberPagination()
+        page = paginator.paginate_queryset(queryset, request, view=self)
+        return paginator.get_paginated_response(TariffReadSerializer(page, many=True).data)
+
+    @extend_schema(
+        operation_id="insurance_tariffs_create",
+        request=TariffCreateSerializer,
+        responses={201: TariffReadSerializer},
+    )
+    @transaction.atomic
+    def post(self, request: Request) -> Response:
+        serializer = TariffCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            tariff = create_tariff(values=serializer.validated_data, actor=request.user)
+        except TariffReferenceUnavailable as exc:
+            raise ValidationError({"category_id": str(exc)}) from exc
+        except TariffDuplicate as exc:
+            raise Conflict(str(exc)) from exc
+        _record_tariff_event(
+            request,
+            action="insurance.tariff.created",
+            tariff=tariff,
+        )
+        return Response(TariffReadSerializer(tariff).data, status=status.HTTP_201_CREATED)
+
+
+class TariffDetailView(APIView):
+    permission_classes = [IsAuthenticated, HasInsurancePermissions]
+    serializer_class = TariffReadSerializer
+    required_permission = ""
+
+    def get_permissions(self) -> Sequence[Any]:
+        self.required_permission = (
+            "insurance.tariffs.update"
+            if self.request.method == "PATCH"
+            else "insurance.tariffs.read"
+        )
+        return super().get_permissions()
+
+    @extend_schema(
+        operation_id="insurance_tariffs_retrieve",
+        responses={200: TariffReadSerializer},
+    )
+    def get(self, request: Request, tariff_id: UUID) -> Response:
+        return Response(TariffReadSerializer(_tariff_or_404(tariff_id)).data)
+
+    @extend_schema(
+        operation_id="insurance_tariffs_update",
+        request=TariffUpdateSerializer,
+        responses={200: TariffReadSerializer},
+    )
+    @transaction.atomic
+    def patch(self, request: Request, tariff_id: UUID) -> Response:
+        tariff = _tariff_or_404(tariff_id)
+        serializer = TariffUpdateSerializer(
+            instance=tariff,
+            data=request.data,
+            partial=True,
+        )
+        serializer.is_valid(raise_exception=True)
+        try:
+            result = update_tariff(
+                tariff_id,
+                values=serializer.validated_data,
+                actor=request.user,
+            )
+        except TariffReferenceUnavailable as exc:
+            raise ValidationError({"category_id": str(exc)}) from exc
+        except TariffStateConflict as exc:
+            raise Conflict(str(exc)) from exc
+        except TariffDuplicate as exc:
+            raise Conflict(str(exc)) from exc
+        if result is None:
+            raise Http404
+        updated, before = result
+        _record_tariff_event(
+            request,
+            action="insurance.tariff.updated",
+            tariff=updated,
+            before=before,
+        )
+        return Response(TariffReadSerializer(updated).data)
+
+
+class TariffVersionListCreateView(APIView):
+    permission_classes = [IsAuthenticated, HasInsurancePermissions]
+    serializer_class = TariffVersionReadSerializer
+    required_permission = ""
+
+    def get_permissions(self) -> Sequence[Any]:
+        self.required_permission = (
+            "insurance.tariff_versions.create"
+            if self.request.method == "POST"
+            else "insurance.tariff_versions.read"
+        )
+        return super().get_permissions()
+
+    @extend_schema(
+        operation_id="insurance_tariff_versions_list",
+        responses={200: TariffVersionReadSerializer(many=True)},
+    )
+    def get(self, request: Request, tariff_id: UUID) -> Response:
+        _tariff_or_404(tariff_id)
+        allowed = {"page", "page_size"}
+        unknown = set(request.query_params) - allowed
+        if unknown:
+            raise ValidationError(
+                {"query": f"Unsupported filters: {', '.join(sorted(unknown))}."}
+            )
+        queryset = TariffVersion.objects.select_related("tariff").filter(tariff_id=tariff_id)
+        paginator = BoundedPageNumberPagination()
+        page = paginator.paginate_queryset(queryset, request, view=self)
+        return paginator.get_paginated_response(
+            TariffVersionReadSerializer(page, many=True).data
+        )
+
+    @extend_schema(
+        operation_id="insurance_tariff_versions_create",
+        request=TariffVersionCreateSerializer,
+        responses={201: TariffVersionReadSerializer},
+    )
+    @transaction.atomic
+    def post(self, request: Request, tariff_id: UUID) -> Response:
+        serializer = TariffVersionCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            version = create_tariff_version(
+                tariff_id,
+                values=serializer.validated_data,
+                actor=request.user,
+            )
+        except TariffReferenceUnavailable as exc:
+            raise ValidationError({"tariff_id": str(exc)}) from exc
+        except TariffVersionOverlap as exc:
+            raise Conflict(str(exc)) from exc
+        _record_tariff_version_event(request, version=version)
+        return Response(
+            TariffVersionReadSerializer(version).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class TariffVersionResolveView(APIView):
+    permission_classes = [IsAuthenticated, HasInsurancePermissions]
+    required_permission = "insurance.tariff_versions.read"
+    serializer_class = TariffVersionReadSerializer
+
+    @extend_schema(
+        operation_id="insurance_tariff_version_resolve",
+        responses={200: TariffVersionReadSerializer},
+    )
+    def get(self, request: Request, tariff_id: UUID) -> Response:
+        unknown = set(request.query_params) - {"on"}
+        if unknown:
+            raise ValidationError(
+                {"query": f"Unsupported filters: {', '.join(sorted(unknown))}."}
+            )
+        _tariff_or_404(tariff_id)
+        date_value = request.query_params.get("on")
+        effective_date = parse_date(date_value) if date_value else timezone.localdate()
+        if effective_date is None:
+            raise ValidationError({"on": "Enter a valid ISO date."})
+        try:
+            version = resolve_tariff_version(tariff_id, on_date=effective_date)
+        except TariffVersionOverlap as exc:
+            raise Conflict(str(exc)) from exc
+        if version is None:
+            raise Http404
+        return Response(TariffVersionReadSerializer(version).data)
