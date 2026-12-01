@@ -436,16 +436,22 @@ def test_tariff_versioning_is_effective_dated_non_overlapping_and_immutable() ->
     versions = client.get(f"/api/v1/insurance/tariffs/{tariff_id}/versions/")
     assert versions.status_code == 200
     assert versions.data["count"] == 2
-    assert client.patch(
-        f"/api/v1/insurance/tariffs/{tariff_id}/versions/",
-        {"price_rial": 1},
-        format="json",
-    ).status_code == 405
+    assert (
+        client.patch(
+            f"/api/v1/insurance/tariffs/{tariff_id}/versions/",
+            {"price_rial": 1},
+            format="json",
+        ).status_code
+        == 405
+    )
     assert TariffVersion.objects.filter(tariff_id=tariff_id).count() == 2
-    assert AuditEvent.objects.filter(
-        module="insurance",
-        action="insurance.tariff_version.created",
-    ).count() == 2
+    assert (
+        AuditEvent.objects.filter(
+            module="insurance",
+            action="insurance.tariff_version.created",
+        ).count()
+        == 2
+    )
 
 
 @pytest.mark.django_db

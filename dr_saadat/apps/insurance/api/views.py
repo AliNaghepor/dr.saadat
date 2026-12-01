@@ -483,9 +483,7 @@ class TariffCategoryListCreateView(APIView):
         allowed = {"q", "is_active", "page", "page_size"}
         unknown = set(request.query_params) - allowed
         if unknown:
-            raise ValidationError(
-                {"query": f"Unsupported filters: {', '.join(sorted(unknown))}."}
-            )
+            raise ValidationError({"query": f"Unsupported filters: {', '.join(sorted(unknown))}."})
         queryset = TariffCategory.objects.all()
         query = request.query_params.get("q", "").strip()
         if query:
@@ -497,9 +495,7 @@ class TariffCategoryListCreateView(APIView):
             queryset = queryset.filter(is_active=active == "true")
         paginator = BoundedPageNumberPagination()
         page = paginator.paginate_queryset(queryset, request, view=self)
-        return paginator.get_paginated_response(
-            TariffCategoryReadSerializer(page, many=True).data
-        )
+        return paginator.get_paginated_response(TariffCategoryReadSerializer(page, many=True).data)
 
     @extend_schema(
         operation_id="insurance_tariff_categories_create",
@@ -603,9 +599,7 @@ class TariffListCreateView(APIView):
         allowed = {"q", "category_id", "is_active", "page", "page_size"}
         unknown = set(request.query_params) - allowed
         if unknown:
-            raise ValidationError(
-                {"query": f"Unsupported filters: {', '.join(sorted(unknown))}."}
-            )
+            raise ValidationError({"query": f"Unsupported filters: {', '.join(sorted(unknown))}."})
         queryset = Tariff.objects.select_related("category").all()
         query = request.query_params.get("q", "").strip()
         if query:
@@ -728,15 +722,11 @@ class TariffVersionListCreateView(APIView):
         allowed = {"page", "page_size"}
         unknown = set(request.query_params) - allowed
         if unknown:
-            raise ValidationError(
-                {"query": f"Unsupported filters: {', '.join(sorted(unknown))}."}
-            )
+            raise ValidationError({"query": f"Unsupported filters: {', '.join(sorted(unknown))}."})
         queryset = TariffVersion.objects.select_related("tariff").filter(tariff_id=tariff_id)
         paginator = BoundedPageNumberPagination()
         page = paginator.paginate_queryset(queryset, request, view=self)
-        return paginator.get_paginated_response(
-            TariffVersionReadSerializer(page, many=True).data
-        )
+        return paginator.get_paginated_response(TariffVersionReadSerializer(page, many=True).data)
 
     @extend_schema(
         operation_id="insurance_tariff_versions_create",
@@ -776,9 +766,7 @@ class TariffVersionResolveView(APIView):
     def get(self, request: Request, tariff_id: UUID) -> Response:
         unknown = set(request.query_params) - {"on"}
         if unknown:
-            raise ValidationError(
-                {"query": f"Unsupported filters: {', '.join(sorted(unknown))}."}
-            )
+            raise ValidationError({"query": f"Unsupported filters: {', '.join(sorted(unknown))}."})
         _tariff_or_404(tariff_id)
         date_value = request.query_params.get("on")
         effective_date = parse_date(date_value) if date_value else timezone.localdate()

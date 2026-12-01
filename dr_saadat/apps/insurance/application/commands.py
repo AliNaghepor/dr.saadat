@@ -307,9 +307,7 @@ def update_tariff(
                     .first()
                 )
                 if category is None:
-                    raise TariffReferenceUnavailable(
-                        "Select an existing active tariff category."
-                    )
+                    raise TariffReferenceUnavailable("Select an existing active tariff category.")
                 tariff.category = category
             for field, value in values.items():
                 if field != "category_id":
@@ -322,16 +320,10 @@ def update_tariff(
 
 
 @transaction.atomic
-def create_tariff_version(
-    tariff_id: UUID, *, values: dict[str, Any], actor: Any
-) -> TariffVersion:
+def create_tariff_version(tariff_id: UUID, *, values: dict[str, Any], actor: Any) -> TariffVersion:
     try:
         with transaction.atomic():
-            tariff = (
-                Tariff.objects.select_for_update()
-                .filter(pk=tariff_id, is_active=True)
-                .first()
-            )
+            tariff = Tariff.objects.select_for_update().filter(pk=tariff_id, is_active=True).first()
             if tariff is None:
                 raise TariffReferenceUnavailable("Select an existing active tariff.")
             valid_from = values["valid_from"]
@@ -372,9 +364,7 @@ def create_tariff_version(
         ) from exc
 
 
-def resolve_tariff_version(
-    tariff_id: UUID, *, on_date: date
-) -> TariffVersion | None:
+def resolve_tariff_version(tariff_id: UUID, *, on_date: date) -> TariffVersion | None:
     tariff = Tariff.objects.filter(pk=tariff_id, is_active=True).first()
     if tariff is None:
         return None
