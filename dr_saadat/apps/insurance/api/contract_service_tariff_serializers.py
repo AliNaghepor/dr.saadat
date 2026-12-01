@@ -1,6 +1,5 @@
 """Serializers for immutable contract-specific insurance service tariffs."""
 
-from decimal import Decimal
 from typing import Any
 
 from rest_framework import serializers
