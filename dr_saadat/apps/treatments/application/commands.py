@@ -379,7 +379,6 @@ def create_treatment_item(
             raise TreatmentReferenceUnavailable(
                 "The selected tariff has no price version valid on the treatment date."
             )
-        mapping = None
         if version.price_rial > 999_999_999_999:
             raise TreatmentReferenceUnavailable(
                 "The resolved tariff price exceeds the supported treatment price range."
@@ -470,10 +469,6 @@ def create_treatment_item(
         else:
             values["insurance_alternative_tariff_snapshot"] = {}
     else:
-        if mapping_id is not None:
-            raise TreatmentReferenceUnavailable(
-                "An insurance alternative mapping requires a tariff reference."
-            )
         values.update(
             tariff_reference=None,
             tariff_snapshot={},
