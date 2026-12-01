@@ -7,6 +7,8 @@ from django.db import models
 from django.db.models import F, Q
 from django.utils import timezone
 
+from dr_saadat.apps.insurance.models import Tariff, TariffInsuranceServiceMapping
+
 
 class Tooth(models.Model):
     """Static FDI tooth catalog; FDI remains the canonical stored identifier."""
@@ -187,12 +189,25 @@ class TreatmentItem(models.Model):
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     session = models.ForeignKey(TreatmentSession, on_delete=models.PROTECT, related_name="items")
+    # Legacy UUID is retained for historical records; new writes use the protected FK.
     tariff_id = models.UUIDField(null=True, blank=True, db_index=True)
+    tariff_reference = models.ForeignKey(
+        Tariff, null=True, blank=True, on_delete=models.PROTECT, related_name="treatment_items"
+    )
+    tariff_snapshot = models.JSONField(default=dict, blank=True)
     treatment_name_snapshot = models.CharField(max_length=250)
     treatment_code_snapshot = models.CharField(max_length=64, blank=True, default="")
     treatment_price_snapshot = models.DecimalField(max_digits=14, decimal_places=2)
+    # Legacy UUID and snapshot remain readable for pre-INS-04 treatment history.
     insurance_alternative_id = models.UUIDField(null=True, blank=True, db_index=True)
     insurance_alternative_snapshot = models.JSONField(default=dict, blank=True)
+    insurance_alternative_mapping = models.ForeignKey(
+        TariffInsuranceServiceMapping,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="treatment_items",
+    )
     insurance_letter_id = models.UUIDField(null=True, blank=True, db_index=True)
     insurance_letter_snapshot = models.JSONField(default=dict, blank=True)
     doctor_id = models.UUIDField(db_index=True)
@@ -257,7 +272,7 @@ class TreatmentItem(models.Model):
 
     @property
     def is_manual(self) -> bool:
-        return self.tariff_id is None
+        return self.tariff_reference_id is None and self.tariff_id is None
 
 
 class TreatmentItemTooth(models.Model):
