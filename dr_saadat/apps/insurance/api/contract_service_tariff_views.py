@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from typing import Any
 from uuid import UUID
 
-from django.db import models
+from django.db.models import Q
 from django.http import Http404
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
@@ -28,7 +28,10 @@ from dr_saadat.apps.insurance.application.contract_service_tariff_commands impor
     contract_service_tariff_snapshot,
     create_contract_service_tariff_version,
 )
-from dr_saadat.apps.insurance.models import InsuranceContractServiceTariffVersion
+from dr_saadat.apps.insurance.models import (
+    InsuranceContract,
+    InsuranceContractServiceTariffVersion,
+)
 
 
 class ContractServiceTariffListCreateView(APIView):
@@ -49,6 +52,12 @@ class ContractServiceTariffListCreateView(APIView):
         responses={200: ContractServiceTariffReadSerializer(many=True)},
     )
     def get(self, request: Request, contract_id: UUID) -> Response:
+        allowed = {"insurance_service_id", "valid_on", "page", "page_size"}
+        unknown = set(request.query_params) - allowed
+        if unknown:
+            raise ValidationError({"query": f"Unsupported filters: {', '.join(sorted(unknown))}."})
+        if not InsuranceContract.objects.filter(pk=contract_id).exists():
+            raise Http404
         queryset = InsuranceContractServiceTariffVersion.objects.select_related(
             "contract", "insurance_service"
         ).filter(contract_id=contract_id)
@@ -68,7 +77,7 @@ class ContractServiceTariffListCreateView(APIView):
             if effective_date is None:
                 raise ValidationError({"valid_on": "Enter a valid ISO date."})
             queryset = queryset.filter(valid_from__lte=effective_date).filter(
-                models.Q(valid_to__isnull=True) | models.Q(valid_to__gte=effective_date)
+                Q(valid_to__isnull=True) | Q(valid_to__gte=effective_date)
             )
         paginator = BoundedPageNumberPagination()
         page = paginator.paginate_queryset(queryset, request, view=self)
