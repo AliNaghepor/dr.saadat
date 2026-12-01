@@ -199,9 +199,12 @@ def test_service_update_does_not_allow_changing_its_identity_or_deleting_history
     )
     assert deactivated.status_code == 200
     assert deactivated.data["is_active"] is False
-    assert client.get(
-        "/api/v1/insurance/services/",
-        {"is_active": "false"},
-    ).data["count"] == 1
+    assert (
+        client.get(
+            "/api/v1/insurance/services/",
+            {"is_active": "false"},
+        ).data["count"]
+        == 1
+    )
     assert client.delete(f"/api/v1/insurance/services/{service_id}/").status_code == 405
     assert InsuranceService.objects.filter(pk=service_id).exists()
