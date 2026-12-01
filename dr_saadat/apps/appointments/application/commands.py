@@ -12,7 +12,7 @@ from dr_saadat.apps.appointments.models import (
     AppointmentHistory,
     AppointmentNumberSequence,
 )
-from dr_saadat.apps.patients.application.appointment_references import lock_active_patient
+from dr_saadat.apps.patients.application.appointment_references import lock_patient
 from dr_saadat.apps.workforce.application.doctors import (
     is_active_doctor,
     lock_active_doctor,
@@ -86,8 +86,8 @@ def create_appointment(
     # serializes here, preventing concurrent requests from taking the same slot.
     if not lock_active_doctor(doctor_id):
         raise AppointmentReferenceUnavailable("Select an existing active doctor.")
-    if patient_id is not None and not lock_active_patient(patient_id):
-        raise AppointmentReferenceUnavailable("Select an existing, non-archived patient.")
+    if patient_id is not None and not lock_patient(patient_id):
+        raise AppointmentReferenceUnavailable("Select an existing patient.")
 
     _assert_slot_available(
         doctor_id=doctor_id,
@@ -154,8 +154,8 @@ def update_appointment(
     if values.keys() & schedule_fields:
         if not is_active_doctor(target_doctor_id):
             raise AppointmentReferenceUnavailable("The selected doctor is no longer active.")
-        if snapshot.patient_id is not None and not lock_active_patient(snapshot.patient_id):
-            raise AppointmentReferenceUnavailable("The appointment patient is no longer active.")
+        if snapshot.patient_id is not None and not lock_patient(snapshot.patient_id):
+            raise AppointmentReferenceUnavailable("The appointment patient no longer exists.")
     appointment = Appointment.objects.select_for_update().filter(pk=appointment_id).first()
     if appointment is None:
         return None
@@ -262,8 +262,8 @@ def link_temporary_patient(
         return None
     if not lock_doctor(snapshot.doctor_id):
         raise AppointmentReferenceUnavailable("The appointment doctor no longer exists.")
-    if not lock_active_patient(patient_id):
-        raise AppointmentReferenceUnavailable("Select an existing, non-archived patient.")
+    if not lock_patient(patient_id):
+        raise AppointmentReferenceUnavailable("Select an existing patient.")
     appointment = Appointment.objects.select_for_update().filter(pk=appointment_id).first()
     if appointment is None:
         return None
@@ -320,8 +320,8 @@ def reschedule_appointment(
             raise AppointmentReferenceUnavailable("The selected doctor no longer exists.")
     if not is_active_doctor(target_doctor_id):
         raise AppointmentReferenceUnavailable("Select an existing active doctor.")
-    if snapshot.patient_id is not None and not lock_active_patient(snapshot.patient_id):
-        raise AppointmentReferenceUnavailable("The appointment patient is no longer active.")
+    if snapshot.patient_id is not None and not lock_patient(snapshot.patient_id):
+        raise AppointmentReferenceUnavailable("The appointment patient no longer exists.")
     appointment = Appointment.objects.select_for_update().filter(pk=appointment_id).first()
     if appointment is None:
         return None

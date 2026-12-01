@@ -17,7 +17,7 @@ The installation model is one clinic per database. Patient records therefore bel
 
 ## Privacy and audit
 
-Demographic access uses the existing patients.read, patients.create, patients.update and patients.archive permissions. Medical history and OPG presence are returned only by the separate medical endpoint, protected by patients.read and clinical.confidential.read; writes also require patients.update.
+Demographic access uses patients.read, patients.create and patients.update. Patient archiving/deactivation is not supported or exposed. Medical history and OPG presence are returned only by the separate medical endpoint, protected by patients.read and clinical.confidential.read; writes also require patients.update.
 
 Medical-history updates deactivate prior rows and append replacements. Audit records store changed section names and active counts, not allergy, diagnosis or medication content.
 

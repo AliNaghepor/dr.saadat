@@ -5,7 +5,7 @@
 - `POST /api/v1/appointments/{appointment_id}/link-patient/`
 - Request: `patient_id`, optional `note`.
 - Requires `appointments.patient.link` and `patients.read`.
-- The target patient must exist and must not be archived.
+- The target patient must exist. Patient records have no archive state.
 - The appointment is locked in the same transaction as the doctor and patient references. A patient duplicate at the same date/time is rejected.
 - The appointment's temporary fields are cleared only after an immutable `AppointmentHistory` row captures the original temporary details, target patient UUID, actor, time, and note.
 - The operation never creates a patient record and never deletes the appointment or its prior status history.
@@ -29,6 +29,6 @@
 ## Upcoming patient appointments (APT-17)
 
 - `GET /api/v1/appointments/patients/{patient_id}/upcoming/`
-- Requires `appointments.read` and `patients.read`; archived or missing patients return 404.
+- Requires `appointments.read` and `patients.read`; missing patients return 404.
 - Returns only appointments whose local date/time is in the future and whose status is scheduled or confirmed. Past, cancelled, attended, no-show, and rescheduled originals are excluded; a replacement appointment appears normally.
 - Results use the standard bounded pagination contract and include doctor summary data.

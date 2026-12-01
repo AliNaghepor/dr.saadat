@@ -61,7 +61,6 @@ class Patient(models.Model):
         related_name="patients",
     )
     has_opg = models.BooleanField(default=False)
-    is_archived = models.BooleanField(default=False)
     search_document = models.TextField(blank=True, editable=False)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,

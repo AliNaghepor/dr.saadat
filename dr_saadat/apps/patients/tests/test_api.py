@@ -435,7 +435,7 @@ def test_patient_write_rejects_server_managed_and_unknown_fields() -> None:
     )
     assert updated.status_code == 400
     patient.refresh_from_db()
-    assert patient.is_archived is False
+    assert not hasattr(patient, "is_archived")
 
 
 @pytest.mark.django_db
@@ -475,25 +475,24 @@ def test_medical_write_rejects_unknown_top_level_and_nested_fields() -> None:
     ("method", "suffix", "payload"),
     [
         ("get", "", None),
-        ("patch", "", {"first_name": "Unauthorized change"}),
+        ("patch", "", {"first_name": "Updated patient"}),
         ("get", "medical/", None),
         ("put", "medical/", {"has_opg": True}),
         ("get", "organization-history/", None),
         ("get", "primary-doctor-history/", None),
     ],
 )
-def test_archived_patient_is_hidden_from_users_without_archive_permission(
+def test_patient_records_are_not_hidden_by_archive_state(
     method: str, suffix: str, payload: dict[str, object] | None
 ) -> None:
     admin = User.objects.create_superuser(
-        username="archived-patient-owner", password="Strong-test-password-123"
+        username="patient-visibility-owner", password="Strong-test-password-123"
     )
     patient = Patient.objects.create(
         file_number="00000001",
-        alternate_identifier="ARCHIVED-ACCESS-1",
-        first_name="Archived",
+        alternate_identifier="PATIENT-VISIBILITY-1",
+        first_name="Visible",
         last_name="Patient",
-        is_archived=True,
         created_by=admin,
         updated_by=admin,
     )
@@ -502,6 +501,7 @@ def test_archived_patient_is_hidden_from_users_without_archive_permission(
         "patients.update",
         "clinical.confidential.read",
         "doctors.read",
+        "organizations.read",
     )
 
     url = f"/api/v1/patients/{patient.pk}/{suffix}"
@@ -510,61 +510,34 @@ def test_archived_patient_is_hidden_from_users_without_archive_permission(
     else:
         response = getattr(client, method)(url, payload, format="json")
 
-    assert response.status_code == 404
-    patient.refresh_from_db()
-    assert patient.first_name == "Archived"
-    assert patient.has_opg is False
-
-
-@pytest.mark.django_db
-def test_archived_patient_is_visible_to_user_with_archive_permission() -> None:
-    admin = User.objects.create_superuser(
-        username="archived-patient-owner-2", password="Strong-test-password-123"
-    )
-    patient = Patient.objects.create(
-        file_number="00000001",
-        alternate_identifier="ARCHIVED-ACCESS-2",
-        first_name="Archived",
-        last_name="Patient",
-        is_archived=True,
-        created_by=admin,
-        updated_by=admin,
-    )
-    client = _client_with_permissions("patients.read", "patients.archive")
-
-    response = client.get(f"/api/v1/patients/{patient.pk}/")
-
     assert response.status_code == 200
-    assert response.data["id"] == str(patient.pk)
 
 
 @pytest.mark.django_db
-def test_archived_patient_list_requires_explicit_archive_permission() -> None:
+def test_patient_archive_capability_and_include_archived_filter_do_not_exist() -> None:
     admin = User.objects.create_superuser(
-        username="archived-patient-list-owner", password="Strong-test-password-123"
+        username="patient-no-archive-owner", password="Strong-test-password-123"
     )
     patient = Patient.objects.create(
         file_number="00000001",
-        alternate_identifier="ARCHIVED-LIST-1",
-        first_name="Archived",
-        last_name="Patient",
-        is_archived=True,
+        alternate_identifier="NO-ARCHIVE-1",
+        first_name="Always",
+        last_name="Visible",
         created_by=admin,
         updated_by=admin,
     )
-    ordinary_client = _client_with_permissions("patients.read")
+    client = _client_with_permissions("patients.read")
 
-    denied = ordinary_client.get("/api/v1/patients/", {"include_archived": "true"})
-    assert denied.status_code == 403
+    archive_response = client.post(f"/api/v1/patients/{patient.pk}/archive/")
+    archived_filter_response = client.get("/api/v1/patients/", {"include_archived": "true"})
+    patient_list = client.get("/api/v1/patients/")
 
-    archive_client = _client_with_permissions("patients.read", "patients.archive")
-    hidden_by_default = archive_client.get("/api/v1/patients/")
-    visible_on_request = archive_client.get("/api/v1/patients/", {"include_archived": "true"})
-
-    assert hidden_by_default.status_code == 200
-    assert hidden_by_default.data["count"] == 0
-    assert visible_on_request.status_code == 200
-    assert [item["id"] for item in visible_on_request.data["results"]] == [str(patient.pk)]
+    assert archive_response.status_code == 404
+    assert not PermissionCode.objects.filter(code="patients.archive").exists()
+    assert archived_filter_response.status_code == 400
+    assert patient_list.status_code == 200
+    assert patient_list.data["count"] == 1
+    assert patient_list.data["results"][0]["id"] == str(patient.pk)
 
 
 @pytest.mark.django_db

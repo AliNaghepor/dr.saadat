@@ -1,7 +1,6 @@
 from django.urls import path
 
 from dr_saadat.apps.patients.api.views import (
-    PatientArchiveView,
     PatientDetailView,
     PatientListCreateView,
     PatientMedicalView,
@@ -30,6 +29,5 @@ urlpatterns = [
         name="patient-organization-history",
     ),
     path("<uuid:patient_id>/", PatientDetailView.as_view(), name="patient-detail"),
-    path("<uuid:patient_id>/archive/", PatientArchiveView.as_view(), name="patient-archive"),
     path("<uuid:patient_id>/medical/", PatientMedicalView.as_view(), name="patient-medical"),
 ]

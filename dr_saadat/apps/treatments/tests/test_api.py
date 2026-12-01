@@ -363,14 +363,12 @@ def test_session_requires_active_patient_and_matching_appointment() -> None:
 
     assert mismatch.status_code == 400
     assert matching.status_code == 201
-    second_patient.is_archived = True
-    second_patient.save(update_fields=["is_archived"])
-    archived = client.post(
+    missing_patient = client.post(
         "/api/v1/treatments/sessions/",
-        {"patient_id": str(second_patient.pk)},
+        {"patient_id": "00000000-0000-4000-8000-000000000099"},
         format="json",
     )
-    assert archived.status_code == 400
+    assert missing_patient.status_code == 400
 
 
 @pytest.mark.django_db
@@ -719,36 +717,31 @@ def test_tooth_chart_status_is_independent_and_has_append_only_history() -> None
 
 
 @pytest.mark.django_db
-def test_treatment_history_and_archived_patient_visibility_are_separately_protected() -> None:
+def test_treatment_history_access_depends_on_permissions() -> None:
     admin, client = _admin()
     patient = _patient(admin)
     session = _create_session(client, patient)
-    patient.is_archived = True
-    patient.save(update_fields=["is_archived"])
 
-    hidden = _limited_client("patients.read", "treatments.read")
-    history_denied = hidden.get(f"/api/v1/treatments/sessions/{session['id']}/history/")
-    hidden_session = hidden.get(f"/api/v1/treatments/sessions/{session['id']}/")
-    archive_access = _limited_client(
-        "patients.read",
-        "patients.archive",
-        "treatments.read",
-        "treatments.update",
-        "treatments.history.read",
-    )
-    visible_session = archive_access.get(f"/api/v1/treatments/sessions/{session['id']}/")
-    visible_history = archive_access.get(f"/api/v1/treatments/sessions/{session['id']}/history/")
-    blocked_write = archive_access.patch(
+    read_only = _limited_client("patients.read", "treatments.read")
+    visible_session = read_only.get(f"/api/v1/treatments/sessions/{session['id']}/")
+    history_denied = read_only.get(f"/api/v1/treatments/sessions/{session['id']}/history/")
+    write_denied = read_only.patch(
         f"/api/v1/treatments/sessions/{session['id']}/",
-        {"note": "Archived patient"},
+        {"note": "Read-only actor"},
         format="json",
     )
 
-    assert history_denied.status_code == 403
-    assert hidden_session.status_code == 404
+    history_reader = _limited_client(
+        "patients.read",
+        "treatments.read",
+        "treatments.history.read",
+    )
+    visible_history = history_reader.get(f"/api/v1/treatments/sessions/{session['id']}/history/")
+
     assert visible_session.status_code == 200
+    assert history_denied.status_code == 403
+    assert write_denied.status_code == 403
     assert visible_history.status_code == 200
-    assert blocked_write.status_code == 400
 
 
 @pytest.mark.django_db
