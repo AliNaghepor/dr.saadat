@@ -15,6 +15,8 @@ from dr_saadat.apps.appointments.models import Appointment
 from dr_saadat.apps.audit.models import AuditEvent
 from dr_saadat.apps.identity.models import IdentityProfile, PermissionCode, Role
 from dr_saadat.apps.insurance.models import (
+    InsuranceContract,
+    InsuranceReferral,
     InsuranceService,
     Insurer,
     Tariff,
@@ -487,27 +489,39 @@ def test_discount_share_rules_and_tariff_snapshots_are_enforced() -> None:
         },
         format="json",
     )
-    letter_snapshot = {
-        "insurer": {"code": "INS-01", "name": "Example insurer"},
-        "letter_number": "LTR-100",
-        "issue_date": "2026-11-30",
-        "expiry_date": "2026-12-30",
-        "franchise_percent": "20.00",
-        "total_cap": "10000000.00",
-        "remaining_cap": "7500000.00",
-        "status": "valid",
-    }
+    insurer = Insurer.objects.create(
+        code="INS-INS04-REF",
+        name="INS-04 Referral Test Insurer",
+        created_by=admin,
+        updated_by=admin,
+    )
+    contract = InsuranceContract.objects.create(
+        insurer=insurer,
+        contract_number="REF-CTR-01",
+        name="Referral test contract",
+        valid_from=timezone.localdate() - timezone.timedelta(days=1),
+        valid_to=timezone.localdate() + timezone.timedelta(days=365),
+        status=InsuranceContract.Status.ACTIVE,
+        created_by=admin,
+        updated_by=admin,
+    )
+    referral = InsuranceReferral.objects.create(
+        patient_id=patient.pk,
+        contract=contract,
+        referral_number="LTR-100",
+        policy_number="POL-100",
+        cap_amount_rial=10000,
+        franchise_percent="20.00",
+        created_by=admin,
+    )
     valid = client.post(
         url,
         {
             **base,
             "treatment_code_snapshot": "CRN-01",
-            "insurance_letter_id": "c1b2f3e4-0000-4000-8000-000000000003",
-            "insurance_letter_snapshot": letter_snapshot,
+            "insurance_referral_id": str(referral.pk),
             "discount_amount": "100.00",
             "discount_reason": "Clinic discount",
-            "insurance_share": "400.00",
-            "patient_share": "500.00",
         },
         format="json",
     )
@@ -524,8 +538,11 @@ def test_discount_share_rules_and_tariff_snapshots_are_enforced() -> None:
     assert orphaned_letter_snapshot.status_code == 400
     assert valid.status_code == 201
     assert valid.data["insurance_alternative_snapshot"] == {}
-    assert valid.data["insurance_letter_id"] == "c1b2f3e4-0000-4000-8000-000000000003"
-    assert valid.data["insurance_letter_snapshot"] == letter_snapshot
+    assert valid.data["insurance_referral_id"] == str(referral.pk)
+    assert valid.data["insurance_share"] == "720.00"
+    assert valid.data["patient_share"] == "180.00"
+    assert valid.data["insurance_letter_snapshot"]["franchise_amount_rial"] == 180
+    assert valid.data["insurance_letter_snapshot"]["remaining_cap_before_rial"] == 10000
     immutable = client.patch(
         f"/api/v1/treatments/items/{valid.data['id']}/",
         {
@@ -548,7 +565,8 @@ def test_discount_share_rules_and_tariff_snapshots_are_enforced() -> None:
     )
     assert edited.status_code == 200
     assert edited.data["treatment_name_snapshot"] == "Crown"
-    assert edited.data["patient_share"] == "450.00"
+    assert edited.data["insurance_share"] == "680.00"
+    assert edited.data["patient_share"] == "170.00"
     history = client.get(f"/api/v1/treatments/sessions/{session['id']}/history/")
     assert history.status_code == 200
     item_history_group = next(
@@ -561,7 +579,7 @@ def test_discount_share_rules_and_tariff_snapshots_are_enforced() -> None:
     create_event = next(entry for entry in item_history if entry["change_type"] == "created")
     assert update_event["before_data"]["discount_amount"] == "100.00"
     assert update_event["after_data"]["discount_amount"] == "150.00"
-    assert create_event["after_data"]["insurance_letter_snapshot"] == letter_snapshot
+    assert create_event["after_data"]["insurance_letter_snapshot"]["referral_id"] == str(referral.pk)
 
 
 @pytest.mark.django_db
