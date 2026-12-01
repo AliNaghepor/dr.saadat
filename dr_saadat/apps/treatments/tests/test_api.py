@@ -1086,14 +1086,15 @@ def test_mode_b_same_service_uses_server_tariff_franchise_and_confirmed_referral
         payload,
         format="json",
     )
+
+    assert unconfirmed.status_code == 400
+    assert TreatmentItem.objects.filter(session_id=session["id"]).count() == 0
+
     confirmed = client.post(
         f"/api/v1/treatments/sessions/{session['id']}/items/",
         {**payload, "confirm_referral_cap_overflow": True},
         format="json",
     )
-
-    assert unconfirmed.status_code == 400
-    assert TreatmentItem.objects.filter(session_id=session["id"]).count() == 0
     assert confirmed.status_code == 201, confirmed.data
     assert confirmed.data["treatment_name_snapshot"] == tariff.name
     assert confirmed.data["treatment_code_snapshot"] == tariff.code
