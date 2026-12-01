@@ -1,6 +1,7 @@
 """Regression tests for patient insurance referral workflows."""
 
 from datetime import date, datetime, time, timedelta
+from typing import Any
 
 import pytest
 from django.contrib.auth import get_user_model
@@ -15,7 +16,7 @@ from dr_saadat.apps.patients.models import Patient
 User = get_user_model()
 
 
-def _client(*permissions: str) -> tuple[User, APIClient]:
+def _client(*permissions: str) -> tuple[Any, APIClient]:
     count = User.objects.count() + 1
     user = User.objects.create_user(
         username=f"insurance-referral-user-{count}",
@@ -33,7 +34,7 @@ def _client(*permissions: str) -> tuple[User, APIClient]:
     return user, client
 
 
-def _patient(actor: User) -> Patient:
+def _patient(actor: Any) -> Patient:
     count = Patient.objects.count() + 1
     return Patient.objects.create(
         file_number=f"{count:08d}",
@@ -45,7 +46,7 @@ def _patient(actor: User) -> Patient:
     )
 
 
-def _contract(actor: User, *, valid_to: date | None = None) -> InsuranceContract:
+def _contract(actor: Any, *, valid_to: date | None = None) -> InsuranceContract:
     count = Insurer.objects.count() + 1
     insurer = Insurer.objects.create(
         code=f"INS-REF-{count}",
@@ -66,7 +67,7 @@ def _contract(actor: User, *, valid_to: date | None = None) -> InsuranceContract
     )
 
 
-def _referral(actor: User, patient: Patient, contract: InsuranceContract) -> InsuranceReferral:
+def _referral(actor: Any, patient: Patient, contract: InsuranceContract) -> InsuranceReferral:
     return InsuranceReferral.objects.create(
         patient_id=patient.pk,
         contract=contract,
@@ -102,6 +103,7 @@ def test_referral_api_create_read_and_patient_permissions_are_independent() -> N
     referral_id = created.data["id"]
     assert created.data["cap_amount_rial"] == 2_500_000
     assert created.data["franchise_percent"] == "17.50"
+    assert contract.valid_to is not None
     assert created.data["expiry_date"] == contract.valid_to.isoformat()
     assert created.data["remaining_cap_rial"] == 2_500_000
     assert AuditEvent.objects.filter(
