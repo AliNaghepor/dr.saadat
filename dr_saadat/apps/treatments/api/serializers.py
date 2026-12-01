@@ -49,10 +49,10 @@ class TreatmentToothLinkInputSerializer(StrictSerializer):
 class TreatmentItemCreateSerializer(StrictSerializer):
     tariff_reference_id = serializers.UUIDField(required=False, allow_null=True)
     insurance_alternative_mapping_id = serializers.UUIDField(required=False, allow_null=True)
-    treatment_name_snapshot = serializers.CharField(max_length=250)
+    treatment_name_snapshot = serializers.CharField(max_length=250, required=False)
     treatment_code_snapshot = serializers.CharField(required=False, allow_blank=True, max_length=64)
     treatment_price_snapshot = serializers.DecimalField(
-        max_digits=14, decimal_places=2, min_value=Decimal("0")
+        max_digits=14, decimal_places=2, min_value=Decimal("0"), required=False
     )
     insurance_letter_id = serializers.UUIDField(required=False, allow_null=True)
     insurance_letter_snapshot = serializers.JSONField(required=False)
@@ -72,8 +72,18 @@ class TreatmentItemCreateSerializer(StrictSerializer):
     tooth_links = TreatmentToothLinkInputSerializer(many=True, required=False)
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
-        price = attrs["treatment_price_snapshot"]
         tariff_reference_id = attrs.get("tariff_reference_id")
+        if tariff_reference_id is None:
+            missing = {
+                field: "This field is required for a manual treatment."
+                for field in ("treatment_name_snapshot", "treatment_price_snapshot")
+                if field not in attrs
+            }
+            if missing:
+                raise serializers.ValidationError(missing)
+            price = attrs["treatment_price_snapshot"]
+        else:
+            price = attrs.get("treatment_price_snapshot", Decimal("0"))
         discount = attrs.get("discount_amount", Decimal("0"))
         discount_reason = attrs.get("discount_reason", "")
         insurance_share = attrs.get("insurance_share", Decimal("0"))
