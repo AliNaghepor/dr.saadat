@@ -74,6 +74,7 @@ class TreatmentItemCreateSerializer(StrictSerializer):
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         tariff_reference_id = attrs.get("tariff_reference_id")
+        referral_id = attrs.get("insurance_referral_id")
         if tariff_reference_id is None:
             missing = {
                 field: "This field is required for a manual treatment."
@@ -117,7 +118,6 @@ class TreatmentItemCreateSerializer(StrictSerializer):
                 {"insurance_alternative_mapping_id": "An insurance mapping requires a tariff."}
             )
 
-        referral_id = attrs.get("insurance_referral_id")
         letter_id = attrs.get("insurance_letter_id")
         letter_snapshot = attrs.get("insurance_letter_snapshot", {})
         if referral_id is not None and (letter_id is not None or letter_snapshot):
