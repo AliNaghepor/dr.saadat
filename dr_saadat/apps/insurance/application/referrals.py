@@ -68,9 +68,11 @@ def create_referral(*, values: dict[str, Any], actor: Any) -> InsuranceReferral:
     contract = None
     insurer = None
     if values.get("insurer_id") is not None:
-        insurer = Insurer.objects.select_for_update().filter(
-            pk=values["insurer_id"], is_active=True
-        ).first()
+        insurer = (
+            Insurer.objects.select_for_update()
+            .filter(pk=values["insurer_id"], is_active=True)
+            .first()
+        )
         if insurer is None:
             raise ReferralReferenceUnavailable(
                 "The selected insurer does not exist or is inactive."
