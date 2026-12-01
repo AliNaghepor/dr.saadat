@@ -344,9 +344,10 @@ def create_treatment_item(
             raise TreatmentStateConflict(
                 "A submitted insurance referral cannot receive new treatments."
             )
+        legacy_contract = referral.contract if referral.contract_id is not None else None
         legacy_contract_invalid = (
-            referral.contract_id is not None
-            and not referral.contract.is_valid_on(session.session_date)
+            legacy_contract is not None
+            and not legacy_contract.is_valid_on(session.session_date)
         )
         if (
             not referral.insurer.is_active
@@ -643,9 +644,10 @@ def update_treatment_item(
         )
         if referral.is_sent:
             raise TreatmentStateConflict("A submitted insurance referral cannot be edited.")
+        legacy_contract = referral.contract if referral.contract_id is not None else None
         legacy_contract_invalid = (
-            referral.contract_id is not None
-            and not referral.contract.is_valid_on(session.session_date)
+            legacy_contract is not None
+            and not legacy_contract.is_valid_on(session.session_date)
         )
         if (
             not referral.insurer.is_active
