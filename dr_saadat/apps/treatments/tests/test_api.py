@@ -1019,3 +1019,115 @@ def test_insurance_referral_capacity_is_safe_under_concurrent_treatment_creation
     assert refreshed.data["used_cap_rial"] == 800
     assert refreshed.data["remaining_cap_rial"] == 0
     assert TreatmentItem.objects.filter(insurance_referral=referral).count() == 2
+
+
+@pytest.mark.django_db
+def test_mode_a_manual_treatment_assigns_net_amount_entirely_to_patient() -> None:
+    admin, client = _admin()
+    patient = _patient(admin)
+    doctor = _doctor(admin)
+    session = _create_session(client, patient)
+    response = client.post(
+        f"/api/v1/treatments/sessions/{session['id']}/items/",
+        {
+            "treatment_name_snapshot": "Mode A restoration",
+            "treatment_price_snapshot": "1000.00",
+            "discount_amount": "100.00",
+            "discount_reason": "Approved clinic discount",
+            "doctor_id": str(doctor.pk),
+        },
+        format="json",
+    )
+
+    assert response.status_code == 201, response.data
+    assert response.data["insurance_referral_id"] is None
+    assert response.data["insurance_share"] == "0.00"
+    assert response.data["patient_share"] == "900.00"
+
+
+@pytest.mark.django_db
+def test_mode_a_rejects_client_supplied_insurer_share_on_manual_treatment() -> None:
+    admin, client = _admin()
+    patient = _patient(admin)
+    doctor = _doctor(admin)
+    session = _create_session(client, patient)
+    response = client.post(
+        f"/api/v1/treatments/sessions/{session['id']}/items/",
+        {
+            "treatment_name_snapshot": "Mode A cannot bill insurer",
+            "treatment_price_snapshot": "1000.00",
+            "insurance_share": "400.00",
+            "patient_share": "600.00",
+            "doctor_id": str(doctor.pk),
+        },
+        format="json",
+    )
+
+    assert response.status_code == 400
+    assert TreatmentItem.objects.filter(session_id=session["id"]).count() == 0
+
+
+@pytest.mark.django_db
+def test_mode_a_rejects_client_supplied_insurer_share_on_tariff_treatment() -> None:
+    admin, client = _admin()
+    patient = _patient(admin)
+    doctor = _doctor(admin)
+    session = _create_session(client, patient, session_date=date(2026, 12, 1))
+    category = TariffCategory.objects.create(
+        code="INS09-CAT",
+        name="INS-09 category",
+        created_by=admin,
+        updated_by=admin,
+    )
+    tariff = Tariff.objects.create(
+        code="INS09-TAR",
+        name="INS-09 tariff",
+        category=category,
+        created_by=admin,
+        updated_by=admin,
+    )
+    TariffVersion.objects.create(
+        tariff=tariff,
+        version_number=1,
+        price_rial=2000,
+        valid_from=date(2026, 1, 1),
+        created_by=admin,
+    )
+    response = client.post(
+        f"/api/v1/treatments/sessions/{session['id']}/items/",
+        {
+            "tariff_reference_id": str(tariff.pk),
+            "insurance_share": "500.00",
+            "patient_share": "1500.00",
+            "doctor_id": str(doctor.pk),
+        },
+        format="json",
+    )
+
+    assert response.status_code == 400
+    assert TreatmentItem.objects.filter(session_id=session["id"]).count() == 0
+
+
+@pytest.mark.django_db
+def test_mode_a_update_cannot_reassign_patient_share_to_insurer() -> None:
+    admin, client = _admin()
+    patient = _patient(admin)
+    doctor = _doctor(admin)
+    session = _create_session(client, patient)
+    item = _create_item(client, session["id"], doctor)
+
+    rejected = client.patch(
+        f"/api/v1/treatments/items/{item['id']}/",
+        {"insurance_share": "100.00", "patient_share": "1499900.00"},
+        format="json",
+    )
+    discounted = client.patch(
+        f"/api/v1/treatments/items/{item['id']}/",
+        {"discount_amount": "100.00", "discount_reason": "Approved discount"},
+        format="json",
+    )
+
+    assert rejected.status_code == 400
+    assert discounted.status_code == 200, discounted.data
+    assert discounted.data["insurance_share"] == "0.00"
+    assert discounted.data["patient_share"] == "1499900.00"
