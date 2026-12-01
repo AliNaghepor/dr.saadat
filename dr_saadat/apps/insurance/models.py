@@ -390,25 +390,25 @@ class InsuranceContractServiceTariffVersion(models.Model):
         constraints = [
             models.UniqueConstraint(
                 fields=("contract", "insurance_service", "version_number"),
-                name="ins_contract_svc_tariff_ver_uniq",
+                name="ins_cts_tariff_ver_uniq",
             ),
             models.UniqueConstraint(
                 fields=("contract", "insurance_service", "valid_from"),
-                name="ins_contract_svc_tariff_start_uniq",
+                name="ins_cts_tariff_start_uniq",
             ),
             models.CheckConstraint(
                 condition=Q(version_number__gte=1),
-                name="ins_contract_svc_tariff_ver_positive",
+                name="ins_cts_tariff_ver_pos",
             ),
             models.CheckConstraint(
                 condition=Q(valid_to__isnull=True) | Q(valid_to__gte=F("valid_from")),
-                name="ins_contract_svc_tariff_dates_valid",
+                name="ins_cts_tariff_dates_ok",
             ),
         ]
         indexes = [
             models.Index(
                 fields=("contract", "insurance_service", "valid_from", "valid_to"),
-                name="ins_contract_svc_tariff_dates_idx",
+                name="ins_cts_tariff_dates_idx",
             ),
         ]
 
