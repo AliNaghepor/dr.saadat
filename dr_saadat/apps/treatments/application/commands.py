@@ -680,6 +680,12 @@ def update_treatment_item(
     if item.updated_at != snapshot.updated_at:
         raise TreatmentStateConflict("The treatment item changed concurrently. Reload and retry.")
 
+    if item.insurance_only and requested_insurance_only is False:
+        raise TreatmentStateConflict(
+            "Insurance-only treatment allocation is permanent; "
+            "its waiver cannot become patient debt."
+        )
+
     insurance_only = (
         item.insurance_only if requested_insurance_only is None else requested_insurance_only
     )
