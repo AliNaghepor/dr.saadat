@@ -42,7 +42,12 @@ class Migration(migrations.Migration):
         migrations.CreateModel(
             name="TariffInsuranceServiceMapping",
             fields=[
-                ("id", models.UUIDField(default=uuid.uuid4, editable=False, primary_key=True, serialize=False)),
+                (
+                    "id",
+                    models.UUIDField(
+                        default=uuid.uuid4, editable=False, primary_key=True, serialize=False
+                    ),
+                ),
                 ("is_active", models.BooleanField(default=True)),
                 ("created_at", models.DateTimeField(auto_now_add=True)),
                 ("updated_at", models.DateTimeField(auto_now=True)),
@@ -68,10 +73,17 @@ class Migration(migrations.Migration):
                 )),
             ],
             options={
-                "ordering": ("tariff__code", "insurance_service__insurer__code", "insurance_service__code"),
+                "ordering": (
+                    "tariff__code",
+                    "insurance_service__insurer__code",
+                    "insurance_service__code",
+                ),
                 "indexes": [
                     models.Index(fields=["tariff", "is_active"], name="ins_tariff_map_tariff_idx"),
-                    models.Index(fields=["insurance_service", "is_active"], name="ins_tariff_map_service_idx"),
+                    models.Index(
+                        fields=["insurance_service", "is_active"],
+                        name="ins_tariff_map_service_idx",
+                    ),
                 ],
                 "constraints": [
                     models.UniqueConstraint(
