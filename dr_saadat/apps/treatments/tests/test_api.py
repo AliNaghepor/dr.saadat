@@ -1735,9 +1735,8 @@ def test_mode_d_requires_explicit_permission_to_create() -> None:
     assert TreatmentItem.objects.filter(session_id=session["id"]).count() == 0
 
 
-def _mode_d_references(actor: Any) -> tuple[InsuranceReferral, Tariff]:
+def _mode_d_references(actor: Any, patient: Patient) -> tuple[InsuranceReferral, Tariff]:
     count = Insurer.objects.count() + 1
-    patient = _patient(actor)
     insurer = Insurer.objects.create(
         code=f"INS13-{count}",
         name=f"INS-13 insurer {count}",
@@ -1802,7 +1801,7 @@ def test_insurance_only_items_are_hidden_from_session_and_item_reads_without_rea
     patient = _patient(admin)
     doctor = _doctor(admin)
     session = _create_session(admin_client, patient, session_date=date(2026, 12, 1))
-    referral, tariff = _mode_d_references(admin)
+    referral, tariff = _mode_d_references(admin, patient)
     protected_item = _post_mode_d_item(
         admin_client, session["id"], doctor, referral, tariff
     )
@@ -1842,7 +1841,7 @@ def test_insurance_only_item_history_requires_explicit_read_permission() -> None
     patient = _patient(admin)
     doctor = _doctor(admin)
     session = _create_session(admin_client, patient, session_date=date(2026, 12, 1))
-    referral, tariff = _mode_d_references(admin)
+    referral, tariff = _mode_d_references(admin, patient)
     protected_item = _post_mode_d_item(
         admin_client, session["id"], doctor, referral, tariff
     )
@@ -1878,7 +1877,7 @@ def test_creating_insurance_only_treatment_also_requires_read_permission() -> No
     patient = _patient(admin)
     doctor = _doctor(admin)
     session = _create_session(admin_client, patient, session_date=date(2026, 12, 1))
-    referral, tariff = _mode_d_references(admin)
+    referral, tariff = _mode_d_references(admin, patient)
     creator_without_read = _limited_client(
         "patients.read",
         "treatments.create",
