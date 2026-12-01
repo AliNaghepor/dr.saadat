@@ -1,7 +1,8 @@
 """Regression tests for tariff-to-insurer-service mapping lifecycle."""
 
-import pytest
 from typing import Any
+
+import pytest
 from django.contrib.auth import get_user_model
 from rest_framework.test import APIClient
 
