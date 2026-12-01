@@ -7,6 +7,7 @@ from uuid import UUID
 from django.db import transaction
 from django.db.models import Q
 from django.http import Http404
+from django.utils.dateparse import parse_date
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
 from rest_framework.exceptions import ValidationError
@@ -72,8 +73,6 @@ class ContractServiceTariffListCreateView(APIView):
                 ) from exc
         valid_on = request.query_params.get("valid_on")
         if valid_on:
-            from django.utils.dateparse import parse_date
-
             effective_date = parse_date(valid_on)
             if effective_date is None:
                 raise ValidationError({"valid_on": "Enter a valid ISO date."})
