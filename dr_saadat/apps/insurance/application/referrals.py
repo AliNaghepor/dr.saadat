@@ -9,6 +9,7 @@ from django.db import transaction
 from django.db.models import Sum
 from django.utils import timezone
 
+from dr_saadat.apps.patients.application.references import lock_patient
 from dr_saadat.apps.insurance.models import (
     InsuranceContract,
     InsuranceReferral,
@@ -58,6 +59,8 @@ def referral_snapshot(referral: InsuranceReferral) -> dict[str, Any]:
 
 @transaction.atomic
 def create_referral(*, values: dict[str, Any], actor: Any) -> InsuranceReferral:
+    if not lock_patient(values["patient_id"]):
+        raise ReferralReferenceUnavailable("The selected patient does not exist.")
     contract = (
         InsuranceContract.objects.select_for_update()
         .select_related("insurer")
