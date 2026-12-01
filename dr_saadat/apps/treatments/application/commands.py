@@ -442,6 +442,10 @@ def create_treatment_item(
             else {}
         )
         replacement_version = None
+        if mapping is not None and referral is None:
+            raise TreatmentReferenceUnavailable(
+                "A replacement insurance mapping requires an insurance referral (Mode C)."
+            )
         if referral is not None and mapping is not None:
             if mapping.insurance_service.insurer_id != referral.contract.insurer_id:
                 raise TreatmentReferenceUnavailable(
@@ -455,6 +459,10 @@ def create_treatment_item(
             if replacement_version is None:
                 raise TreatmentReferenceUnavailable(
                     "The replacement insurance service has no tariff valid on the treatment date."
+                )
+            if replacement_version.price_rial > 999_999_999_999:
+                raise TreatmentReferenceUnavailable(
+                    "The replacement insurance tariff exceeds the supported Rial range."
                 )
         values["insurance_alternative_tariff_version"] = replacement_version
         values["insurance_alternative_tariff_snapshot"] = (
