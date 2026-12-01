@@ -523,6 +523,7 @@ def test_discount_share_rules_and_tariff_snapshots_are_enforced() -> None:
             "insurance_referral_id": str(referral.pk),
             "discount_amount": "100.00",
             "discount_reason": "Clinic discount",
+            "confirm_referral_cap_overflow": True,
         },
         format="json",
     )
