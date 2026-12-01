@@ -55,6 +55,7 @@ class TreatmentItemCreateSerializer(StrictSerializer):
         max_digits=14, decimal_places=2, min_value=Decimal("0"), required=False
     )
     insurance_letter_id = serializers.UUIDField(required=False, allow_null=True)
+    insurance_referral_id = serializers.UUIDField(required=False, allow_null=True)
     insurance_letter_snapshot = serializers.JSONField(required=False)
     doctor_id = serializers.UUIDField()
     assistant_user_id = serializers.IntegerField(required=False, allow_null=True, min_value=1)
@@ -108,8 +109,13 @@ class TreatmentItemCreateSerializer(StrictSerializer):
                 {"insurance_alternative_mapping_id": "An insurance mapping requires a tariff."}
             )
 
+        referral_id = attrs.get("insurance_referral_id")
         letter_id = attrs.get("insurance_letter_id")
         letter_snapshot = attrs.get("insurance_letter_snapshot", {})
+        if referral_id is not None and (letter_id is not None or letter_snapshot):
+            raise serializers.ValidationError(
+                {"insurance_referral_id": "Use the referral identifier instead of a legacy letter snapshot."}
+            )
         if not isinstance(letter_snapshot, dict):
             raise serializers.ValidationError(
                 {"insurance_letter_snapshot": "The insurance letter snapshot must be an object."}
