@@ -60,6 +60,10 @@ class Tooth(models.Model):
             else str(self.position)
         )
         symbol = symbols[self.Quadrant(self.quadrant)]
+        return f"{position}{symbol}" if self.quadrant in {
+            self.Quadrant.UPPER_RIGHT,
+            self.Quadrant.LOWER_RIGHT,
+        } else f"{symbol}{position}"
 
     @property
     def tooth_name(self) -> str:
@@ -80,6 +84,11 @@ class Tooth(models.Model):
             4: "First molar",
             5: "Second molar",
         }
+        names = (
+            permanent_names
+            if self.dentition == self.Dentition.PERMANENT
+            else deciduous_names
+        )
         return f"{self.quadrant.replace('_', ' ').title()} {names[self.position]}"
 
 
@@ -90,6 +99,9 @@ class TreatmentSessionSequence(models.Model):
 
     class Meta:
         constraints = [
+            models.CheckConstraint(
+                condition=Q(id=1), name="trm_session_sequence_singleton"
+            ),
             models.CheckConstraint(
                 condition=Q(next_number__gte=1), name="trm_session_sequence_positive"
             ),
@@ -111,6 +123,9 @@ class TreatmentSession(models.Model):
     patient_id = models.UUIDField(db_index=True)
     appointment_id = models.UUIDField(null=True, blank=True, db_index=True)
     session_date = models.DateField(default=timezone.localdate, db_index=True)
+    status = models.CharField(
+        max_length=16, choices=Status.choices, default=Status.OPEN
+    )
     note = models.TextField(blank=True, default="")
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -145,6 +160,9 @@ class TreatmentSessionHistory(models.Model):
         STATUS = "status", "Status changed"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    session = models.ForeignKey(
+        TreatmentSession, on_delete=models.PROTECT, related_name="history"
+    )
     change_type = models.CharField(max_length=12, choices=ChangeType.choices)
     before_data = models.JSONField(null=True, blank=True)
     after_data = models.JSONField(default=dict)
@@ -174,6 +192,9 @@ class TreatmentItem(models.Model):
         CANCELLED = "cancelled", "Cancelled"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    session = models.ForeignKey(
+        TreatmentSession, on_delete=models.PROTECT, related_name="items"
+    )
     tariff_id = models.UUIDField(null=True, blank=True, db_index=True)
     treatment_name_snapshot = models.CharField(max_length=250)
     treatment_code_snapshot = models.CharField(max_length=64, blank=True, default="")
@@ -184,11 +205,15 @@ class TreatmentItem(models.Model):
     insurance_letter_snapshot = models.JSONField(default=dict, blank=True)
     doctor_id = models.UUIDField(db_index=True)
     assistant_user_id = models.PositiveBigIntegerField(null=True, blank=True, db_index=True)
-    discount_amount = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    discount_amount = models.DecimalField(
+        max_digits=14, decimal_places=2, default=0
+    )
     discount_reason = models.CharField(max_length=250, blank=True, default="")
     insurance_share = models.DecimalField(max_digits=14, decimal_places=2, default=0)
     patient_share = models.DecimalField(max_digits=14, decimal_places=2)
-    status = models.CharField(max_length=20, choices=Status.choices, default=Status.PLANNED)
+    status = models.CharField(
+        max_length=20, choices=Status.choices, default=Status.PLANNED
+    )
     note = models.TextField(blank=True, default="")
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -263,6 +288,9 @@ class TreatmentItemTooth(models.Model):
         TreatmentItem, on_delete=models.PROTECT, related_name="tooth_links"
     )
     tooth = models.ForeignKey(Tooth, on_delete=models.PROTECT, related_name="treatment_links")
+    surface_code = models.CharField(
+        max_length=1, choices=Surface.choices, blank=True, default=""
+    )
     note = models.CharField(max_length=250, blank=True, default="")
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -283,6 +311,7 @@ class TreatmentItemTooth(models.Model):
     def __str__(self) -> str:
         return f"{self.tooth.fdi_code} {self.surface_code}".strip()
 
+class TreatmentItemHistory(models.Model):
 
     class ChangeType(models.TextChoices):
         CREATED = "created", "Created"
@@ -307,6 +336,9 @@ class TreatmentItemTooth(models.Model):
     class Meta:
         ordering = ("changed_at", "id")
         indexes = [
+            models.Index(
+                fields=("treatment_item", "changed_at"), name="trm_item_hist_time_idx"
+            )
         ]
 
     def __str__(self) -> str:
@@ -359,6 +391,7 @@ class PatientToothStatus(models.Model):
     def __str__(self) -> str:
         return f"{self.patient_id}: {self.tooth.fdi_code} ({self.status})"
 
+class PatientToothStatusHistory(models.Model):
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     patient_id = models.UUIDField(db_index=True)
@@ -397,6 +430,9 @@ class DentalNotationPreference(models.Model):
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
         related_name="dental_notation_preference",
+    )
+    notation = models.CharField(
+        max_length=8, choices=Notation.choices, default=Notation.FDI
     )
     updated_at = models.DateTimeField(auto_now=True)
 
