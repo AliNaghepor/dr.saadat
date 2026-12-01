@@ -434,7 +434,8 @@ class InsuranceReferral(models.Model):
             return []
         today = on_date or timezone.localdate()
         result = []
-        if (today - self.created_at.date()).days >= 20:
+        created_date = timezone.localdate(self.created_at)
+        if (today - created_date).days >= 20:
             result.append("created_20_days")
         if self.contract.valid_to is not None:
             remaining = (self.contract.valid_to - today).days
