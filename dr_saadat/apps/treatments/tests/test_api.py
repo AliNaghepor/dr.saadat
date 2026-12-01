@@ -1432,3 +1432,118 @@ def test_mode_a_update_cannot_reassign_patient_share_to_insurer() -> None:
     assert discounted.status_code == 200, discounted.data
     assert discounted.data["insurance_share"] == "0.00"
     assert discounted.data["patient_share"] == "1499900.00"
+
+
+@pytest.mark.django_db
+def test_mode_c_uses_contract_replacement_tariff_and_preserves_real_treatment_amount() -> None:
+    actor, client = _admin()
+    patient = _patient(actor)
+    doctor = _doctor(actor)
+    session_date = date(2026, 12, 1)
+    session = _create_session(client, patient, session_date=session_date)
+    insurer = Insurer.objects.create(
+        code="INS11-MODEC",
+        name="INS-11 Mode C insurer",
+        created_by=actor,
+        updated_by=actor,
+    )
+    contract = InsuranceContract.objects.create(
+        insurer=insurer,
+        contract_number="INS11-MODEC-CONTRACT",
+        name="INS-11 Mode C contract",
+        valid_from=date(2026, 1, 1),
+        valid_to=date(2027, 12, 31),
+        status=InsuranceContract.Status.ACTIVE,
+        created_by=actor,
+        updated_by=actor,
+    )
+    referral = InsuranceReferral.objects.create(
+        patient_id=patient.pk,
+        contract=contract,
+        referral_number="INS11-MODEC-REF",
+        cap_amount_rial=5000,
+        franchise_percent=Decimal("20.00"),
+        created_by=actor,
+    )
+    category = TariffCategory.objects.create(
+        code="INS11-CAT",
+        name="INS-11 category",
+        created_by=actor,
+        updated_by=actor,
+    )
+    actual_tariff = Tariff.objects.create(
+        code="INS11-ACTUAL",
+        name="Actual performed treatment",
+        category=category,
+        created_by=actor,
+        updated_by=actor,
+    )
+    TariffVersion.objects.create(
+        tariff=actual_tariff,
+        version_number=1,
+        price_rial=1500,
+        valid_from=date(2026, 1, 1),
+        created_by=actor,
+    )
+    service = InsuranceService.objects.create(
+        insurer=insurer,
+        code="INS11-REPLACEMENT",
+        title="Insurer replacement service",
+        created_by=actor,
+        updated_by=actor,
+    )
+    mapping = TariffInsuranceServiceMapping.objects.create(
+        tariff=actual_tariff,
+        insurance_service=service,
+        created_by=actor,
+        updated_by=actor,
+    )
+
+    insurer_tariff = client.post(
+        f"/api/v1/insurance/contracts/{contract.pk}/service-tariffs/",
+        {
+            "insurance_service_id": str(service.pk),
+            "price_rial": 1000,
+            "valid_from": "2026-01-01",
+            "valid_to": "2027-12-31",
+        },
+        format="json",
+    )
+    assert insurer_tariff.status_code == 201, insurer_tariff.data
+    assert insurer_tariff.data["version_number"] == 1
+
+    response = client.post(
+        f"/api/v1/treatments/sessions/{session['id']}/items/",
+        {
+            "tariff_reference_id": str(actual_tariff.pk),
+            "insurance_alternative_mapping_id": str(mapping.pk),
+            "insurance_referral_id": str(referral.pk),
+            "doctor_id": str(doctor.pk),
+        },
+        format="json",
+    )
+
+    assert response.status_code == 201, response.data
+    assert response.data["treatment_name_snapshot"] == actual_tariff.name
+    assert response.data["treatment_code_snapshot"] == actual_tariff.code
+    assert response.data["treatment_price_snapshot"] == "1500.00"
+    assert response.data["insurance_alternative_mapping_id"] == str(mapping.pk)
+    assert response.data["insurance_alternative_tariff_version_id"] == insurer_tariff.data["id"]
+    assert response.data["insurance_alternative_tariff_snapshot"]["price_rial"] == 1000
+    assert response.data["insurance_share"] == "800.00"
+    assert response.data["patient_share"] == "700.00"
+    assert response.data["insurance_letter_snapshot"]["actual_service_amount_rial"] == 1500
+    assert response.data["insurance_letter_snapshot"]["insurance_base_amount_rial"] == 1000
+    assert response.data["insurance_letter_snapshot"]["franchise_amount_rial"] == 200
+    assert response.data["insurance_letter_snapshot"]["tariff_difference_patient_rial"] == 500
+
+    updated = client.patch(
+        f"/api/v1/treatments/items/{response.data['id']}/",
+        {"discount_amount": "100.00", "discount_reason": "Approved patient discount"},
+        format="json",
+    )
+    assert updated.status_code == 200, updated.data
+    assert updated.data["treatment_price_snapshot"] == "1500.00"
+    assert updated.data["insurance_alternative_tariff_version_id"] == insurer_tariff.data["id"]
+    assert updated.data["insurance_share"] == "800.00"
+    assert updated.data["patient_share"] == "600.00"
