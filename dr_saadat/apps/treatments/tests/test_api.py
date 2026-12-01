@@ -1534,7 +1534,7 @@ def test_mode_c_uses_insurer_tariff_item_and_preserves_its_snapshot() -> None:
     assert InsuranceTariffVersion.objects.get(pk=first_version.data["id"]).is_active is False
 
     persisted = TreatmentItem.objects.get(pk=response.data["id"])
-    assert persisted.insurance_alternative_tariff_item_id == first_item_id
+    assert str(persisted.insurance_alternative_tariff_item_id) == first_item_id
     assert persisted.insurance_alternative_tariff_snapshot["price_rial"] == 1000
     assert InsuranceTariffItem.objects.get(pk=first_item_id).price_rial == 1000
 
