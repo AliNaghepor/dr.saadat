@@ -30,9 +30,7 @@ class TariffInsuranceMappingReadSerializer(serializers.ModelSerializer):
     insurer_id = serializers.UUIDField(source="insurance_service.insurer_id", read_only=True)
     insurer_code = serializers.CharField(source="insurance_service.insurer.code", read_only=True)
     insurer_name = serializers.CharField(source="insurance_service.insurer.name", read_only=True)
-    insurance_service_code = serializers.CharField(
-        source="insurance_service.code", read_only=True
-    )
+    insurance_service_code = serializers.CharField(source="insurance_service.code", read_only=True)
     insurance_service_title = serializers.CharField(
         source="insurance_service.title", read_only=True
     )
@@ -42,8 +40,19 @@ class TariffInsuranceMappingReadSerializer(serializers.ModelSerializer):
     class Meta:
         model = TariffInsuranceServiceMapping
         fields = (
-            "id", "tariff_id", "tariff_code", "tariff_name", "insurer_id",
-            "insurer_code", "insurer_name", "insurance_service_id",
-            "insurance_service_code", "insurance_service_title", "is_active",
-            "created_by_id", "updated_by_id", "created_at", "updated_at",
+            "id",
+            "tariff_id",
+            "tariff_code",
+            "tariff_name",
+            "insurer_id",
+            "insurer_code",
+            "insurer_name",
+            "insurance_service_id",
+            "insurance_service_code",
+            "insurance_service_title",
+            "is_active",
+            "created_by_id",
+            "updated_by_id",
+            "created_at",
+            "updated_at",
         )
