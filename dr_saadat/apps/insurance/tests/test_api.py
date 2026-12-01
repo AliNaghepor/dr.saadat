@@ -478,7 +478,7 @@ def test_tariff_creation_requires_active_category_and_versions_require_active_ta
 
     category = client.post(
         "/api/v1/insurance/tariff-categories/",
-        _tariff_category_payload(code="ACTIVE"),
+        _tariff_category_payload(code="ACTIVE", name="Active category"),
         format="json",
     )
     tariff = client.post(
@@ -542,4 +542,4 @@ def test_tariff_category_cannot_change_after_price_versions_exist() -> None:
         format="json",
     )
     assert changed.status_code == 409
-    assert Tariff.objects.get(pk=tariff_id).category_id == first_category.data["id"]
+    assert str(Tariff.objects.get(pk=tariff_id).category_id) == first_category.data["id"]
