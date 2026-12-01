@@ -149,7 +149,7 @@ def api_exception_handler(exc: Exception, context: dict[str, Any]) -> Response:
 
     if response is None:
         request_id = get_current_request_id() or "unavailable"
-        logger.error(
+        logger.exception(
             "Unhandled API exception type=%s request_id=%s",
             type(exc).__name__,
             request_id,
