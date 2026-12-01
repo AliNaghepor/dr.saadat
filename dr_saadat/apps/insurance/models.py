@@ -252,3 +252,49 @@ class TariffVersion(models.Model):
         return self.valid_from <= effective_date and (
             self.valid_to is None or self.valid_to >= effective_date
         )
+
+
+class InsuranceService(models.Model):
+    """An insurer-owned service code and title, independent of clinic tariffs."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    insurer = models.ForeignKey(
+        Insurer,
+        on_delete=models.PROTECT,
+        related_name="insurance_services",
+    )
+    code = models.CharField(max_length=64)
+    title = models.CharField(max_length=250)
+    description = models.TextField(blank=True, default="")
+    is_active = models.BooleanField(default=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="created_insurance_services",
+    )
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="updated_insurance_services",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("title", "code", "pk")
+        constraints = [
+            models.UniqueConstraint(
+                Lower("code"),
+                fields=("insurer",),
+                name="ins_service_insurer_code_ci_uniq",
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=("insurer", "is_active", "title"),
+                name="ins_service_active_title_idx",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.insurer.code}/{self.code} — {self.title}"
