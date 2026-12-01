@@ -1,6 +1,7 @@
 """Regression tests for tariff-to-insurer-service mapping lifecycle."""
 
 import pytest
+from typing import Any
 from django.contrib.auth import get_user_model
 from rest_framework.test import APIClient
 
@@ -17,7 +18,7 @@ from dr_saadat.apps.insurance.models import (
 User = get_user_model()
 
 
-def _mapping_client(*permissions: str) -> tuple[object, APIClient]:
+def _mapping_client(*permissions: str) -> tuple[Any, APIClient]:
     user = User.objects.create_user(
         username=f"tariff-mapping-{User.objects.count()}",
         password="Strong-test-password-123",
@@ -34,7 +35,7 @@ def _mapping_client(*permissions: str) -> tuple[object, APIClient]:
     return user, client
 
 
-def _references(actor: object) -> tuple[Tariff, InsuranceService]:
+def _references(actor: Any) -> tuple[Tariff, InsuranceService]:
     insurer = Insurer.objects.create(
         code=f"INS-{Insurer.objects.count() + 1}",
         name=f"Insurer {Insurer.objects.count() + 1}",
@@ -117,7 +118,7 @@ def test_tariff_mapping_requires_active_references_and_explicit_permissions() ->
         "insurance.tariff_mappings.update",
     )
     tariff, service = _references(actor)
-    reader_user, reader = _mapping_client("insurance.tariff_mappings.read")
+    _, reader = _mapping_client("insurance.tariff_mappings.read")
     assert reader.get("/api/v1/insurance/tariff-mappings/").status_code == 200
     assert reader.post(
         "/api/v1/insurance/tariff-mappings/",
