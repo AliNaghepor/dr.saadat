@@ -358,6 +358,72 @@ class TariffInsuranceServiceMapping(models.Model):
         return f"{self.tariff.code} → {self.insurance_service.code}"
 
 
+
+class InsuranceContractServiceTariffVersion(models.Model):
+    """Immutable, effective-dated insurer tariff for one service in one contract."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    contract = models.ForeignKey(
+        InsuranceContract,
+        on_delete=models.PROTECT,
+        related_name="service_tariff_versions",
+    )
+    insurance_service = models.ForeignKey(
+        InsuranceService,
+        on_delete=models.PROTECT,
+        related_name="contract_tariff_versions",
+    )
+    version_number = models.PositiveIntegerField()
+    price_rial = models.PositiveBigIntegerField()
+    valid_from = models.DateField()
+    valid_to = models.DateField(null=True, blank=True)
+    notes = models.TextField(blank=True, default="")
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="created_insurance_contract_service_tariffs",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-version_number",)
+        constraints = [
+            models.UniqueConstraint(
+                fields=("contract", "insurance_service", "version_number"),
+                name="ins_contract_svc_tariff_ver_uniq",
+            ),
+            models.UniqueConstraint(
+                fields=("contract", "insurance_service", "valid_from"),
+                name="ins_contract_svc_tariff_start_uniq",
+            ),
+            models.CheckConstraint(
+                condition=Q(version_number__gte=1),
+                name="ins_contract_svc_tariff_ver_positive",
+            ),
+            models.CheckConstraint(
+                condition=Q(valid_to__isnull=True) | Q(valid_to__gte=F("valid_from")),
+                name="ins_contract_svc_tariff_dates_valid",
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=("contract", "insurance_service", "valid_from", "valid_to"),
+                name="ins_contract_svc_tariff_dates_idx",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return (
+            f"{self.contract.contract_number}/{self.insurance_service.code} "
+            f"v{self.version_number}"
+        )
+
+    def is_valid_on(self, on_date: date) -> bool:
+        return self.valid_from <= on_date and (
+            self.valid_to is None or self.valid_to >= on_date
+        )
+
+
 class InsuranceReferral(models.Model):
     """A fixed Rial capacity issued to one patient under one insurance contract."""
 
