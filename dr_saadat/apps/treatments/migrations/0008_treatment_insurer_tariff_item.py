@@ -7,10 +7,15 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
     dependencies = [
         ("insurance", "0009_insurer_tariff_version_permissions"),
-        ("treatments", "0007_treatment_insurer_tariff_snapshot"),
+        ("treatments", "0006_treatment_insurance_referral"),
     ]
 
     operations = [
+        migrations.AddField(
+            model_name="treatmentitem",
+            name="insurance_alternative_tariff_snapshot",
+            field=models.JSONField(blank=True, default=dict),
+        ),
         migrations.AddField(
             model_name="treatmentitem",
             name="insurance_alternative_tariff_item",

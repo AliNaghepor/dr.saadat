@@ -11,7 +11,6 @@ from django.utils import timezone
 
 from dr_saadat.apps.insurance.models import (
     InsuranceContract,
-    InsuranceContractServiceTariffVersion,
     Insurer,
     Tariff,
     TariffCategory,
@@ -147,19 +146,6 @@ def update_contract(
                 setattr(contract, field, value.strip() if isinstance(value, str) else value)
             if contract.valid_to is not None and contract.valid_to < contract.valid_from:
                 raise InsuranceStateConflict("Contract end date cannot precede its start date.")
-            tariff_versions = InsuranceContractServiceTariffVersion.objects.filter(
-                contract=contract
-            )
-            if tariff_versions.filter(valid_from__lt=contract.valid_from).exists():
-                raise InsuranceStateConflict(
-                    "The contract start date cannot move after an existing service tariff starts."
-                )
-            if contract.valid_to is not None and tariff_versions.filter(
-                Q(valid_to__isnull=True) | Q(valid_to__gt=contract.valid_to)
-            ).exists():
-                raise InsuranceStateConflict(
-                    "The contract end date cannot precede an existing service tariff end date."
-                )
             contract.updated_by = actor
             contract.save()
             return contract, before

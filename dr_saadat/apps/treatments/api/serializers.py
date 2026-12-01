@@ -289,7 +289,6 @@ class TreatmentItemReadSerializer(serializers.ModelSerializer):
     tariff_reference_id = serializers.UUIDField(read_only=True)
     insurance_referral_id = serializers.UUIDField(read_only=True)
     insurance_alternative_mapping_id = serializers.UUIDField(read_only=True)
-    insurance_alternative_tariff_version_id = serializers.UUIDField(read_only=True)
     insurance_alternative_tariff_item_id = serializers.UUIDField(read_only=True)
     created_by_id = serializers.IntegerField(read_only=True)
     updated_by_id = serializers.IntegerField(read_only=True)
@@ -310,7 +309,6 @@ class TreatmentItemReadSerializer(serializers.ModelSerializer):
             "insurance_alternative_id",
             "insurance_alternative_snapshot",
             "insurance_alternative_mapping_id",
-            "insurance_alternative_tariff_version_id",
             "insurance_alternative_tariff_item_id",
             "insurance_alternative_tariff_snapshot",
             "insurance_letter_id",

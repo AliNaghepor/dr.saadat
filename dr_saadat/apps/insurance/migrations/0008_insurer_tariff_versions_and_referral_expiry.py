@@ -20,7 +20,7 @@ def backfill_referral_insurer(apps, schema_editor):
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("insurance", "0007_contract_service_tariff_versions"),
+        ("insurance", "0006_insurance_referrals"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 

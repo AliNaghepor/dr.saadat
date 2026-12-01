@@ -16,14 +16,10 @@ from dr_saadat.apps.insurance.application.calculations import (
     round_rial_up,
 )
 from dr_saadat.apps.insurance.application.commands import resolve_tariff_version
-from dr_saadat.apps.insurance.application.contract_service_tariff_commands import (
-    resolve_contract_service_tariff_version,
-)
 from dr_saadat.apps.insurance.models import (
     InsuranceReferral,
     InsuranceTariffItem,
     Tariff,
-    TariffInsuranceServiceMapping,
 )
 from dr_saadat.apps.patients.application.references import lock_patient
 from dr_saadat.apps.treatments.models import (
@@ -139,11 +135,6 @@ def _item_snapshot(item: TreatmentItem) -> dict[str, Any]:
         "insurance_alternative_mapping_id": (
             str(item.insurance_alternative_mapping_id)
             if item.insurance_alternative_mapping_id
-            else None
-        ),
-        "insurance_alternative_tariff_version_id": (
-            str(item.insurance_alternative_tariff_version_id)
-            if item.insurance_alternative_tariff_version_id
             else None
         ),
         "insurance_alternative_tariff_snapshot": item.insurance_alternative_tariff_snapshot,
@@ -370,9 +361,9 @@ def create_treatment_item(
     tariff_reference_id = values.pop("tariff_reference_id", None)
     mapping_id = values.pop("insurance_alternative_mapping_id", None)
     alternative_item_id = values.pop("insurance_alternative_tariff_item_id", None)
-    if mapping_id is not None and alternative_item_id is not None:
+    if mapping_id is not None:
         raise TreatmentReferenceUnavailable(
-            "Select either a legacy mapping or an insurer tariff item, not both."
+            "Select a service from the insurer tariff version instead of a legacy mapping."
         )
     if tariff_reference_id is not None:
         tariff = (
@@ -389,23 +380,6 @@ def create_treatment_item(
                 "The selected tariff has no price version valid on the treatment date."
             )
         mapping = None
-        if mapping_id is not None:
-            mapping = (
-                TariffInsuranceServiceMapping.objects.select_for_update()
-                .select_related("insurance_service__insurer")
-                .filter(
-                    pk=mapping_id,
-                    tariff=tariff,
-                    is_active=True,
-                    insurance_service__is_active=True,
-                    insurance_service__insurer__is_active=True,
-                )
-                .first()
-            )
-            if mapping is None:
-                raise TreatmentReferenceUnavailable(
-                    "The selected insurance mapping is unavailable for this tariff."
-                )
         if version.price_rial > 999_999_999_999:
             raise TreatmentReferenceUnavailable(
                 "The resolved tariff price exceeds the supported treatment price range."
@@ -446,21 +420,9 @@ def create_treatment_item(
             treatment_price_snapshot=price,
             patient_share=patient_share,
         )
-        values["insurance_alternative_mapping"] = mapping
-        values["insurance_alternative_id"] = mapping.pk if mapping else None
-        values["insurance_alternative_snapshot"] = (
-            {
-                "mapping_id": str(mapping.pk),
-                "tariff_id": str(tariff.pk),
-                "insurer_id": str(mapping.insurance_service.insurer_id),
-                "insurer_code": mapping.insurance_service.insurer.code,
-                "insurance_service_id": str(mapping.insurance_service_id),
-                "code": mapping.insurance_service.code,
-                "title": mapping.insurance_service.title,
-            }
-            if mapping
-            else {}
-        )
+        values["insurance_alternative_mapping"] = None
+        values["insurance_alternative_id"] = None
+        values["insurance_alternative_snapshot"] = {}
         replacement_item = None
         if alternative_item_id is not None:
             replacement_item = (
@@ -494,35 +456,6 @@ def create_treatment_item(
                 "description": replacement_item.description,
                 "price_rial": replacement_item.price_rial,
             }
-        replacement_version = None
-        if mapping is not None and referral is None:
-            raise TreatmentReferenceUnavailable(
-                "A replacement insurance mapping requires an insurance referral (Mode C)."
-            )
-        if referral is not None and mapping is not None:
-            if referral.contract_id is None:
-                raise TreatmentReferenceUnavailable(
-                    "Legacy service mappings require a legacy contract; "
-                    "select an insurer tariff item."
-                )
-            if mapping.insurance_service.insurer_id != referral.insurer_id:
-                raise TreatmentReferenceUnavailable(
-                    "The replacement service must belong to the referral contract insurer."
-                )
-            replacement_version = resolve_contract_service_tariff_version(
-                contract_id=referral.contract_id,
-                insurance_service_id=mapping.insurance_service_id,
-                on_date=session.session_date,
-            )
-            if replacement_version is None:
-                raise TreatmentReferenceUnavailable(
-                    "The replacement insurance service has no tariff valid on the treatment date."
-                )
-            if replacement_version.price_rial > 999_999_999_999:
-                raise TreatmentReferenceUnavailable(
-                    "The replacement insurance tariff exceeds the supported Rial range."
-                )
-        values["insurance_alternative_tariff_version"] = replacement_version
         values["insurance_alternative_tariff_item"] = replacement_item
         if replacement_item is not None:
             values["insurance_alternative_tariff_snapshot"] = {
@@ -533,20 +466,6 @@ def create_treatment_item(
                 "code": replacement_item.code,
                 "description": replacement_item.description,
                 "price_rial": replacement_item.price_rial,
-            }
-        elif replacement_version is not None:
-            values["insurance_alternative_tariff_snapshot"] = {
-                "id": str(replacement_version.pk),
-                "contract_id": str(replacement_version.contract_id),
-                "insurance_service_id": str(replacement_version.insurance_service_id),
-                "version_number": replacement_version.version_number,
-                "price_rial": replacement_version.price_rial,
-                "valid_from": replacement_version.valid_from.isoformat(),
-                "valid_to": (
-                    replacement_version.valid_to.isoformat()
-                    if replacement_version.valid_to
-                    else None
-                ),
             }
         else:
             values["insurance_alternative_tariff_snapshot"] = {}
@@ -561,7 +480,6 @@ def create_treatment_item(
             insurance_alternative_mapping=None,
             insurance_alternative_id=None,
             insurance_alternative_snapshot={},
-            insurance_alternative_tariff_version=None,
             insurance_alternative_tariff_item=None,
             insurance_alternative_tariff_snapshot={},
         )
@@ -569,16 +487,9 @@ def create_treatment_item(
     if referral is not None:
         price = values["treatment_price_snapshot"]
         discount = values.get("discount_amount", Decimal("0"))
-        replacement_version = values.get("insurance_alternative_tariff_version")
         replacement_item = values.get("insurance_alternative_tariff_item")
         insurance_base = (
-            Decimal(replacement_item.price_rial)
-            if replacement_item is not None
-            else (
-                Decimal(replacement_version.price_rial)
-                if replacement_version is not None
-                else price
-            )
+            Decimal(replacement_item.price_rial) if replacement_item is not None else price
         )
         if (
             price != price.to_integral_value()
@@ -631,9 +542,6 @@ def create_treatment_item(
             "actual_service_amount_rial": int(gross_amount),
             "insurance_base_amount_rial": int(insurance_base_amount),
             "tariff_difference_patient_rial": max(int(gross_amount - insurance_base_amount), 0),
-            "insurance_alternative_tariff_version_id": (
-                str(replacement_version.pk) if replacement_version is not None else None
-            ),
             "insurance_alternative_tariff_item_id": (
                 str(replacement_item.pk) if replacement_item is not None else None
             ),
@@ -782,16 +690,9 @@ def update_treatment_item(
             raise TreatmentReferenceUnavailable(
                 "Referral-backed treatment amounts must be whole Rial values."
             )
-        replacement_version = item.insurance_alternative_tariff_version
         replacement_item = item.insurance_alternative_tariff_item
         insurance_base = (
-            Decimal(replacement_item.price_rial)
-            if replacement_item is not None
-            else (
-                Decimal(replacement_version.price_rial)
-                if replacement_version is not None
-                else price
-            )
+            Decimal(replacement_item.price_rial) if replacement_item is not None else price
         )
         if insurance_base != insurance_base.to_integral_value():
             raise TreatmentReferenceUnavailable(
@@ -842,9 +743,6 @@ def update_treatment_item(
             "actual_service_amount_rial": int(gross_amount),
             "insurance_base_amount_rial": int(insurance_base_amount),
             "tariff_difference_patient_rial": max(int(gross_amount - insurance_base_amount), 0),
-            "insurance_alternative_tariff_version_id": (
-                str(replacement_version.pk) if replacement_version is not None else None
-            ),
             "insurance_alternative_tariff_item_id": (
                 str(replacement_item.pk) if replacement_item is not None else None
             ),
