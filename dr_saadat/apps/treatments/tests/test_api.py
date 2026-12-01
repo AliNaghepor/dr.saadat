@@ -1,7 +1,7 @@
 """Regression coverage for treatment sessions, dental notation, and tooth chart history."""
 
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date, time
+from datetime import date, time, timedelta
 from threading import Barrier
 from typing import Any
 
@@ -499,8 +499,8 @@ def test_discount_share_rules_and_tariff_snapshots_are_enforced() -> None:
         insurer=insurer,
         contract_number="REF-CTR-01",
         name="Referral test contract",
-        valid_from=timezone.localdate() - timezone.timedelta(days=1),
-        valid_to=timezone.localdate() + timezone.timedelta(days=365),
+        valid_from=timezone.localdate() - timedelta(days=1),
+        valid_to=timezone.localdate() + timedelta(days=365),
         status=InsuranceContract.Status.ACTIVE,
         created_by=admin,
         updated_by=admin,
