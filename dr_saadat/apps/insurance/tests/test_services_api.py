@@ -248,7 +248,7 @@ def test_insurer_tariff_versions_activate_only_within_their_own_insurer() -> Non
     first_id = _create_insurer(client, code="INS11-V1")
     second_id = _create_insurer(client, code="INS11-V2")
 
-    def create_version(insurer_id: str, code: str, price: int):
+    def create_version(insurer_id: str, code: str, price: int) -> Any:
         return client.post(
             f"/api/v1/insurance/insurers/{insurer_id}/tariff-versions/",
             {
