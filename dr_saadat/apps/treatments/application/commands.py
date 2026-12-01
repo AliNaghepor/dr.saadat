@@ -486,6 +486,23 @@ def create_treatment_item(
             "patient_share_rial": int(values["patient_share"]),
         }
 
+    else:
+        price = values["treatment_price_snapshot"]
+        discount = values.get("discount_amount", Decimal("0"))
+        expected_patient_share = price - discount
+        supplied_insurance_share = values.get("insurance_share", Decimal("0"))
+        supplied_patient_share = values.get("patient_share")
+        if supplied_insurance_share != 0:
+            raise TreatmentReferenceUnavailable(
+                "A treatment without an insurance referral is Mode A; insurer share must be zero."
+            )
+        if supplied_patient_share is not None and supplied_patient_share != expected_patient_share:
+            raise TreatmentReferenceUnavailable(
+                "A treatment without an insurance referral must be fully assigned to the patient."
+            )
+        values["insurance_share"] = Decimal("0")
+        values["patient_share"] = expected_patient_share
+
     resolved_links = _resolve_tooth_links(values.pop("tooth_links", []))
     item = TreatmentItem.objects.create(
         session=session,
@@ -625,6 +642,22 @@ def update_treatment_item(
             "insurance_share_rial": int(insurance_share),
             "patient_share_rial": int(values["patient_share"]),
         }
+    elif {"discount_amount", "insurance_share", "patient_share"} & values.keys():
+        discount = values.get("discount_amount", item.discount_amount)
+        expected_patient_share = item.treatment_price_snapshot - discount
+        supplied_insurance_share = values.get("insurance_share", item.insurance_share)
+        supplied_patient_share = values.get("patient_share", expected_patient_share)
+        if supplied_insurance_share != 0:
+            raise TreatmentReferenceUnavailable(
+                "A treatment without an insurance referral is Mode A; insurer share must be zero."
+            )
+        if supplied_patient_share != expected_patient_share:
+            raise TreatmentReferenceUnavailable(
+                "A treatment without an insurance referral must be fully assigned to the patient."
+            )
+        values["insurance_share"] = Decimal("0")
+        values["patient_share"] = expected_patient_share
+
     for field, value in values.items():
         setattr(item, field, value)
     item.updated_by = actor
