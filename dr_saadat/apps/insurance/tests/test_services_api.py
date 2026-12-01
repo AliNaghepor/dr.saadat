@@ -2,11 +2,12 @@
 
 import pytest
 from django.contrib.auth import get_user_model
+from django.db import IntegrityError, transaction
 from rest_framework.test import APIClient
 
 from dr_saadat.apps.audit.models import AuditEvent
 from dr_saadat.apps.identity.models import IdentityProfile, PermissionCode, Role
-from dr_saadat.apps.insurance.models import InsuranceService
+from dr_saadat.apps.insurance.models import InsuranceService, Insurer
 
 User = get_user_model()
 
@@ -84,6 +85,12 @@ def test_insurance_services_are_permissioned_audited_searchable_and_updatable() 
     service_id = created.data["id"]
     assert created.data["code"] == "DNT-001"
     assert str(created.data["insurer_id"]) == insurer_id
+
+    reader = _client_with_permissions("insurance.services.read")
+    detail_url = f"/api/v1/insurance/services/{created.data['id']}/"
+    assert reader.get(detail_url).status_code == 200
+    assert reader.patch(detail_url, {"title": "Unauthorized update"}, format="json").status_code == 403
+
     assert AuditEvent.objects.filter(
         module="insurance",
         action="insurance.service.created",
@@ -138,6 +145,18 @@ def test_service_code_is_unique_per_insurer_case_insensitively() -> None:
     assert duplicate.status_code == 409
     assert same_code_for_other_insurer.status_code == 201
     assert InsuranceService.objects.count() == 2
+
+    # Exercise the database constraint directly, bypassing API normalization.
+    actor = User.objects.order_by("-pk").first()
+    insurer = Insurer.objects.get(pk=insurer_a)
+    with pytest.raises(IntegrityError), transaction.atomic():
+        InsuranceService.objects.create(
+            insurer=insurer,
+            code="dnt-001",
+            title="Direct ORM duplicate",
+            created_by=actor,
+            updated_by=actor,
+        )
 
 
 @pytest.mark.django_db
