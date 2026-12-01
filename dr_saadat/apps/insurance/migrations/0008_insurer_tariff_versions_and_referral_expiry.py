@@ -189,6 +189,7 @@ class Migration(migrations.Migration):
         migrations.AddConstraint(
             model_name="insurancereferral",
             constraint=models.UniqueConstraint(
+                condition=Q(contract__isnull=True),
                 fields=("insurer", "referral_number"),
                 name="ins_ref_insurer_number_uniq",
             ),

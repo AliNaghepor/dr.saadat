@@ -265,3 +265,17 @@ def test_referral_can_be_created_directly_for_insurer_with_personal_expiry() -> 
         expires_at=expiry,
     ).exists()
     assert creator_user.pk != actor.pk
+
+    duplicate = creator.post(
+        "/api/v1/insurance/referrals/",
+        {
+            "patient_id": str(patient.pk),
+            "insurer_id": str(insurer.pk),
+            "expires_at": expiry.isoformat(),
+            "referral_number": "REF-DIRECT-001",
+            "cap_amount_rial": 3_000_000,
+            "franchise_percent": "15.00",
+        },
+        format="json",
+    )
+    assert duplicate.status_code == 409
