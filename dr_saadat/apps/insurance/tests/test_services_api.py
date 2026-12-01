@@ -255,9 +255,7 @@ def test_insurer_tariff_versions_activate_only_within_their_own_insurer() -> Non
             f"/api/v1/insurance/insurers/{insurer_id}/tariff-versions/",
             {
                 "notes": "annual catalogue",
-                "items": [
-                    {"code": code, "description": "Dental service", "price_rial": price}
-                ],
+                "items": [{"code": code, "description": "Dental service", "price_rial": price}],
             },
             format="json",
         )
