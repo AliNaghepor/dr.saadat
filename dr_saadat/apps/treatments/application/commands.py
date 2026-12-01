@@ -612,7 +612,9 @@ def update_treatment_item(
             "insurer_name": referral.contract.insurer.name,
             "contract_id": str(referral.contract_id),
             "issue_date": referral.created_at.date().isoformat(),
-            "expiry_date": referral.contract.valid_to.isoformat() if referral.contract.valid_to else None,
+            "expiry_date": referral.contract.valid_to.isoformat()
+            if referral.contract.valid_to
+            else None,
             "franchise_percent": str(referral.franchise_percent),
             "total_cap_rial": referral.cap_amount_rial,
             "remaining_cap_before_rial": int(remaining),
