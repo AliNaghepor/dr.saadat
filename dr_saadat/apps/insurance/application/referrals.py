@@ -113,7 +113,7 @@ def referral_remaining_capacity(referral: InsuranceReferral) -> int:
     from dr_saadat.apps.treatments.models import TreatmentItem
 
     used = (
-        TreatmentItem.objects.filter(insurance_letter_id=referral.pk)
+        TreatmentItem.objects.filter(insurance_referral=referral)
         .exclude(status=TreatmentItem.Status.CANCELLED)
         .aggregate(total=Sum("insurance_share"))["total"]
         or 0
