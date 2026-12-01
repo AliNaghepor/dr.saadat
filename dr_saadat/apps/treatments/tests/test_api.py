@@ -1733,3 +1733,173 @@ def test_mode_d_requires_explicit_permission_to_create() -> None:
     )
     assert response.status_code == 403
     assert TreatmentItem.objects.filter(session_id=session["id"]).count() == 0
+
+
+def _mode_d_references(actor: Any, patient: Patient) -> tuple[InsuranceReferral, Tariff]:
+    count = Insurer.objects.count() + 1
+    insurer = Insurer.objects.create(
+        code=f"INS13-{count}",
+        name=f"INS-13 insurer {count}",
+        created_by=actor,
+        updated_by=actor,
+    )
+    referral = InsuranceReferral.objects.create(
+        patient_id=patient.pk,
+        insurer=insurer,
+        referral_number=f"INS13-REF-{count}",
+        cap_amount_rial=10_000,
+        franchise_percent=Decimal("20.00"),
+        created_by=actor,
+    )
+    category = TariffCategory.objects.create(
+        code=f"INS13-CAT-{count}",
+        name=f"INS-13 category {count}",
+        created_by=actor,
+        updated_by=actor,
+    )
+    tariff = Tariff.objects.create(
+        code=f"INS13-TAR-{count}",
+        name=f"INS-13 treatment {count}",
+        category=category,
+        created_by=actor,
+        updated_by=actor,
+    )
+    TariffVersion.objects.create(
+        tariff=tariff,
+        version_number=1,
+        price_rial=1000,
+        valid_from=date(2026, 1, 1),
+        created_by=actor,
+    )
+    return referral, tariff
+
+
+def _post_mode_d_item(
+    client: APIClient,
+    session_id: str,
+    doctor: Doctor,
+    referral: InsuranceReferral,
+    tariff: Tariff,
+) -> dict[str, Any]:
+    response = client.post(
+        f"/api/v1/treatments/sessions/{session_id}/items/",
+        {
+            "tariff_reference_id": str(tariff.pk),
+            "insurance_referral_id": str(referral.pk),
+            "insurance_only": True,
+            "doctor_id": str(doctor.pk),
+        },
+        format="json",
+    )
+    assert response.status_code == 201, response.data
+    return response.data
+
+
+@pytest.mark.django_db
+def test_mode_d_items_are_hidden_from_treatment_reads_without_read_permission() -> None:
+    admin, admin_client = _admin()
+    patient = _patient(admin)
+    doctor = _doctor(admin)
+    session = _create_session(admin_client, patient, session_date=date(2026, 12, 1))
+    referral, tariff = _mode_d_references(admin, patient)
+    protected_item = _post_mode_d_item(admin_client, session["id"], doctor, referral, tariff)
+    regular_item = _create_item(admin_client, session["id"], doctor)
+
+    reader = _limited_client(
+        "patients.read",
+        "treatments.read",
+        "treatments.update",
+    )
+    session_list = reader.get(f"/api/v1/treatments/sessions/?patient_id={patient.pk}")
+    session_detail = reader.get(f"/api/v1/treatments/sessions/{session['id']}/")
+    item_list = reader.get(f"/api/v1/treatments/sessions/{session['id']}/items/")
+    hidden_item_update = reader.patch(
+        f"/api/v1/treatments/items/{protected_item['id']}/",
+        {"note": "Attempt to access protected treatment"},
+        format="json",
+    )
+    session_update = reader.patch(
+        f"/api/v1/treatments/sessions/{session['id']}/",
+        {"note": "Reception-safe session update"},
+        format="json",
+    )
+
+    assert session_list.status_code == 200
+    assert session_detail.status_code == 200
+    assert item_list.status_code == 200
+    assert session_update.status_code == 200
+    assert [item["id"] for item in session_update.data["items"]] == [regular_item["id"]]
+    assert [item["id"] for item in session_list.data["results"][0]["items"]] == [regular_item["id"]]
+    assert [item["id"] for item in session_detail.data["items"]] == [regular_item["id"]]
+    assert [item["id"] for item in item_list.data] == [regular_item["id"]]
+    assert hidden_item_update.status_code == 404
+    assert TreatmentItem.objects.filter(pk=protected_item["id"], insurance_only=True).exists()
+
+
+@pytest.mark.django_db
+def test_insurance_only_item_history_requires_explicit_read_permission() -> None:
+    admin, admin_client = _admin()
+    patient = _patient(admin)
+    doctor = _doctor(admin)
+    session = _create_session(admin_client, patient, session_date=date(2026, 12, 1))
+    referral, tariff = _mode_d_references(admin, patient)
+    protected_item = _post_mode_d_item(admin_client, session["id"], doctor, referral, tariff)
+    regular_item = _create_item(admin_client, session["id"], doctor)
+    mode_b = admin_client.patch(
+        f"/api/v1/treatments/items/{protected_item['id']}/",
+        {"insurance_only": False, "confirm_referral_cap_overflow": True},
+        format="json",
+    )
+    assert mode_b.status_code == 200, mode_b.data
+
+    restricted_reader = _limited_client("patients.read", "treatments.history.read")
+    restricted_history = restricted_reader.get(
+        f"/api/v1/treatments/sessions/{session['id']}/history/"
+    )
+    authorized_reader = _limited_client(
+        "patients.read",
+        "treatments.read",
+        "treatments.history.read",
+        "treatments.insurance_only.read",
+    )
+    authorized_history = authorized_reader.get(
+        f"/api/v1/treatments/sessions/{session['id']}/history/"
+    )
+
+    assert restricted_history.status_code == 200
+    assert authorized_history.status_code == 200
+    assert [group["treatment_item_id"] for group in restricted_history.data["item_history"]] == [
+        regular_item["id"]
+    ]
+    assert {group["treatment_item_id"] for group in authorized_history.data["item_history"]} == {
+        regular_item["id"],
+        protected_item["id"],
+    }
+
+
+@pytest.mark.django_db
+def test_creating_insurance_only_treatment_also_requires_read_permission() -> None:
+    admin, admin_client = _admin()
+    patient = _patient(admin)
+    doctor = _doctor(admin)
+    session = _create_session(admin_client, patient, session_date=date(2026, 12, 1))
+    referral, tariff = _mode_d_references(admin, patient)
+    creator_without_read = _limited_client(
+        "patients.read",
+        "treatments.create",
+        "treatments.insurance_only.create",
+    )
+
+    response = creator_without_read.post(
+        f"/api/v1/treatments/sessions/{session['id']}/items/",
+        {
+            "tariff_reference_id": str(tariff.pk),
+            "insurance_referral_id": str(referral.pk),
+            "insurance_only": True,
+            "doctor_id": str(doctor.pk),
+        },
+        format="json",
+    )
+
+    assert response.status_code == 403
+    assert not TreatmentItem.objects.filter(session_id=session["id"], insurance_only=True).exists()
