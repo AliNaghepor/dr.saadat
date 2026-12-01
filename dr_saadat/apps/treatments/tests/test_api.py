@@ -736,9 +736,7 @@ def test_treatment_history_access_depends_on_permissions() -> None:
         "treatments.read",
         "treatments.history.read",
     )
-    visible_history = history_reader.get(
-        f"/api/v1/treatments/sessions/{session['id']}/history/"
-    )
+    visible_history = history_reader.get(f"/api/v1/treatments/sessions/{session['id']}/history/")
 
     assert visible_session.status_code == 200
     assert history_denied.status_code == 403

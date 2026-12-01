@@ -12,11 +12,5 @@ def patient_exists(patient_id: UUID) -> bool:
 
 def lock_patient(patient_id: UUID) -> bool:
     """Lock an existing patient row while an appointment is committed."""
-    return (
-        Patient.objects.select_for_update()
-        .filter(pk=patient_id)
-        .only("pk")
-        .first()
-        is not None
-    )
+    return Patient.objects.select_for_update().filter(pk=patient_id).only("pk").first() is not None
 

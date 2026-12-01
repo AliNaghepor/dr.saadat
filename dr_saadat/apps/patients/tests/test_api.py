@@ -529,9 +529,7 @@ def test_patient_archive_capability_and_include_archived_filter_do_not_exist() -
     client = _client_with_permissions("patients.read")
 
     archive_response = client.post(f"/api/v1/patients/{patient.pk}/archive/")
-    archived_filter_response = client.get(
-        "/api/v1/patients/", {"include_archived": "true"}
-    )
+    archived_filter_response = client.get("/api/v1/patients/", {"include_archived": "true"})
     patient_list = client.get("/api/v1/patients/")
 
     assert archive_response.status_code == 404

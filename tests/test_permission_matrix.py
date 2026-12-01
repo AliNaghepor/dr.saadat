@@ -76,8 +76,6 @@ def test_patient_archive_route_is_not_registered_even_for_administrators() -> No
     client = APIClient()
     client.force_authenticate(user=admin)
 
-    response = client.post(
-        "/api/v1/patients/00000000-0000-4000-8000-000000000001/archive/"
-    )
+    response = client.post("/api/v1/patients/00000000-0000-4000-8000-000000000001/archive/")
 
     assert response.status_code == 404

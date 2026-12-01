@@ -183,12 +183,7 @@ class PatientDetailView(APIView):
     def patch(self, request: Request, patient_id: UUID) -> Response:
         try:
             with transaction.atomic():
-                patient = (
-                    _patient_queryset()
-                    .select_for_update()
-                    .filter(pk=patient_id)
-                    .first()
-                )
+                patient = _patient_queryset().select_for_update().filter(pk=patient_id).first()
                 if patient is None:
                     raise Http404
                 previous_organization_id = patient.organization_id
@@ -276,12 +271,7 @@ class PatientMedicalView(APIView):
     @extend_schema(operation_id="patients_medical_update", request=PatientMedicalUpdateSerializer)
     @transaction.atomic
     def put(self, request: Request, patient_id: UUID) -> Response:
-        patient = (
-            _patient_queryset()
-            .select_for_update()
-            .filter(pk=patient_id)
-            .first()
-        )
+        patient = _patient_queryset().select_for_update().filter(pk=patient_id).first()
         if patient is None:
             raise Http404
         serializer = PatientMedicalUpdateSerializer(data=request.data)
