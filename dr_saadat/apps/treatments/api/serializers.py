@@ -98,12 +98,20 @@ class TreatmentItemCreateSerializer(StrictSerializer):
             )
         if tariff_reference_id is None:
             net_price = price - discount
-            patient_share = attrs.get("patient_share", net_price - insurance_share)
-            attrs["patient_share"] = patient_share
-            if patient_share < 0 or insurance_share + patient_share != net_price:
-                raise serializers.ValidationError(
-                    "Insurance and patient shares must equal the net treatment price."
-                )
+            if referral_id is not None:
+                if "insurance_share" in attrs or "patient_share" in attrs:
+                    raise serializers.ValidationError(
+                        "Referral-backed shares are calculated by the server."
+                    )
+                attrs["insurance_share"] = Decimal("0")
+                attrs["patient_share"] = net_price
+            else:
+                patient_share = attrs.get("patient_share", net_price - insurance_share)
+                attrs["patient_share"] = patient_share
+                if patient_share < 0 or insurance_share + patient_share != net_price:
+                    raise serializers.ValidationError(
+                        "Insurance and patient shares must equal the net treatment price."
+                    )
         if attrs.get("insurance_alternative_mapping_id") and not tariff_reference_id:
             raise serializers.ValidationError(
                 {"insurance_alternative_mapping_id": "An insurance mapping requires a tariff."}
