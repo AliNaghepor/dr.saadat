@@ -27,7 +27,6 @@ from dr_saadat.apps.insurance.application.referrals import (
     ReferralReferenceUnavailable,
     ReferralStateConflict,
     create_referral,
-    referral_remaining_capacity,
     set_referral_sent,
 )
 from dr_saadat.apps.insurance.models import InsuranceReferral
