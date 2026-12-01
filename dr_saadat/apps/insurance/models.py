@@ -2,8 +2,8 @@
 
 import uuid
 from datetime import date
-from typing import Any
 from decimal import Decimal
+from typing import Any
 
 from django.conf import settings
 from django.db import models
@@ -359,7 +359,6 @@ class TariffInsuranceServiceMapping(models.Model):
         return f"{self.tariff.code} → {self.insurance_service.code}"
 
 
-
 class InsuranceTariffVersion(models.Model):
     """A complete, immutable tariff catalogue version owned by one insurer."""
 
@@ -393,7 +392,7 @@ class InsuranceTariffVersion(models.Model):
             ),
             models.CheckConstraint(
                 condition=Q(version_number__gte=1),
-                name="ins_tariff_ver_num_positive",
+                name="ins_insurer_tariff_ver_positive",
             ),
         ]
         indexes = [
@@ -517,16 +516,18 @@ class InsuranceReferral(models.Model):
             models.Index(fields=("expires_at", "sent_at"), name="ins_ref_expiry_sent_idx"),
         ]
 
-    def save(self, *args: Any, **kwargs: Any) -> None:
-        if self.insurer_id is None and self.contract_id is not None:
-            self.insurer_id = self.contract.insurer_id
-        if self.expires_at is None and self.contract_id is not None:
-            self.expires_at = self.contract.valid_to
-        super().save(*args, **kwargs)
-
     def __str__(self) -> str:
         insurer_code = self.insurer.code if self.insurer_id else "unknown"
         return f"{insurer_code}/{self.referral_number}"
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        contract = self.contract if self.contract_id is not None else None
+        if contract is not None:
+            if self.insurer_id is None:
+                self.insurer_id = contract.insurer_id
+            if self.expires_at is None:
+                self.expires_at = contract.valid_to
+        super().save(*args, **kwargs)
 
     @property
     def expiry_date(self) -> date | None:
