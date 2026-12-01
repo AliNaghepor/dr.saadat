@@ -1,5 +1,6 @@
 """Permission-checked API for insurers and dated insurance contracts."""
 
+from collections.abc import Sequence
 from typing import Any
 from uuid import UUID
 
@@ -98,7 +99,7 @@ class InsurerListCreateView(APIView):
     serializer_class = InsurerReadSerializer
     required_permission = ""
 
-    def get_permissions(self) -> list[BasePermission]:
+    def get_permissions(self) -> Sequence[BasePermission]:
         self.required_permission = (
             "insurance.insurers.create"
             if self.request.method == "POST"
@@ -152,7 +153,7 @@ class InsurerDetailView(APIView):
     serializer_class = InsurerReadSerializer
     required_permission = ""
 
-    def get_permissions(self) -> list[BasePermission]:
+    def get_permissions(self) -> Sequence[BasePermission]:
         self.required_permission = (
             "insurance.insurers.update"
             if self.request.method == "PATCH"
@@ -204,7 +205,7 @@ class InsuranceContractListCreateView(APIView):
     serializer_class = InsuranceContractReadSerializer
     required_permission = ""
 
-    def get_permissions(self) -> list[BasePermission]:
+    def get_permissions(self) -> Sequence[BasePermission]:
         self.required_permission = (
             "insurance.contracts.create"
             if self.request.method == "POST"
@@ -284,7 +285,7 @@ class InsuranceContractDetailView(APIView):
     serializer_class = InsuranceContractReadSerializer
     required_permission = ""
 
-    def get_permissions(self) -> list[BasePermission]:
+    def get_permissions(self) -> Sequence[BasePermission]:
         self.required_permission = (
             "insurance.contracts.update"
             if self.request.method == "PATCH"
