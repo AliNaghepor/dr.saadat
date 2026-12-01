@@ -50,10 +50,23 @@ class InsuranceReferralReadSerializer(serializers.ModelSerializer):
     class Meta:
         model = InsuranceReferral
         fields = (
-            "id", "patient_id", "contract_id", "insurer_id", "insurer_name",
-            "referral_number", "policy_number", "cap_amount_rial", "franchise_percent",
-            "created_at", "expiry_date", "is_sent", "sent_at", "used_cap_rial",
-            "remaining_cap_rial", "alerts", "notes",
+            "id",
+            "patient_id",
+            "contract_id",
+            "insurer_id",
+            "insurer_name",
+            "referral_number",
+            "policy_number",
+            "cap_amount_rial",
+            "franchise_percent",
+            "created_at",
+            "expiry_date",
+            "is_sent",
+            "sent_at",
+            "used_cap_rial",
+            "remaining_cap_rial",
+            "alerts",
+            "notes",
         )
 
     def get_is_sent(self, obj: InsuranceReferral) -> bool:
