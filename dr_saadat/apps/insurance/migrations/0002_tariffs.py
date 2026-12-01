@@ -8,7 +8,6 @@ from django.db import migrations, models
 from django.db.models import F, Q
 from django.db.models.functions import Lower
 
-
 PERMISSIONS = (
     ("insurance.tariff_categories.read", "Can read tariff categories"),
     ("insurance.tariff_categories.create", "Can create tariff categories"),
