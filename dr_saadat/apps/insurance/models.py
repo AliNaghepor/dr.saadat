@@ -414,6 +414,9 @@ class InsuranceReferral(models.Model):
             models.Index(fields=("contract", "sent_at"), name="ins_ref_contract_sent_idx"),
         ]
 
+    def __str__(self) -> str:
+        return f"{self.contract.insurer.code}/{self.referral_number}"
+
     @property
     def insurer_id(self) -> uuid.UUID:
         return self.contract.insurer_id
@@ -440,8 +443,6 @@ class InsuranceReferral(models.Model):
                 result.append("contract_ends_within_10_days")
         return result
 
-    def __str__(self) -> str:
-        return f"{self.contract.insurer.code}/{self.referral_number}"
 
 
 class InsuranceReferralStatusHistory(models.Model):
@@ -463,3 +464,6 @@ class InsuranceReferralStatusHistory(models.Model):
         indexes = [
             models.Index(fields=("referral", "changed_at"), name="ins_ref_hist_time_idx"),
         ]
+
+    def __str__(self) -> str:
+        return f"{self.referral_id}: {self.action}"
