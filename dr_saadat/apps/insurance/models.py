@@ -284,8 +284,8 @@ class InsuranceService(models.Model):
         ordering = ("title", "code", "pk")
         constraints = [
             models.UniqueConstraint(
+                F("insurer_id"),
                 Lower("code"),
-                fields=("insurer",),
                 name="ins_service_insurer_code_ci_uniq",
             ),
         ]
