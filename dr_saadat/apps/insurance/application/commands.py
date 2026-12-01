@@ -1,6 +1,7 @@
 """Transactional commands for insurer and contract administration."""
 
 from datetime import date
+from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
