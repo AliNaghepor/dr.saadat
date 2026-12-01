@@ -4,6 +4,7 @@ from collections.abc import Sequence
 from typing import Any
 from uuid import UUID
 
+from django.db import models
 from django.http import Http404
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
