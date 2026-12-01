@@ -117,7 +117,7 @@ def set_referral_sent(
 ) -> InsuranceReferral | None:
     referral = (
         InsuranceReferral.objects.select_for_update()
-        .select_related("insurer", "contract__insurer")
+        .select_related("insurer")
         .filter(pk=referral_id)
         .first()
     )

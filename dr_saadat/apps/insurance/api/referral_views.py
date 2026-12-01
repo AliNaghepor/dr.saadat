@@ -91,7 +91,7 @@ class InsuranceReferralListCreateView(APIView):
             raise ValidationError(str(exc)) from exc
         except IntegrityError as exc:
             raise Conflict(
-                "This referral number already exists for the selected contract."
+                "This referral number already exists for the selected insurer."
             ) from exc
         snapshot = InsuranceReferralReadSerializer(referral).data
         record_event(

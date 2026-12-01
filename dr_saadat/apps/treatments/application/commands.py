@@ -341,7 +341,7 @@ def create_treatment_item(
     if referral_id is not None:
         referral = (
             InsuranceReferral.objects.select_for_update()
-            .select_related("insurer", "contract__insurer")
+            .select_related("insurer")
             .filter(pk=referral_id, patient_id=session.patient_id)
             .first()
         )
@@ -739,7 +739,7 @@ def update_treatment_item(
     if snapshot.insurance_referral_id is not None:
         referral = (
             InsuranceReferral.objects.select_for_update()
-            .select_related("insurer", "contract__insurer")
+            .select_related("insurer")
             .get(pk=snapshot.insurance_referral_id)
         )
         if referral.is_sent:
