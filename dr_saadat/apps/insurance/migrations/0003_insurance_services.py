@@ -7,7 +7,6 @@ from django.conf import settings
 from django.db import migrations, models
 from django.db.models.functions import Lower
 
-
 PERMISSIONS = (
     ("insurance.services.read", "Can read insurer service catalog"),
     ("insurance.services.create", "Can create insurer services"),
