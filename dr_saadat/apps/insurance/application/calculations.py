@@ -1,6 +1,7 @@
 """Exact Rial arithmetic primitives for insurance calculations."""
 
 from decimal import ROUND_CEILING, Decimal
+
 type RialInput = Decimal | int
 
 
