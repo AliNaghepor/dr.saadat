@@ -1,7 +1,6 @@
 """Add protected tariff and insurance mapping references to treatment items."""
 
 import django.db.models.deletion
-
 from django.db import migrations, models
 
 
