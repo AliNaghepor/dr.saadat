@@ -997,6 +997,7 @@ def test_insurance_referral_capacity_is_safe_under_concurrent_treatment_creation
                     "treatment_price_snapshot": "1000.00",
                     "doctor_id": str(doctor.pk),
                     "insurance_referral_id": str(referral.pk),
+                    "confirm_referral_cap_overflow": True,
                 },
                 format="json",
             )
@@ -1019,6 +1020,303 @@ def test_insurance_referral_capacity_is_safe_under_concurrent_treatment_creation
     assert refreshed.data["used_cap_rial"] == 800
     assert refreshed.data["remaining_cap_rial"] == 0
     assert TreatmentItem.objects.filter(insurance_referral=referral).count() == 2
+
+
+@pytest.mark.django_db
+def test_mode_b_same_service_uses_server_tariff_franchise_and_confirmed_referral_cap() -> None:
+    actor, client = _admin()
+    patient = _patient(actor)
+    doctor = _doctor(actor)
+    session_date = date(2026, 12, 1)
+    session = _create_session(client, patient, session_date=session_date)
+    insurer = Insurer.objects.create(
+        code="INS10-SAME",
+        name="INS-10 Same-service insurer",
+        created_by=actor,
+        updated_by=actor,
+    )
+    contract = InsuranceContract.objects.create(
+        insurer=insurer,
+        contract_number="INS10-CONTRACT",
+        name="INS-10 active contract",
+        valid_from=date(2026, 1, 1),
+        valid_to=date(2027, 12, 31),
+        status=InsuranceContract.Status.ACTIVE,
+        created_by=actor,
+        updated_by=actor,
+    )
+    referral = InsuranceReferral.objects.create(
+        patient_id=patient.pk,
+        contract=contract,
+        referral_number="INS10-REF",
+        cap_amount_rial=700,
+        franchise_percent=Decimal("20.00"),
+        created_by=actor,
+    )
+    category = TariffCategory.objects.create(
+        code="INS10-CAT",
+        name="INS-10 category",
+        created_by=actor,
+        updated_by=actor,
+    )
+    tariff = Tariff.objects.create(
+        code="INS10-TAR",
+        name="Same performed and insured service",
+        category=category,
+        created_by=actor,
+        updated_by=actor,
+    )
+    version = TariffVersion.objects.create(
+        tariff=tariff,
+        version_number=1,
+        price_rial=1000,
+        valid_from=date(2026, 1, 1),
+        created_by=actor,
+    )
+    payload = {
+        "tariff_reference_id": str(tariff.pk),
+        "insurance_referral_id": str(referral.pk),
+        "discount_amount": "50.00",
+        "discount_reason": "Approved patient discount",
+        "doctor_id": str(doctor.pk),
+    }
+
+    unconfirmed = client.post(
+        f"/api/v1/treatments/sessions/{session['id']}/items/",
+        payload,
+        format="json",
+    )
+    confirmed = client.post(
+        f"/api/v1/treatments/sessions/{session['id']}/items/",
+        {**payload, "confirm_referral_cap_overflow": True},
+        format="json",
+    )
+
+    assert unconfirmed.status_code == 400
+    assert TreatmentItem.objects.filter(session_id=session["id"]).count() == 0
+    assert confirmed.status_code == 201, confirmed.data
+    assert confirmed.data["treatment_name_snapshot"] == tariff.name
+    assert confirmed.data["treatment_code_snapshot"] == tariff.code
+    assert confirmed.data["treatment_price_snapshot"] == "1000.00"
+    assert confirmed.data["tariff_snapshot"]["version"]["id"] == str(version.pk)
+    assert confirmed.data["insurance_referral_id"] == str(referral.pk)
+    assert confirmed.data["insurance_alternative_mapping_id"] is None
+    assert confirmed.data["insurance_alternative_snapshot"] == {}
+    assert confirmed.data["insurance_share"] == "700.00"
+    assert confirmed.data["patient_share"] == "250.00"
+    assert confirmed.data["insurance_letter_snapshot"]["franchise_amount_rial"] == 200
+    assert confirmed.data["insurance_letter_snapshot"]["insurance_share_before_cap_rial"] == 800
+    assert confirmed.data["insurance_letter_snapshot"]["cap_overage_rial"] == 100
+    assert confirmed.data["insurance_letter_snapshot"]["patient_share_rial"] == 250
+
+
+@pytest.mark.django_db
+def test_mode_b_rejects_replacement_mapping_and_client_share_overrides() -> None:
+    actor, client = _admin()
+    patient = _patient(actor)
+    doctor = _doctor(actor)
+    session = _create_session(client, patient, session_date=date(2026, 12, 1))
+    insurer = Insurer.objects.create(
+        code="INS10-MAP",
+        name="INS-10 Mapping insurer",
+        created_by=actor,
+        updated_by=actor,
+    )
+    contract = InsuranceContract.objects.create(
+        insurer=insurer,
+        contract_number="INS10-MAP-CONTRACT",
+        name="INS-10 mapping contract",
+        valid_from=date(2026, 1, 1),
+        valid_to=date(2027, 12, 31),
+        status=InsuranceContract.Status.ACTIVE,
+        created_by=actor,
+        updated_by=actor,
+    )
+    referral = InsuranceReferral.objects.create(
+        patient_id=patient.pk,
+        contract=contract,
+        referral_number="INS10-MAP-REF",
+        cap_amount_rial=5000,
+        franchise_percent=Decimal("10.00"),
+        created_by=actor,
+    )
+    category = TariffCategory.objects.create(
+        code="INS10-MAP-CAT",
+        name="INS-10 mapping category",
+        created_by=actor,
+        updated_by=actor,
+    )
+    tariff = Tariff.objects.create(
+        code="INS10-MAP-TAR",
+        name="Performed service",
+        category=category,
+        created_by=actor,
+        updated_by=actor,
+    )
+    TariffVersion.objects.create(
+        tariff=tariff,
+        version_number=1,
+        price_rial=1000,
+        valid_from=date(2026, 1, 1),
+        created_by=actor,
+    )
+    service = InsuranceService.objects.create(
+        insurer=insurer,
+        code="INS10-REPLACEMENT",
+        title="Different insurer-facing service",
+        created_by=actor,
+        updated_by=actor,
+    )
+    mapping = TariffInsuranceServiceMapping.objects.create(
+        tariff=tariff,
+        insurance_service=service,
+        created_by=actor,
+        updated_by=actor,
+    )
+
+    mapped = client.post(
+        f"/api/v1/treatments/sessions/{session['id']}/items/",
+        {
+            "tariff_reference_id": str(tariff.pk),
+            "insurance_referral_id": str(referral.pk),
+            "insurance_alternative_mapping_id": str(mapping.pk),
+            "doctor_id": str(doctor.pk),
+        },
+        format="json",
+    )
+    plain = client.post(
+        f"/api/v1/treatments/sessions/{session['id']}/items/",
+        {
+            "tariff_reference_id": str(tariff.pk),
+            "insurance_referral_id": str(referral.pk),
+            "insurance_share": "900.00",
+            "patient_share": "100.00",
+            "doctor_id": str(doctor.pk),
+        },
+        format="json",
+    )
+
+    assert mapped.status_code == 400
+    assert plain.status_code == 400
+    assert TreatmentItem.objects.filter(session_id=session["id"]).count() == 0
+
+
+@pytest.mark.django_db
+def test_mode_b_requires_contract_valid_on_treatment_date() -> None:
+    actor, client = _admin()
+    patient = _patient(actor)
+    doctor = _doctor(actor)
+    session_date = date(2026, 12, 1)
+    session = _create_session(client, patient, session_date=session_date)
+    insurer = Insurer.objects.create(
+        code="INS10-EXP",
+        name="INS-10 Expired insurer",
+        created_by=actor,
+        updated_by=actor,
+    )
+    contract = InsuranceContract.objects.create(
+        insurer=insurer,
+        contract_number="INS10-EXP-CONTRACT",
+        name="Expired INS-10 contract",
+        valid_from=date(2026, 1, 1),
+        valid_to=date(2026, 11, 30),
+        status=InsuranceContract.Status.ACTIVE,
+        created_by=actor,
+        updated_by=actor,
+    )
+    referral = InsuranceReferral.objects.create(
+        patient_id=patient.pk,
+        contract=contract,
+        referral_number="INS10-EXP-REF",
+        cap_amount_rial=5000,
+        franchise_percent=Decimal("10.00"),
+        created_by=actor,
+    )
+
+    response = client.post(
+        f"/api/v1/treatments/sessions/{session['id']}/items/",
+        {
+            "treatment_name_snapshot": "Expired contract treatment",
+            "treatment_price_snapshot": "1000.00",
+            "insurance_referral_id": str(referral.pk),
+            "doctor_id": str(doctor.pk),
+        },
+        format="json",
+    )
+
+    assert response.status_code == 400
+    assert TreatmentItem.objects.filter(session_id=session["id"]).count() == 0
+
+
+@pytest.mark.django_db
+def test_mode_b_update_requires_confirmation_when_discount_recalculation_overflows_cap() -> None:
+    actor, client = _admin()
+    patient = _patient(actor)
+    doctor = _doctor(actor)
+    session = _create_session(client, patient, session_date=date(2026, 12, 1))
+    insurer = Insurer.objects.create(
+        code="INS10-UPD",
+        name="INS-10 Update insurer",
+        created_by=actor,
+        updated_by=actor,
+    )
+    contract = InsuranceContract.objects.create(
+        insurer=insurer,
+        contract_number="INS10-UPD-CONTRACT",
+        name="INS-10 update contract",
+        valid_from=date(2026, 1, 1),
+        valid_to=date(2027, 12, 31),
+        status=InsuranceContract.Status.ACTIVE,
+        created_by=actor,
+        updated_by=actor,
+    )
+    referral = InsuranceReferral.objects.create(
+        patient_id=patient.pk,
+        contract=contract,
+        referral_number="INS10-UPD-REF",
+        cap_amount_rial=1500,
+        franchise_percent=Decimal("20.00"),
+        created_by=actor,
+    )
+    first = _create_item(
+        client,
+        session["id"],
+        doctor,
+        price="1000.00",
+        extra={"insurance_referral_id": str(referral.pk)},
+    )
+    second = _create_item(
+        client,
+        session["id"],
+        doctor,
+        price="1000.00",
+        extra={
+            "insurance_referral_id": str(referral.pk),
+            "confirm_referral_cap_overflow": True,
+        },
+    )
+
+    rejected = client.patch(
+        f"/api/v1/treatments/items/{second['id']}/",
+        {"discount_amount": "50.00", "discount_reason": "Approved discount"},
+        format="json",
+    )
+    confirmed = client.patch(
+        f"/api/v1/treatments/items/{second['id']}/",
+        {
+            "discount_amount": "50.00",
+            "discount_reason": "Approved discount",
+            "confirm_referral_cap_overflow": True,
+        },
+        format="json",
+    )
+
+    assert first["insurance_share"] == "800.00"
+    assert second["insurance_share"] == "700.00"
+    assert rejected.status_code == 400
+    assert confirmed.status_code == 200, confirmed.data
+    assert confirmed.data["insurance_share"] == "700.00"
+    assert confirmed.data["patient_share"] == "250.00"
 
 
 @pytest.mark.django_db
