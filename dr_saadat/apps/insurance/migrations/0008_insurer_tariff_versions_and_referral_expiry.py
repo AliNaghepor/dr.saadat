@@ -109,6 +109,10 @@ class Migration(migrations.Migration):
             model_name="insurancereferral",
             constraint=models.UniqueConstraint(fields=("insurer", "referral_number"), name="ins_ref_insurer_number_uniq"),
         ),
+        migrations.RemoveIndex(
+            model_name="insurancereferral",
+            name="ins_ref_contract_sent_idx",
+        ),
         migrations.AddIndex(
             model_name="insurancereferral",
             index=models.Index(fields=["insurer", "sent_at"], name="ins_ref_insurer_sent_idx"),

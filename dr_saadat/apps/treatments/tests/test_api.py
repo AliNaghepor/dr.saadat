@@ -1691,3 +1691,14 @@ def test_mode_c_uses_insurer_tariff_item_and_preserves_its_snapshot() -> None:
     assert persisted.insurance_alternative_tariff_item_id == first_item_id
     assert persisted.insurance_alternative_tariff_snapshot["price_rial"] == 1000
     assert InsuranceTariffItem.objects.get(pk=first_item_id).price_rial == 1000
+
+    updated = client.patch(
+        f"/api/v1/treatments/items/{response.data['id']}/",
+        {"discount_amount": "100.00", "discount_reason": "Approved patient discount"},
+        format="json",
+    )
+    assert updated.status_code == 200, updated.data
+    assert updated.data["treatment_price_snapshot"] == "1500.00"
+    assert updated.data["insurance_alternative_tariff_item_id"] == first_item_id
+    assert updated.data["insurance_share"] == "800.00"
+    assert updated.data["patient_share"] == "600.00"
