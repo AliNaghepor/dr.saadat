@@ -298,3 +298,55 @@ class InsuranceService(models.Model):
 
     def __str__(self) -> str:
         return f"{self.insurer.code}/{self.code} — {self.title}"
+
+
+class TariffInsuranceServiceMapping(models.Model):
+    """Connect a clinic tariff to an insurer-owned service code."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    tariff = models.ForeignKey(
+        Tariff,
+        on_delete=models.PROTECT,
+        related_name="insurance_service_mappings",
+    )
+    insurance_service = models.ForeignKey(
+        InsuranceService,
+        on_delete=models.PROTECT,
+        related_name="tariff_mappings",
+    )
+    is_active = models.BooleanField(default=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="created_tariff_insurance_mappings",
+    )
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="updated_tariff_insurance_mappings",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("tariff__code", "insurance_service__insurer__code", "insurance_service__code")
+        constraints = [
+            models.UniqueConstraint(
+                fields=("tariff", "insurance_service"),
+                condition=Q(is_active=True),
+                name="ins_tariff_service_active_uniq",
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=("tariff", "is_active"),
+                name="ins_tariff_map_tariff_idx",
+            ),
+            models.Index(
+                fields=("insurance_service", "is_active"),
+                name="ins_tariff_map_service_idx",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.tariff.code} → {self.insurance_service.code}"
