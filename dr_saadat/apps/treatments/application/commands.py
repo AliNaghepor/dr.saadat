@@ -7,6 +7,7 @@ from typing import Any
 from uuid import UUID
 
 from django.db import IntegrityError, transaction
+from django.db.models import Sum
 
 from dr_saadat.apps.appointments.application.references import appointment_matches_patient
 from dr_saadat.apps.identity.application.references import lock_active_staff_user
@@ -436,9 +437,12 @@ def create_treatment_item(
         net_amount = round_rial_up(price - discount)
         franchise_amount = calculate_franchise_amount(net_amount, referral.franchise_percent)
         theoretical_insurance_share = net_amount - franchise_amount
-        used = TreatmentItem.objects.filter(insurance_referral=referral).exclude(
-            status=TreatmentItem.Status.CANCELLED
-        ).aggregate(total=__import__("django.db.models", fromlist=["Sum"]).Sum("insurance_share"))["total"] or Decimal("0")
+        used = (
+            TreatmentItem.objects.filter(insurance_referral=referral)
+            .exclude(status=TreatmentItem.Status.CANCELLED)
+            .aggregate(total=Sum("insurance_share"))["total"]
+            or Decimal("0")
+        )
         remaining = max(Decimal(referral.cap_amount_rial) - used, Decimal("0"))
         insurance_share = min(theoretical_insurance_share, remaining)
         values["insurance_share"] = insurance_share
@@ -504,6 +508,7 @@ def update_treatment_item(
             "doctor_id",
             "assistant_user_id",
             "updated_at",
+            "insurance_referral_id",
         )
         .first()
     )
@@ -535,6 +540,15 @@ def update_treatment_item(
     }:
         raise TreatmentStateConflict("Items in a closed treatment session cannot be edited.")
 
+    referral = None
+    if snapshot.insurance_referral_id is not None:
+        referral = (
+            InsuranceReferral.objects.select_for_update()
+            .select_related("contract__insurer")
+            .get(pk=snapshot.insurance_referral_id)
+        )
+        if referral.is_sent:
+            raise TreatmentStateConflict("A submitted insurance referral cannot be edited.")
     item = TreatmentItem.objects.select_for_update().get(pk=item_id)
     if item.updated_at != snapshot.updated_at:
         raise TreatmentStateConflict("The treatment item changed concurrently. Reload and retry.")
@@ -548,6 +562,25 @@ def update_treatment_item(
         raise TreatmentStateConflict("This treatment item status transition is not allowed.")
 
     before = _item_snapshot(item)
+    if referral is not None:
+        discount = values.get("discount_amount", item.discount_amount)
+        price = item.treatment_price_snapshot
+        if price != price.to_integral_value() or discount != discount.to_integral_value():
+            raise TreatmentReferenceUnavailable("Referral-backed treatment amounts must be whole Rial values.")
+        net_amount = round_rial_up(price - discount)
+        franchise_amount = calculate_franchise_amount(net_amount, referral.franchise_percent)
+        theoretical_insurance_share = net_amount - franchise_amount
+        used = (
+            TreatmentItem.objects.filter(insurance_referral=referral)
+            .exclude(status=TreatmentItem.Status.CANCELLED)
+            .exclude(pk=item.pk)
+            .aggregate(total=Sum("insurance_share"))["total"]
+            or Decimal("0")
+        )
+        remaining = max(Decimal(referral.cap_amount_rial) - used, Decimal("0"))
+        insurance_share = min(theoretical_insurance_share, remaining)
+        values["insurance_share"] = insurance_share
+        values["patient_share"] = net_amount - insurance_share
     for field, value in values.items():
         setattr(item, field, value)
     item.updated_by = actor
