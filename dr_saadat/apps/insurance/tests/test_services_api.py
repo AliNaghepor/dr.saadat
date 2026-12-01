@@ -1,5 +1,7 @@
 """Insurance service catalog API regression tests."""
 
+from typing import Any
+
 import pytest
 from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
