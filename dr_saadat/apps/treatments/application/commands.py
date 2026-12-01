@@ -507,11 +507,15 @@ def create_treatment_item(
         cap_limited_share = min(claimable_before_cap, remaining)
         insurance_share = cap_limited_share
         patient_gross_share = gross_amount - insurance_share
-        if insurance_only and discount != 0:
+        if insurance_only and (
+            discount != 0 or values.get("discount_reason", "").strip()
+        ):
             raise TreatmentReferenceUnavailable(
                 "Insurance-only treatment cannot include a patient discount."
             )
-        if insurance_only and discount != 0:
+        if insurance_only and (
+            discount != 0 or values.get("discount_reason", item.discount_reason).strip()
+        ):
             raise TreatmentReferenceUnavailable(
                 "Insurance-only treatment cannot include a patient discount."
             )
