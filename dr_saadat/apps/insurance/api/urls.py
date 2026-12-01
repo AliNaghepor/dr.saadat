@@ -1,10 +1,5 @@
 from django.urls import path
 
-from dr_saadat.apps.insurance.api.tariff_version_views import (
-    InsuranceTariffVersionDetailView,
-    InsuranceTariffVersionListCreateView,
-)
-
 from dr_saadat.apps.insurance.api.contract_service_tariff_views import (
     ContractServiceTariffDetailView,
     ContractServiceTariffListCreateView,
@@ -21,6 +16,10 @@ from dr_saadat.apps.insurance.api.referral_views import (
 from dr_saadat.apps.insurance.api.service_views import (
     InsuranceServiceDetailView,
     InsuranceServiceListCreateView,
+)
+from dr_saadat.apps.insurance.api.tariff_version_views import (
+    InsuranceTariffVersionDetailView,
+    InsuranceTariffVersionListCreateView,
 )
 from dr_saadat.apps.insurance.api.views import (
     InsuranceContractActivateView,
