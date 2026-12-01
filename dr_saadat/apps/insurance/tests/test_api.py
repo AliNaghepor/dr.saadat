@@ -546,7 +546,9 @@ def test_tariff_category_cannot_change_after_price_versions_exist() -> None:
 
 
 @pytest.mark.django_db
-def test_contract_franchise_percentage_is_configurable_audited_and_immutable_after_activation() -> None:
+def test_contract_franchise_percentage_is_configurable_audited_and_immutable_after_activation() -> (
+    None
+):
     client = _client_with_permissions(
         "insurance.insurers.create",
         "insurance.contracts.create",
