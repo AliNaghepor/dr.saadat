@@ -10,7 +10,6 @@ from django.utils import timezone
 from dr_saadat.apps.insurance.models import (
     InsuranceContractServiceTariffVersion,
     InsuranceReferral,
-    InsuranceTariffItem,
     Tariff,
     TariffInsuranceServiceMapping,
 )
@@ -222,13 +221,6 @@ class TreatmentItem(models.Model):
         related_name="treatment_items",
     )
     insurance_alternative_tariff_snapshot = models.JSONField(default=dict, blank=True)
-    insurance_alternative_tariff_item = models.ForeignKey(
-        InsuranceTariffItem,
-        null=True,
-        blank=True,
-        on_delete=models.PROTECT,
-        related_name="treatment_items",
-    )
     insurance_letter_id = models.UUIDField(null=True, blank=True, db_index=True)
     insurance_referral = models.ForeignKey(
         InsuranceReferral,

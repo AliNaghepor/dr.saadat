@@ -1,5 +1,10 @@
 from django.urls import path
 
+from dr_saadat.apps.insurance.api.tariff_version_views import (
+    InsuranceTariffVersionDetailView,
+    InsuranceTariffVersionListCreateView,
+)
+
 from dr_saadat.apps.insurance.api.contract_service_tariff_views import (
     ContractServiceTariffDetailView,
     ContractServiceTariffListCreateView,
@@ -32,6 +37,16 @@ from dr_saadat.apps.insurance.api.views import (
 )
 
 urlpatterns = [
+    path(
+        "insurers/<uuid:insurer_id>/tariff-versions/",
+        InsuranceTariffVersionListCreateView.as_view(),
+        name="insurance-insurer-tariff-version-list-create",
+    ),
+    path(
+        "insurers/<uuid:insurer_id>/tariff-versions/<uuid:version_id>/",
+        InsuranceTariffVersionDetailView.as_view(),
+        name="insurance-insurer-tariff-version-detail",
+    ),
     path(
         "contracts/<uuid:contract_id>/service-tariffs/",
         ContractServiceTariffListCreateView.as_view(),

@@ -518,8 +518,6 @@ class InsuranceReferral(models.Model):
         Insurer,
         on_delete=models.PROTECT,
         related_name="referrals",
-        null=True,
-        blank=True,
     )
     contract = models.ForeignKey(
         InsuranceContract,

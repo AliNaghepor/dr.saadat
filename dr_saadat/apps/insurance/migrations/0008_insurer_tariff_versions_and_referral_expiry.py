@@ -92,9 +92,22 @@ class Migration(migrations.Migration):
             field=models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.PROTECT, related_name="referrals", to="insurance.insurancecontract"),
         ),
         migrations.RunPython(backfill_referral_insurer, migrations.RunPython.noop),
+        migrations.AlterField(
+            model_name="insurancereferral",
+            name="insurer",
+            field=models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name="referrals", to="insurance.insurer"),
+        ),
+        migrations.RemoveConstraint(
+            model_name="insurancereferral",
+            name="ins_ref_contract_number_uniq",
+        ),
         migrations.AddConstraint(
             model_name="insurancereferral",
-            constraint=models.UniqueConstraint(condition=Q(insurer__isnull=False), fields=("insurer", "referral_number"), name="ins_ref_insurer_number_uniq"),
+            constraint=models.UniqueConstraint(condition=Q(contract__isnull=False), fields=("contract", "referral_number"), name="ins_ref_contract_number_uniq"),
+        ),
+        migrations.AddConstraint(
+            model_name="insurancereferral",
+            constraint=models.UniqueConstraint(fields=("insurer", "referral_number"), name="ins_ref_insurer_number_uniq"),
         ),
         migrations.AddIndex(
             model_name="insurancereferral",
