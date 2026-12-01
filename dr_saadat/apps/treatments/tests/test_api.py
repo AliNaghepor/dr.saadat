@@ -162,7 +162,6 @@ def _appointment(actor: Any, patient: Patient, doctor: Doctor) -> Appointment:
         updated_by=actor,
     )
 
-
 @pytest.mark.django_db
 def test_fdi_catalog_and_palmer_preference_are_complete_and_user_specific() -> None:
     admin, client = _admin()
@@ -251,7 +250,6 @@ def test_tooth_surface_must_match_anatomical_location(fdi_code: str, surface: st
     assert response.status_code == 400
     assert TreatmentItem.objects.filter(session_id=session["id"]).count() == 0
 
-
 @pytest.mark.django_db
 def test_session_can_hold_multiple_treatment_items_and_multiple_tooth_surfaces() -> None:
     admin, client = _admin()
@@ -300,7 +298,6 @@ def test_session_can_hold_multiple_treatment_items_and_multiple_tooth_surfaces()
         "treatments.item.created",
     }
 
-
 @pytest.mark.django_db
 def test_invalid_fdi_codes_surfaces_and_duplicate_teeth_are_rejected() -> None:
     admin, client = _admin()
@@ -348,7 +345,6 @@ def test_invalid_fdi_codes_surfaces_and_duplicate_teeth_are_rejected() -> None:
     assert duplicate_tooth.status_code == 400
     assert TreatmentItem.objects.filter(session_id=session["id"]).count() == 0
 
-
 @pytest.mark.django_db
 def test_session_requires_active_patient_and_matching_appointment() -> None:
     admin, client = _admin()
@@ -382,7 +378,6 @@ def test_session_requires_active_patient_and_matching_appointment() -> None:
         format="json",
     )
     assert missing_patient.status_code == 400
-
 
 @pytest.mark.django_db
 def test_treatment_item_requires_active_doctor_and_active_assistant() -> None:
@@ -425,7 +420,6 @@ def test_treatment_item_requires_active_doctor_and_active_assistant() -> None:
     assert missing_assistant.status_code == 400
     assert valid.status_code == 201
     assert valid.data["assistant_user_id"] == assistant.pk
-
 
 @pytest.mark.django_db
 def test_discount_share_rules_and_tariff_snapshots_are_enforced() -> None:
@@ -622,7 +616,6 @@ def test_discount_share_rules_and_tariff_snapshots_are_enforced() -> None:
         referral.pk
     )
 
-
 @pytest.mark.django_db
 def test_item_and_session_status_transitions_require_approval_and_keep_history() -> None:
     admin, client = _admin()
@@ -706,7 +699,6 @@ def test_item_and_session_status_transitions_require_approval_and_keep_history()
         for entry in history.data["session_history"]
     )
 
-
 @pytest.mark.django_db
 @pytest.mark.parametrize(
     "tooth_status",
@@ -727,7 +719,6 @@ def test_patient_tooth_chart_accepts_required_clinical_statuses(
     )
     assert response.status_code == 200
     assert response.data["status"] == tooth_status
-
 
 @pytest.mark.django_db
 def test_tooth_chart_status_is_independent_and_has_append_only_history() -> None:
@@ -775,7 +766,6 @@ def test_tooth_chart_status_is_independent_and_has_append_only_history() -> None
     assert all(entry["changed_by_id"] == admin.pk and entry["changed_at"] for entry in history.data)
     assert PatientToothStatusHistory.objects.filter(patient_id=patient.pk).count() == 2
 
-
 @pytest.mark.django_db
 def test_treatment_history_access_depends_on_permissions() -> None:
     admin, client = _admin()
@@ -803,7 +793,6 @@ def test_treatment_history_access_depends_on_permissions() -> None:
     assert write_denied.status_code == 403
     assert visible_history.status_code == 200
 
-
 @pytest.mark.django_db
 def test_treatment_session_numbers_are_sequential_and_records_cannot_be_deleted() -> None:
     admin, client = _admin()
@@ -817,7 +806,6 @@ def test_treatment_session_numbers_are_sequential_and_records_cannot_be_deleted(
     assert second["session_number"] == "TR-000002"
     assert client.delete(f"/api/v1/treatments/sessions/{first['id']}/").status_code == 405
     assert client.delete(f"/api/v1/treatments/items/{item['id']}/").status_code == 405
-
 
 @pytest.mark.django_db
 def test_tooth_chart_read_and_manage_permissions_are_separate() -> None:
@@ -845,7 +833,6 @@ def test_tooth_chart_read_and_manage_permissions_are_separate() -> None:
     assert allowed_read.status_code == 200
     assert denied_write.status_code == 403
     assert allowed_write.status_code == 200
-
 
 @pytest.mark.django_db(transaction=True)
 def test_treatment_session_number_sequence_is_safe_under_concurrent_creation() -> None:
@@ -876,7 +863,6 @@ def test_treatment_session_number_sequence_is_safe_under_concurrent_creation() -
 
     assert sorted(numbers) == ["TR-000001", "TR-000002"]
     assert TreatmentSession.objects.count() == 2
-
 
 @pytest.mark.django_db
 def test_tariff_backed_treatment_rejects_legacy_mapping_and_uses_server_tariff() -> None:
@@ -958,7 +944,6 @@ def test_tariff_backed_treatment_rejects_legacy_mapping_and_uses_server_tariff()
     assert response.data["insurance_alternative_mapping_id"] is None
     assert response.data["insurance_alternative_snapshot"] == {}
 
-
 @pytest.mark.django_db(transaction=True)
 def test_insurance_referral_capacity_is_safe_under_concurrent_treatment_creation() -> None:
     if connection.vendor != "postgresql":
@@ -1034,7 +1019,6 @@ def test_insurance_referral_capacity_is_safe_under_concurrent_treatment_creation
     assert refreshed.data["used_cap_rial"] == 800
     assert refreshed.data["remaining_cap_rial"] == 0
     assert TreatmentItem.objects.filter(insurance_referral=referral).count() == 2
-
 
 @pytest.mark.django_db
 def test_mode_b_same_service_uses_server_tariff_franchise_and_confirmed_referral_cap() -> None:
@@ -1123,7 +1107,6 @@ def test_mode_b_same_service_uses_server_tariff_franchise_and_confirmed_referral
     assert confirmed.data["insurance_letter_snapshot"]["insurance_share_before_cap_rial"] == 800
     assert confirmed.data["insurance_letter_snapshot"]["cap_overage_rial"] == 100
     assert confirmed.data["insurance_letter_snapshot"]["patient_share_rial"] == 250
-
 
 @pytest.mark.django_db
 def test_mode_b_rejects_replacement_mapping_and_client_share_overrides() -> None:
@@ -1215,7 +1198,6 @@ def test_mode_b_rejects_replacement_mapping_and_client_share_overrides() -> None
     assert plain.status_code == 400
     assert TreatmentItem.objects.filter(session_id=session["id"]).count() == 0
 
-
 @pytest.mark.django_db
 def test_mode_b_requires_contract_valid_on_treatment_date() -> None:
     actor, client = _admin()
@@ -1261,7 +1243,6 @@ def test_mode_b_requires_contract_valid_on_treatment_date() -> None:
 
     assert response.status_code == 400
     assert TreatmentItem.objects.filter(session_id=session["id"]).count() == 0
-
 
 @pytest.mark.django_db
 def test_mode_b_update_requires_confirmation_when_discount_recalculation_overflows_cap() -> None:
@@ -1333,7 +1314,6 @@ def test_mode_b_update_requires_confirmation_when_discount_recalculation_overflo
     assert confirmed.data["insurance_share"] == "700.00"
     assert confirmed.data["patient_share"] == "250.00"
 
-
 @pytest.mark.django_db
 def test_mode_a_manual_treatment_assigns_net_amount_entirely_to_patient() -> None:
     admin, client = _admin()
@@ -1357,7 +1337,6 @@ def test_mode_a_manual_treatment_assigns_net_amount_entirely_to_patient() -> Non
     assert response.data["insurance_share"] == "0.00"
     assert response.data["patient_share"] == "900.00"
 
-
 @pytest.mark.django_db
 def test_mode_a_rejects_client_supplied_insurer_share_on_manual_treatment() -> None:
     admin, client = _admin()
@@ -1378,7 +1357,6 @@ def test_mode_a_rejects_client_supplied_insurer_share_on_manual_treatment() -> N
 
     assert response.status_code == 400
     assert TreatmentItem.objects.filter(session_id=session["id"]).count() == 0
-
 
 @pytest.mark.django_db
 def test_mode_a_rejects_client_supplied_insurer_share_on_tariff_treatment() -> None:
@@ -1420,7 +1398,6 @@ def test_mode_a_rejects_client_supplied_insurer_share_on_tariff_treatment() -> N
     assert response.status_code == 400
     assert TreatmentItem.objects.filter(session_id=session["id"]).count() == 0
 
-
 @pytest.mark.django_db
 def test_mode_a_update_cannot_reassign_patient_share_to_insurer() -> None:
     admin, client = _admin()
@@ -1444,7 +1421,6 @@ def test_mode_a_update_cannot_reassign_patient_share_to_insurer() -> None:
     assert discounted.status_code == 200, discounted.data
     assert discounted.data["insurance_share"] == "0.00"
     assert discounted.data["patient_share"] == "1499900.00"
-
 
 @pytest.mark.django_db
 def test_mode_c_uses_insurer_tariff_item_and_preserves_its_snapshot() -> None:
@@ -1550,8 +1526,6 @@ def test_mode_c_uses_insurer_tariff_item_and_preserves_its_snapshot() -> None:
     assert updated.data["insurance_share"] == "800.00"
     assert updated.data["patient_share"] == "600.00"
 
-
-
 @pytest.mark.django_db
 def test_mode_d_insurance_only_zeroes_patient_share_and_tracks_waiver_separately() -> None:
     actor, client = _admin()
@@ -1626,9 +1600,7 @@ def test_mode_d_insurance_only_zeroes_patient_share_and_tracks_waiver_separately
     assert created.data["insurance_share"] == "700.00"
     assert created.data["patient_share"] == "0.00"
     assert created.data["insurance_only_waiver_amount"] == "300.00"
-    assert (
-        created.data["insurance_letter_snapshot"]["insurance_only_waiver_amount_rial"] == 300
-    )
+    assert created.data["insurance_letter_snapshot"]["insurance_only_waiver_amount_rial"] == 300
 
     client_override = client.post(
         url,
@@ -1681,7 +1653,6 @@ def test_mode_d_insurance_only_zeroes_patient_share_and_tracks_waiver_separately
     assert item_history[-1]["after_data"]["insurance_only"] is False
     assert item_history[-1]["after_data"]["insurance_only_waiver_amount"] == "0.00"
 
-
 @pytest.mark.django_db
 def test_mode_d_requires_a_referral_and_cannot_be_requested_for_mode_a() -> None:
     actor, client = _admin()
@@ -1700,8 +1671,6 @@ def test_mode_d_requires_a_referral_and_cannot_be_requested_for_mode_a() -> None
     )
     assert response.status_code == 400
     assert TreatmentItem.objects.filter(session_id=session["id"]).count() == 0
-
-
 
 @pytest.mark.django_db
 def test_mode_d_requires_explicit_permission_to_create() -> None:
