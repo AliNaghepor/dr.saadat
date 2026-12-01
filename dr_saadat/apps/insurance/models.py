@@ -356,3 +356,110 @@ class TariffInsuranceServiceMapping(models.Model):
 
     def __str__(self) -> str:
         return f"{self.tariff.code} → {self.insurance_service.code}"
+
+
+
+class InsuranceReferral(models.Model):
+    """A fixed Rial capacity issued to one patient under one insurance contract."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    patient_id = models.UUIDField(db_index=True)
+    contract = models.ForeignKey(
+        InsuranceContract, on_delete=models.PROTECT, related_name="referrals"
+    )
+    referral_number = models.CharField(max_length=64)
+    policy_number = models.CharField(max_length=64, blank=True, default="")
+    cap_amount_rial = models.PositiveBigIntegerField()
+    franchise_percent = models.DecimalField(max_digits=5, decimal_places=2)
+    notes = models.TextField(blank=True, default="")
+    sent_at = models.DateTimeField(null=True, blank=True)
+    sent_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="sent_insurance_referrals",
+    )
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="created_insurance_referrals",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("-created_at", "-pk")
+        constraints = [
+            models.UniqueConstraint(
+                fields=("contract", "referral_number"),
+                name="ins_ref_contract_number_uniq",
+            ),
+            models.CheckConstraint(
+                condition=Q(cap_amount_rial__gte=0),
+                name="ins_ref_cap_nonnegative",
+            ),
+            models.CheckConstraint(
+                condition=Q(franchise_percent__gte=0) & Q(franchise_percent__lte=100),
+                name="ins_ref_franchise_pct_valid",
+            ),
+            models.CheckConstraint(
+                condition=Q(sent_at__isnull=True, sent_by__isnull=True)
+                | Q(sent_at__isnull=False, sent_by__isnull=False),
+                name="ins_ref_sent_actor_consistent",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=("patient_id", "created_at"), name="ins_ref_patient_date_idx"),
+            models.Index(fields=("contract", "sent_at"), name="ins_ref_contract_sent_idx"),
+        ]
+
+    @property
+    def insurer_id(self):
+        return self.contract.insurer_id
+
+    @property
+    def expiry_date(self):
+        return self.contract.valid_to
+
+    @property
+    def is_sent(self) -> bool:
+        return self.sent_at is not None
+
+    def alerts(self, on_date=None) -> list[str]:
+        """Informational alerts shown only until this referral is sent."""
+        if self.is_sent:
+            return []
+        today = on_date or timezone.localdate()
+        result = []
+        if (today - self.created_at.date()).days >= 20:
+            result.append("created_20_days")
+        if self.contract.valid_to is not None:
+            remaining = (self.contract.valid_to - today).days
+            if 0 <= remaining <= 10:
+                result.append("contract_ends_within_10_days")
+        return result
+
+    def __str__(self) -> str:
+        return f"{self.contract.insurer.code}/{self.referral_number}"
+
+
+class InsuranceReferralStatusHistory(models.Model):
+    """Append-only audit trail for sending and reverting a referral."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    referral = models.ForeignKey(
+        InsuranceReferral, on_delete=models.PROTECT, related_name="status_history"
+    )
+    action = models.CharField(max_length=16, choices=(("sent", "Sent"), ("reverted", "Reverted")))
+    changed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="insurance_referral_events"
+    )
+    changed_at = models.DateTimeField(auto_now_add=True)
+    note = models.CharField(max_length=250, blank=True, default="")
+
+    class Meta:
+        ordering = ("changed_at", "pk")
+        indexes = [
+            models.Index(fields=("referral", "changed_at"), name="ins_ref_hist_time_idx"),
+        ]
