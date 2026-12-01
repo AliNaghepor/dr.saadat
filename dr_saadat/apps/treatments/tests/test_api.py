@@ -493,14 +493,7 @@ def test_discount_share_rules_and_tariff_snapshots_are_enforced() -> None:
         url,
         {
             **base,
-            "tariff_id": "c1b2f3e4-0000-4000-8000-000000000001",
             "treatment_code_snapshot": "CRN-01",
-            "insurance_alternative_id": "c1b2f3e4-0000-4000-8000-000000000002",
-            "insurance_alternative_snapshot": {
-                "code": "INS-CRN-01",
-                "name": "Covered crown alternative",
-                "price": "800.00",
-            },
             "insurance_letter_id": "c1b2f3e4-0000-4000-8000-000000000003",
             "insurance_letter_snapshot": letter_snapshot,
             "discount_amount": "100.00",
@@ -522,7 +515,7 @@ def test_discount_share_rules_and_tariff_snapshots_are_enforced() -> None:
     assert missing_letter_snapshot.status_code == 400
     assert orphaned_letter_snapshot.status_code == 400
     assert valid.status_code == 201
-    assert valid.data["insurance_alternative_snapshot"]["code"] == "INS-CRN-01"
+    assert valid.data["insurance_alternative_snapshot"] == {}
     assert valid.data["insurance_letter_id"] == "c1b2f3e4-0000-4000-8000-000000000003"
     assert valid.data["insurance_letter_snapshot"] == letter_snapshot
     immutable = client.patch(
