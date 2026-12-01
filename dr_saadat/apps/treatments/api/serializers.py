@@ -75,9 +75,7 @@ class TreatmentItemCreateSerializer(StrictSerializer):
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         tariff_reference_id = attrs.get("tariff_reference_id")
         referral_id = attrs.get("insurance_referral_id")
-        if referral_id is not None and (
-            "insurance_share" in attrs or "patient_share" in attrs
-        ):
+        if referral_id is not None and ("insurance_share" in attrs or "patient_share" in attrs):
             raise serializers.ValidationError(
                 "Referral-backed shares are calculated by the server."
             )
