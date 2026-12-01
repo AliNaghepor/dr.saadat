@@ -9,12 +9,12 @@ from django.db import transaction
 from django.db.models import Sum
 from django.utils import timezone
 
-from dr_saadat.apps.patients.application.references import lock_patient
 from dr_saadat.apps.insurance.models import (
     InsuranceContract,
     InsuranceReferral,
     InsuranceReferralStatusHistory,
 )
+from dr_saadat.apps.patients.application.references import lock_patient
 
 
 class ReferralReferenceUnavailable(Exception):
