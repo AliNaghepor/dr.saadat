@@ -345,6 +345,10 @@ def create_treatment_item(
                 raise TreatmentReferenceUnavailable(
                     "The selected insurance mapping is unavailable for this tariff."
                 )
+        if version.price_rial > 999_999_999_999:
+            raise TreatmentReferenceUnavailable(
+                "The resolved tariff price exceeds the supported treatment price range."
+            )
         price = Decimal(version.price_rial)
         discount = values.get("discount_amount", Decimal("0"))
         insurance_share = values.get("insurance_share", Decimal("0"))
@@ -367,6 +371,7 @@ def create_treatment_item(
                 "name": tariff.name,
                 "category_id": str(tariff.category_id),
                 "category_code": tariff.category.code,
+                "category_name": tariff.category.name,
                 "version": {
                     "id": str(version.pk),
                     "version_number": version.version_number,
