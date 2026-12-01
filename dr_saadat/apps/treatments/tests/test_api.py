@@ -1796,7 +1796,7 @@ def _post_mode_d_item(
 
 
 @pytest.mark.django_db
-def test_insurance_only_items_are_hidden_from_session_and_item_reads_without_read_permission() -> None:
+def test_mode_d_items_are_hidden_from_treatment_reads_without_read_permission() -> None:
     admin, admin_client = _admin()
     patient = _patient(admin)
     doctor = _doctor(admin)
@@ -1822,10 +1822,17 @@ def test_insurance_only_items_are_hidden_from_session_and_item_reads_without_rea
         {"note": "Attempt to access protected treatment"},
         format="json",
     )
+    session_update = reader.patch(
+        f"/api/v1/treatments/sessions/{session['id']}/",
+        {"note": "Reception-safe session update"},
+        format="json",
+    )
 
     assert session_list.status_code == 200
     assert session_detail.status_code == 200
     assert item_list.status_code == 200
+    assert session_update.status_code == 200
+    assert [item["id"] for item in session_update.data["items"]] == [regular_item["id"]]
     assert [item["id"] for item in session_list.data["results"][0]["items"]] == [
         regular_item["id"]
     ]
@@ -1846,6 +1853,12 @@ def test_insurance_only_item_history_requires_explicit_read_permission() -> None
         admin_client, session["id"], doctor, referral, tariff
     )
     regular_item = _create_item(admin_client, session["id"], doctor)
+    mode_b = admin_client.patch(
+        f"/api/v1/treatments/items/{protected_item['id']}/",
+        {"insurance_only": False, "confirm_referral_cap_overflow": True},
+        format="json",
+    )
+    assert mode_b.status_code == 200, mode_b.data
 
     restricted_reader = _limited_client("patients.read", "treatments.history.read")
     restricted_history = restricted_reader.get(
