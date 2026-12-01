@@ -1657,13 +1657,22 @@ def test_mode_d_insurance_only_zeroes_patient_share_and_tracks_waiver_separately
 
     mode_b = client.patch(
         item_url,
-        {"insurance_only": False, "confirm_referral_cap_overflow": True},
+        {
+            "insurance_only": False,
+            "discount_amount": "300.00",
+            "discount_reason": "Attempt to convert the Mode D waiver",
+            "confirm_referral_cap_overflow": True,
+        },
         format="json",
     )
-    assert mode_b.status_code == 200, mode_b.data
-    assert mode_b.data["insurance_only"] is False
-    assert mode_b.data["patient_share"] == "300.00"
-    assert mode_b.data["insurance_only_waiver_amount"] == "0.00"
+    assert mode_b.status_code == 409, mode_b.data
+
+    persisted = TreatmentItem.objects.get(pk=created.data["id"])
+    assert persisted.insurance_only is True
+    assert persisted.insurance_share == Decimal("700.00")
+    assert persisted.patient_share == Decimal("0.00")
+    assert persisted.insurance_only_waiver_amount == Decimal("300.00")
+    assert persisted.discount_amount == Decimal("0.00")
 
     history = client.get(
         f"/api/v1/treatments/sessions/{session['id']}/history/",
@@ -1845,12 +1854,13 @@ def test_insurance_only_item_history_requires_explicit_read_permission() -> None
     referral, tariff = _mode_d_references(admin, patient)
     protected_item = _post_mode_d_item(admin_client, session["id"], doctor, referral, tariff)
     regular_item = _create_item(admin_client, session["id"], doctor)
-    mode_b = admin_client.patch(
-        f"/api/v1/treatments/items/{protected_item['id']}/",
-        {"insurance_only": False, "confirm_referral_cap_overflow": True},
-        format="json",
+    # Simulate a legacy row whose current mode was changed before INS-15;
+    # the immutable creation history still contains insurance-only financial data.
+    TreatmentItem.objects.filter(pk=protected_item["id"]).update(
+        insurance_only=False,
+        insurance_only_waiver_amount=Decimal("0.00"),
+        patient_share=Decimal("300.00"),
     )
-    assert mode_b.status_code == 200, mode_b.data
 
     restricted_reader = _limited_client("patients.read", "treatments.history.read")
     restricted_history = restricted_reader.get(
