@@ -52,13 +52,20 @@ class InsuranceReferralListCreateView(APIView):
     def get(self, request: Request) -> Response:
         if not request.user.has_perm("patients.read"):
             raise PermissionDenied("You do not have permission to read patient records.")
-        allowed = {"patient_id", "contract_id"}
+        allowed = {"patient_id", "insurer_id", "contract_id"}
         unknown = set(request.query_params) - allowed
         if unknown:
             raise ValidationError({"query": f"Unsupported filters: {', '.join(sorted(unknown))}."})
-        queryset = InsuranceReferral.objects.select_related("contract__insurer").all()
+        queryset = InsuranceReferral.objects.select_related("insurer", "contract__insurer").all()
         if request.query_params.get("patient_id"):
             queryset = queryset.filter(patient_id=request.query_params["patient_id"])
+        insurer_id = request.query_params.get("insurer_id")
+        if insurer_id:
+            try:
+                insurer_uuid = UUID(insurer_id)
+            except ValueError as exc:
+                raise ValidationError({"insurer_id": "Enter a valid UUID."}) from exc
+            queryset = queryset.filter(insurer_id=insurer_uuid)
         contract_id = request.query_params.get("contract_id")
         if contract_id:
             try:
@@ -116,7 +123,7 @@ class InsuranceReferralDetailView(APIView):
 
     def _get(self, referral_id: UUID) -> InsuranceReferral:
         referral = (
-            InsuranceReferral.objects.select_related("contract__insurer")
+            InsuranceReferral.objects.select_related("insurer", "contract__insurer")
             .filter(pk=referral_id)
             .first()
         )

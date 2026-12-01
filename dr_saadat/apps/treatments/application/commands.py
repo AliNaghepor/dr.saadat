@@ -630,6 +630,9 @@ def create_treatment_item(
             "insurance_alternative_tariff_item_id": (
                 str(replacement_item.pk) if replacement_item is not None else None
             ),
+            "insurance_alternative_tariff_item_id": (
+                str(replacement_item.pk) if replacement_item is not None else None
+            ),
             "franchise_amount_rial": int(franchise_amount),
             "insurance_share_before_cap_rial": int(theoretical_insurance_share),
             "claimable_before_cap_rial": int(claimable_before_cap),
@@ -737,14 +740,17 @@ def update_treatment_item(
     if snapshot.insurance_referral_id is not None:
         referral = (
             InsuranceReferral.objects.select_for_update()
-            .select_related("contract__insurer")
+            .select_related("insurer", "contract__insurer")
             .get(pk=snapshot.insurance_referral_id)
         )
         if referral.is_sent:
             raise TreatmentStateConflict("A submitted insurance referral cannot be edited.")
-        if not referral.contract.is_valid_on(session.session_date):
+        if (
+            not referral.insurer.is_active
+            or (referral.expires_at is not None and referral.expires_at < session.session_date)
+        ):
             raise TreatmentReferenceUnavailable(
-                "The insurance contract is not active and valid on the treatment date."
+                "The insurance referral is expired or its insurer is inactive on the treatment date."
             )
     item = TreatmentItem.objects.select_for_update().get(pk=item_id)
     if item.updated_at != snapshot.updated_at:
@@ -814,13 +820,11 @@ def update_treatment_item(
             "referral_id": str(referral.pk),
             "referral_number": referral.referral_number,
             "policy_number": referral.policy_number,
-            "insurer_id": str(referral.contract.insurer_id),
-            "insurer_name": referral.contract.insurer.name,
-            "contract_id": str(referral.contract_id),
+            "insurer_id": str(referral.insurer_id),
+            "insurer_name": referral.insurer.name,
+            "contract_id": str(referral.contract_id) if referral.contract_id else None,
             "issue_date": referral.created_at.date().isoformat(),
-            "expiry_date": referral.contract.valid_to.isoformat()
-            if referral.contract.valid_to
-            else None,
+            "expiry_date": referral.expires_at.isoformat() if referral.expires_at else None,
             "franchise_percent": str(referral.franchise_percent),
             "total_cap_rial": referral.cap_amount_rial,
             "remaining_cap_before_rial": int(remaining),
