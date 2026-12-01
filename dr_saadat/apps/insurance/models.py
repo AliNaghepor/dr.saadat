@@ -415,18 +415,18 @@ class InsuranceReferral(models.Model):
         ]
 
     @property
-    def insurer_id(self):
+    def insurer_id(self) -> uuid.UUID:
         return self.contract.insurer_id
 
     @property
-    def expiry_date(self):
+    def expiry_date(self) -> date | None:
         return self.contract.valid_to
 
     @property
     def is_sent(self) -> bool:
         return self.sent_at is not None
 
-    def alerts(self, on_date=None) -> list[str]:
+    def alerts(self, on_date: date | None = None) -> list[str]:
         """Informational alerts shown only until this referral is sent."""
         if self.is_sent:
             return []
