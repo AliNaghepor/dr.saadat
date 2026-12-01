@@ -443,7 +443,6 @@ class InsuranceReferral(models.Model):
         return result
 
 
-
 class InsuranceReferralStatusHistory(models.Model):
     """Append-only audit trail for sending and reverting a referral."""
 
