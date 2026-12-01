@@ -32,9 +32,12 @@ class ReferralDuplicate(Exception):
 def referral_snapshot(referral: InsuranceReferral) -> dict[str, Any]:
     from dr_saadat.apps.treatments.models import TreatmentItem
 
-    used = TreatmentItem.objects.filter(insurance_referral=referral).exclude(
-        status=TreatmentItem.Status.CANCELLED
-    ).aggregate(total=Sum("insurance_share"))["total"] or 0
+    used = (
+        TreatmentItem.objects.filter(insurance_referral=referral)
+        .exclude(status=TreatmentItem.Status.CANCELLED)
+        .aggregate(total=Sum("insurance_share"))["total"]
+        or 0
+    )
     used_rial = int(used)
     cap = int(referral.cap_amount_rial)
     return {
@@ -115,9 +118,12 @@ def referral_remaining_capacity(referral: InsuranceReferral) -> int:
     """Return fixed remaining Rial capacity; cancelled treatment items release usage."""
     from dr_saadat.apps.treatments.models import TreatmentItem
 
-    used = TreatmentItem.objects.filter(insurance_referral=referral).exclude(
-        status=TreatmentItem.Status.CANCELLED
-    ).aggregate(total=Sum("insurance_share"))["total"] or 0
+    used = (
+        TreatmentItem.objects.filter(insurance_referral=referral)
+        .exclude(status=TreatmentItem.Status.CANCELLED)
+        .aggregate(total=Sum("insurance_share"))["total"]
+        or 0
+    )
     return max(int(referral.cap_amount_rial) - int(used), 0)
 
 
