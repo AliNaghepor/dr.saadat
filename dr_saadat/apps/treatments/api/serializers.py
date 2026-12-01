@@ -246,6 +246,8 @@ class TreatmentItemUpdateSerializer(StrictSerializer):
             raise serializers.ValidationError(
                 {"discount_reason": "A reason is required when a discount is applied."}
             )
+        if instance.insurance_referral_id is not None:
+            return attrs
         net_price = instance.treatment_price_snapshot - discount
         if "patient_share" not in attrs and {"discount_amount", "insurance_share"} & attrs.keys():
             patient_share = net_price - insurance_share
