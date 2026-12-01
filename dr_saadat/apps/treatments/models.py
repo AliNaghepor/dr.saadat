@@ -206,6 +206,7 @@ class TreatmentItem(models.Model):
     # Legacy UUID and snapshot remain readable for pre-INS-04 treatment history.
     insurance_alternative_id = models.UUIDField(null=True, blank=True, db_index=True)
     insurance_alternative_snapshot = models.JSONField(default=dict, blank=True)
+    # Retained for historical records; new Mode C writes use insurer tariff items.
     insurance_alternative_mapping = models.ForeignKey(
         TariffInsuranceServiceMapping,
         null=True,

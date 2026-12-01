@@ -81,6 +81,14 @@ class TreatmentItemCreateSerializer(StrictSerializer):
             raise serializers.ValidationError(
                 "Referral-backed shares are calculated by the server."
             )
+        if attrs.get("insurance_alternative_mapping_id") is not None:
+            raise serializers.ValidationError(
+                {
+                    "insurance_alternative_mapping_id": (
+                        "Use insurance_alternative_tariff_item_id from the active insurer tariff."
+                    )
+                }
+            )
         if (
             attrs.get("insurance_alternative_mapping_id") is not None
             or attrs.get("insurance_alternative_tariff_item_id") is not None
