@@ -19,8 +19,14 @@ from dr_saadat.apps.insurance.api.views import (
 )
 
 urlpatterns = [
-    path("services/", InsuranceServiceListCreateView.as_view(), name="insurance-service-list-create"),
-    path("services/<uuid:service_id>/", InsuranceServiceDetailView.as_view(), name="insurance-service-detail"),
+    path(
+        "services/", InsuranceServiceListCreateView.as_view(), name="insurance-service-list-create"
+    ),
+    path(
+        "services/<uuid:service_id>/",
+        InsuranceServiceDetailView.as_view(),
+        name="insurance-service-detail",
+    ),
     path("insurers/", InsurerListCreateView.as_view(), name="insurer-list-create"),
     path("insurers/<uuid:insurer_id>/", InsurerDetailView.as_view(), name="insurer-detail"),
     path(
