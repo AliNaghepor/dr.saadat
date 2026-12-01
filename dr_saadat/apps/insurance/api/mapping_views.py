@@ -53,15 +53,23 @@ class TariffInsuranceMappingListCreateView(APIView):
     )
     def get(self, request: Request) -> Response:
         allowed = {
-            "q", "tariff_id", "insurance_service_id", "insurer_id",
-            "is_active", "page", "page_size",
+            "q",
+            "tariff_id",
+            "insurance_service_id",
+            "insurer_id",
+            "is_active",
+            "page",
+            "page_size",
         }
         unknown = set(request.query_params) - allowed
         if unknown:
             raise ValidationError({"query": f"Unsupported filters: {', '.join(sorted(unknown))}."})
         queryset = TariffInsuranceServiceMapping.objects.select_related(
-            "tariff", "insurance_service", "insurance_service__insurer",
-            "created_by", "updated_by",
+            "tariff",
+            "insurance_service",
+            "insurance_service__insurer",
+            "created_by",
+            "updated_by",
         )
         query = request.query_params.get("q", "").strip()
         if query:
@@ -145,9 +153,14 @@ class TariffInsuranceMappingDetailView(APIView):
     def _get_mapping(self, mapping_id: UUID) -> TariffInsuranceServiceMapping:
         mapping = (
             TariffInsuranceServiceMapping.objects.select_related(
-                "tariff", "insurance_service", "insurance_service__insurer",
-                "created_by", "updated_by",
-            ).filter(pk=mapping_id).first()
+                "tariff",
+                "insurance_service",
+                "insurance_service__insurer",
+                "created_by",
+                "updated_by",
+            )
+            .filter(pk=mapping_id)
+            .first()
         )
         if mapping is None:
             raise Http404
