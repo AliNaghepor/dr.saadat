@@ -1,5 +1,6 @@
 """Strict API serializers for insurer and contract administration."""
 
+from decimal import Decimal
 from typing import Any
 
 from rest_framework import serializers
@@ -68,6 +69,13 @@ class InsuranceContractCreateSerializer(StrictSerializer):
     name = serializers.CharField(max_length=200)
     valid_from = serializers.DateField()
     valid_to = serializers.DateField(required=False, allow_null=True)
+    franchise_percent = serializers.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        min_value=Decimal("0"),
+        max_value=Decimal("100"),
+        required=False,
+    )
     notes = serializers.CharField(required=False, allow_blank=True, max_length=4000)
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
@@ -89,6 +97,13 @@ class InsuranceContractUpdateSerializer(StrictSerializer):
     name = serializers.CharField(required=False, max_length=200)
     valid_from = serializers.DateField(required=False)
     valid_to = serializers.DateField(required=False, allow_null=True)
+    franchise_percent = serializers.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        min_value=Decimal("0"),
+        max_value=Decimal("100"),
+        required=False,
+    )
     notes = serializers.CharField(required=False, allow_blank=True, max_length=4000)
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
@@ -126,6 +141,7 @@ class InsuranceContractReadSerializer(serializers.ModelSerializer):
             "name",
             "valid_from",
             "valid_to",
+            "franchise_percent",
             "status",
             "notes",
             "is_valid_today",

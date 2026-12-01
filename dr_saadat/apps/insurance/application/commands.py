@@ -1,6 +1,7 @@
 """Transactional commands for insurer and contract administration."""
 
 from datetime import date
+from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
@@ -49,6 +50,7 @@ def contract_snapshot(contract: InsuranceContract) -> dict[str, Any]:
         "name": contract.name,
         "valid_from": contract.valid_from.isoformat(),
         "valid_to": contract.valid_to.isoformat() if contract.valid_to else None,
+        "franchise_percent": str(contract.franchise_percent),
         "status": contract.status,
     }
 
@@ -111,6 +113,7 @@ def create_contract(*, values: dict[str, Any], actor: Any) -> InsuranceContract:
                 name=values["name"].strip(),
                 valid_from=values["valid_from"],
                 valid_to=values.get("valid_to"),
+                franchise_percent=values.get("franchise_percent", Decimal("0.00")),
                 notes=values.get("notes", "").strip(),
                 status=InsuranceContract.Status.DRAFT,
                 created_by=actor,

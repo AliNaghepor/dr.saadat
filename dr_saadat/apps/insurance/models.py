@@ -2,6 +2,7 @@
 
 import uuid
 from datetime import date
+from decimal import Decimal
 
 from django.conf import settings
 from django.db import models
@@ -67,6 +68,7 @@ class InsuranceContract(models.Model):
     name = models.CharField(max_length=200)
     valid_from = models.DateField()
     valid_to = models.DateField(null=True, blank=True)
+    franchise_percent = models.DecimalField(max_digits=5, decimal_places=2, default=Decimal("0.00"))
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.DRAFT)
     notes = models.TextField(blank=True, default="")
     created_by = models.ForeignKey(
@@ -92,6 +94,10 @@ class InsuranceContract(models.Model):
             models.CheckConstraint(
                 condition=Q(valid_to__isnull=True) | Q(valid_to__gte=F("valid_from")),
                 name="ins_contract_dates_valid",
+            ),
+            models.CheckConstraint(
+                condition=Q(franchise_percent__gte=0) & Q(franchise_percent__lte=100),
+                name="ins_contract_franchise_pct_valid",
             ),
         ]
         indexes = [
