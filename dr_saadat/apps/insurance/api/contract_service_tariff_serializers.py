@@ -10,7 +10,7 @@ from dr_saadat.apps.insurance.models import InsuranceContractServiceTariffVersio
 
 class ContractServiceTariffCreateSerializer(StrictSerializer):
     insurance_service_id = serializers.UUIDField()
-    price_rial = serializers.IntegerField(min_value=0)
+    price_rial = serializers.IntegerField(min_value=0, max_value=999_999_999_999)
     valid_from = serializers.DateField()
     valid_to = serializers.DateField(required=False, allow_null=True)
     notes = serializers.CharField(required=False, allow_blank=True, max_length=4000)
