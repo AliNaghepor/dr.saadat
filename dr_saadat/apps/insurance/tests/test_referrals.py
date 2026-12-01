@@ -1,6 +1,6 @@
 """Regression tests for patient insurance referral workflows."""
 
-from datetime import datetime, time, timedelta
+from datetime import date, datetime, time, timedelta
 
 import pytest
 from django.contrib.auth import get_user_model
@@ -45,7 +45,7 @@ def _patient(actor: User) -> Patient:
     )
 
 
-def _contract(actor: User, *, valid_to=None) -> InsuranceContract:
+def _contract(actor: User, *, valid_to: date | None = None) -> InsuranceContract:
     count = Insurer.objects.count() + 1
     insurer = Insurer.objects.create(
         code=f"INS-REF-{count}",
@@ -158,6 +158,7 @@ def test_referral_alerts_use_exact_thresholds_and_are_hidden_after_submission() 
 
     contract.valid_to = today + timedelta(days=11)
     contract.save(update_fields=("valid_to",))
+    referral.refresh_from_db()
     assert referral.alerts(today) == ["created_20_days"]
 
     referral.sent_at = timezone.now()
