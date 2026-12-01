@@ -1549,3 +1549,152 @@ def test_mode_c_uses_insurer_tariff_item_and_preserves_its_snapshot() -> None:
     assert updated.data["insurance_alternative_tariff_item_id"] == first_item_id
     assert updated.data["insurance_share"] == "800.00"
     assert updated.data["patient_share"] == "600.00"
+
+
+
+@pytest.mark.django_db
+def test_mode_d_insurance_only_zeroes_patient_share_and_tracks_waiver_separately() -> None:
+    actor, client = _admin()
+    patient = _patient(actor)
+    doctor = _doctor(actor)
+    session = _create_session(client, patient, session_date=date(2026, 12, 1))
+    insurer = Insurer.objects.create(
+        code="INS12-MODE-D",
+        name="INS-12 Insurance-only insurer",
+        created_by=actor,
+        updated_by=actor,
+    )
+    referral = InsuranceReferral.objects.create(
+        patient_id=patient.pk,
+        insurer=insurer,
+        referral_number="INS12-REF",
+        cap_amount_rial=700,
+        franchise_percent=Decimal("20.00"),
+        created_by=actor,
+    )
+    category = TariffCategory.objects.create(
+        code="INS12-CAT",
+        name="INS-12 category",
+        created_by=actor,
+        updated_by=actor,
+    )
+    tariff = Tariff.objects.create(
+        code="INS12-TAR",
+        name="Insurance-only service",
+        category=category,
+        created_by=actor,
+        updated_by=actor,
+    )
+    TariffVersion.objects.create(
+        tariff=tariff,
+        version_number=1,
+        price_rial=1000,
+        valid_from=date(2026, 1, 1),
+        created_by=actor,
+    )
+    url = f"/api/v1/treatments/sessions/{session['id']}/items/"
+    payload = {
+        "tariff_reference_id": str(tariff.pk),
+        "insurance_referral_id": str(referral.pk),
+        "insurance_only": True,
+        "discount_amount": "50.00",
+        "discount_reason": "Approved clinic discount",
+        "doctor_id": str(doctor.pk),
+    }
+
+    unconfirmed = client.post(url, payload, format="json")
+    assert unconfirmed.status_code == 400
+    assert TreatmentItem.objects.filter(session_id=session["id"]).count() == 0
+
+    created = client.post(
+        url,
+        {**payload, "confirm_referral_cap_overflow": True},
+        format="json",
+    )
+    assert created.status_code == 201, created.data
+    assert created.data["insurance_only"] is True
+    assert created.data["insurance_share"] == "700.00"
+    assert created.data["patient_share"] == "0.00"
+    assert created.data["insurance_only_waiver_amount"] == "250.00"
+    assert (
+        created.data["insurance_letter_snapshot"]["insurance_only_waiver_amount_rial"] == 250
+    )
+
+    client_override = client.post(
+        url,
+        {
+            **payload,
+            "insurance_share": "950.00",
+            "patient_share": "0.00",
+            "confirm_referral_cap_overflow": True,
+        },
+        format="json",
+    )
+    assert client_override.status_code == 400
+
+    item_url = f"/api/v1/treatments/items/{created.data['id']}/"
+    unconfirmed_update = client.patch(
+        item_url,
+        {"discount_amount": "100.00", "discount_reason": "Updated discount"},
+        format="json",
+    )
+    assert unconfirmed_update.status_code == 400
+
+    updated = client.patch(
+        item_url,
+        {
+            "discount_amount": "100.00",
+            "discount_reason": "Updated discount",
+            "confirm_referral_cap_overflow": True,
+        },
+        format="json",
+    )
+    assert updated.status_code == 200, updated.data
+    assert updated.data["patient_share"] == "0.00"
+    assert updated.data["insurance_only_waiver_amount"] == "200.00"
+
+    unconfirmed_mode_change = client.patch(item_url, {"insurance_only": False}, format="json")
+    assert unconfirmed_mode_change.status_code == 400
+
+    mode_b = client.patch(
+        item_url,
+        {"insurance_only": False, "confirm_referral_cap_overflow": True},
+        format="json",
+    )
+    assert mode_b.status_code == 200, mode_b.data
+    assert mode_b.data["insurance_only"] is False
+    assert mode_b.data["patient_share"] == "200.00"
+    assert mode_b.data["insurance_only_waiver_amount"] == "0.00"
+
+    history = client.get(
+        f"/api/v1/treatments/sessions/{session['id']}/history/",
+        format="json",
+    )
+    assert history.status_code == 200
+    item_history = next(
+        group["history"]
+        for group in history.data["item_history"]
+        if group["treatment_item_id"] == created.data["id"]
+    )
+    assert item_history[-1]["after_data"]["insurance_only"] is False
+    assert item_history[-1]["after_data"]["insurance_only_waiver_amount"] == "0.00"
+
+
+@pytest.mark.django_db
+def test_mode_d_requires_a_referral_and_cannot_be_requested_for_mode_a() -> None:
+    actor, client = _admin()
+    patient = _patient(actor)
+    doctor = _doctor(actor)
+    session = _create_session(client, patient)
+    response = client.post(
+        f"/api/v1/treatments/sessions/{session['id']}/items/",
+        {
+            "treatment_name_snapshot": "Invalid insurance-only treatment",
+            "treatment_price_snapshot": "1000.00",
+            "insurance_only": True,
+            "doctor_id": str(doctor.pk),
+        },
+        format="json",
+    )
+    assert response.status_code == 400
+    assert TreatmentItem.objects.filter(session_id=session["id"]).count() == 0
