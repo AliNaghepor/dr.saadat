@@ -743,9 +743,7 @@ def update_treatment_item(
             )
         values["insurance_only"] = insurance_only
         values["insurance_share"] = insurance_share
-        values["patient_share"] = (
-            Decimal("0") if insurance_only else patient_gross_share - discount
-        )
+        values["patient_share"] = Decimal("0") if insurance_only else patient_gross_share - discount
         values["insurance_only_waiver_amount"] = (
             patient_gross_share - discount if insurance_only else Decimal("0")
         )
@@ -777,14 +775,13 @@ def update_treatment_item(
             ),
             "insurance_share_rial": int(insurance_share),
             "patient_share_rial": int(values["patient_share"]),
-            "insurance_only_waiver_amount_rial": int(
-                values["insurance_only_waiver_amount"]
-            ),
+            "insurance_only_waiver_amount_rial": int(values["insurance_only_waiver_amount"]),
         }
-    elif (
-        {"discount_amount", "insurance_share", "patient_share"} & values.keys()
-        or requested_insurance_only is not None
-    ):
+    elif {
+        "discount_amount",
+        "insurance_share",
+        "patient_share",
+    } & values.keys() or requested_insurance_only is not None:
         discount = values.get("discount_amount", item.discount_amount)
         expected_patient_share = item.treatment_price_snapshot - discount
         supplied_insurance_share = values.get("insurance_share", item.insurance_share)
