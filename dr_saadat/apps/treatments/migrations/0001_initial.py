@@ -253,11 +253,7 @@ class Migration(migrations.Migration):
             ],
             options={
                 "ordering": ("changed_at", "id"),
-                "indexes": [
-                    models.Index(
-                        fields=["session", "changed_at"], name="trm_sess_hist_time_idx"
-                    )
-                ],
+                "indexes": [],
             },
         ),
         migrations.CreateModel(
@@ -342,9 +338,6 @@ class Migration(migrations.Migration):
             options={
                 "ordering": ("created_at", "id"),
                 "indexes": [
-                    models.Index(
-                        fields=["session", "status"], name="trm_item_session_status_idx"
-                    ),
                     models.Index(
                         fields=["doctor_id", "created_at"], name="trm_item_doctor_created_idx"
                     ),
@@ -559,11 +552,7 @@ class Migration(migrations.Migration):
                         name="trm_patient_tooth_status_uniq",
                     )
                 ],
-                "indexes": [
-                    models.Index(
-                        fields=["patient_id", "tooth"], name="trm_patient_tooth_idx"
-                    )
-                ],
+                "indexes": [],
             },
         ),
         migrations.CreateModel(
