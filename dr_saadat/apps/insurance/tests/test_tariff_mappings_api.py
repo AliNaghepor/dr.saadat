@@ -106,9 +106,12 @@ def test_tariff_mapping_lifecycle_is_permissioned_audited_and_filterable() -> No
     replacement = client.post("/api/v1/insurance/tariff-mappings/", payload, format="json")
     assert replacement.status_code == 201, replacement.data
     assert replacement.data["id"] != mapping_id
-    assert TariffInsuranceServiceMapping.objects.filter(
-        tariff=tariff, insurance_service=service, is_active=True
-    ).count() == 1
+    assert (
+        TariffInsuranceServiceMapping.objects.filter(
+            tariff=tariff, insurance_service=service, is_active=True
+        ).count()
+        == 1
+    )
 
 
 @pytest.mark.django_db
@@ -121,11 +124,14 @@ def test_tariff_mapping_requires_active_references_and_explicit_permissions() ->
     tariff, service = _references(actor)
     _, reader = _mapping_client("insurance.tariff_mappings.read")
     assert reader.get("/api/v1/insurance/tariff-mappings/").status_code == 200
-    assert reader.post(
-        "/api/v1/insurance/tariff-mappings/",
-        {"tariff_id": str(tariff.pk), "insurance_service_id": str(service.pk)},
-        format="json",
-    ).status_code == 403
+    assert (
+        reader.post(
+            "/api/v1/insurance/tariff-mappings/",
+            {"tariff_id": str(tariff.pk), "insurance_service_id": str(service.pk)},
+            format="json",
+        ).status_code
+        == 403
+    )
 
     tariff.is_active = False
     tariff.save(update_fields=("is_active",))
