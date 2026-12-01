@@ -4,6 +4,11 @@ from dr_saadat.apps.insurance.api.mapping_views import (
     TariffInsuranceMappingDetailView,
     TariffInsuranceMappingListCreateView,
 )
+from dr_saadat.apps.insurance.api.referral_views import (
+    InsuranceReferralDetailView,
+    InsuranceReferralHistoryView,
+    InsuranceReferralListCreateView,
+)
 from dr_saadat.apps.insurance.api.service_views import (
     InsuranceServiceDetailView,
     InsuranceServiceListCreateView,
@@ -23,6 +28,31 @@ from dr_saadat.apps.insurance.api.views import (
 )
 
 urlpatterns = [
+    path(
+        "referrals/",
+        InsuranceReferralListCreateView.as_view(),
+        name="insurance-referral-list-create",
+    ),
+    path(
+        "referrals/<uuid:referral_id>/",
+        InsuranceReferralDetailView.as_view(),
+        name="insurance-referral-detail",
+    ),
+    path(
+        "referrals/<uuid:referral_id>/submit/",
+        InsuranceReferralDetailView.as_view(),
+        name="insurance-referral-submit",
+    ),
+    path(
+        "referrals/<uuid:referral_id>/revert/",
+        InsuranceReferralDetailView.as_view(),
+        name="insurance-referral-revert",
+    ),
+    path(
+        "referrals/<uuid:referral_id>/history/",
+        InsuranceReferralHistoryView.as_view(),
+        name="insurance-referral-history",
+    ),
     path(
         "tariff-mappings/",
         TariffInsuranceMappingListCreateView.as_view(),

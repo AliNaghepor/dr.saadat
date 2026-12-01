@@ -55,6 +55,7 @@ class TreatmentItemCreateSerializer(StrictSerializer):
         max_digits=14, decimal_places=2, min_value=Decimal("0"), required=False
     )
     insurance_letter_id = serializers.UUIDField(required=False, allow_null=True)
+    insurance_referral_id = serializers.UUIDField(required=False, allow_null=True)
     insurance_letter_snapshot = serializers.JSONField(required=False)
     doctor_id = serializers.UUIDField()
     assistant_user_id = serializers.IntegerField(required=False, allow_null=True, min_value=1)
@@ -73,6 +74,11 @@ class TreatmentItemCreateSerializer(StrictSerializer):
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         tariff_reference_id = attrs.get("tariff_reference_id")
+        referral_id = attrs.get("insurance_referral_id")
+        if referral_id is not None and ("insurance_share" in attrs or "patient_share" in attrs):
+            raise serializers.ValidationError(
+                "Referral-backed shares are calculated by the server."
+            )
         if tariff_reference_id is None:
             missing = {
                 field: "This field is required for a manual treatment."
@@ -97,12 +103,16 @@ class TreatmentItemCreateSerializer(StrictSerializer):
             )
         if tariff_reference_id is None:
             net_price = price - discount
-            patient_share = attrs.get("patient_share", net_price - insurance_share)
-            attrs["patient_share"] = patient_share
-            if patient_share < 0 or insurance_share + patient_share != net_price:
-                raise serializers.ValidationError(
-                    "Insurance and patient shares must equal the net treatment price."
-                )
+            if referral_id is not None:
+                attrs["insurance_share"] = Decimal("0")
+                attrs["patient_share"] = net_price
+            else:
+                patient_share = attrs.get("patient_share", net_price - insurance_share)
+                attrs["patient_share"] = patient_share
+                if patient_share < 0 or insurance_share + patient_share != net_price:
+                    raise serializers.ValidationError(
+                        "Insurance and patient shares must equal the net treatment price."
+                    )
         if attrs.get("insurance_alternative_mapping_id") and not tariff_reference_id:
             raise serializers.ValidationError(
                 {"insurance_alternative_mapping_id": "An insurance mapping requires a tariff."}
@@ -110,6 +120,22 @@ class TreatmentItemCreateSerializer(StrictSerializer):
 
         letter_id = attrs.get("insurance_letter_id")
         letter_snapshot = attrs.get("insurance_letter_snapshot", {})
+        if referral_id is not None and (letter_id is not None or letter_snapshot):
+            raise serializers.ValidationError(
+                {
+                    "insurance_referral_id": (
+                        "Use the referral identifier instead of a legacy letter snapshot."
+                    )
+                }
+            )
+        if referral_id is None and (letter_id is not None or letter_snapshot):
+            raise serializers.ValidationError(
+                {
+                    "insurance_referral_id": (
+                        "New treatments must reference a registered insurance referral."
+                    )
+                }
+            )
         if not isinstance(letter_snapshot, dict):
             raise serializers.ValidationError(
                 {"insurance_letter_snapshot": "The insurance letter snapshot must be an object."}
@@ -231,6 +257,7 @@ class TreatmentItemToothReadSerializer(serializers.ModelSerializer):
 class TreatmentItemReadSerializer(serializers.ModelSerializer):
     session_id = serializers.UUIDField(read_only=True)
     tariff_reference_id = serializers.UUIDField(read_only=True)
+    insurance_referral_id = serializers.UUIDField(read_only=True)
     insurance_alternative_mapping_id = serializers.UUIDField(read_only=True)
     created_by_id = serializers.IntegerField(read_only=True)
     updated_by_id = serializers.IntegerField(read_only=True)
@@ -252,6 +279,7 @@ class TreatmentItemReadSerializer(serializers.ModelSerializer):
             "insurance_alternative_snapshot",
             "insurance_alternative_mapping_id",
             "insurance_letter_id",
+            "insurance_referral_id",
             "insurance_letter_snapshot",
             "doctor_id",
             "assistant_user_id",

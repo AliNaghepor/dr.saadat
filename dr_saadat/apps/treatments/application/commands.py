@@ -7,11 +7,20 @@ from typing import Any
 from uuid import UUID
 
 from django.db import IntegrityError, transaction
+from django.db.models import Sum
 
 from dr_saadat.apps.appointments.application.references import appointment_matches_patient
 from dr_saadat.apps.identity.application.references import lock_active_staff_user
+from dr_saadat.apps.insurance.application.calculations import (
+    calculate_franchise_amount,
+    round_rial_up,
+)
 from dr_saadat.apps.insurance.application.commands import resolve_tariff_version
-from dr_saadat.apps.insurance.models import Tariff, TariffInsuranceServiceMapping
+from dr_saadat.apps.insurance.models import (
+    InsuranceReferral,
+    Tariff,
+    TariffInsuranceServiceMapping,
+)
 from dr_saadat.apps.patients.application.references import lock_patient
 from dr_saadat.apps.treatments.models import (
     PatientToothStatus,
@@ -311,6 +320,24 @@ def create_treatment_item(
     }:
         raise TreatmentStateConflict("Items cannot be added to a closed treatment session.")
 
+    referral_id = values.pop("insurance_referral_id", None)
+    referral = None
+    if referral_id is not None:
+        referral = (
+            InsuranceReferral.objects.select_for_update()
+            .select_related("contract__insurer")
+            .filter(pk=referral_id, patient_id=session.patient_id)
+            .first()
+        )
+        if referral is None:
+            raise TreatmentReferenceUnavailable(
+                "The insurance referral does not belong to this patient."
+            )
+        if referral.is_sent:
+            raise TreatmentStateConflict(
+                "A submitted insurance referral cannot receive new treatments."
+            )
+
     tariff_reference_id = values.pop("tariff_reference_id", None)
     mapping_id = values.pop("insurance_alternative_mapping_id", None)
     if tariff_reference_id is not None:
@@ -413,6 +440,52 @@ def create_treatment_item(
             insurance_alternative_snapshot={},
         )
 
+    if referral is not None:
+        price = values["treatment_price_snapshot"]
+        discount = values.get("discount_amount", Decimal("0"))
+        if price != price.to_integral_value() or discount != discount.to_integral_value():
+            raise TreatmentReferenceUnavailable(
+                "Referral-backed treatment amounts must be whole Rial values."
+            )
+        gross_amount = round_rial_up(price)
+        franchise_amount = calculate_franchise_amount(gross_amount, referral.franchise_percent)
+        theoretical_insurance_share = gross_amount - franchise_amount
+        used = TreatmentItem.objects.filter(insurance_referral=referral).exclude(
+            status=TreatmentItem.Status.CANCELLED
+        ).aggregate(total=Sum("insurance_share"))["total"] or Decimal("0")
+        remaining = max(Decimal(referral.cap_amount_rial) - used, Decimal("0"))
+        insurance_share = min(theoretical_insurance_share, remaining)
+        patient_gross_share = gross_amount - insurance_share
+        if discount > patient_gross_share:
+            raise TreatmentReferenceUnavailable(
+                "Discount cannot exceed the calculated patient share."
+            )
+        values["insurance_share"] = insurance_share
+        values["patient_share"] = patient_gross_share - discount
+        values["insurance_referral"] = referral
+        values["insurance_letter_id"] = referral.pk
+        values["insurance_letter_snapshot"] = {
+            "referral_id": str(referral.pk),
+            "referral_number": referral.referral_number,
+            "policy_number": referral.policy_number,
+            "insurer_id": str(referral.contract.insurer_id),
+            "insurer_name": referral.contract.insurer.name,
+            "contract_id": str(referral.contract_id),
+            "issue_date": referral.created_at.date().isoformat(),
+            "expiry_date": referral.contract.valid_to.isoformat()
+            if referral.contract.valid_to
+            else None,
+            "franchise_percent": str(referral.franchise_percent),
+            "total_cap_rial": referral.cap_amount_rial,
+            "remaining_cap_before_rial": int(remaining),
+            "gross_service_amount_rial": int(gross_amount),
+            "franchise_amount_rial": int(franchise_amount),
+            "insurance_share_before_cap_rial": int(theoretical_insurance_share),
+            "cap_overage_rial": int(theoretical_insurance_share - insurance_share),
+            "insurance_share_rial": int(insurance_share),
+            "patient_share_rial": int(values["patient_share"]),
+        }
+
     resolved_links = _resolve_tooth_links(values.pop("tooth_links", []))
     item = TreatmentItem.objects.create(
         session=session,
@@ -455,6 +528,7 @@ def update_treatment_item(
             "doctor_id",
             "assistant_user_id",
             "updated_at",
+            "insurance_referral_id",
         )
         .first()
     )
@@ -486,6 +560,15 @@ def update_treatment_item(
     }:
         raise TreatmentStateConflict("Items in a closed treatment session cannot be edited.")
 
+    referral = None
+    if snapshot.insurance_referral_id is not None:
+        referral = (
+            InsuranceReferral.objects.select_for_update()
+            .select_related("contract__insurer")
+            .get(pk=snapshot.insurance_referral_id)
+        )
+        if referral.is_sent:
+            raise TreatmentStateConflict("A submitted insurance referral cannot be edited.")
     item = TreatmentItem.objects.select_for_update().get(pk=item_id)
     if item.updated_at != snapshot.updated_at:
         raise TreatmentStateConflict("The treatment item changed concurrently. Reload and retry.")
@@ -499,6 +582,49 @@ def update_treatment_item(
         raise TreatmentStateConflict("This treatment item status transition is not allowed.")
 
     before = _item_snapshot(item)
+    if referral is not None:
+        discount = values.get("discount_amount", item.discount_amount)
+        price = item.treatment_price_snapshot
+        if price != price.to_integral_value() or discount != discount.to_integral_value():
+            raise TreatmentReferenceUnavailable(
+                "Referral-backed treatment amounts must be whole Rial values."
+            )
+        gross_amount = round_rial_up(price)
+        franchise_amount = calculate_franchise_amount(gross_amount, referral.franchise_percent)
+        theoretical_insurance_share = gross_amount - franchise_amount
+        used = TreatmentItem.objects.filter(insurance_referral=referral).exclude(
+            status=TreatmentItem.Status.CANCELLED
+        ).exclude(pk=item.pk).aggregate(total=Sum("insurance_share"))["total"] or Decimal("0")
+        remaining = max(Decimal(referral.cap_amount_rial) - used, Decimal("0"))
+        insurance_share = min(theoretical_insurance_share, remaining)
+        patient_gross_share = gross_amount - insurance_share
+        if discount > patient_gross_share:
+            raise TreatmentReferenceUnavailable(
+                "Discount cannot exceed the calculated patient share."
+            )
+        values["insurance_share"] = insurance_share
+        values["patient_share"] = patient_gross_share - discount
+        values["insurance_letter_snapshot"] = {
+            "referral_id": str(referral.pk),
+            "referral_number": referral.referral_number,
+            "policy_number": referral.policy_number,
+            "insurer_id": str(referral.contract.insurer_id),
+            "insurer_name": referral.contract.insurer.name,
+            "contract_id": str(referral.contract_id),
+            "issue_date": referral.created_at.date().isoformat(),
+            "expiry_date": referral.contract.valid_to.isoformat()
+            if referral.contract.valid_to
+            else None,
+            "franchise_percent": str(referral.franchise_percent),
+            "total_cap_rial": referral.cap_amount_rial,
+            "remaining_cap_before_rial": int(remaining),
+            "gross_service_amount_rial": int(gross_amount),
+            "franchise_amount_rial": int(franchise_amount),
+            "insurance_share_before_cap_rial": int(theoretical_insurance_share),
+            "cap_overage_rial": int(theoretical_insurance_share - insurance_share),
+            "insurance_share_rial": int(insurance_share),
+            "patient_share_rial": int(values["patient_share"]),
+        }
     for field, value in values.items():
         setattr(item, field, value)
     item.updated_by = actor
