@@ -124,11 +124,19 @@ class TreatmentItemCreateSerializer(StrictSerializer):
         letter_snapshot = attrs.get("insurance_letter_snapshot", {})
         if referral_id is not None and (letter_id is not None or letter_snapshot):
             raise serializers.ValidationError(
-                {"insurance_referral_id": "Use the referral identifier instead of a legacy letter snapshot."}
+                {
+                    "insurance_referral_id": (
+                        "Use the referral identifier instead of a legacy letter snapshot."
+                    )
+                }
             )
         if referral_id is None and (letter_id is not None or letter_snapshot):
             raise serializers.ValidationError(
-                {"insurance_referral_id": "New treatments must reference a registered insurance referral."}
+                {
+                    "insurance_referral_id": (
+                        "New treatments must reference a registered insurance referral."
+                    )
+                }
             )
         if not isinstance(letter_snapshot, dict):
             raise serializers.ValidationError(
