@@ -134,6 +134,7 @@ class TreatmentItemCreateSerializer(StrictSerializer):
 
 
 class TreatmentItemUpdateSerializer(StrictSerializer):
+    status = serializers.ChoiceField(choices=TreatmentItem.Status.choices, required=False)
     doctor_id = serializers.UUIDField(required=False)
     assistant_user_id = serializers.IntegerField(required=False, allow_null=True, min_value=1)
     discount_amount = serializers.DecimalField(
