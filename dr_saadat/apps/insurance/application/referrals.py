@@ -27,7 +27,7 @@ class ReferralStateConflict(Exception):
 
 
 class ReferralDuplicate(Exception):
-    """The referral number already exists for this contract."""
+    """The referral number already exists for this insurer."""
 
 
 def referral_snapshot(referral: InsuranceReferral) -> dict[str, Any]:
@@ -95,6 +95,10 @@ def create_referral(*, values: dict[str, Any], actor: Any) -> InsuranceReferral:
         if contract is None:
             raise ReferralReferenceUnavailable("The selected insurance contract does not exist.")
         insurer = contract.insurer
+        if not contract.is_valid_on():
+            raise ReferralReferenceUnavailable(
+                "The legacy insurance contract is not active and valid today."
+            )
 
     referral = InsuranceReferral.objects.create(
         patient_id=values["patient_id"],

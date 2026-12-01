@@ -510,7 +510,7 @@ class InsuranceContractServiceTariffVersion(models.Model):
 
 
 class InsuranceReferral(models.Model):
-    """A fixed Rial capacity issued to one patient under one insurance contract."""
+    """A fixed Rial capacity issued to one patient by one insurer."""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     patient_id = models.UUIDField(db_index=True)
