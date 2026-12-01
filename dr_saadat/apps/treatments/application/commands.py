@@ -11,7 +11,10 @@ from django.db.models import Sum
 
 from dr_saadat.apps.appointments.application.references import appointment_matches_patient
 from dr_saadat.apps.identity.application.references import lock_active_staff_user
-from dr_saadat.apps.insurance.application.calculations import calculate_franchise_amount, round_rial_up
+from dr_saadat.apps.insurance.application.calculations import (
+    calculate_franchise_amount,
+    round_rial_up,
+)
 from dr_saadat.apps.insurance.application.commands import resolve_tariff_version
 from dr_saadat.apps.insurance.models import InsuranceReferral, Tariff, TariffInsuranceServiceMapping
 from dr_saadat.apps.patients.application.references import lock_patient
