@@ -20,7 +20,6 @@ from dr_saadat.apps.insurance.application.contract_service_tariff_commands impor
     resolve_contract_service_tariff_version,
 )
 from dr_saadat.apps.insurance.models import (
-    InsuranceContractServiceTariffVersion,
     InsuranceReferral,
     Tariff,
     TariffInsuranceServiceMapping,
@@ -731,6 +730,12 @@ def update_treatment_item(
             "total_cap_rial": referral.cap_amount_rial,
             "remaining_cap_before_rial": int(remaining),
             "gross_service_amount_rial": int(gross_amount),
+            "actual_service_amount_rial": int(gross_amount),
+            "insurance_base_amount_rial": int(insurance_base_amount),
+            "tariff_difference_patient_rial": max(int(gross_amount - insurance_base_amount), 0),
+            "insurance_alternative_tariff_version_id": (
+                str(replacement_version.pk) if replacement_version is not None else None
+            ),
             "franchise_amount_rial": int(franchise_amount),
             "insurance_share_before_cap_rial": int(theoretical_insurance_share),
             "cap_overage_rial": int(theoretical_insurance_share - insurance_share),
