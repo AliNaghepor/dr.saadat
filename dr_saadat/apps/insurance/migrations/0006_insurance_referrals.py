@@ -1,6 +1,7 @@
 """Add patient insurance referrals and immutable send-state history."""
 
 import uuid
+from typing import Any
 
 import django.db.models.deletion
 from django.conf import settings
@@ -8,7 +9,7 @@ from django.db import migrations, models
 from django.db.models import Q
 
 
-def add_permissions(apps, schema_editor):
+def add_permissions(apps: Any, schema_editor: Any) -> None:
     permission_model = apps.get_model("identity", "PermissionCode")
     manager = permission_model.objects.using(schema_editor.connection.alias)
     for code, description in (
@@ -23,7 +24,7 @@ def add_permissions(apps, schema_editor):
         )
 
 
-def remove_permissions(apps, schema_editor):
+def remove_permissions(apps: Any, schema_editor: Any) -> None:
     permission_model = apps.get_model("identity", "PermissionCode")
     permission_model.objects.using(schema_editor.connection.alias).filter(
         code__in=[
