@@ -51,26 +51,38 @@ class Migration(migrations.Migration):
                 ("is_active", models.BooleanField(default=True)),
                 ("created_at", models.DateTimeField(auto_now_add=True)),
                 ("updated_at", models.DateTimeField(auto_now=True)),
-                ("created_by", models.ForeignKey(
-                    on_delete=models.PROTECT,
-                    related_name="created_tariff_insurance_mappings",
-                    to=settings.AUTH_USER_MODEL,
-                )),
-                ("insurance_service", models.ForeignKey(
-                    on_delete=models.PROTECT,
-                    related_name="tariff_mappings",
-                    to="insurance.insuranceservice",
-                )),
-                ("tariff", models.ForeignKey(
-                    on_delete=models.PROTECT,
-                    related_name="insurance_service_mappings",
-                    to="insurance.tariff",
-                )),
-                ("updated_by", models.ForeignKey(
-                    on_delete=models.PROTECT,
-                    related_name="updated_tariff_insurance_mappings",
-                    to=settings.AUTH_USER_MODEL,
-                )),
+                (
+                    "created_by",
+                    models.ForeignKey(
+                        on_delete=models.PROTECT,
+                        related_name="created_tariff_insurance_mappings",
+                        to=settings.AUTH_USER_MODEL,
+                    ),
+                ),
+                (
+                    "insurance_service",
+                    models.ForeignKey(
+                        on_delete=models.PROTECT,
+                        related_name="tariff_mappings",
+                        to="insurance.insuranceservice",
+                    ),
+                ),
+                (
+                    "tariff",
+                    models.ForeignKey(
+                        on_delete=models.PROTECT,
+                        related_name="insurance_service_mappings",
+                        to="insurance.tariff",
+                    ),
+                ),
+                (
+                    "updated_by",
+                    models.ForeignKey(
+                        on_delete=models.PROTECT,
+                        related_name="updated_tariff_insurance_mappings",
+                        to=settings.AUTH_USER_MODEL,
+                    ),
+                ),
             ],
             options={
                 "ordering": (
