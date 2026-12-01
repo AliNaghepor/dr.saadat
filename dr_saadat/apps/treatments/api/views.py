@@ -103,12 +103,14 @@ def _get_session(
     include_insurance_only: bool = True,
     include_item_history: bool = False,
 ) -> TreatmentSession:
-    session = _visible_sessions(
-        include_insurance_only=include_insurance_only,
-        include_item_history=include_item_history,
-    ).filter(
-        pk=session_id
-    ).first()
+    session = (
+        _visible_sessions(
+            include_insurance_only=include_insurance_only,
+            include_item_history=include_item_history,
+        )
+        .filter(pk=session_id)
+        .first()
+    )
     if session is None:
         raise Http404
     return session
@@ -242,9 +244,7 @@ class TreatmentSessionDetailView(APIView):
     )
     def get(self, request: Request, session_id: UUID) -> Response:
         _require_patient_read(request)
-        session = _get_session(
-            session_id, include_insurance_only=_can_view_insurance_only(request)
-        )
+        session = _get_session(session_id, include_insurance_only=_can_view_insurance_only(request))
         return Response(TreatmentSessionReadSerializer(session).data)
 
     @extend_schema(
@@ -255,9 +255,7 @@ class TreatmentSessionDetailView(APIView):
     @transaction.atomic
     def patch(self, request: Request, session_id: UUID) -> Response:
         _require_patient_read(request)
-        session = _get_session(
-            session_id, include_insurance_only=_can_view_insurance_only(request)
-        )
+        session = _get_session(session_id, include_insurance_only=_can_view_insurance_only(request))
         serializer = TreatmentSessionUpdateSerializer(data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         if serializer.validated_data.get(
@@ -308,9 +306,7 @@ class TreatmentItemListCreateView(APIView):
     )
     def get(self, request: Request, session_id: UUID) -> Response:
         _require_patient_read(request)
-        session = _get_session(
-            session_id, include_insurance_only=_can_view_insurance_only(request)
-        )
+        session = _get_session(session_id, include_insurance_only=_can_view_insurance_only(request))
         items = session.items.select_related("session").prefetch_related("tooth_links__tooth")
         if not _can_view_insurance_only(request):
             items = items.filter(insurance_only=False)
@@ -381,9 +377,7 @@ class TreatmentItemDetailView(APIView):
         item = items.filter(pk=item_id).first()
         if item is None:
             raise Http404
-        _get_session(
-            item.session_id, include_insurance_only=_can_view_insurance_only(request)
-        )
+        _get_session(item.session_id, include_insurance_only=_can_view_insurance_only(request))
         serializer = TreatmentItemUpdateSerializer(instance=item, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         if serializer.validated_data.get("insurance_only") is True:

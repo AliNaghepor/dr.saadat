@@ -1802,9 +1802,7 @@ def test_mode_d_items_are_hidden_from_treatment_reads_without_read_permission() 
     doctor = _doctor(admin)
     session = _create_session(admin_client, patient, session_date=date(2026, 12, 1))
     referral, tariff = _mode_d_references(admin, patient)
-    protected_item = _post_mode_d_item(
-        admin_client, session["id"], doctor, referral, tariff
-    )
+    protected_item = _post_mode_d_item(admin_client, session["id"], doctor, referral, tariff)
     regular_item = _create_item(admin_client, session["id"], doctor)
 
     reader = _limited_client(
@@ -1812,9 +1810,7 @@ def test_mode_d_items_are_hidden_from_treatment_reads_without_read_permission() 
         "treatments.read",
         "treatments.update",
     )
-    session_list = reader.get(
-        f"/api/v1/treatments/sessions/?patient_id={patient.pk}"
-    )
+    session_list = reader.get(f"/api/v1/treatments/sessions/?patient_id={patient.pk}")
     session_detail = reader.get(f"/api/v1/treatments/sessions/{session['id']}/")
     item_list = reader.get(f"/api/v1/treatments/sessions/{session['id']}/items/")
     hidden_item_update = reader.patch(
@@ -1833,9 +1829,7 @@ def test_mode_d_items_are_hidden_from_treatment_reads_without_read_permission() 
     assert item_list.status_code == 200
     assert session_update.status_code == 200
     assert [item["id"] for item in session_update.data["items"]] == [regular_item["id"]]
-    assert [item["id"] for item in session_list.data["results"][0]["items"]] == [
-        regular_item["id"]
-    ]
+    assert [item["id"] for item in session_list.data["results"][0]["items"]] == [regular_item["id"]]
     assert [item["id"] for item in session_detail.data["items"]] == [regular_item["id"]]
     assert [item["id"] for item in item_list.data] == [regular_item["id"]]
     assert hidden_item_update.status_code == 404
@@ -1849,9 +1843,7 @@ def test_insurance_only_item_history_requires_explicit_read_permission() -> None
     doctor = _doctor(admin)
     session = _create_session(admin_client, patient, session_date=date(2026, 12, 1))
     referral, tariff = _mode_d_references(admin, patient)
-    protected_item = _post_mode_d_item(
-        admin_client, session["id"], doctor, referral, tariff
-    )
+    protected_item = _post_mode_d_item(admin_client, session["id"], doctor, referral, tariff)
     regular_item = _create_item(admin_client, session["id"], doctor)
     mode_b = admin_client.patch(
         f"/api/v1/treatments/items/{protected_item['id']}/",
@@ -1879,9 +1871,10 @@ def test_insurance_only_item_history_requires_explicit_read_permission() -> None
     assert [group["treatment_item_id"] for group in restricted_history.data["item_history"]] == [
         regular_item["id"]
     ]
-    assert {
-        group["treatment_item_id"] for group in authorized_history.data["item_history"]
-    } == {regular_item["id"], protected_item["id"]}
+    assert {group["treatment_item_id"] for group in authorized_history.data["item_history"]} == {
+        regular_item["id"],
+        protected_item["id"],
+    }
 
 
 @pytest.mark.django_db
@@ -1909,6 +1902,4 @@ def test_creating_insurance_only_treatment_also_requires_read_permission() -> No
     )
 
     assert response.status_code == 403
-    assert not TreatmentItem.objects.filter(
-        session_id=session["id"], insurance_only=True
-    ).exists()
+    assert not TreatmentItem.objects.filter(session_id=session["id"], insurance_only=True).exists()
