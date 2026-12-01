@@ -47,7 +47,8 @@ class TreatmentToothLinkInputSerializer(StrictSerializer):
 
 
 class TreatmentItemCreateSerializer(StrictSerializer):
-    tariff_id = serializers.UUIDField(required=False, allow_null=True)
+    tariff_reference_id = serializers.UUIDField(required=False, allow_null=True)
+    insurance_alternative_mapping_id = serializers.UUIDField(required=False, allow_null=True)
     treatment_name_snapshot = serializers.CharField(max_length=250)
     treatment_code_snapshot = serializers.CharField(required=False, allow_blank=True, max_length=64)
     treatment_price_snapshot = serializers.DecimalField(
@@ -74,10 +75,11 @@ class TreatmentItemCreateSerializer(StrictSerializer):
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         price = attrs["treatment_price_snapshot"]
+        tariff_reference_id = attrs.get("tariff_reference_id")
         discount = attrs.get("discount_amount", Decimal("0"))
         discount_reason = attrs.get("discount_reason", "")
         insurance_share = attrs.get("insurance_share", Decimal("0"))
-        if discount > price:
+        if tariff_reference_id is None and discount > price:
             raise serializers.ValidationError(
                 {"discount_amount": "Discount cannot exceed the treatment price."}
             )
@@ -85,22 +87,17 @@ class TreatmentItemCreateSerializer(StrictSerializer):
             raise serializers.ValidationError(
                 {"discount_reason": "A reason is required when a discount is applied."}
             )
-        net_price = price - discount
-        patient_share = attrs.get("patient_share", net_price - insurance_share)
-        attrs["patient_share"] = patient_share
-        if patient_share < 0 or insurance_share + patient_share != net_price:
+        if tariff_reference_id is None:
+            net_price = price - discount
+            patient_share = attrs.get("patient_share", net_price - insurance_share)
+            attrs["patient_share"] = patient_share
+            if patient_share < 0 or insurance_share + patient_share != net_price:
+                raise serializers.ValidationError(
+                    "Insurance and patient shares must equal the net treatment price."
+                )
+        if attrs.get("insurance_alternative_mapping_id") and not tariff_reference_id:
             raise serializers.ValidationError(
-                "Insurance and patient shares must equal the net treatment price."
-            )
-        alternative_id = attrs.get("insurance_alternative_id")
-        alternative_snapshot = attrs.get("insurance_alternative_snapshot", {})
-        if not isinstance(alternative_snapshot, dict):
-            raise serializers.ValidationError(
-                {"insurance_alternative_snapshot": "The insurance snapshot must be an object."}
-            )
-        if alternative_id is not None and not alternative_snapshot:
-            raise serializers.ValidationError(
-                {"insurance_alternative_snapshot": "An insurance alternative requires a snapshot."}
+                {"insurance_alternative_mapping_id": "An insurance mapping requires a tariff."}
             )
 
         letter_id = attrs.get("insurance_letter_id")
@@ -236,11 +233,14 @@ class TreatmentItemReadSerializer(serializers.ModelSerializer):
             "id",
             "session_id",
             "tariff_id",
+            "tariff_reference_id",
+            "tariff_snapshot",
             "treatment_name_snapshot",
             "treatment_code_snapshot",
             "treatment_price_snapshot",
             "insurance_alternative_id",
             "insurance_alternative_snapshot",
+            "insurance_alternative_mapping_id",
             "insurance_letter_id",
             "insurance_letter_snapshot",
             "doctor_id",
