@@ -501,8 +501,8 @@ def create_treatment_item(
         claimable_before_cap = min(theoretical_insurance_share, gross_amount)
         if claimable_before_cap > remaining and not confirm_cap_overflow:
             raise TreatmentReferenceUnavailable(
-                "The referral cap is insufficient; explicit confirmation is required to transfer "
-                "the excess to the patient."
+                "The referral cap is insufficient; explicit confirmation is required to allocate "
+                "the excess outside the insurer share."
             )
         cap_limited_share = min(claimable_before_cap, remaining)
         insurance_share = cap_limited_share
@@ -729,8 +729,8 @@ def update_treatment_item(
             and not confirm_cap_overflow
         ):
             raise TreatmentReferenceUnavailable(
-                "The referral cap is insufficient; explicit confirmation is required to transfer "
-                "the excess to the patient."
+                "The referral cap is insufficient; explicit confirmation is required to allocate "
+                "the excess outside the insurer share."
             )
         cap_limited_share = min(claimable_before_cap, remaining)
         insurance_share = cap_limited_share
