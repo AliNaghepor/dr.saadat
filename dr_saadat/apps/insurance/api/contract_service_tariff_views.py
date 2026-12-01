@@ -4,6 +4,7 @@ from collections.abc import Sequence
 from typing import Any
 from uuid import UUID
 
+from django.db import transaction
 from django.db.models import Q
 from django.http import Http404
 from drf_spectacular.utils import extend_schema
@@ -90,6 +91,7 @@ class ContractServiceTariffListCreateView(APIView):
         request=ContractServiceTariffCreateSerializer,
         responses={201: ContractServiceTariffReadSerializer},
     )
+    @transaction.atomic
     def post(self, request: Request, contract_id: UUID) -> Response:
         serializer = ContractServiceTariffCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
