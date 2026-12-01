@@ -6,7 +6,7 @@ from rest_framework.test import APIClient
 
 from dr_saadat.apps.audit.models import AuditEvent
 from dr_saadat.apps.identity.models import IdentityProfile, PermissionCode, Role
-from dr_saadat.apps.insurance.models import InsuranceService, Insurer
+from dr_saadat.apps.insurance.models import InsuranceService
 
 User = get_user_model()
 
