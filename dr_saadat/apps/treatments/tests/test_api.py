@@ -14,6 +14,14 @@ from rest_framework.test import APIClient
 from dr_saadat.apps.appointments.models import Appointment
 from dr_saadat.apps.audit.models import AuditEvent
 from dr_saadat.apps.identity.models import IdentityProfile, PermissionCode, Role
+from dr_saadat.apps.insurance.models import (
+    InsuranceService,
+    Insurer,
+    Tariff,
+    TariffCategory,
+    TariffInsuranceServiceMapping,
+    TariffVersion,
+)
 from dr_saadat.apps.patients.models import Patient
 from dr_saadat.apps.treatments.application.commands import create_treatment_session
 from dr_saadat.apps.treatments.models import (
@@ -809,3 +817,77 @@ def test_treatment_session_number_sequence_is_safe_under_concurrent_creation() -
 
     assert sorted(numbers) == ["TR-000001", "TR-000002"]
     assert TreatmentSession.objects.count() == 2
+
+
+
+@pytest.mark.django_db
+def test_tariff_backed_treatment_uses_server_resolved_tariff_and_mapping_snapshots() -> None:
+    actor, client = _admin()
+    patient = _patient(actor)
+    doctor = _doctor(actor)
+    session_date = date(2026, 12, 1)
+    session = _create_session(client, patient, session_date=session_date)
+
+    insurer = Insurer.objects.create(
+        code="INS-INS04",
+        name="INS-04 Test Insurer",
+        created_by=actor,
+        updated_by=actor,
+    )
+    category = TariffCategory.objects.create(
+        code="INS04-CAT",
+        name="INS-04 Category",
+        created_by=actor,
+        updated_by=actor,
+    )
+    tariff = Tariff.objects.create(
+        code="INS04-TAR",
+        name="Authoritative treatment title",
+        category=category,
+        created_by=actor,
+        updated_by=actor,
+    )
+    version = TariffVersion.objects.create(
+        tariff=tariff,
+        version_number=1,
+        price_rial=2_000_000,
+        valid_from=date(2026, 1, 1),
+        created_by=actor,
+    )
+    service = InsuranceService.objects.create(
+        insurer=insurer,
+        code="INS04-SVC",
+        title="Insurer accepted treatment",
+        created_by=actor,
+        updated_by=actor,
+    )
+    mapping = TariffInsuranceServiceMapping.objects.create(
+        tariff=tariff,
+        insurance_service=service,
+        created_by=actor,
+        updated_by=actor,
+    )
+
+    response = client.post(
+        f"/api/v1/treatments/sessions/{session['id']}/items/",
+        {
+            "tariff_reference_id": str(tariff.pk),
+            "insurance_alternative_mapping_id": str(mapping.pk),
+            "treatment_name_snapshot": "Client supplied title",
+            "treatment_code_snapshot": "CLIENT-CODE",
+            "treatment_price_snapshot": "1.00",
+            "doctor_id": str(doctor.pk),
+        },
+        format="json",
+    )
+
+    assert response.status_code == 201, response.data
+    assert response.data["tariff_id"] == str(tariff.pk)
+    assert response.data["tariff_reference_id"] == str(tariff.pk)
+    assert response.data["treatment_name_snapshot"] == tariff.name
+    assert response.data["treatment_code_snapshot"] == tariff.code
+    assert response.data["treatment_price_snapshot"] == "2000000.00"
+    assert response.data["patient_share"] == "2000000.00"
+    assert response.data["tariff_snapshot"]["version"]["id"] == str(version.pk)
+    assert response.data["insurance_alternative_mapping_id"] == str(mapping.pk)
+    assert response.data["insurance_alternative_snapshot"]["code"] == service.code
