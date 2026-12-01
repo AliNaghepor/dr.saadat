@@ -29,7 +29,6 @@ def _client_with_permissions(*codes: str) -> APIClient:
 
 
 def _create_insurer(client: APIClient, *, code: str = "INS-A", active: bool = True) -> str:
-    user = User.objects.get(username__startswith="insurance-service-user-")
     response = client.post(
         "/api/v1/insurance/insurers/",
         {
