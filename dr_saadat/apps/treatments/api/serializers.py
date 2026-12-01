@@ -82,7 +82,10 @@ class TreatmentItemCreateSerializer(StrictSerializer):
             raise serializers.ValidationError(
                 {"insurance_only": "Insurance-only treatment requires an insurance referral."}
             )
-        if attrs.get("insurance_only", False) and attrs.get("discount_amount", Decimal("0")) != 0:
+        if attrs.get("insurance_only", False) and (
+            attrs.get("discount_amount", Decimal("0")) != 0
+            or attrs.get("discount_reason", "").strip()
+        ):
             raise serializers.ValidationError(
                 {"discount_amount": "Insurance-only treatment cannot include a patient discount."}
             )
@@ -250,7 +253,9 @@ class TreatmentItemUpdateSerializer(StrictSerializer):
             raise serializers.ValidationError(
                 {"discount_reason": "A reason is required when a discount is applied."}
             )
-        if attrs.get("insurance_only", instance.insurance_only) and discount != 0:
+        if attrs.get("insurance_only", instance.insurance_only) and (
+            discount != 0 or reason.strip()
+        ):
             raise serializers.ValidationError(
                 {"discount_amount": "Insurance-only treatment cannot include a patient discount."}
             )
