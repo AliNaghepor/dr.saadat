@@ -74,7 +74,7 @@ def test_insurance_services_are_permissioned_audited_searchable_and_updatable() 
         "insurance.services.create",
         "insurance.services.update",
     )
-    insurer_id = _create_insurer(client)
+    insurer_id = _create_insurer(client, code="INS-B")
     created = client.post(
         "/api/v1/insurance/services/",
         _service_payload(insurer_id, code="dnt-001"),
