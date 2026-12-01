@@ -467,7 +467,10 @@ def create_treatment_item(
             "franchise_percent": str(referral.franchise_percent),
             "total_cap_rial": referral.cap_amount_rial,
             "remaining_cap_before_rial": int(remaining),
+            "gross_service_amount_rial": int(gross_amount),
             "franchise_amount_rial": int(franchise_amount),
+            "insurance_share_before_cap_rial": int(theoretical_insurance_share),
+            "cap_overage_rial": int(theoretical_insurance_share - insurance_share),
             "insurance_share_rial": int(insurance_share),
             "patient_share_rial": int(values["patient_share"]),
         }
@@ -590,6 +593,25 @@ def update_treatment_item(
             raise TreatmentReferenceUnavailable("Discount cannot exceed the calculated patient share.")
         values["insurance_share"] = insurance_share
         values["patient_share"] = patient_gross_share - discount
+        values["insurance_letter_snapshot"] = {
+            "referral_id": str(referral.pk),
+            "referral_number": referral.referral_number,
+            "policy_number": referral.policy_number,
+            "insurer_id": str(referral.contract.insurer_id),
+            "insurer_name": referral.contract.insurer.name,
+            "contract_id": str(referral.contract_id),
+            "issue_date": referral.created_at.date().isoformat(),
+            "expiry_date": referral.contract.valid_to.isoformat() if referral.contract.valid_to else None,
+            "franchise_percent": str(referral.franchise_percent),
+            "total_cap_rial": referral.cap_amount_rial,
+            "remaining_cap_before_rial": int(remaining),
+            "gross_service_amount_rial": int(gross_amount),
+            "franchise_amount_rial": int(franchise_amount),
+            "insurance_share_before_cap_rial": int(theoretical_insurance_share),
+            "cap_overage_rial": int(theoretical_insurance_share - insurance_share),
+            "insurance_share_rial": int(insurance_share),
+            "patient_share_rial": int(values["patient_share"]),
+        }
     for field, value in values.items():
         setattr(item, field, value)
     item.updated_by = actor
