@@ -83,7 +83,7 @@ def test_insurance_services_are_permissioned_audited_searchable_and_updatable() 
     assert created.status_code == 201
     service_id = created.data["id"]
     assert created.data["code"] == "DNT-001"
-    assert created.data["insurer_id"] == insurer_id
+    assert str(created.data["insurer_id"]) == insurer_id
     assert AuditEvent.objects.filter(
         module="insurance",
         action="insurance.service.created",
