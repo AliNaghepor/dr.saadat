@@ -59,8 +59,13 @@ class InsuranceReferralListCreateView(APIView):
         queryset = InsuranceReferral.objects.select_related("contract__insurer").all()
         if request.query_params.get("patient_id"):
             queryset = queryset.filter(patient_id=request.query_params["patient_id"])
-        if request.query_params.get("contract_id"):
-            queryset = queryset.filter(contract_id=request.query_params["contract_id"])
+        contract_id = request.query_params.get("contract_id")
+        if contract_id:
+            try:
+                contract_uuid = UUID(contract_id)
+            except ValueError as exc:
+                raise ValidationError({"contract_id": "Enter a valid UUID."}) from exc
+            queryset = queryset.filter(contract_id=contract_uuid)
         return Response(InsuranceReferralReadSerializer(queryset, many=True).data)
 
     @extend_schema(
