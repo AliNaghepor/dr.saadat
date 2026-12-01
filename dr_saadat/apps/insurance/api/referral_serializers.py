@@ -1,8 +1,6 @@
 """Strict serializers for insurance referral workflows."""
 
 from decimal import Decimal
-from typing import Any
-
 from rest_framework import serializers
 
 from dr_saadat.apps.core.api.serializers import StrictSerializer
