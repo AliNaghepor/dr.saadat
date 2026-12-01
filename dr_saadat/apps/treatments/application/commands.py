@@ -710,6 +710,7 @@ def update_treatment_item(
             status=TreatmentItem.Status.CANCELLED
         ).exclude(pk=item.pk).aggregate(total=Sum("insurance_share"))["total"] or Decimal("0")
         remaining = max(Decimal(referral.cap_amount_rial) - used, Decimal("0"))
+        claimable_before_cap = min(theoretical_insurance_share, gross_amount)
         if (
             claimable_before_cap > remaining
             and {"discount_amount", "insurance_share", "patient_share"} & values.keys()
@@ -719,7 +720,6 @@ def update_treatment_item(
                 "The referral cap is insufficient; explicit confirmation is required to transfer "
                 "the excess to the patient."
             )
-        claimable_before_cap = min(theoretical_insurance_share, gross_amount)
         cap_limited_share = min(claimable_before_cap, remaining)
         insurance_share = cap_limited_share
         patient_gross_share = gross_amount - insurance_share
