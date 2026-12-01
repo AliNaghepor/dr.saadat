@@ -1547,3 +1547,51 @@ def test_mode_c_uses_contract_replacement_tariff_and_preserves_real_treatment_am
     assert updated.data["insurance_alternative_tariff_version_id"] == insurer_tariff.data["id"]
     assert updated.data["insurance_share"] == "800.00"
     assert updated.data["patient_share"] == "600.00"
+
+    lower_actual_tariff = Tariff.objects.create(
+        code="INS11-ACTUAL-LOW",
+        name="Actual service below insurer base",
+        category=category,
+        created_by=actor,
+        updated_by=actor,
+    )
+    TariffVersion.objects.create(
+        tariff=lower_actual_tariff,
+        version_number=1,
+        price_rial=500,
+        valid_from=date(2026, 1, 1),
+        created_by=actor,
+    )
+    lower_mapping = TariffInsuranceServiceMapping.objects.create(
+        tariff=lower_actual_tariff,
+        insurance_service=service,
+        created_by=actor,
+        updated_by=actor,
+    )
+    lower_referral = InsuranceReferral.objects.create(
+        patient_id=patient.pk,
+        contract=contract,
+        referral_number="INS11-MODEC-REF-LOW",
+        cap_amount_rial=5000,
+        franchise_percent=Decimal("0.00"),
+        created_by=actor,
+    )
+    lower_session = _create_session(client, patient, session_date=session_date)
+    lower_response = client.post(
+        f"/api/v1/treatments/sessions/{lower_session['id']}/items/",
+        {
+            "tariff_reference_id": str(lower_actual_tariff.pk),
+            "insurance_alternative_mapping_id": str(lower_mapping.pk),
+            "insurance_referral_id": str(lower_referral.pk),
+            "doctor_id": str(doctor.pk),
+        },
+        format="json",
+    )
+    assert lower_response.status_code == 201, lower_response.data
+    assert lower_response.data["treatment_price_snapshot"] == "500.00"
+    assert lower_response.data["insurance_share"] == "500.00"
+    assert lower_response.data["patient_share"] == "0.00"
+    assert (
+        lower_response.data["insurance_letter_snapshot"]["actual_amount_limit_overage_rial"]
+        == 500
+    )
