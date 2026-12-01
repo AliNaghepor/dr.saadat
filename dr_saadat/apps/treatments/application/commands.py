@@ -682,7 +682,8 @@ def update_treatment_item(
 
     if item.insurance_only and requested_insurance_only is False:
         raise TreatmentStateConflict(
-            "Insurance-only treatment allocation is permanent; its waiver cannot become patient debt."
+            "Insurance-only treatment allocation is permanent; "
+            "its waiver cannot become patient debt."
         )
 
     insurance_only = (
