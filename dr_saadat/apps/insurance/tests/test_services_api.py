@@ -288,7 +288,7 @@ def test_contract_service_tariffs_are_versioned_non_overlapping_and_contract_sco
     )
     next_version = client.post(
         url,
-        {**payload, "price_rial": 1200, "valid_from": "2027-01-01"},
+        {**payload, "price_rial": 1200, "valid_from": "2027-01-01", "valid_to": "2027-12-31"},
         format="json",
     )
     wrong_insurer = client.post(
