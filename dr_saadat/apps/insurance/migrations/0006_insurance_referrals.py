@@ -8,13 +8,38 @@ import django.db.models.deletion
 from django.db.models import Q
 
 
+
+def add_permissions(apps, schema_editor):
+    permission_model = apps.get_model("identity", "PermissionCode")
+    manager = permission_model.objects.using(schema_editor.connection.alias)
+    for code, description in (
+        ("insurance.referrals.read", "Can read insurance referrals"),
+        ("insurance.referrals.create", "Can create insurance referrals"),
+        ("insurance.referrals.submit", "Can submit insurance referrals"),
+        ("insurance.referrals.revert", "Can revert insurance referral submission"),
+    ):
+        manager.get_or_create(code=code, defaults={"description": description, "is_active": True})
+
+
+def remove_permissions(apps, schema_editor):
+    permission_model = apps.get_model("identity", "PermissionCode")
+    permission_model.objects.using(schema_editor.connection.alias).filter(
+        code__in=[
+            "insurance.referrals.read", "insurance.referrals.create",
+            "insurance.referrals.submit", "insurance.referrals.revert",
+        ]
+    ).delete()
+
+
 class Migration(migrations.Migration):
     dependencies = [
         ("insurance", "0005_insurance_contract_franchise_percent"),
+        ("identity", "0003_organization_permissions"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 
     operations = [
+        migrations.RunPython(add_permissions, remove_permissions),
         migrations.CreateModel(
             name="InsuranceReferral",
             fields=[
