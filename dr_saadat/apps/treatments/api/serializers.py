@@ -80,11 +80,11 @@ class TreatmentItemCreateSerializer(StrictSerializer):
             raise serializers.ValidationError(
                 "Referral-backed shares are calculated by the server."
             )
-        if referral_id is not None and attrs.get("insurance_alternative_mapping_id") is not None:
+        if attrs.get("insurance_alternative_mapping_id") is not None and referral_id is None:
             raise serializers.ValidationError(
                 {
                     "insurance_alternative_mapping_id": (
-                        "Mode B uses the performed service itself; replacement mappings belong to Mode C."
+                        "A replacement insurance service requires an insurance referral (Mode C)."
                     )
                 }
             )
@@ -275,6 +275,7 @@ class TreatmentItemReadSerializer(serializers.ModelSerializer):
     tariff_reference_id = serializers.UUIDField(read_only=True)
     insurance_referral_id = serializers.UUIDField(read_only=True)
     insurance_alternative_mapping_id = serializers.UUIDField(read_only=True)
+    insurance_alternative_tariff_version_id = serializers.UUIDField(read_only=True)
     created_by_id = serializers.IntegerField(read_only=True)
     updated_by_id = serializers.IntegerField(read_only=True)
     tooth_links = TreatmentItemToothReadSerializer(many=True, read_only=True)
@@ -294,6 +295,8 @@ class TreatmentItemReadSerializer(serializers.ModelSerializer):
             "insurance_alternative_id",
             "insurance_alternative_snapshot",
             "insurance_alternative_mapping_id",
+            "insurance_alternative_tariff_version_id",
+            "insurance_alternative_tariff_snapshot",
             "insurance_letter_id",
             "insurance_referral_id",
             "insurance_letter_snapshot",
