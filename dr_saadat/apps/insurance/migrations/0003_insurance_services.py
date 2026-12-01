@@ -1,7 +1,7 @@
 """Add insurer-owned insurance service catalog and permissions."""
 
-from typing import Any
 import uuid
+from typing import Any
 
 from django.conf import settings
 from django.db import migrations, models
