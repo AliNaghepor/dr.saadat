@@ -479,13 +479,26 @@ def create_treatment_item(
                 raise TreatmentReferenceUnavailable(
                     "The replacement tariff item must belong to the referral insurer."
                 )
+            values["insurance_alternative_snapshot"] = {
+                "tariff_item_id": str(replacement_item.pk),
+                "tariff_version_id": str(replacement_item.tariff_version_id),
+                "version_number": replacement_item.tariff_version.version_number,
+                "insurer_id": str(replacement_item.tariff_version.insurer_id),
+                "code": replacement_item.code,
+                "description": replacement_item.description,
+                "price_rial": replacement_item.price_rial,
+            }
         replacement_version = None
         if mapping is not None and referral is None:
             raise TreatmentReferenceUnavailable(
                 "A replacement insurance mapping requires an insurance referral (Mode C)."
             )
         if referral is not None and mapping is not None:
-            if mapping.insurance_service.insurer_id != referral.contract.insurer_id:
+            if referral.contract_id is None:
+                raise TreatmentReferenceUnavailable(
+                    "Legacy service mappings require a legacy contract; select an insurer tariff item."
+                )
+            if mapping.insurance_service.insurer_id != referral.insurer_id:
                 raise TreatmentReferenceUnavailable(
                     "The replacement service must belong to the referral contract insurer."
                 )

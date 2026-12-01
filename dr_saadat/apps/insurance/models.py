@@ -558,7 +558,6 @@ class InsuranceReferral(models.Model):
             ),
             models.UniqueConstraint(
                 fields=("insurer", "referral_number"),
-                condition=Q(insurer__isnull=False),
                 name="ins_ref_insurer_number_uniq",
             ),
             models.CheckConstraint(

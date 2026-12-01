@@ -313,3 +313,51 @@ def test_contract_service_tariffs_are_versioned_non_overlapping_and_contract_sco
     assert listed.status_code == 200
     assert listed.data["count"] == 1
     assert listed.data["results"][0]["id"] == next_version.data["id"]
+
+
+
+@pytest.mark.django_db
+def test_insurer_tariff_versions_activate_only_within_their_own_insurer() -> None:
+    actor, client = _admin()
+    first = Insurer.objects.create(
+        code="INS11-V1",
+        name="INS-11 Version insurer one",
+        created_by=actor,
+        updated_by=actor,
+    )
+    second = Insurer.objects.create(
+        code="INS11-V2",
+        name="INS-11 Version insurer two",
+        created_by=actor,
+        updated_by=actor,
+    )
+
+    def create_version(insurer, code, price):
+        return client.post(
+            f"/api/v1/insurance/insurers/{insurer.pk}/tariff-versions/",
+            {
+                "notes": "annual catalogue",
+                "items": [
+                    {"code": code, "description": "Dental service", "price_rial": price}
+                ],
+            },
+            format="json",
+        )
+
+    first_v1 = create_version(first, "A-01", 1000)
+    second_v1 = create_version(second, "B-01", 2000)
+    first_v2 = create_version(first, "A-01", 1200)
+
+    assert first_v1.status_code == 201, first_v1.data
+    assert second_v1.status_code == 201, second_v1.data
+    assert first_v2.status_code == 201, first_v2.data
+    assert first_v1.data["version_number"] == 1
+    assert second_v1.data["version_number"] == 1
+    assert first_v2.data["version_number"] == 2
+
+    first_versions = list(InsuranceTariffVersion.objects.filter(insurer=first).order_by("version_number"))
+    second_versions = list(InsuranceTariffVersion.objects.filter(insurer=second))
+    assert [version.is_active for version in first_versions] == [False, True]
+    assert [version.is_active for version in second_versions] == [True]
+    assert first_versions[0].items.get().price_rial == 1000
+    assert first_versions[1].items.get().price_rial == 1200
