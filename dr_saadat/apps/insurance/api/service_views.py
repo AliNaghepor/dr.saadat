@@ -59,7 +59,9 @@ class InsuranceServiceListCreateView(APIView):
                 {"query": f"Unsupported filters: {', '.join(sorted(unknown))}."}
             )
 
-        queryset = InsuranceService.objects.select_related("insurer", "created_by", "updated_by")
+        queryset = InsuranceService.objects.select_related(
+            "insurer", "created_by", "updated_by"
+        )
         query = request.query_params.get("q", "").strip()
         if query:
             queryset = queryset.filter(Q(code__icontains=query) | Q(title__icontains=query))
@@ -79,7 +81,9 @@ class InsuranceServiceListCreateView(APIView):
 
         paginator = BoundedPageNumberPagination()
         page = paginator.paginate_queryset(queryset, request, view=self)
-        return paginator.get_paginated_response(InsuranceServiceReadSerializer(page, many=True).data)
+        return paginator.get_paginated_response(
+            InsuranceServiceReadSerializer(page, many=True).data
+        )
 
     @extend_schema(
         operation_id="insurance_services_create",
