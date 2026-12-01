@@ -10,7 +10,11 @@ from rest_framework.test import APIClient
 
 from dr_saadat.apps.audit.models import AuditEvent
 from dr_saadat.apps.identity.models import IdentityProfile, PermissionCode, Role
-from dr_saadat.apps.insurance.models import InsuranceContract, InsuranceReferral, Insurer
+from dr_saadat.apps.insurance.models import (
+    InsuranceContract,
+    InsuranceReferral,
+    Insurer,
+)
 from dr_saadat.apps.patients.models import Patient
 
 User = get_user_model()
@@ -67,7 +71,9 @@ def _contract(actor: Any, *, valid_to: date | None = None) -> InsuranceContract:
     )
 
 
-def _referral(actor: Any, patient: Patient, contract: InsuranceContract) -> InsuranceReferral:
+def _referral(
+    actor: Any, patient: Patient, contract: InsuranceContract
+) -> InsuranceReferral:
     return InsuranceReferral.objects.create(
         patient_id=patient.pk,
         contract=contract,
@@ -95,7 +101,8 @@ def test_referral_api_create_read_and_patient_permissions_are_independent() -> N
 
     denied_user, denied = _client("patients.read")
     assert denied.get("/api/v1/insurance/referrals/").status_code == 403
-    assert denied.post("/api/v1/insurance/referrals/", payload, format="json").status_code == 403
+    denied_create = denied.post("/api/v1/insurance/referrals/", payload, format="json")
+    assert denied_create.status_code == 403
 
     creator_user, creator = _client("patients.read", "insurance.referrals.create")
     created = creator.post("/api/v1/insurance/referrals/", payload, format="json")
@@ -177,8 +184,10 @@ def test_referral_submit_revert_history_and_permissions_are_enforced() -> None:
     referral = _referral(actor, patient, contract)
 
     reader_user, reader = _client("patients.read", "insurance.referrals.read")
-    assert reader.get(f"/api/v1/insurance/referrals/{referral.pk}/history/").status_code == 200
-    assert reader.post(f"/api/v1/insurance/referrals/{referral.pk}/submit/").status_code == 403
+    history_url = f"/api/v1/insurance/referrals/{referral.pk}/history/"
+    submit_url = f"/api/v1/insurance/referrals/{referral.pk}/submit/"
+    assert reader.get(history_url).status_code == 200
+    assert reader.post(submit_url).status_code == 403
 
     submitter_user, submitter = _client("patients.read", "insurance.referrals.submit")
     submitted = submitter.post(
