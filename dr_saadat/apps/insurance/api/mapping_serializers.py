@@ -22,7 +22,9 @@ class TariffInsuranceMappingUpdateSerializer(StrictSerializer):
         return attrs
 
 
-class TariffInsuranceMappingReadSerializer(serializers.ModelSerializer):\n    tariff_id = serializers.UUIDField(read_only=True)\n    insurance_service_id = serializers.UUIDField(read_only=True)
+class TariffInsuranceMappingReadSerializer(serializers.ModelSerializer):
+    tariff_id = serializers.UUIDField(read_only=True)
+    insurance_service_id = serializers.UUIDField(read_only=True)
     tariff_code = serializers.CharField(source="tariff.code", read_only=True)
     tariff_name = serializers.CharField(source="tariff.name", read_only=True)
     insurer_id = serializers.UUIDField(source="insurance_service.insurer_id", read_only=True)
