@@ -160,9 +160,7 @@ class InsuranceReferralDetailView(APIView):
         record_event(
             actor=request.user,
             action=(
-                "insurance.referral.submitted"
-                if sent
-                else "insurance.referral.submission_reverted"
+                "insurance.referral.submitted" if sent else "insurance.referral.submission_reverted"
             ),
             module="insurance",
             object_type="insurance_referral",
