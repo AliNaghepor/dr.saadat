@@ -300,6 +300,8 @@ class TreatmentItemListCreateView(APIView):
             session_id, include_insurance_only=_can_view_insurance_only(request)
         )
         items = session.items.select_related("session").prefetch_related("tooth_links__tooth")
+        if not _can_view_insurance_only(request):
+            items = items.filter(insurance_only=False)
         return Response(TreatmentItemReadSerializer(items, many=True).data)
 
     @extend_schema(
