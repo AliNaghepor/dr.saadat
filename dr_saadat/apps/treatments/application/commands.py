@@ -709,7 +709,8 @@ def update_treatment_item(
                 "The referral cap is insufficient; explicit confirmation is required to transfer "
                 "the excess to the patient."
             )
-        insurance_share = min(theoretical_insurance_share, remaining)
+        cap_limited_share = min(theoretical_insurance_share, remaining)
+        insurance_share = min(cap_limited_share, gross_amount)
         patient_gross_share = gross_amount - insurance_share
         if discount > patient_gross_share:
             raise TreatmentReferenceUnavailable(
