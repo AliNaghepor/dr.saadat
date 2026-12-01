@@ -289,7 +289,11 @@ class TreatmentItem(models.Model):
                 name="trm_item_shares_within_net_price",
             ),
             models.CheckConstraint(
-                condition=Q(insurance_only=True, patient_share=0)
+                condition=Q(
+                    insurance_only=True,
+                    patient_share=0,
+                    insurance_referral__isnull=False,
+                )
                 | Q(insurance_only=False, insurance_only_waiver_amount=0),
                 name="trm_item_ins_only_allocation",
             ),
