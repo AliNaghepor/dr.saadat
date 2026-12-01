@@ -83,9 +83,13 @@ def _can_view_insurance_only(request: Request) -> bool:
     return request.user.has_perm("treatments.insurance_only.read")
 
 
-def _visible_sessions(*, include_insurance_only: bool = True) -> Any:
+def _visible_sessions(
+    *, include_insurance_only: bool = True, include_item_history: bool = False
+) -> Any:
     """Return sessions with item prefetching scoped to the caller's data permissions."""
-    items = TreatmentItem.objects.prefetch_related("tooth_links__tooth", "history__changed_by")
+    items = TreatmentItem.objects.prefetch_related("tooth_links__tooth")
+    if include_item_history:
+        items = items.prefetch_related("history__changed_by")
     if not include_insurance_only:
         items = items.filter(insurance_only=False)
     return TreatmentSession.objects.select_related("created_by", "updated_by").prefetch_related(
@@ -94,9 +98,15 @@ def _visible_sessions(*, include_insurance_only: bool = True) -> Any:
 
 
 def _get_session(
-    session_id: UUID, *, include_insurance_only: bool = True
+    session_id: UUID,
+    *,
+    include_insurance_only: bool = True,
+    include_item_history: bool = False,
 ) -> TreatmentSession:
-    session = _visible_sessions(include_insurance_only=include_insurance_only).filter(
+    session = _visible_sessions(
+        include_insurance_only=include_insurance_only,
+        include_item_history=include_item_history,
+    ).filter(
         pk=session_id
     ).first()
     if session is None:
@@ -426,7 +436,9 @@ class TreatmentSessionHistoryView(APIView):
         _require_patient_read(request)
         can_view_insurance_only = _can_view_insurance_only(request)
         session = _get_session(
-            session_id, include_insurance_only=can_view_insurance_only
+            session_id,
+            include_insurance_only=can_view_insurance_only,
+            include_item_history=True,
         )
         session_history = TreatmentSessionHistorySerializer(
             session.history.select_related("changed_by"), many=True
