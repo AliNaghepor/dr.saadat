@@ -17,15 +17,20 @@ def add_permissions(apps, schema_editor):
         ("insurance.referrals.submit", "Can submit insurance referrals"),
         ("insurance.referrals.revert", "Can revert insurance referral submission"),
     ):
-        manager.get_or_create(code=code, defaults={"description": description, "is_active": True})
+        manager.get_or_create(
+            code=code,
+            defaults={"description": description, "is_active": True},
+        )
 
 
 def remove_permissions(apps, schema_editor):
     permission_model = apps.get_model("identity", "PermissionCode")
     permission_model.objects.using(schema_editor.connection.alias).filter(
         code__in=[
-            "insurance.referrals.read", "insurance.referrals.create",
-            "insurance.referrals.submit", "insurance.referrals.revert",
+            "insurance.referrals.read",
+            "insurance.referrals.create",
+            "insurance.referrals.submit",
+            "insurance.referrals.revert",
         ]
     ).delete()
 
@@ -42,7 +47,15 @@ class Migration(migrations.Migration):
         migrations.CreateModel(
             name="InsuranceReferral",
             fields=[
-                ("id", models.UUIDField(default=uuid.uuid4, editable=False, primary_key=True, serialize=False)),
+                (
+                    "id",
+                    models.UUIDField(
+                        default=uuid.uuid4,
+                        editable=False,
+                        primary_key=True,
+                        serialize=False,
+                    ),
+                ),
                 ("patient_id", models.UUIDField(db_index=True)),
                 ("referral_number", models.CharField(max_length=64)),
                 ("policy_number", models.CharField(blank=True, default="", max_length=64)),
@@ -52,50 +65,123 @@ class Migration(migrations.Migration):
                 ("sent_at", models.DateTimeField(blank=True, null=True)),
                 ("created_at", models.DateTimeField(auto_now_add=True)),
                 ("updated_at", models.DateTimeField(auto_now=True)),
-                ("contract", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name="referrals", to="insurance.insurancecontract")),
-                ("created_by", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name="created_insurance_referrals", to=settings.AUTH_USER_MODEL)),
-                ("sent_by", models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.PROTECT, related_name="sent_insurance_referrals", to=settings.AUTH_USER_MODEL)),
+                (
+                    "contract",
+                    models.ForeignKey(
+                        on_delete=django.db.models.deletion.PROTECT,
+                        related_name="referrals",
+                        to="insurance.insurancecontract",
+                    ),
+                ),
+                (
+                    "created_by",
+                    models.ForeignKey(
+                        on_delete=django.db.models.deletion.PROTECT,
+                        related_name="created_insurance_referrals",
+                        to=settings.AUTH_USER_MODEL,
+                    ),
+                ),
+                (
+                    "sent_by",
+                    models.ForeignKey(
+                        blank=True,
+                        null=True,
+                        on_delete=django.db.models.deletion.PROTECT,
+                        related_name="sent_insurance_referrals",
+                        to=settings.AUTH_USER_MODEL,
+                    ),
+                ),
             ],
             options={"ordering": ("-created_at", "-pk")},
         ),
         migrations.AddConstraint(
             model_name="insurancereferral",
-            constraint=models.UniqueConstraint(fields=("contract", "referral_number"), name="ins_ref_contract_number_uniq"),
+            constraint=models.UniqueConstraint(
+                fields=("contract", "referral_number"),
+                name="ins_ref_contract_number_uniq",
+            ),
         ),
         migrations.AddConstraint(
             model_name="insurancereferral",
-            constraint=models.CheckConstraint(condition=Q(cap_amount_rial__gte=0), name="ins_ref_cap_nonnegative"),
+            constraint=models.CheckConstraint(
+                condition=Q(cap_amount_rial__gte=0),
+                name="ins_ref_cap_nonnegative",
+            ),
         ),
         migrations.AddConstraint(
             model_name="insurancereferral",
-            constraint=models.CheckConstraint(condition=Q(franchise_percent__gte=0) & Q(franchise_percent__lte=100), name="ins_ref_franchise_pct_valid"),
+            constraint=models.CheckConstraint(
+                condition=Q(franchise_percent__gte=0) & Q(franchise_percent__lte=100),
+                name="ins_ref_franchise_pct_valid",
+            ),
         ),
         migrations.AddConstraint(
             model_name="insurancereferral",
-            constraint=models.CheckConstraint(condition=Q(sent_at__isnull=True, sent_by__isnull=True) | Q(sent_at__isnull=False, sent_by__isnull=False), name="ins_ref_sent_actor_consistent"),
+            constraint=models.CheckConstraint(
+                condition=Q(sent_at__isnull=True, sent_by__isnull=True)
+                | Q(sent_at__isnull=False, sent_by__isnull=False),
+                name="ins_ref_sent_actor_consistent",
+            ),
         ),
         migrations.AddIndex(
             model_name="insurancereferral",
-            index=models.Index(fields=["patient_id", "created_at"], name="ins_ref_patient_date_idx"),
+            index=models.Index(
+                fields=["patient_id", "created_at"],
+                name="ins_ref_patient_date_idx",
+            ),
         ),
         migrations.AddIndex(
             model_name="insurancereferral",
-            index=models.Index(fields=["contract", "sent_at"], name="ins_ref_contract_sent_idx"),
+            index=models.Index(
+                fields=["contract", "sent_at"],
+                name="ins_ref_contract_sent_idx",
+            ),
         ),
         migrations.CreateModel(
             name="InsuranceReferralStatusHistory",
             fields=[
-                ("id", models.UUIDField(default=uuid.uuid4, editable=False, primary_key=True, serialize=False)),
-                ("action", models.CharField(choices=[("sent", "Sent"), ("reverted", "Reverted")], max_length=16)),
+                (
+                    "id",
+                    models.UUIDField(
+                        default=uuid.uuid4,
+                        editable=False,
+                        primary_key=True,
+                        serialize=False,
+                    ),
+                ),
+                (
+                    "action",
+                    models.CharField(
+                        choices=[("sent", "Sent"), ("reverted", "Reverted")],
+                        max_length=16,
+                    ),
+                ),
                 ("changed_at", models.DateTimeField(auto_now_add=True)),
                 ("note", models.CharField(blank=True, default="", max_length=250)),
-                ("changed_by", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name="insurance_referral_events", to=settings.AUTH_USER_MODEL)),
-                ("referral", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name="status_history", to="insurance.insurancereferral")),
+                (
+                    "changed_by",
+                    models.ForeignKey(
+                        on_delete=django.db.models.deletion.PROTECT,
+                        related_name="insurance_referral_events",
+                        to=settings.AUTH_USER_MODEL,
+                    ),
+                ),
+                (
+                    "referral",
+                    models.ForeignKey(
+                        on_delete=django.db.models.deletion.PROTECT,
+                        related_name="status_history",
+                        to="insurance.insurancereferral",
+                    ),
+                ),
             ],
             options={"ordering": ("changed_at", "pk")},
         ),
         migrations.AddIndex(
             model_name="insurancereferralstatushistory",
-            index=models.Index(fields=["referral", "changed_at"], name="ins_ref_hist_time_idx"),
+            index=models.Index(
+                fields=["referral", "changed_at"],
+                name="ins_ref_hist_time_idx",
+            ),
         ),
     ]
