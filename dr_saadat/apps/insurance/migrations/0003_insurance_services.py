@@ -5,6 +5,7 @@ from typing import Any
 
 from django.conf import settings
 from django.db import migrations, models
+from django.db.models import F
 from django.db.models.functions import Lower
 
 PERMISSIONS = (
@@ -92,8 +93,8 @@ class Migration(migrations.Migration):
                 ],
                 "constraints": [
                     models.UniqueConstraint(
+                        F("insurer_id"),
                         Lower("code"),
-                        fields=("insurer",),
                         name="ins_service_insurer_code_ci_uniq",
                     ),
                 ],
