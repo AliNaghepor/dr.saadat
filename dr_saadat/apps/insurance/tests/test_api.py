@@ -543,3 +543,89 @@ def test_tariff_category_cannot_change_after_price_versions_exist() -> None:
     )
     assert changed.status_code == 409
     assert str(Tariff.objects.get(pk=tariff_id).category_id) == first_category.data["id"]
+
+
+@pytest.mark.django_db
+def test_contract_franchise_percentage_is_configurable_audited_and_immutable_after_activation() -> None:
+    client = _client_with_permissions(
+        "insurance.insurers.create",
+        "insurance.contracts.create",
+        "insurance.contracts.read",
+        "insurance.contracts.update",
+        "insurance.contracts.activate",
+    )
+    insurer_response = client.post(
+        "/api/v1/insurance/insurers/",
+        _insurer_payload(),
+        format="json",
+    )
+    assert insurer_response.status_code == 201
+
+    created = client.post(
+        "/api/v1/insurance/contracts/",
+        _contract_payload(insurer_response.data["id"], franchise_percent="10.25"),
+        format="json",
+    )
+    assert created.status_code == 201
+    contract_id = created.data["id"]
+    assert created.data["franchise_percent"] == "10.25"
+    assert AuditEvent.objects.filter(
+        module="insurance",
+        action="insurance.contract.created",
+        object_id=contract_id,
+        after_data__franchise_percent="10.25",
+    ).exists()
+
+    updated = client.patch(
+        f"/api/v1/insurance/contracts/{contract_id}/",
+        {"franchise_percent": "12.50"},
+        format="json",
+    )
+    assert updated.status_code == 200
+    assert updated.data["franchise_percent"] == "12.50"
+
+    activated = client.post(f"/api/v1/insurance/contracts/{contract_id}/activate/")
+    assert activated.status_code == 200
+    assert activated.data["franchise_percent"] == "12.50"
+
+    immutable = client.patch(
+        f"/api/v1/insurance/contracts/{contract_id}/",
+        {"franchise_percent": "15.00"},
+        format="json",
+    )
+    assert immutable.status_code == 409
+
+
+@pytest.mark.django_db
+def test_contract_franchise_percentage_defaults_to_zero_and_rejects_out_of_range_values() -> None:
+    client = _client_with_permissions(
+        "insurance.insurers.create",
+        "insurance.contracts.create",
+    )
+    insurer_response = client.post(
+        "/api/v1/insurance/insurers/",
+        _insurer_payload(),
+        format="json",
+    )
+    assert insurer_response.status_code == 201
+
+    created = client.post(
+        "/api/v1/insurance/contracts/",
+        _contract_payload(insurer_response.data["id"]),
+        format="json",
+    )
+    assert created.status_code == 201
+    assert created.data["franchise_percent"] == "0.00"
+
+    for invalid_percent in ("-0.01", "100.01", "1.234"):
+        response = client.post(
+            "/api/v1/insurance/contracts/",
+            _contract_payload(
+                insurer_response.data["id"],
+                contract_number=f"INVALID-{invalid_percent}",
+                franchise_percent=invalid_percent,
+            ),
+            format="json",
+        )
+        assert response.status_code == 400
+    assert InsuranceContract.objects.count() == 1
