@@ -20,6 +20,7 @@ urlpatterns = [
     path("api/v1/doctors/", include("dr_saadat.apps.workforce.api.urls")),
     path("api/v1/appointments/", include("dr_saadat.apps.appointments.api.urls")),
     path("api/v1/treatments/", include("dr_saadat.apps.treatments.api.urls")),
+    path("api/v1/insurance/", include("dr_saadat.apps.insurance.api.urls")),
     path(
         "api/schema/", SpectacularAPIView.as_view(permission_classes=[AllowAny]), name="api-schema"
     ),
