@@ -436,7 +436,7 @@ class InsuranceReferral(models.Model):
             result.append("created_20_days")
         if self.contract.valid_to is not None:
             remaining = (self.contract.valid_to - today).days
-            if 0 <= remaining <= 10:
+            if remaining <= 10:
                 result.append("contract_ends_within_10_days")
         return result
 
