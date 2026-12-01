@@ -320,6 +320,7 @@ def create_treatment_item(
     }:
         raise TreatmentStateConflict("Items cannot be added to a closed treatment session.")
 
+    confirm_cap_overflow = values.pop("confirm_referral_cap_overflow", False)
     referral_id = values.pop("insurance_referral_id", None)
     referral = None
     if referral_id is not None:
@@ -336,6 +337,10 @@ def create_treatment_item(
         if referral.is_sent:
             raise TreatmentStateConflict(
                 "A submitted insurance referral cannot receive new treatments."
+            )
+        if not referral.contract.is_valid_on(session.session_date):
+            raise TreatmentReferenceUnavailable(
+                "The insurance contract is not active and valid on the treatment date."
             )
 
     tariff_reference_id = values.pop("tariff_reference_id", None)
@@ -372,6 +377,10 @@ def create_treatment_item(
                 raise TreatmentReferenceUnavailable(
                     "The selected insurance mapping is unavailable for this tariff."
                 )
+        if referral is not None and mapping is not None:
+            raise TreatmentReferenceUnavailable(
+                "Mode B uses the performed service itself; replacement mappings belong to Mode C."
+            )
         if version.price_rial > 999_999_999_999:
             raise TreatmentReferenceUnavailable(
                 "The resolved tariff price exceeds the supported treatment price range."
@@ -454,6 +463,11 @@ def create_treatment_item(
             status=TreatmentItem.Status.CANCELLED
         ).aggregate(total=Sum("insurance_share"))["total"] or Decimal("0")
         remaining = max(Decimal(referral.cap_amount_rial) - used, Decimal("0"))
+        if theoretical_insurance_share > remaining and not confirm_cap_overflow:
+            raise TreatmentReferenceUnavailable(
+                "The referral cap is insufficient; explicit confirmation is required to transfer "
+                "the excess to the patient."
+            )
         insurance_share = min(theoretical_insurance_share, remaining)
         patient_gross_share = gross_amount - insurance_share
         if discount > patient_gross_share:
@@ -577,6 +591,7 @@ def update_treatment_item(
     }:
         raise TreatmentStateConflict("Items in a closed treatment session cannot be edited.")
 
+    confirm_cap_overflow = values.pop("confirm_referral_cap_overflow", False)
     referral = None
     if snapshot.insurance_referral_id is not None:
         referral = (
@@ -586,6 +601,10 @@ def update_treatment_item(
         )
         if referral.is_sent:
             raise TreatmentStateConflict("A submitted insurance referral cannot be edited.")
+        if not referral.contract.is_valid_on(session.session_date):
+            raise TreatmentReferenceUnavailable(
+                "The insurance contract is not active and valid on the treatment date."
+            )
     item = TreatmentItem.objects.select_for_update().get(pk=item_id)
     if item.updated_at != snapshot.updated_at:
         raise TreatmentStateConflict("The treatment item changed concurrently. Reload and retry.")
@@ -613,6 +632,15 @@ def update_treatment_item(
             status=TreatmentItem.Status.CANCELLED
         ).exclude(pk=item.pk).aggregate(total=Sum("insurance_share"))["total"] or Decimal("0")
         remaining = max(Decimal(referral.cap_amount_rial) - used, Decimal("0"))
+        if (
+            theoretical_insurance_share > remaining
+            and {"discount_amount", "insurance_share", "patient_share"} & values.keys()
+            and not confirm_cap_overflow
+        ):
+            raise TreatmentReferenceUnavailable(
+                "The referral cap is insufficient; explicit confirmation is required to transfer "
+                "the excess to the patient."
+            )
         insurance_share = min(theoretical_insurance_share, remaining)
         patient_gross_share = gross_amount - insurance_share
         if discount > patient_gross_share:

@@ -56,6 +56,7 @@ class TreatmentItemCreateSerializer(StrictSerializer):
     )
     insurance_letter_id = serializers.UUIDField(required=False, allow_null=True)
     insurance_referral_id = serializers.UUIDField(required=False, allow_null=True)
+    confirm_referral_cap_overflow = serializers.BooleanField(required=False, default=False)
     insurance_letter_snapshot = serializers.JSONField(required=False)
     doctor_id = serializers.UUIDField()
     assistant_user_id = serializers.IntegerField(required=False, allow_null=True, min_value=1)
@@ -78,6 +79,14 @@ class TreatmentItemCreateSerializer(StrictSerializer):
         if referral_id is not None and ("insurance_share" in attrs or "patient_share" in attrs):
             raise serializers.ValidationError(
                 "Referral-backed shares are calculated by the server."
+            )
+        if referral_id is not None and attrs.get("insurance_alternative_mapping_id") is not None:
+            raise serializers.ValidationError(
+                {
+                    "insurance_alternative_mapping_id": (
+                        "Mode B uses the performed service itself; replacement mappings belong to Mode C."
+                    )
+                }
             )
         if tariff_reference_id is None:
             missing = {
@@ -178,6 +187,7 @@ class TreatmentItemUpdateSerializer(StrictSerializer):
     patient_share = serializers.DecimalField(
         max_digits=14, decimal_places=2, min_value=Decimal("0"), required=False
     )
+    confirm_referral_cap_overflow = serializers.BooleanField(required=False, default=False)
     note = serializers.CharField(required=False, allow_blank=True, max_length=4000)
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
@@ -186,6 +196,12 @@ class TreatmentItemUpdateSerializer(StrictSerializer):
         instance = self.instance
         if not isinstance(instance, TreatmentItem):
             raise AssertionError("TreatmentItemUpdateSerializer requires an item instance.")
+        if instance.insurance_referral_id is not None and (
+            {"insurance_share", "patient_share"} & attrs.keys()
+        ):
+            raise serializers.ValidationError(
+                "Referral-backed shares are calculated by the server."
+            )
         discount = attrs.get("discount_amount", instance.discount_amount)
         reason = attrs.get("discount_reason", instance.discount_reason)
         insurance_share = attrs.get("insurance_share", instance.insurance_share)
