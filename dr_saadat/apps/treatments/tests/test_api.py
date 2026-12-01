@@ -2,6 +2,7 @@
 
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, time, timedelta
+from decimal import Decimal
 from threading import Barrier
 from typing import Any
 
@@ -942,3 +943,79 @@ def test_tariff_backed_treatment_uses_server_resolved_tariff_and_mapping_snapsho
     assert response.data["tariff_snapshot"]["version"]["id"] == str(version.pk)
     assert response.data["insurance_alternative_mapping_id"] == str(mapping.pk)
     assert response.data["insurance_alternative_snapshot"]["code"] == service.code
+
+
+@pytest.mark.django_db(transaction=True)
+def test_insurance_referral_capacity_is_safe_under_concurrent_treatment_creation() -> None:
+    if connection.vendor != "postgresql":
+        pytest.skip("Referral row-lock concurrency is verified on PostgreSQL.")
+
+    admin, client = _admin()
+    patient = _patient(admin)
+    doctor = _doctor(admin)
+    sessions = (
+        _create_session(client, patient),
+        _create_session(client, patient),
+    )
+    insurer = Insurer.objects.create(
+        code=f"INS-21-{patient.pk.hex[:8]}",
+        name=f"INS-21 Concurrency insurer {patient.pk.hex[:8]}",
+        created_by=admin,
+        updated_by=admin,
+    )
+    contract = InsuranceContract.objects.create(
+        insurer=insurer,
+        contract_number=f"INS-21-{patient.pk.hex[:8]}",
+        name="INS-21 concurrency contract",
+        valid_from=timezone.localdate() - timedelta(days=1),
+        valid_to=timezone.localdate() + timedelta(days=365),
+        status=InsuranceContract.Status.ACTIVE,
+        created_by=admin,
+        updated_by=admin,
+    )
+    referral = InsuranceReferral.objects.create(
+        patient_id=patient.pk,
+        contract=contract,
+        referral_number=f"INS-21-{patient.pk.hex[:8]}",
+        cap_amount_rial=800,
+        franchise_percent=Decimal("20.00"),
+        created_by=admin,
+    )
+    barrier = Barrier(2)
+
+    def create_item(session_id: str) -> tuple[int, dict[str, Any]]:
+        close_old_connections()
+        try:
+            actor = User.objects.get(pk=admin.pk)
+            thread_client = APIClient()
+            thread_client.force_authenticate(user=actor)
+            barrier.wait(timeout=10)
+            response = thread_client.post(
+                f"/api/v1/treatments/sessions/{session_id}/items/",
+                {
+                    "treatment_name_snapshot": "Concurrent insured treatment",
+                    "treatment_price_snapshot": "1000.00",
+                    "doctor_id": str(doctor.pk),
+                    "insurance_referral_id": str(referral.pk),
+                },
+                format="json",
+            )
+            return response.status_code, response.data
+        finally:
+            close_old_connections()
+
+    session_ids = (sessions[0]["id"], sessions[1]["id"])
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        results = list(executor.map(create_item, session_ids))
+
+    assert [status_code for status_code, _ in results] == [201, 201]
+    insurance_shares = sorted(Decimal(data["insurance_share"]) for _, data in results)
+    patient_shares = sorted(Decimal(data["patient_share"]) for _, data in results)
+    assert insurance_shares == [Decimal("0.00"), Decimal("800.00")]
+    assert patient_shares == [Decimal("200.00"), Decimal("1000.00")]
+
+    refreshed = client.get(f"/api/v1/insurance/referrals/{referral.pk}/")
+    assert refreshed.status_code == 200
+    assert refreshed.data["used_cap_rial"] == 800
+    assert refreshed.data["remaining_cap_rial"] == 0
+    assert TreatmentItem.objects.filter(insurance_referral=referral).count() == 2
