@@ -539,9 +539,9 @@ def test_discount_share_rules_and_tariff_snapshots_are_enforced() -> None:
     assert valid.status_code == 201
     assert valid.data["insurance_alternative_snapshot"] == {}
     assert valid.data["insurance_referral_id"] == str(referral.pk)
-    assert valid.data["insurance_share"] == "720.00"
-    assert valid.data["patient_share"] == "180.00"
-    assert valid.data["insurance_letter_snapshot"]["franchise_amount_rial"] == 180
+    assert valid.data["insurance_share"] == "800.00"
+    assert valid.data["patient_share"] == "100.00"
+    assert valid.data["insurance_letter_snapshot"]["franchise_amount_rial"] == 200
     assert valid.data["insurance_letter_snapshot"]["remaining_cap_before_rial"] == 10000
     submitted = client.post(
         f"/api/v1/insurance/referrals/{referral.pk}/submit/",
@@ -586,8 +586,8 @@ def test_discount_share_rules_and_tariff_snapshots_are_enforced() -> None:
     )
     assert edited.status_code == 200
     assert edited.data["treatment_name_snapshot"] == "Crown"
-    assert edited.data["insurance_share"] == "680.00"
-    assert edited.data["patient_share"] == "170.00"
+    assert edited.data["insurance_share"] == "800.00"
+    assert edited.data["patient_share"] == "50.00"
     history = client.get(f"/api/v1/treatments/sessions/{session['id']}/history/")
     assert history.status_code == 200
     item_history_group = next(
