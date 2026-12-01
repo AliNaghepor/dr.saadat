@@ -5,7 +5,13 @@ from typing import Any
 from rest_framework import serializers
 
 from dr_saadat.apps.core.api.serializers import StrictSerializer
-from dr_saadat.apps.insurance.models import InsuranceContract, Insurer
+from dr_saadat.apps.insurance.models import (
+    InsuranceContract,
+    Insurer,
+    Tariff,
+    TariffCategory,
+    TariffVersion,
+)
 
 
 class InsurerWriteSerializer(StrictSerializer):
@@ -131,3 +137,154 @@ class InsuranceContractReadSerializer(serializers.ModelSerializer):
 
     def get_is_valid_today(self, obj: InsuranceContract) -> bool:
         return obj.is_valid_on()
+
+
+class TariffCategoryCreateSerializer(StrictSerializer):
+    code = serializers.RegexField(
+        regex=r"^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$",
+        max_length=32,
+    )
+    name = serializers.CharField(max_length=150)
+    description = serializers.CharField(required=False, allow_blank=True, max_length=4000)
+    sort_order = serializers.IntegerField(required=False, min_value=0, max_value=32767)
+    is_active = serializers.BooleanField(required=False)
+
+    def validate_name(self, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise serializers.ValidationError("Category name cannot be blank.")
+        return value
+
+
+class TariffCategoryUpdateSerializer(StrictSerializer):
+    name = serializers.CharField(required=False, max_length=150)
+    description = serializers.CharField(required=False, allow_blank=True, max_length=4000)
+    sort_order = serializers.IntegerField(required=False, min_value=0, max_value=32767)
+    is_active = serializers.BooleanField(required=False)
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        if not attrs:
+            raise serializers.ValidationError("At least one field is required.")
+        return attrs
+
+    def validate_name(self, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise serializers.ValidationError("Category name cannot be blank.")
+        return value
+
+
+class TariffCategoryReadSerializer(serializers.ModelSerializer):
+    created_by_id = serializers.IntegerField(read_only=True)
+    updated_by_id = serializers.IntegerField(read_only=True)
+
+    class Meta:
+        model = TariffCategory
+        fields = (
+            "id",
+            "code",
+            "name",
+            "description",
+            "sort_order",
+            "is_active",
+            "created_by_id",
+            "updated_by_id",
+            "created_at",
+            "updated_at",
+        )
+
+
+class TariffCreateSerializer(StrictSerializer):
+    code = serializers.RegexField(
+        regex=r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+        max_length=64,
+    )
+    name = serializers.CharField(max_length=250)
+    category_id = serializers.UUIDField()
+    description = serializers.CharField(required=False, allow_blank=True, max_length=4000)
+    is_active = serializers.BooleanField(required=False)
+
+    def validate_name(self, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise serializers.ValidationError("Tariff name cannot be blank.")
+        return value
+
+
+class TariffUpdateSerializer(StrictSerializer):
+    name = serializers.CharField(required=False, max_length=250)
+    category_id = serializers.UUIDField(required=False)
+    description = serializers.CharField(required=False, allow_blank=True, max_length=4000)
+    is_active = serializers.BooleanField(required=False)
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        if not attrs:
+            raise serializers.ValidationError("At least one field is required.")
+        return attrs
+
+    def validate_name(self, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise serializers.ValidationError("Tariff name cannot be blank.")
+        return value
+
+
+class TariffReadSerializer(serializers.ModelSerializer):
+    category_code = serializers.CharField(source="category.code", read_only=True)
+    category_name = serializers.CharField(source="category.name", read_only=True)
+    created_by_id = serializers.IntegerField(read_only=True)
+    updated_by_id = serializers.IntegerField(read_only=True)
+
+    class Meta:
+        model = Tariff
+        fields = (
+            "id",
+            "code",
+            "name",
+            "category_id",
+            "category_code",
+            "category_name",
+            "description",
+            "is_active",
+            "created_by_id",
+            "updated_by_id",
+            "created_at",
+            "updated_at",
+        )
+
+
+class TariffVersionCreateSerializer(StrictSerializer):
+    price_rial = serializers.IntegerField(min_value=0)
+    valid_from = serializers.DateField()
+    valid_to = serializers.DateField(required=False, allow_null=True)
+    notes = serializers.CharField(required=False, allow_blank=True, max_length=4000)
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        valid_to = attrs.get("valid_to")
+        if valid_to is not None and valid_to < attrs["valid_from"]:
+            raise serializers.ValidationError(
+                {"valid_to": "Price end date cannot precede its start date."}
+            )
+        return attrs
+
+
+class TariffVersionReadSerializer(serializers.ModelSerializer):
+    tariff_code = serializers.CharField(source="tariff.code", read_only=True)
+    tariff_name = serializers.CharField(source="tariff.name", read_only=True)
+    created_by_id = serializers.IntegerField(read_only=True)
+
+    class Meta:
+        model = TariffVersion
+        fields = (
+            "id",
+            "tariff_id",
+            "tariff_code",
+            "tariff_name",
+            "version_number",
+            "price_rial",
+            "valid_from",
+            "valid_to",
+            "notes",
+            "created_by_id",
+            "created_at",
+        )

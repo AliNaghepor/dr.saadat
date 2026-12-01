@@ -6,6 +6,12 @@ from dr_saadat.apps.insurance.api.views import (
     InsuranceContractListCreateView,
     InsurerDetailView,
     InsurerListCreateView,
+    TariffCategoryDetailView,
+    TariffCategoryListCreateView,
+    TariffDetailView,
+    TariffListCreateView,
+    TariffVersionListCreateView,
+    TariffVersionResolveView,
 )
 
 urlpatterns = [
@@ -25,5 +31,27 @@ urlpatterns = [
         "contracts/<uuid:contract_id>/activate/",
         InsuranceContractActivateView.as_view(),
         name="insurance-contract-activate",
+    ),
+    path(
+        "tariff-categories/",
+        TariffCategoryListCreateView.as_view(),
+        name="tariff-category-list-create",
+    ),
+    path(
+        "tariff-categories/<uuid:category_id>/",
+        TariffCategoryDetailView.as_view(),
+        name="tariff-category-detail",
+    ),
+    path("tariffs/", TariffListCreateView.as_view(), name="tariff-list-create"),
+    path("tariffs/<uuid:tariff_id>/", TariffDetailView.as_view(), name="tariff-detail"),
+    path(
+        "tariffs/<uuid:tariff_id>/versions/",
+        TariffVersionListCreateView.as_view(),
+        name="tariff-version-list-create",
+    ),
+    path(
+        "tariffs/<uuid:tariff_id>/version/",
+        TariffVersionResolveView.as_view(),
+        name="tariff-version-resolve",
     ),
 ]
