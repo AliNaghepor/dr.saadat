@@ -39,12 +39,16 @@ class InsuranceReferralListCreateView(APIView):
 
     def get_permissions(self) -> Sequence[Any]:
         self.required_permission = (
-            "insurance.referrals.create" if self.request.method == "POST"
+            "insurance.referrals.create"
+            if self.request.method == "POST"
             else "insurance.referrals.read"
         )
         return super().get_permissions()
 
-    @extend_schema(operation_id="insurance_referrals_list", responses=InsuranceReferralReadSerializer(many=True))
+    @extend_schema(
+        operation_id="insurance_referrals_list",
+        responses=InsuranceReferralReadSerializer(many=True),
+    )
     def get(self, request: Request) -> Response:
         if not request.user.has_perm("patients.read"):
             raise PermissionDenied("You do not have permission to read patient records.")
@@ -59,7 +63,11 @@ class InsuranceReferralListCreateView(APIView):
             queryset = queryset.filter(contract_id=request.query_params["contract_id"])
         return Response(InsuranceReferralReadSerializer(queryset, many=True).data)
 
-    @extend_schema(operation_id="insurance_referrals_create", request=InsuranceReferralCreateSerializer, responses={201: InsuranceReferralReadSerializer})
+    @extend_schema(
+        operation_id="insurance_referrals_create",
+        request=InsuranceReferralCreateSerializer,
+        responses={201: InsuranceReferralReadSerializer},
+    )
     def post(self, request: Request) -> Response:
         if not request.user.has_perm("patients.read"):
             raise PermissionDenied("You do not have permission to create patient-linked records.")
@@ -70,12 +78,19 @@ class InsuranceReferralListCreateView(APIView):
         except ReferralReferenceUnavailable as exc:
             raise ValidationError(str(exc)) from exc
         except IntegrityError as exc:
-            raise Conflict("This referral number already exists for the selected contract.") from exc
+            raise Conflict(
+                "This referral number already exists for the selected contract."
+            ) from exc
         snapshot = InsuranceReferralReadSerializer(referral).data
         record_event(
-            actor=request.user, action="insurance.referral.created", module="insurance",
-            object_type="insurance_referral", object_id=str(referral.pk),
-            before_data=None, after_data=dict(snapshot), request=request._request,
+            actor=request.user,
+            action="insurance.referral.created",
+            module="insurance",
+            object_type="insurance_referral",
+            object_id=str(referral.pk),
+            before_data=None,
+            after_data=dict(snapshot),
+            request=request._request,
         )
         return Response(snapshot, status=status.HTTP_201_CREATED)
 
@@ -95,19 +110,30 @@ class InsuranceReferralDetailView(APIView):
         return super().get_permissions()
 
     def _get(self, referral_id: UUID) -> InsuranceReferral:
-        referral = InsuranceReferral.objects.select_related("contract__insurer").filter(pk=referral_id).first()
+        referral = (
+            InsuranceReferral.objects.select_related("contract__insurer")
+            .filter(pk=referral_id)
+            .first()
+        )
         if referral is None:
             raise Http404
         return referral
 
-    @extend_schema(operation_id="insurance_referrals_retrieve", responses=InsuranceReferralReadSerializer)
+    @extend_schema(
+        operation_id="insurance_referrals_retrieve",
+        responses=InsuranceReferralReadSerializer,
+    )
     def get(self, request: Request, referral_id: UUID) -> Response:
         if not request.user.has_perm("patients.read"):
             raise PermissionDenied("You do not have permission to read patient records.")
         referral = self._get(referral_id)
         return Response(InsuranceReferralReadSerializer(referral).data)
 
-    @extend_schema(operation_id="insurance_referrals_submit", request=InsuranceReferralSendSerializer, responses=InsuranceReferralReadSerializer)
+    @extend_schema(
+        operation_id="insurance_referrals_submit",
+        request=InsuranceReferralSendSerializer,
+        responses=InsuranceReferralReadSerializer,
+    )
     def post(self, request: Request, referral_id: UUID) -> Response:
         if not request.user.has_perm("patients.read"):
             raise PermissionDenied("You do not have permission to access patient-linked records.")
@@ -121,7 +147,10 @@ class InsuranceReferralDetailView(APIView):
         before = InsuranceReferralReadSerializer(self._get(referral_id)).data
         try:
             referral = set_referral_sent(
-                referral_id, sent=sent, actor=request.user, note=serializer.validated_data.get("note", "")
+                referral_id,
+                sent=sent,
+                actor=request.user,
+                note=serializer.validated_data.get("note", ""),
             )
         except ReferralStateConflict as exc:
             raise Conflict(str(exc)) from exc
@@ -130,9 +159,17 @@ class InsuranceReferralDetailView(APIView):
         after = InsuranceReferralReadSerializer(referral).data
         record_event(
             actor=request.user,
-            action="insurance.referral.submitted" if sent else "insurance.referral.submission_reverted",
-            module="insurance", object_type="insurance_referral", object_id=str(referral.pk),
-            before_data=dict(before), after_data=dict(after), request=request._request,
+            action=(
+                "insurance.referral.submitted"
+                if sent
+                else "insurance.referral.submission_reverted"
+            ),
+            module="insurance",
+            object_type="insurance_referral",
+            object_id=str(referral.pk),
+            before_data=dict(before),
+            after_data=dict(after),
+            request=request._request,
         )
         return Response(after)
 
@@ -142,11 +179,16 @@ class InsuranceReferralHistoryView(APIView):
     required_permission = "insurance.referrals.read"
     serializer_class = InsuranceReferralStatusHistorySerializer
 
-    @extend_schema(operation_id="insurance_referrals_history", responses=InsuranceReferralStatusHistorySerializer(many=True))
+    @extend_schema(
+        operation_id="insurance_referrals_history",
+        responses=InsuranceReferralStatusHistorySerializer(many=True),
+    )
     def get(self, request: Request, referral_id: UUID) -> Response:
         if not request.user.has_perm("patients.read"):
             raise PermissionDenied("You do not have permission to read patient records.")
         if not InsuranceReferral.objects.filter(pk=referral_id).exists():
             raise Http404
-        history = InsuranceReferral.objects.get(pk=referral_id).status_history.select_related("changed_by")
+        history = InsuranceReferral.objects.get(pk=referral_id).status_history.select_related(
+            "changed_by"
+        )
         return Response(InsuranceReferralStatusHistorySerializer(history, many=True).data)
