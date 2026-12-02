@@ -12,8 +12,6 @@ from uuid import UUID
 from django.db import IntegrityError, transaction
 from django.db.models import Max
 
-from dr_saadat.apps.patients.application.references import lock_patient
-
 from dr_saadat.apps.audit.application.record import record_event
 from dr_saadat.apps.insurance.models import (
     InsuranceClaim,
@@ -22,6 +20,7 @@ from dr_saadat.apps.insurance.models import (
     InsuranceReferral,
     Insurer,
 )
+from dr_saadat.apps.patients.application.references import lock_patient
 from dr_saadat.apps.treatments.application.claimable_items import (
     ClaimableTreatmentSnapshot,
     get_treatment_item_claim_references,
