@@ -7,7 +7,6 @@ from django.conf import settings
 from django.db import migrations, models
 from django.db.models import Q
 
-
 INSTALLMENT_SQL = """
 CREATE OR REPLACE FUNCTION finance_reject_installment_mutation()
 RETURNS trigger
@@ -269,11 +268,37 @@ class Migration(migrations.Migration):
         migrations.CreateModel(
             name="PatientInstallmentPlan",
             fields=[
-                ("id", models.UUIDField(default=uuid.uuid4, editable=False, primary_key=True, serialize=False)),
+                (
+                    "id",
+                    models.UUIDField(
+                        default=uuid.uuid4, editable=False, primary_key=True, serialize=False
+                    ),
+                ),
                 ("created_at", models.DateTimeField(auto_now_add=True)),
-                ("account", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name="installment_plans", to="finance.patientaccount")),
-                ("created_by", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name="created_installment_plans", to=settings.AUTH_USER_MODEL)),
-                ("obligation_entry", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name="installment_plans", to="finance.patientledgerentry")),
+                (
+                    "account",
+                    models.ForeignKey(
+                        on_delete=django.db.models.deletion.PROTECT,
+                        related_name="installment_plans",
+                        to="finance.patientaccount",
+                    ),
+                ),
+                (
+                    "created_by",
+                    models.ForeignKey(
+                        on_delete=django.db.models.deletion.PROTECT,
+                        related_name="created_installment_plans",
+                        to=settings.AUTH_USER_MODEL,
+                    ),
+                ),
+                (
+                    "obligation_entry",
+                    models.ForeignKey(
+                        on_delete=django.db.models.deletion.PROTECT,
+                        related_name="installment_plans",
+                        to="finance.patientledgerentry",
+                    ),
+                ),
             ],
             options={
                 "ordering": ("created_at", "pk"),
@@ -287,80 +312,167 @@ class Migration(migrations.Migration):
         ),
         migrations.AddConstraint(
             model_name="patientinstallmentplan",
-            constraint=models.UniqueConstraint(fields=("obligation_entry",), name="fin_installment_plan_obligation_uniq"),
+            constraint=models.UniqueConstraint(
+                fields=("obligation_entry",), name="fin_installment_plan_obligation_uniq"
+            ),
         ),
         migrations.CreateModel(
             name="PatientInstallmentPlanRevision",
             fields=[
-                ("id", models.UUIDField(default=uuid.uuid4, editable=False, primary_key=True, serialize=False)),
+                (
+                    "id",
+                    models.UUIDField(
+                        default=uuid.uuid4, editable=False, primary_key=True, serialize=False
+                    ),
+                ),
                 ("revision_number", models.PositiveIntegerField()),
                 ("down_payment_rial", models.PositiveBigIntegerField(default=0)),
                 ("installment_count", models.PositiveSmallIntegerField()),
                 ("reason", models.CharField(blank=True, default="", max_length=500)),
                 ("created_at", models.DateTimeField(auto_now_add=True)),
-                ("created_by", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name="created_installment_plan_revisions", to=settings.AUTH_USER_MODEL)),
-                ("down_payment_allocation", models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.PROTECT, related_name="installment_plan_down_payments", to="finance.patientledgerallocation")),
-                ("plan", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name="revisions", to="finance.patientinstallmentplan")),
+                (
+                    "created_by",
+                    models.ForeignKey(
+                        on_delete=django.db.models.deletion.PROTECT,
+                        related_name="created_installment_plan_revisions",
+                        to=settings.AUTH_USER_MODEL,
+                    ),
+                ),
+                (
+                    "down_payment_allocation",
+                    models.ForeignKey(
+                        blank=True,
+                        null=True,
+                        on_delete=django.db.models.deletion.PROTECT,
+                        related_name="installment_plan_down_payments",
+                        to="finance.patientledgerallocation",
+                    ),
+                ),
+                (
+                    "plan",
+                    models.ForeignKey(
+                        on_delete=django.db.models.deletion.PROTECT,
+                        related_name="revisions",
+                        to="finance.patientinstallmentplan",
+                    ),
+                ),
             ],
             options={"ordering": ("plan", "revision_number")},
         ),
         migrations.AddConstraint(
             model_name="patientinstallmentplanrevision",
-            constraint=models.UniqueConstraint(fields=("plan", "revision_number"), name="fin_installment_revision_number_uniq"),
+            constraint=models.UniqueConstraint(
+                fields=("plan", "revision_number"), name="fin_installment_revision_number_uniq"
+            ),
         ),
         migrations.AddConstraint(
             model_name="patientinstallmentplanrevision",
-            constraint=models.CheckConstraint(condition=Q(installment_count__gt=0), name="fin_installment_revision_count_positive"),
+            constraint=models.CheckConstraint(
+                condition=Q(installment_count__gt=0), name="fin_installment_revision_count_positive"
+            ),
         ),
         migrations.CreateModel(
             name="PatientInstallment",
             fields=[
-                ("id", models.UUIDField(default=uuid.uuid4, editable=False, primary_key=True, serialize=False)),
+                (
+                    "id",
+                    models.UUIDField(
+                        default=uuid.uuid4, editable=False, primary_key=True, serialize=False
+                    ),
+                ),
                 ("sequence", models.PositiveSmallIntegerField()),
                 ("amount_rial", models.PositiveBigIntegerField()),
                 ("due_date", models.DateField()),
                 ("carried_paid_amount_rial", models.PositiveBigIntegerField(default=0)),
                 ("created_at", models.DateTimeField(auto_now_add=True)),
-                ("revision", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name="installments", to="finance.patientinstallmentplanrevision")),
+                (
+                    "revision",
+                    models.ForeignKey(
+                        on_delete=django.db.models.deletion.PROTECT,
+                        related_name="installments",
+                        to="finance.patientinstallmentplanrevision",
+                    ),
+                ),
             ],
             options={"ordering": ("sequence", "pk")},
         ),
         migrations.AddConstraint(
             model_name="patientinstallment",
-            constraint=models.UniqueConstraint(fields=("revision", "sequence"), name="fin_installment_sequence_uniq"),
+            constraint=models.UniqueConstraint(
+                fields=("revision", "sequence"), name="fin_installment_sequence_uniq"
+            ),
         ),
         migrations.AddConstraint(
             model_name="patientinstallment",
-            constraint=models.CheckConstraint(condition=Q(sequence__gt=0), name="fin_installment_sequence_positive"),
+            constraint=models.CheckConstraint(
+                condition=Q(sequence__gt=0), name="fin_installment_sequence_positive"
+            ),
         ),
         migrations.AddConstraint(
             model_name="patientinstallment",
-            constraint=models.CheckConstraint(condition=Q(amount_rial__gt=0), name="fin_installment_amount_positive"),
+            constraint=models.CheckConstraint(
+                condition=Q(amount_rial__gt=0), name="fin_installment_amount_positive"
+            ),
         ),
         migrations.AddConstraint(
             model_name="patientinstallment",
-            constraint=models.CheckConstraint(condition=Q(carried_paid_amount_rial__lte=models.F("amount_rial")), name="fin_installment_carried_paid_lte_amount"),
+            constraint=models.CheckConstraint(
+                condition=Q(carried_paid_amount_rial__lte=models.F("amount_rial")),
+                name="fin_installment_carried_paid_lte_amount",
+            ),
         ),
         migrations.CreateModel(
             name="PatientInstallmentPayment",
             fields=[
-                ("id", models.UUIDField(default=uuid.uuid4, editable=False, primary_key=True, serialize=False)),
+                (
+                    "id",
+                    models.UUIDField(
+                        default=uuid.uuid4, editable=False, primary_key=True, serialize=False
+                    ),
+                ),
                 ("amount_rial", models.PositiveBigIntegerField()),
                 ("source_key", models.CharField(blank=True, default="", max_length=128)),
                 ("created_at", models.DateTimeField(auto_now_add=True)),
-                ("allocated_by", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name="patient_installment_payments", to=settings.AUTH_USER_MODEL)),
-                ("installment", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name="payments", to="finance.patientinstallment")),
-                ("ledger_allocation", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name="installment_payments", to="finance.patientledgerallocation")),
+                (
+                    "allocated_by",
+                    models.ForeignKey(
+                        on_delete=django.db.models.deletion.PROTECT,
+                        related_name="patient_installment_payments",
+                        to=settings.AUTH_USER_MODEL,
+                    ),
+                ),
+                (
+                    "installment",
+                    models.ForeignKey(
+                        on_delete=django.db.models.deletion.PROTECT,
+                        related_name="payments",
+                        to="finance.patientinstallment",
+                    ),
+                ),
+                (
+                    "ledger_allocation",
+                    models.ForeignKey(
+                        on_delete=django.db.models.deletion.PROTECT,
+                        related_name="installment_payments",
+                        to="finance.patientledgerallocation",
+                    ),
+                ),
             ],
             options={"ordering": ("created_at", "pk")},
         ),
         migrations.AddConstraint(
             model_name="patientinstallmentpayment",
-            constraint=models.CheckConstraint(condition=Q(amount_rial__gt=0), name="fin_installment_payment_amount_positive"),
+            constraint=models.CheckConstraint(
+                condition=Q(amount_rial__gt=0), name="fin_installment_payment_amount_positive"
+            ),
         ),
         migrations.AddConstraint(
             model_name="patientinstallmentpayment",
-            constraint=models.UniqueConstraint(fields=("source_key",), condition=~Q(source_key=""), name="fin_installment_payment_source_uniq"),
+            constraint=models.UniqueConstraint(
+                fields=("source_key",),
+                condition=~Q(source_key=""),
+                name="fin_installment_payment_source_uniq",
+            ),
         ),
         migrations.RunSQL(INSTALLMENT_SQL, REVERSE_INSTALLMENT_SQL),
     ]

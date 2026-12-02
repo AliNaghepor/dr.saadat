@@ -323,7 +323,6 @@ class PatientInstallment(models.Model):
         return "unpaid"
 
 
-
 class PatientInstallmentPayment(models.Model):
     """Append-only mapping of a ledger allocation onto a specific installment."""
 

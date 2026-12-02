@@ -62,7 +62,9 @@ def _create_installment_rows(
     count = revision.installment_count
     base_amount, remainder = divmod(principal_rial, count)
     if base_amount <= 0:
-        raise InstallmentInputInvalid("The installment count exceeds the payable principal in Rial.")
+        raise InstallmentInputInvalid(
+            "The installment count exceeds the payable principal in Rial."
+        )
     rows: list[PatientInstallment] = []
     remaining_carried = carried_paid_rial
     for sequence, due_date in enumerate(due_dates, start=1):
@@ -79,7 +81,9 @@ def _create_installment_rows(
             )
         )
     if remaining_carried:
-        raise InstallmentInputInvalid("The revised schedule cannot contain less than the already-paid amount.")
+        raise InstallmentInputInvalid(
+            "The revised schedule cannot contain less than the already-paid amount."
+        )
     return rows
 
 
@@ -103,7 +107,11 @@ def create_installment_plan(
     count = _positive_integer(installment_count, "Installment count")
     if count > 120:
         raise InstallmentInputInvalid("An installment plan cannot exceed 120 installments.")
-    if isinstance(down_payment_rial, bool) or not isinstance(down_payment_rial, int) or down_payment_rial < 0:
+    if (
+        isinstance(down_payment_rial, bool)
+        or not isinstance(down_payment_rial, int)
+        or down_payment_rial < 0
+    ):
         raise InstallmentInputInvalid("Down payment must be a non-negative whole Rial integer.")
     _validate_due_dates(due_dates, count)
 
@@ -123,7 +131,9 @@ def create_installment_plan(
     allocation = None
     if down_payment_rial:
         if down_payment_allocation_id is None:
-            raise InstallmentInputInvalid("A non-zero down payment requires a recorded ledger allocation.")
+            raise InstallmentInputInvalid(
+                "A non-zero down payment requires a recorded ledger allocation."
+            )
         allocation = (
             PatientLedgerAllocation.objects.select_for_update()
             .filter(pk=down_payment_allocation_id)
@@ -131,8 +141,13 @@ def create_installment_plan(
         )
         if allocation is None:
             raise InstallmentReferenceUnavailable("The down-payment allocation does not exist.")
-        if allocation.obligation_entry_id != obligation.pk or allocation.amount_rial != down_payment_rial:
-            raise InstallmentInputInvalid("The down-payment allocation must exactly match this obligation and amount.")
+        if (
+            allocation.obligation_entry_id != obligation.pk
+            or allocation.amount_rial != down_payment_rial
+        ):
+            raise InstallmentInputInvalid(
+                "The down-payment allocation must exactly match this obligation and amount."
+            )
     elif down_payment_allocation_id is not None:
         raise InstallmentInputInvalid("A zero down payment cannot reference a payment allocation.")
 
@@ -195,8 +210,7 @@ def revise_installment_plan(
         PatientInstallment.objects.filter(revision=latest).prefetch_related("payments")
     )
     paid_total = sum(
-        item.carried_paid_amount_rial
-        + sum(payment.amount_rial for payment in item.payments.all())
+        item.carried_paid_amount_rial + sum(payment.amount_rial for payment in item.payments.all())
         for item in previous_installments
     )
     principal = obligation.amount_rial - latest.down_payment_rial
@@ -234,7 +248,9 @@ def allocate_installment_payment(
     _require_permission(actor, "finance.allocate_installment_payment")
     amount = _positive_integer(amount_rial, "Installment payment")
     if source_key and PatientInstallmentPayment.objects.filter(source_key=source_key).exists():
-        raise InstallmentDuplicateSource("This installment payment source has already been recorded.")
+        raise InstallmentDuplicateSource(
+            "This installment payment source has already been recorded."
+        )
 
     installment = (
         PatientInstallment.objects.select_for_update()
@@ -242,11 +258,13 @@ def allocate_installment_payment(
         .filter(pk=installment_id)
         .first()
     )
-    allocation = PatientLedgerAllocation.objects.select_for_update().filter(
-        pk=ledger_allocation_id
-    ).first()
+    allocation = (
+        PatientLedgerAllocation.objects.select_for_update().filter(pk=ledger_allocation_id).first()
+    )
     if installment is None or allocation is None:
-        raise InstallmentReferenceUnavailable("The installment or ledger allocation does not exist.")
+        raise InstallmentReferenceUnavailable(
+            "The installment or ledger allocation does not exist."
+        )
     plan = installment.revision.plan
     if allocation.obligation_entry_id != plan.obligation_entry_id:
         raise InstallmentInputInvalid("The ledger allocation belongs to a different obligation.")
@@ -260,7 +278,9 @@ def allocate_installment_payment(
         or 0
     )
     if amount > allocation.amount_rial - allocated_to_installments:
-        raise InstallmentInputInvalid("The installment mapping exceeds the unassigned ledger allocation.")
+        raise InstallmentInputInvalid(
+            "The installment mapping exceeds the unassigned ledger allocation."
+        )
 
     already_paid = installment.paid_amount_rial
     if amount > installment.amount_rial - already_paid:
@@ -276,5 +296,7 @@ def allocate_installment_payment(
         )
     except IntegrityError as exc:
         if source_key:
-            raise InstallmentDuplicateSource("This installment payment source has already been recorded.") from exc
+            raise InstallmentDuplicateSource(
+                "This installment payment source has already been recorded."
+            ) from exc
         raise

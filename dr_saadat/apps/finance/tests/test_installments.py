@@ -66,7 +66,9 @@ def _entry(actor: Any, patient: Patient, entry_type: str, amount: int, source: s
 def test_installment_plan_identity_is_immutable_in_model_and_database() -> None:
     actor = _actor()
     patient = _patient(actor)
-    obligation = _entry(actor, patient, PatientLedgerEntry.EntryType.OBLIGATION, 3_000, "inst:immutable-plan")
+    obligation = _entry(
+        actor, patient, PatientLedgerEntry.EntryType.OBLIGATION, 3_000, "inst:immutable-plan"
+    )
     plan = create_installment_plan(
         obligation_entry_id=obligation.pk,
         installment_count=3,
@@ -88,7 +90,9 @@ def test_installment_plan_identity_is_immutable_in_model_and_database() -> None:
 def test_installment_rows_cannot_be_appended_after_schedule_commit() -> None:
     actor = _actor()
     patient = _patient(actor)
-    obligation = _entry(actor, patient, PatientLedgerEntry.EntryType.OBLIGATION, 3_000, "inst:immutable-schedule")
+    obligation = _entry(
+        actor, patient, PatientLedgerEntry.EntryType.OBLIGATION, 3_000, "inst:immutable-schedule"
+    )
     plan = create_installment_plan(
         obligation_entry_id=obligation.pk,
         installment_count=3,
@@ -110,7 +114,9 @@ def test_installment_rows_cannot_be_appended_after_schedule_commit() -> None:
 def test_installment_plan_splits_principal_in_whole_rial_and_records_down_payment() -> None:
     actor = _actor()
     patient = _patient(actor)
-    obligation = _entry(actor, patient, PatientLedgerEntry.EntryType.OBLIGATION, 10_001, "inst:obligation:1")
+    obligation = _entry(
+        actor, patient, PatientLedgerEntry.EntryType.OBLIGATION, 10_001, "inst:obligation:1"
+    )
     receipt = _entry(actor, patient, PatientLedgerEntry.EntryType.RECEIPT, 1_000, "inst:receipt:1")
     down_payment = allocate_patient_credit(
         credit_entry_id=receipt.pk,
@@ -151,7 +157,9 @@ def test_installment_plan_splits_principal_in_whole_rial_and_records_down_paymen
 def test_installment_payment_maps_existing_ledger_allocation_without_double_posting() -> None:
     actor = _actor()
     patient = _patient(actor)
-    obligation = _entry(actor, patient, PatientLedgerEntry.EntryType.OBLIGATION, 9_000, "inst:obligation:2")
+    obligation = _entry(
+        actor, patient, PatientLedgerEntry.EntryType.OBLIGATION, 9_000, "inst:obligation:2"
+    )
     receipt = _entry(actor, patient, PatientLedgerEntry.EntryType.RECEIPT, 2_000, "inst:receipt:2")
     allocation = allocate_patient_credit(
         credit_entry_id=receipt.pk,
@@ -191,7 +199,9 @@ def test_installment_payment_maps_existing_ledger_allocation_without_double_post
 def test_revision_is_append_only_and_carries_paid_amount_into_new_schedule() -> None:
     actor = _actor()
     patient = _patient(actor)
-    obligation = _entry(actor, patient, PatientLedgerEntry.EntryType.OBLIGATION, 9_000, "inst:obligation:3")
+    obligation = _entry(
+        actor, patient, PatientLedgerEntry.EntryType.OBLIGATION, 9_000, "inst:obligation:3"
+    )
     receipt = _entry(actor, patient, PatientLedgerEntry.EntryType.RECEIPT, 1_000, "inst:receipt:3")
     allocation = allocate_patient_credit(
         credit_entry_id=receipt.pk,
@@ -237,7 +247,9 @@ def test_revision_is_append_only_and_carries_paid_amount_into_new_schedule() -> 
 def test_installment_payment_cannot_exceed_allocation_or_installment_capacity() -> None:
     actor = _actor()
     patient = _patient(actor)
-    obligation = _entry(actor, patient, PatientLedgerEntry.EntryType.OBLIGATION, 3_000, "inst:obligation:4")
+    obligation = _entry(
+        actor, patient, PatientLedgerEntry.EntryType.OBLIGATION, 3_000, "inst:obligation:4"
+    )
     receipt = _entry(actor, patient, PatientLedgerEntry.EntryType.RECEIPT, 2_000, "inst:receipt:4")
     allocation = allocate_patient_credit(
         credit_entry_id=receipt.pk,
@@ -268,7 +280,9 @@ def test_installment_payment_cannot_exceed_allocation_or_installment_capacity() 
 def test_revision_requires_reason_and_authorized_actor() -> None:
     actor = _actor()
     patient = _patient(actor)
-    obligation = _entry(actor, patient, PatientLedgerEntry.EntryType.OBLIGATION, 3_000, "inst:obligation:5")
+    obligation = _entry(
+        actor, patient, PatientLedgerEntry.EntryType.OBLIGATION, 3_000, "inst:obligation:5"
+    )
     plan = create_installment_plan(
         obligation_entry_id=obligation.pk,
         installment_count=3,
