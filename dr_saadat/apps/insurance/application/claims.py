@@ -12,6 +12,8 @@ from uuid import UUID
 from django.db import IntegrityError, transaction
 from django.db.models import Max
 
+from dr_saadat.apps.patients.application.references import lock_patient
+
 from dr_saadat.apps.audit.application.record import record_event
 from dr_saadat.apps.insurance.models import (
     InsuranceClaim,
@@ -21,7 +23,9 @@ from dr_saadat.apps.insurance.models import (
 )
 from dr_saadat.apps.treatments.application.claimable_items import (
     ClaimableTreatmentSnapshot,
+    get_treatment_item_claim_references,
     lock_treatment_items_for_claim,
+    lock_treatment_sessions_for_claim,
 )
 
 
@@ -144,14 +148,63 @@ def create_claim_batch(
             )
         return existing, False
 
-    snapshots = lock_treatment_items_for_claim(treatment_item_ids)
-    if len(snapshots) != len(treatment_item_ids):
+    references = get_treatment_item_claim_references(treatment_item_ids)
+    if len(references) != len(treatment_item_ids):
         raise InsuranceClaimReferenceUnavailable(
             "One or more treatment items do not exist or are unavailable."
         )
 
+    patient_ids = sorted({reference.patient_id for reference in references.values()}, key=str)
+    for patient_id in patient_ids:
+        if not lock_patient(patient_id):
+            raise InsuranceClaimReferenceUnavailable(
+                "A treatment item's patient record is unavailable."
+            )
+
+    session_ids = {reference.session_id for reference in references.values()}
+    if lock_treatment_sessions_for_claim(session_ids) != session_ids:
+        raise InsuranceClaimReferenceUnavailable(
+            "One or more treatment sessions are unavailable."
+        )
+
+    referral_ids = {
+        reference.referral_id
+        for reference in references.values()
+        if reference.referral_id is not None
+    }
+    referrals = {
+        referral.pk: referral
+        for referral in InsuranceReferral.objects.select_for_update()
+        .filter(pk__in=referral_ids)
+        .order_by("pk")
+    }
+    if len(referrals) != len(referral_ids):
+        raise InsuranceClaimReferenceUnavailable(
+            "One or more insurance referrals are unavailable."
+        )
+
+    snapshots = lock_treatment_items_for_claim(treatment_item_ids)
+    if len(snapshots) != len(treatment_item_ids):
+        raise InsuranceClaimReferenceUnavailable(
+            "One or more treatment items changed or became unavailable."
+        )
     for item in snapshots.values():
+        reference = references[item.treatment_item_id]
+        if (
+            item.patient_id != reference.patient_id
+            or item.treatment_session_id != reference.session_id
+            or item.referral_id != reference.referral_id
+        ):
+            raise InsuranceClaimConflict(
+                "A treatment item's patient, session, or referral changed during claim creation."
+            )
         _validate_treatment(item, insurer_id=insurer.pk)
+        if item.referral_id is not None:
+            referral = referrals[item.referral_id]
+            if referral.patient_id != item.patient_id or referral.insurer_id != insurer.pk:
+                raise InsuranceClaimReferenceUnavailable(
+                    "The treatment item and referral patient/insurer do not match."
+                )
 
     # The insurer row lock serializes this count-based sequence; batches are never deleted.
     next_number = InsuranceClaimBatch.objects.filter(insurer=insurer).count() + 1
