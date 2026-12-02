@@ -1,5 +1,6 @@
 """Regression tests for insurer claim batches and append-only reviews."""
 
+from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from decimal import Decimal
 from typing import Any
@@ -7,6 +8,7 @@ from uuid import uuid4
 
 import pytest
 from django.contrib.auth import get_user_model
+from django.db import close_old_connections
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -366,7 +368,9 @@ def test_claim_snapshot_is_immutable_and_referral_must_cover_treatment_date() ->
     expired_item = _completed_item(
         actor, patient, insurer, suffix="SNAPSHOT-EXPIRED"
     )
-    expired_item.insurance_referral.expires_at = expired_item.session.session_date - timedelta(days=1)
+    expired_item.insurance_referral.expires_at = (
+        expired_item.session.session_date - timedelta(days=1)
+    )
     expired_item.insurance_referral.save(update_fields=("expires_at",))
     rejected = client.post(
         "/api/v1/insurance/claims/batches/",
@@ -376,3 +380,89 @@ def test_claim_snapshot_is_immutable_and_referral_must_cover_treatment_date() ->
     assert rejected.status_code == 400
     assert InsuranceClaimBatch.objects.count() == 1
     assert InsuranceClaim.objects.count() == 1
+
+
+
+@pytest.mark.django_db(transaction=True)
+def test_concurrent_batches_for_one_insurer_receive_distinct_numbers() -> None:
+    actor, _ = _client(*CLAIM_PERMISSIONS)
+    insurer = _insurer(actor, "CONCURRENT")
+    first_patient = _patient(actor, "CONCURRENT-1")
+    second_patient = _patient(actor, "CONCURRENT-2")
+    first_item = _completed_item(
+        actor, first_patient, insurer, suffix="CONCURRENT-1"
+    )
+    second_item = _completed_item(
+        actor, second_patient, insurer, suffix="CONCURRENT-2"
+    )
+
+    payloads = [
+        _batch_payload(insurer, [first_item.pk]),
+        _batch_payload(insurer, [second_item.pk]),
+    ]
+
+    def submit(payload: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+        close_old_connections()
+        try:
+            user = User.objects.get(pk=actor.pk)
+            client = APIClient()
+            client.force_authenticate(user=user)
+            response = client.post(
+                "/api/v1/insurance/claims/batches/",
+                payload,
+                format="json",
+            )
+            return response.status_code, response.data
+        finally:
+            close_old_connections()
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        results = list(executor.map(submit, payloads))
+
+    assert [result[0] for result in results] == [201, 201]
+    assert sorted(result[1]["batch_number"] for result in results) == [
+        "CLM-000001",
+        "CLM-000002",
+    ]
+    assert InsuranceClaimBatch.objects.filter(insurer=insurer).count() == 2
+
+
+@pytest.mark.django_db(transaction=True)
+def test_concurrent_reviews_cannot_over_allocate_a_claim() -> None:
+    actor, client = _client(*CLAIM_PERMISSIONS)
+    insurer = _insurer(actor, "REVIEW-RACE")
+    patient = _patient(actor, "REVIEW-RACE")
+    item = _completed_item(actor, patient, insurer, suffix="REVIEW-RACE")
+    batch = client.post(
+        "/api/v1/insurance/claims/batches/",
+        _batch_payload(insurer, [item.pk]),
+        format="json",
+    )
+    assert batch.status_code == 201, batch.data
+    claim_id = batch.data["claims"][0]["id"]
+    review_url = f"/api/v1/insurance/claims/{claim_id}/reviews/"
+    payload = {
+        "accepted_amount_rial": "500.00",
+        "rejected_amount_rial": "0.00",
+        "reason": "Concurrent partial approval.",
+    }
+
+    def submit_review() -> int:
+        close_old_connections()
+        try:
+            user = User.objects.get(pk=actor.pk)
+            local_client = APIClient()
+            local_client.force_authenticate(user=user)
+            response = local_client.post(review_url, payload, format="json")
+            return response.status_code
+        finally:
+            close_old_connections()
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        statuses = sorted(executor.map(lambda _: submit_review(), range(2)))
+
+    assert statuses == [201, 409]
+    claim = InsuranceClaim.objects.get(pk=claim_id)
+    assert claim.accepted_amount_rial == Decimal("500.00")
+    assert claim.rejected_amount_rial == Decimal("0.00")
+    assert claim.reviews.count() == 1
