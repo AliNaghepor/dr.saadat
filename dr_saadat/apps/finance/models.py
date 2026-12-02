@@ -50,6 +50,7 @@ class PatientLedgerEntry(models.Model):
     balance_delta_rial = models.BigIntegerField()
     source_key = models.CharField(max_length=128, blank=True, default="")
     description = models.CharField(max_length=250, blank=True, default="")
+    reason = models.CharField(max_length=500, blank=True, default="")
     metadata = models.JSONField(default=dict, blank=True)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -60,10 +61,17 @@ class PatientLedgerEntry(models.Model):
 
     class Meta:
         ordering = ("created_at", "pk")
+        permissions = [
+            ("apply_patient_discount", "Can apply patient discounts"),
+        ]
         constraints = [
             models.CheckConstraint(
                 condition=Q(amount_rial__gt=0),
                 name="fin_ledger_amount_positive",
+            ),
+            models.CheckConstraint(
+                condition=~Q(entry_type="discount") | ~Q(reason=""),
+                name="fin_ledger_discount_reason_required",
             ),
             models.CheckConstraint(
                 condition=(
@@ -152,6 +160,64 @@ class PatientLedgerAllocation(models.Model):
 
     def delete(self, *args: Any, **kwargs: Any) -> tuple[int, dict[str, int]]:
         raise ValueError("Patient ledger allocations are append-only.")
+
+
+class PatientZeroReceipt(models.Model):
+    """Immutable zero-value receipt; it never creates patient credit or a ledger movement."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    account = models.ForeignKey(
+        PatientAccount,
+        on_delete=models.PROTECT,
+        related_name="zero_receipts",
+    )
+    cash_amount_rial = models.PositiveBigIntegerField(default=0)
+    card_amount_rial = models.PositiveBigIntegerField(default=0)
+    net_amount_rial = models.PositiveBigIntegerField(default=0)
+    reason = models.CharField(max_length=500)
+    source_key = models.CharField(max_length=128, blank=True, default="")
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="patient_zero_receipts",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("created_at", "pk")
+        permissions = [
+            ("create_zero_receipt", "Can create patient zero receipts"),
+            ("view_zero_receipt", "Can view patient zero receipts"),
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(cash_amount_rial=0, card_amount_rial=0, net_amount_rial=0),
+                name="fin_zero_receipt_amounts_zero",
+            ),
+            models.CheckConstraint(
+                condition=Q(reason__gt=""),
+                name="fin_zero_receipt_reason_required",
+            ),
+            models.UniqueConstraint(
+                fields=("source_key",),
+                condition=~Q(source_key=""),
+                name="fin_zero_receipt_source_key_uniq",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=("account", "created_at"), name="fin_zero_receipt_account_idx"),
+        ]
+
+    def __str__(self) -> str:
+        return f"Zero receipt for {self.account.patient.file_number}"
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        if not self._state.adding:
+            raise ValueError("Patient zero receipts are append-only.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args: Any, **kwargs: Any) -> tuple[int, dict[str, int]]:
+        raise ValueError("Patient zero receipts are append-only.")
 
 
 class PatientInstallmentPlan(models.Model):

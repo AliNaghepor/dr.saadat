@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 from uuid import UUID
 
+from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
 from django.db.models import Sum
 from django.utils import timezone
@@ -13,6 +14,7 @@ from dr_saadat.apps.finance.models import (
     PatientAccount,
     PatientLedgerAllocation,
     PatientLedgerEntry,
+    PatientZeroReceipt,
 )
 from dr_saadat.apps.patients.models import Patient
 
@@ -35,6 +37,13 @@ def _positive_rial_amount(value: Any) -> int:
     return value
 
 
+def _require_permission(actor: Any, permission: str) -> None:
+    if not getattr(actor, "is_authenticated", False):
+        raise PermissionDenied("An authenticated actor is required.")
+    if not actor.has_perm(permission):
+        raise PermissionDenied(f"Missing permission: {permission}")
+
+
 @transaction.atomic
 def post_patient_entry(
     *,
@@ -44,6 +53,7 @@ def post_patient_entry(
     actor: Any,
     source_key: str = "",
     description: str = "",
+    reason: str = "",
     metadata: dict[str, Any] | None = None,
 ) -> PatientLedgerEntry:
     """Append one event and update the patient's balance projection atomically."""
@@ -52,6 +62,14 @@ def post_patient_entry(
         normalized_type = PatientLedgerEntry.EntryType(entry_type)
     except ValueError as exc:
         raise LedgerInputInvalid("Unsupported patient ledger entry type.") from exc
+
+    normalized_reason = reason.strip() if isinstance(reason, str) else ""
+    if normalized_type == PatientLedgerEntry.EntryType.DISCOUNT:
+        _require_permission(actor, "finance.apply_patient_discount")
+        if not normalized_reason:
+            raise LedgerInputInvalid("A discount reason is required.")
+    elif reason and not normalized_reason:
+        raise LedgerInputInvalid("A supplied ledger reason cannot be blank.")
 
     if normalized_type == PatientLedgerEntry.EntryType.OBLIGATION:
         delta = amount
@@ -86,6 +104,7 @@ def post_patient_entry(
                 balance_delta_rial=delta,
                 source_key=source_key,
                 description=description,
+                reason=normalized_reason,
                 metadata=metadata or {},
                 created_by=actor,
             )
@@ -98,6 +117,54 @@ def post_patient_entry(
     account.last_posted_at = timezone.now()
     account.save(update_fields=("balance_rial", "last_posted_at", "updated_at"))
     return entry
+
+
+class ZeroReceiptInputInvalid(ValueError):
+    """A zero receipt violates its audit or amount invariants."""
+
+
+class ZeroReceiptDuplicateSource(ValueError):
+    """A zero receipt source event has already been recorded."""
+
+
+@transaction.atomic
+def issue_patient_zero_receipt(
+    *,
+    account_id: UUID,
+    reason: str,
+    actor: Any,
+    source_key: str = "",
+) -> PatientZeroReceipt:
+    """Record a reasoned zero-value receipt without creating a ledger credit."""
+    _require_permission(actor, "finance.create_zero_receipt")
+    normalized_reason = reason.strip() if isinstance(reason, str) else ""
+    if not normalized_reason:
+        raise ZeroReceiptInputInvalid("A zero receipt reason is required.")
+    if len(normalized_reason) > 500:
+        raise ZeroReceiptInputInvalid("A zero receipt reason cannot exceed 500 characters.")
+    if source_key and PatientZeroReceipt.objects.filter(source_key=source_key).exists():
+        raise ZeroReceiptDuplicateSource("This zero receipt source has already been recorded.")
+
+    account = PatientAccount.objects.select_for_update().filter(pk=account_id).first()
+    if account is None:
+        raise LedgerReferenceUnavailable("The patient financial account does not exist.")
+
+    try:
+        return PatientZeroReceipt.objects.create(
+            account=account,
+            cash_amount_rial=0,
+            card_amount_rial=0,
+            net_amount_rial=0,
+            reason=normalized_reason,
+            source_key=source_key,
+            created_by=actor,
+        )
+    except IntegrityError as exc:
+        if source_key:
+            raise ZeroReceiptDuplicateSource(
+                "This zero receipt source has already been recorded."
+            ) from exc
+        raise
 
 
 @transaction.atomic
