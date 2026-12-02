@@ -165,7 +165,7 @@ class InsuranceClaimReviewListCreateView(APIView):
         serializer = InsuranceClaimReviewCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:
-            claim, review = review_claim(
+            claim, _ = review_claim(
                 claim_id,
                 accepted_amount_rial=serializer.validated_data["accepted_amount_rial"],
                 rejected_amount_rial=serializer.validated_data["rejected_amount_rial"],
