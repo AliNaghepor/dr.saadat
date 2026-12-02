@@ -82,7 +82,7 @@ def test_mode_d_treatment_does_not_increase_patient_ledger_or_account_balance() 
         updated_by=actor,
     )
     referral = InsuranceReferral.objects.create(
-        patient=patient,
+        patient_id=patient.pk,
         insurer=insurer,
         referral_number=f"FIN19-REF-{insurer_count}",
         cap_amount_rial=10_000,
