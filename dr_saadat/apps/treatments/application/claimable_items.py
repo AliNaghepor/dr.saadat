@@ -26,7 +26,7 @@ class ClaimableTreatmentSnapshot:
     referral_id: UUID | None
     referral_insurer_id: UUID | None
     referral_number: str
-    referral_sent_at: datetime | None
+    referral_sent_at: datetime | None\n    referral_expires_at: date | None
 
 
 @transaction.atomic
@@ -58,6 +58,6 @@ def lock_treatment_items_for_claim(
             referral_id=item.insurance_referral_id,
             referral_insurer_id=referral.insurer_id if referral else None,
             referral_number=referral.referral_number if referral else "",
-            referral_sent_at=referral.sent_at if referral else None,
+            referral_sent_at=referral.sent_at if referral else None,\n            referral_expires_at=referral.expires_at if referral else None,
         )
     return snapshots
