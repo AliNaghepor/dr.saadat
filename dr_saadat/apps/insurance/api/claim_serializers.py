@@ -29,6 +29,7 @@ class InsuranceClaimReviewReadSerializer(serializers.ModelSerializer):
 
 
 class InsuranceClaimLineReadSerializer(serializers.ModelSerializer):
+    referral_id = serializers.UUIDField(read_only=True)
     referral_number = serializers.CharField(source="referral.referral_number", read_only=True)
     reviews = InsuranceClaimReviewReadSerializer(many=True, read_only=True)
 
@@ -144,6 +145,8 @@ class InsuranceReceiptCreateSerializer(StrictSerializer):
 
 
 class InsuranceReceiptAllocationReadSerializer(serializers.ModelSerializer):
+    claim_line_id = serializers.UUIDField(read_only=True)
+    allocated_by_id = serializers.IntegerField(read_only=True)
     claim_batch_number = serializers.CharField(
         source="claim_line.batch.batch_number", read_only=True
     )
