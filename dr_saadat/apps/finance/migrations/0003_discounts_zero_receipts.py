@@ -9,7 +9,6 @@ from django.db import migrations, models
 from django.db.backends.base.schema import BaseDatabaseSchemaEditor
 from django.db.models import Q
 
-
 FINANCIAL_GUARD_SQL = """
 CREATE OR REPLACE FUNCTION finance_validate_discount_entry()
 RETURNS trigger
