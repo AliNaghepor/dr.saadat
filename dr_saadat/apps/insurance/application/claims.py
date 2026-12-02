@@ -113,6 +113,7 @@ def create_claim_batch(*, values: dict[str, Any], actor: Any) -> InsuranceClaimB
     if InsuranceClaimLine.objects.filter(treatment_item_id__in=item_ids).exists():
         raise ClaimDuplicate("One or more treatment items have already been submitted in a claim.")
 
+    referrals_by_id = {referral.pk: referral for referral in referrals}
     batch = InsuranceClaimBatch.objects.create(
         batch_number=_next_batch_number(),
         insurer=insurer,
@@ -124,6 +125,9 @@ def create_claim_batch(*, values: dict[str, Any], actor: Any) -> InsuranceClaimB
     )
     lines = []
     for item in items:
+        referral_id = item.insurance_referral_id
+        if referral_id is None:
+            raise ClaimReferenceUnavailable("A treatment item is missing its insurance referral.")
         amount = Decimal(item.insurance_share)
         if not amount.is_finite() or amount <= 0 or amount != amount.to_integral_value():
             raise ClaimInputInvalid(
@@ -139,7 +143,7 @@ def create_claim_batch(*, values: dict[str, Any], actor: Any) -> InsuranceClaimB
         lines.append(
             InsuranceClaimLine(
                 batch=batch,
-                referral=item.insurance_referral,
+                referral=referrals_by_id[referral_id],
                 treatment_item_id=item.pk,
                 patient_id=item.session.patient_id,
                 treatment_date=item.session.session_date,
