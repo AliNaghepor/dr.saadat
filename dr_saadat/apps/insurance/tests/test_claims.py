@@ -286,7 +286,6 @@ def test_receipt_allocation_cannot_exceed_approved_claim_amount() -> None:
     assert InsuranceReceiptAllocation.objects.count() == 0
 
 
-
 @pytest.mark.django_db
 def test_claim_and_receipt_api_serialization_and_workflow() -> None:
     actor = _actor()
