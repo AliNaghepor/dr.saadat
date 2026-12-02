@@ -247,6 +247,7 @@ def create_claim_batch(
                     patient_id=item.patient_id,
                     session_number=item.session_number,
                     session_date=item.session_date,
+                    tooth_details_snapshot=item.tooth_details,
                     referral_id=item.referral_id,
                     referral_number_snapshot=item.referral_number,
                     treatment_code_snapshot=item.treatment_code,
