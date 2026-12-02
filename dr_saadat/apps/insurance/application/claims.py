@@ -223,7 +223,9 @@ def create_claim_batch(
             raise InsuranceClaimConflict(
                 "A treatment item's patient, session, or referral changed during claim creation."
             )
-        _validate_treatment(\n            item, insurer_id=insurer.pk, submitted_on=submitted_on\n        )
+        _validate_treatment(
+            item, insurer_id=insurer.pk, submitted_on=submitted_on
+        )
         if item.referral_id is not None:
             referral = referrals[item.referral_id]
             if referral.patient_id != item.patient_id or referral.insurer_id != insurer.pk:
