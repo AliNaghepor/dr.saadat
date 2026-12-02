@@ -136,9 +136,6 @@ def create_installment_plan(
     elif down_payment_allocation_id is not None:
         raise InstallmentInputInvalid("A zero down payment cannot reference a payment allocation.")
 
-    PatientInstallmentPlan.objects.select_for_update().filter(
-        obligation_entry=obligation
-    ).exists()
     if PatientInstallmentPlan.objects.filter(obligation_entry=obligation).exists():
         raise InstallmentInputInvalid("An installment plan already exists for this obligation.")
 
@@ -194,9 +191,13 @@ def revise_installment_plan(
     if latest is None:
         raise InstallmentReferenceUnavailable("The installment plan has no valid revision.")
     obligation = PatientLedgerEntry.objects.select_for_update().get(pk=plan.obligation_entry_id)
+    previous_installments = list(
+        PatientInstallment.objects.filter(revision=latest).prefetch_related("payments")
+    )
     paid_total = sum(
-        item.paid_amount_rial
-        for item in PatientInstallment.objects.filter(revision=latest).prefetch_related("payments")
+        item.carried_paid_amount_rial
+        + sum(payment.amount_rial for payment in item.payments.all())
+        for item in previous_installments
     )
     principal = obligation.amount_rial - latest.down_payment_rial
     if paid_total > principal:
