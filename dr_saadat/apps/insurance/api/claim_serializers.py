@@ -31,7 +31,10 @@ class InsuranceClaimBatchCreateSerializer(StrictSerializer):
 
 class InsuranceClaimReviewCreateSerializer(StrictSerializer):
     accepted_amount_rial = serializers.DecimalField(
-        max_digits=14, decimal_places=2, min_value=Decimal("0"), max_value=Decimal("999999999999.99")
+        max_digits=14,
+        decimal_places=2,
+        min_value=Decimal("0"),
+        max_value=Decimal("999999999999.99"),
     )
     rejected_amount_rial = serializers.DecimalField(
         max_digits=14, decimal_places=2, min_value=0, max_value=999_999_999_999.99
