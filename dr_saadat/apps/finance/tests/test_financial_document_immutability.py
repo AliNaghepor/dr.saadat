@@ -121,7 +121,9 @@ def test_every_posted_financial_document_rejects_direct_update_and_delete() -> N
         with pytest.raises(DatabaseError):
             with transaction.atomic():
                 table_name = connection.ops.quote_name(model._meta.db_table)
-                primary_key = connection.ops.quote_name(model._meta.pk.column)
+                primary_key_column = model._meta.pk.column
+                assert primary_key_column is not None
+                primary_key = connection.ops.quote_name(primary_key_column)
                 with connection.cursor() as cursor:
                     cursor.execute(
                         f"DELETE FROM {table_name} WHERE {primary_key} = %s",
