@@ -152,3 +152,221 @@ class PatientLedgerAllocation(models.Model):
 
     def delete(self, *args: Any, **kwargs: Any) -> tuple[int, dict[str, int]]:
         raise ValueError("Patient ledger allocations are append-only.")
+
+
+class PatientInstallmentPlan(models.Model):
+    """Stable identity for an immutable, revisioned patient installment schedule."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    account = models.ForeignKey(
+        PatientAccount,
+        on_delete=models.PROTECT,
+        related_name="installment_plans",
+    )
+    obligation_entry = models.ForeignKey(
+        PatientLedgerEntry,
+        on_delete=models.PROTECT,
+        related_name="installment_plans",
+    )
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="created_installment_plans",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("created_at", "pk")
+        constraints = [
+            models.UniqueConstraint(
+                fields=("obligation_entry",),
+                name="fin_installment_plan_obligation_uniq",
+            ),
+        ]
+        permissions = [
+            ("create_installment_plan", "Can create patient installment plans"),
+            ("revise_installment_plan", "Can revise patient installment plans"),
+            ("allocate_installment_payment", "Can allocate receipts to installments"),
+            ("view_installment_plan", "Can view patient installment plans"),
+        ]
+
+    def __str__(self) -> str:
+        return f"Installment plan for {self.obligation_entry_id}"
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        if not self._state.adding:
+            raise ValueError("Installment plan identity is immutable.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args: Any, **kwargs: Any) -> tuple[int, dict[str, int]]:
+        raise ValueError("Installment plan identity is immutable.")
+
+
+class PatientInstallmentPlanRevision(models.Model):
+    """Immutable snapshot of one approved installment schedule revision."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    plan = models.ForeignKey(
+        PatientInstallmentPlan,
+        on_delete=models.PROTECT,
+        related_name="revisions",
+    )
+    revision_number = models.PositiveIntegerField()
+    down_payment_rial = models.PositiveBigIntegerField(default=0)
+    down_payment_allocation = models.ForeignKey(
+        PatientLedgerAllocation,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="installment_plan_down_payments",
+    )
+    installment_count = models.PositiveSmallIntegerField()
+    reason = models.CharField(max_length=500, blank=True, default="")
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="created_installment_plan_revisions",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("plan", "revision_number")
+        constraints = [
+            models.UniqueConstraint(
+                fields=("plan", "revision_number"),
+                name="fin_installment_revision_number_uniq",
+            ),
+            models.CheckConstraint(
+                condition=Q(installment_count__gt=0),
+                name="fin_installment_revision_count_positive",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"Installment plan {self.plan_id}, revision {self.revision_number}"
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        if not self._state.adding:
+            raise ValueError("Installment plan revisions are append-only.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args: Any, **kwargs: Any) -> tuple[int, dict[str, int]]:
+        raise ValueError("Installment plan revisions are append-only.")
+
+
+class PatientInstallment(models.Model):
+    """One due item in an immutable installment plan revision."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    revision = models.ForeignKey(
+        PatientInstallmentPlanRevision,
+        on_delete=models.PROTECT,
+        related_name="installments",
+    )
+    sequence = models.PositiveSmallIntegerField()
+    amount_rial = models.PositiveBigIntegerField()
+    due_date = models.DateField()
+    carried_paid_amount_rial = models.PositiveBigIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("sequence", "pk")
+        constraints = [
+            models.UniqueConstraint(
+                fields=("revision", "sequence"),
+                name="fin_installment_sequence_uniq",
+            ),
+            models.CheckConstraint(
+                condition=Q(sequence__gt=0),
+                name="fin_installment_sequence_positive",
+            ),
+            models.CheckConstraint(
+                condition=Q(amount_rial__gt=0),
+                name="fin_installment_amount_positive",
+            ),
+            models.CheckConstraint(
+                condition=Q(carried_paid_amount_rial__lte=models.F("amount_rial")),
+                name="fin_installment_carried_paid_lte_amount",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"Installment {self.sequence}: {self.amount_rial} Rial due {self.due_date}"
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        if not self._state.adding:
+            raise ValueError("Installment schedule rows are append-only.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args: Any, **kwargs: Any) -> tuple[int, dict[str, int]]:
+        raise ValueError("Installment schedule rows are append-only.")
+
+    @property
+    def paid_amount_rial(self) -> int:
+        allocated = self.payments.aggregate(total=models.Sum("amount_rial"))["total"] or 0
+        return self.carried_paid_amount_rial + allocated
+
+    @property
+    def remaining_amount_rial(self) -> int:
+        return self.amount_rial - self.paid_amount_rial
+
+    @property
+    def status(self) -> str:
+        from django.utils import timezone
+
+        if self.remaining_amount_rial == 0:
+            return "paid"
+        if self.paid_amount_rial:
+            return "partial"
+        if self.due_date < timezone.localdate():
+            return "overdue"
+        return "unpaid"
+
+
+class PatientInstallmentPayment(models.Model):
+    """Append-only mapping of a ledger allocation onto a specific installment."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    installment = models.ForeignKey(
+        PatientInstallment,
+        on_delete=models.PROTECT,
+        related_name="payments",
+    )
+    ledger_allocation = models.ForeignKey(
+        PatientLedgerAllocation,
+        on_delete=models.PROTECT,
+        related_name="installment_payments",
+    )
+    amount_rial = models.PositiveBigIntegerField()
+    source_key = models.CharField(max_length=128, blank=True, default="")
+    allocated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="patient_installment_payments",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("created_at", "pk")
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(amount_rial__gt=0),
+                name="fin_installment_payment_amount_positive",
+            ),
+            models.UniqueConstraint(
+                fields=("source_key",),
+                condition=~Q(source_key=""),
+                name="fin_installment_payment_source_uniq",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.amount_rial} Rial installment payment"
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        if not self._state.adding:
+            raise ValueError("Installment payment allocations are append-only.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args: Any, **kwargs: Any) -> tuple[int, dict[str, int]]:
+        raise ValueError("Installment payment allocations are append-only.")
