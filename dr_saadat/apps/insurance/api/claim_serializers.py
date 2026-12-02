@@ -1,6 +1,8 @@
 """Strict API serializers for insurer claim batches and reviews."""
 
+from decimal import Decimal
 from typing import Any
+from uuid import UUID
 
 from rest_framework import serializers
 
@@ -21,7 +23,7 @@ class InsuranceClaimBatchCreateSerializer(StrictSerializer):
     idempotency_key = serializers.UUIDField()
     notes = serializers.CharField(required=False, allow_blank=True, max_length=4000)
 
-    def validate_treatment_item_ids(self, value: list[Any]) -> list[Any]:
+    def validate_treatment_item_ids(self, value: list[UUID]) -> list[UUID]:
         if len(value) != len(set(value)):
             raise serializers.ValidationError("Treatment item IDs must be unique.")
         return value
@@ -29,7 +31,7 @@ class InsuranceClaimBatchCreateSerializer(StrictSerializer):
 
 class InsuranceClaimReviewCreateSerializer(StrictSerializer):
     accepted_amount_rial = serializers.DecimalField(
-        max_digits=14, decimal_places=2, min_value=0, max_value=999_999_999_999.99
+        max_digits=14, decimal_places=2, min_value=Decimal("0"), max_value=Decimal("999999999999.99")
     )
     rejected_amount_rial = serializers.DecimalField(
         max_digits=14, decimal_places=2, min_value=0, max_value=999_999_999_999.99
