@@ -130,9 +130,7 @@ def create_claim_batch(*, values: dict[str, Any], actor: Any) -> InsuranceClaimB
             raise ClaimReferenceUnavailable("A treatment item is missing its insurance referral.")
         amount = Decimal(item.insurance_share)
         if not amount.is_finite() or amount <= 0 or amount != amount.to_integral_value():
-            raise ClaimInputInvalid(
-                "Insurance claim amounts must be positive whole Rial values."
-            )
+            raise ClaimInputInvalid("Insurance claim amounts must be positive whole Rial values.")
         teeth = [
             {
                 "fdi_code": link.tooth.fdi_code,
@@ -233,9 +231,7 @@ def review_claim_batch(
 
 
 @transaction.atomic
-def record_insurance_receipt(
-    *, values: dict[str, Any], actor: Any
-) -> InsuranceReceipt:
+def record_insurance_receipt(*, values: dict[str, Any], actor: Any) -> InsuranceReceipt:
     insurer = Insurer.objects.select_for_update().filter(pk=values["insurer_id"]).first()
     if insurer is None:
         raise ClaimReferenceUnavailable("The selected insurer does not exist.")
