@@ -107,7 +107,8 @@ FOR EACH ROW EXECUTE FUNCTION finance_validate_installment_revision();
 CREATE OR REPLACE FUNCTION finance_validate_installment_schedule()
 RETURNS trigger
 LANGUAGE plpgsql
-AS $$1DECLARE
+AS $
+DECLARE
     revision_row finance_patientinstallmentplanrevision%ROWTYPE;
     obligation_amount bigint;
     installment_total bigint;
