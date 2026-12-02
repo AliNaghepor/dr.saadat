@@ -70,9 +70,8 @@ def post_patient_entry(
 
     PatientAccount.objects.get_or_create(patient=patient)
     account = PatientAccount.objects.select_for_update().get(patient=patient)
-    if (
-        normalized_type == PatientLedgerEntry.EntryType.DISCOUNT
-        and (account.balance_rial <= 0 or amount > account.balance_rial)
+    if normalized_type == PatientLedgerEntry.EntryType.DISCOUNT and (
+        account.balance_rial <= 0 or amount > account.balance_rial
     ):
         raise LedgerInputInvalid(
             "A discount cannot exceed the patient's positive outstanding debt."
@@ -194,8 +193,8 @@ def rebuild_patient_account_balance(*, account_id: UUID) -> int:
         or 0
     )
     account.balance_rial = balance
-    account.last_posted_at = account.entries.order_by("-created_at").values_list(
-        "created_at", flat=True
-    ).first()
+    account.last_posted_at = (
+        account.entries.order_by("-created_at").values_list("created_at", flat=True).first()
+    )
     account.save(update_fields=("balance_rial", "last_posted_at", "updated_at"))
     return balance
