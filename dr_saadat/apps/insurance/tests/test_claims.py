@@ -13,12 +13,14 @@ from dr_saadat.apps.identity.models import IdentityProfile
 from dr_saadat.apps.insurance.application.claims import (
     ClaimDuplicate,
     ClaimInputInvalid,
-    ClaimStateConflict,
     create_claim_batch,
     record_insurance_receipt,
     review_claim_batch,
 )
-from dr_saadat.apps.insurance.application.referrals import set_referral_sent
+from dr_saadat.apps.insurance.application.referrals import (
+    ReferralStateConflict,
+    set_referral_sent,
+)
 from dr_saadat.apps.insurance.models import (
     InsuranceClaimBatch,
     InsuranceClaimLine,
@@ -131,7 +133,7 @@ def test_claim_batch_snapshots_completed_items_and_prevents_duplicate_claims() -
     assert insurance_only.patient_share == Decimal("0.00")
     assert insurance_only.insurance_only_waiver_amount == Decimal("100.00")
 
-    with pytest.raises(ClaimStateConflict):
+    with pytest.raises(ReferralStateConflict):
         set_referral_sent(referral.pk, sent=False, actor=actor)
     with pytest.raises(ClaimDuplicate):
         create_claim_batch(
