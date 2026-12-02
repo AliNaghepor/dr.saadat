@@ -113,6 +113,8 @@ DECLARE
     obligation_amount bigint;
     installment_total bigint;
     installment_rows bigint;
+    first_sequence smallint;
+    last_sequence smallint;
     invalid_sequence boolean;
 BEGIN
     SELECT * INTO revision_row
@@ -130,12 +132,14 @@ BEGIN
           WHERE id = revision_row.plan_id
      );
 
-    SELECT COUNT(*), COALESCE(SUM(amount_rial), 0)
-      INTO installment_rows, installment_total
+    SELECT COUNT(*), COALESCE(SUM(amount_rial), 0), MIN(sequence), MAX(sequence)
+      INTO installment_rows, installment_total, first_sequence, last_sequence
       FROM finance_patientinstallment
      WHERE revision_id = revision_row.id;
 
     IF installment_rows <> revision_row.installment_count
+       OR first_sequence <> 1
+       OR last_sequence <> revision_row.installment_count
        OR installment_total <> obligation_amount - revision_row.down_payment_rial THEN
         RAISE EXCEPTION 'Installment rows must exactly cover the revised principal and count';
     END IF;
