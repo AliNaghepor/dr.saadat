@@ -38,6 +38,7 @@ class PatientLedgerEntry(models.Model):
         RECEIPT = "receipt", "Payment receipt"
         DISCOUNT = "discount", "Discount / write-off"
         CREDIT = "credit", "Patient credit"
+        REFUND = "refund", "Patient credit refund"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     account = models.ForeignKey(
@@ -74,8 +75,12 @@ class PatientLedgerEntry(models.Model):
                 name="fin_ledger_discount_reason_required",
             ),
             models.CheckConstraint(
+                condition=~Q(entry_type="refund") | ~Q(reason=""),
+                name="fin_ledger_refund_reason_required",
+            ),
+            models.CheckConstraint(
                 condition=(
-                    Q(entry_type="obligation", balance_delta_rial=F("amount_rial"))
+                    Q(entry_type__in=("obligation", "refund"), balance_delta_rial=F("amount_rial"))
                     | Q(
                         entry_type__in=("receipt", "discount", "credit"),
                         balance_delta_rial=-F("amount_rial"),

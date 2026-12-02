@@ -31,6 +31,60 @@ class LedgerReferenceUnavailable(ValueError):
     """A patient or ledger entry does not exist."""
 
 
+@transaction.atomic
+def refund_patient_credit(
+    *,
+    patient_id: UUID,
+    amount_rial: int,
+    reason: str,
+    actor: Any,
+    source_key: str = "",
+) -> PatientLedgerEntry:
+    """Refund only the patient's unallocated positive credit; never reverse settled debt."""
+    _require_permission(actor, "payments.refund")
+    amount = _positive_rial_amount(amount_rial)
+    normalized_reason = reason.strip() if isinstance(reason, str) else ""
+    if not normalized_reason:
+        raise LedgerInputInvalid("A patient credit refund reason is required.")
+    if len(normalized_reason) > 500:
+        raise LedgerInputInvalid("A patient credit refund reason cannot exceed 500 characters.")
+
+    if source_key and PatientLedgerEntry.objects.filter(source_key=source_key).exists():
+        raise LedgerDuplicateSource("This refund source has already been posted.")
+
+    patient = Patient.objects.filter(pk=patient_id).first()
+    if patient is None:
+        raise LedgerReferenceUnavailable("The selected patient does not exist.")
+
+    PatientAccount.objects.get_or_create(patient=patient)
+    account = PatientAccount.objects.select_for_update().get(patient=patient)
+    if account.balance_rial >= 0 or amount > -account.balance_rial:
+        raise LedgerInputInvalid("A refund cannot exceed the patient's available positive credit.")
+
+    try:
+        with transaction.atomic():
+            entry = PatientLedgerEntry.objects.create(
+                account=account,
+                entry_type=PatientLedgerEntry.EntryType.REFUND,
+                amount_rial=amount,
+                balance_delta_rial=amount,
+                source_key=source_key,
+                description="Patient credit refund",
+                reason=normalized_reason,
+                metadata={"refund_kind": "patient_credit"},
+                created_by=actor,
+            )
+    except IntegrityError as exc:
+        if source_key:
+            raise LedgerDuplicateSource("This refund source has already been posted.") from exc
+        raise
+
+    account.balance_rial += amount
+    account.last_posted_at = timezone.now()
+    account.save(update_fields=("balance_rial", "last_posted_at", "updated_at"))
+    return entry
+
+
 def _positive_rial_amount(value: Any) -> int:
     if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
         raise LedgerInputInvalid("Ledger amounts must be positive whole Rial integers.")
@@ -62,6 +116,11 @@ def post_patient_entry(
         normalized_type = PatientLedgerEntry.EntryType(entry_type)
     except ValueError as exc:
         raise LedgerInputInvalid("Unsupported patient ledger entry type.") from exc
+
+    if normalized_type == PatientLedgerEntry.EntryType.REFUND:
+        raise LedgerInputInvalid(
+            "Patient credit refunds must use the dedicated refund_patient_credit command."
+        )
 
     normalized_reason = reason.strip() if isinstance(reason, str) else ""
     if normalized_type == PatientLedgerEntry.EntryType.DISCOUNT:
