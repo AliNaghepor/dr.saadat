@@ -17,7 +17,6 @@ from dr_saadat.apps.insurance.models import (
     InsuranceClaim,
     InsuranceClaimBatch,
     InsuranceClaimReview,
-    InsuranceReferral,
     Insurer,
 )
 from dr_saadat.apps.treatments.application.claimable_items import (
@@ -88,9 +87,13 @@ def _validate_treatment(
         raise InsuranceClaimReferenceUnavailable(
             "Every treatment item must have a positive insurer share."
         )
-    if item.referral_id is None or item.referral_insurer_id != insurer_id:
+    if (
+        item.referral_id is None
+        or item.referral_insurer_id != insurer_id
+        or item.referral_patient_id != item.patient_id
+    ):
         raise InsuranceClaimReferenceUnavailable(
-            "Every treatment item must have a referral belonging to the selected insurer."
+            "Every treatment item must have a referral for the same patient and insurer."
         )
     if item.referral_sent_at is None:
         raise InsuranceClaimReferenceUnavailable(
@@ -149,28 +152,6 @@ def create_claim_batch(
 
     for item in snapshots.values():
         _validate_treatment(item, insurer_id=insurer.pk)
-
-    referral_ids = {
-        item.referral_id for item in snapshots.values() if item.referral_id is not None
-    }
-    referrals = {
-        referral.pk: referral
-        for referral in InsuranceReferral.objects.select_for_update()
-        .filter(pk__in=referral_ids)
-        .order_by("pk")
-    }
-    if len(referrals) != len(referral_ids):
-        raise InsuranceClaimReferenceUnavailable("One or more insurance referrals are unavailable.")
-    for item in snapshots.values():
-        if item.referral_id is None:
-            raise InsuranceClaimReferenceUnavailable(
-                "A treatment item has no insurance referral."
-            )
-        referral = referrals[item.referral_id]
-        if referral.patient_id != item.patient_id or referral.insurer_id != insurer.pk:
-            raise InsuranceClaimReferenceUnavailable(
-                "The treatment item and referral patient/insurer do not match."
-            )
 
     # The insurer row lock serializes this count-based sequence; batches are never deleted.
     next_number = InsuranceClaimBatch.objects.filter(insurer=insurer).count() + 1
