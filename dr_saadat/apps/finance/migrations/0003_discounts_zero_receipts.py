@@ -75,9 +75,9 @@ def add_permissions(apps, schema_editor):
     PermissionCode = apps.get_model("identity", "PermissionCode")
     manager = PermissionCode.objects.using(schema_editor.connection.alias)
     for code, description in (
-        ("finance.ledger.discount", "Can apply reasoned patient discounts"),
-        ("finance.receipts.zero.create", "Can create zero-value patient receipts"),
-        ("finance.receipts.zero.read", "Can read zero-value patient receipts"),
+        ("finance.apply_patient_discount", "Can apply reasoned patient discounts"),
+        ("finance.create_zero_receipt", "Can create zero-value patient receipts"),
+        ("finance.view_zero_receipt", "Can read zero-value patient receipts"),
     ):
         manager.get_or_create(
             code=code,
@@ -89,9 +89,9 @@ def remove_permissions(apps, schema_editor):
     PermissionCode = apps.get_model("identity", "PermissionCode")
     PermissionCode.objects.using(schema_editor.connection.alias).filter(
         code__in=(
-            "finance.ledger.discount",
-            "finance.receipts.zero.create",
-            "finance.receipts.zero.read",
+            "finance.apply_patient_discount",
+            "finance.create_zero_receipt",
+            "finance.view_zero_receipt",
         )
     ).delete()
 
@@ -124,15 +124,37 @@ class Migration(migrations.Migration):
         migrations.CreateModel(
             name="PatientZeroReceipt",
             fields=[
-                ("id", models.UUIDField(default=uuid.uuid4, editable=False, primary_key=True, serialize=False)),
+                (
+                    "id",
+                    models.UUIDField(
+                        default=uuid.uuid4,
+                        editable=False,
+                        primary_key=True,
+                        serialize=False,
+                    ),
+                ),
                 ("cash_amount_rial", models.PositiveBigIntegerField(default=0)),
                 ("card_amount_rial", models.PositiveBigIntegerField(default=0)),
                 ("net_amount_rial", models.PositiveBigIntegerField(default=0)),
                 ("reason", models.CharField(max_length=500)),
                 ("source_key", models.CharField(blank=True, default="", max_length=128)),
                 ("created_at", models.DateTimeField(auto_now_add=True)),
-                ("account", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name="zero_receipts", to="finance.patientaccount")),
-                ("created_by", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name="patient_zero_receipts", to=settings.AUTH_USER_MODEL)),
+                (
+                    "account",
+                    models.ForeignKey(
+                        on_delete=django.db.models.deletion.PROTECT,
+                        related_name="zero_receipts",
+                        to="finance.patientaccount",
+                    ),
+                ),
+                (
+                    "created_by",
+                    models.ForeignKey(
+                        on_delete=django.db.models.deletion.PROTECT,
+                        related_name="patient_zero_receipts",
+                        to=settings.AUTH_USER_MODEL,
+                    ),
+                ),
             ],
             options={
                 "ordering": ("created_at", "pk"),
@@ -158,11 +180,18 @@ class Migration(migrations.Migration):
         ),
         migrations.AddConstraint(
             model_name="patientzeroreceipt",
-            constraint=models.UniqueConstraint(fields=("source_key",), condition=~Q(source_key=""), name="fin_zero_receipt_source_key_uniq"),
+            constraint=models.UniqueConstraint(
+                fields=("source_key",),
+                condition=~Q(source_key=""),
+                name="fin_zero_receipt_source_key_uniq",
+            ),
         ),
         migrations.AddIndex(
             model_name="patientzeroreceipt",
-            index=models.Index(fields=("account", "created_at"), name="fin_zero_receipt_account_idx"),
+            index=models.Index(
+                fields=("account", "created_at"),
+                name="fin_zero_receipt_account_idx",
+            ),
         ),
         migrations.RunPython(add_permissions, remove_permissions),
         migrations.RunSQL(FINANCIAL_GUARD_SQL, REVERSE_FINANCIAL_GUARD_SQL),

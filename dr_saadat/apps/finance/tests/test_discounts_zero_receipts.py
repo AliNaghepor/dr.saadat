@@ -217,3 +217,24 @@ def test_zero_receipt_is_immutable_in_application_and_database() -> None:
     with pytest.raises(DatabaseError):
         with transaction.atomic():
             PatientZeroReceipt.objects.filter(pk=receipt.pk).delete()
+
+
+@pytest.mark.django_db
+def test_database_rejects_nonzero_or_reasonless_zero_receipts() -> None:
+    actor = _actor()
+    account = _account(actor)
+    with pytest.raises(DatabaseError):
+        with transaction.atomic():
+            PatientZeroReceipt.objects.create(
+                account=account,
+                cash_amount_rial=1,
+                reason="This must not be a zero receipt",
+                created_by=actor,
+            )
+    with pytest.raises(DatabaseError):
+        with transaction.atomic():
+            PatientZeroReceipt.objects.create(
+                account=account,
+                reason="   ",
+                created_by=actor,
+            )
