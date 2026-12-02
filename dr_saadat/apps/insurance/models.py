@@ -634,6 +634,7 @@ class InsuranceClaim(models.Model):
     patient_id = models.UUIDField(db_index=True)
     session_number = models.CharField(max_length=12)
     session_date = models.DateField()
+    tooth_details_snapshot = models.JSONField(default=list, blank=True)
     referral = models.ForeignKey(
         InsuranceReferral, on_delete=models.PROTECT, related_name="claims"
     )
