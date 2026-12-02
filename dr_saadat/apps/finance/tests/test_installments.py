@@ -312,3 +312,88 @@ def test_revision_requires_reason_and_authorized_actor() -> None:
             actor=unauthorized,
         )
     assert plan.revisions.count() == 1
+
+
+@pytest.mark.django_db
+def test_payments_cannot_be_added_to_a_superseded_revision() -> None:
+    actor = _actor()
+    patient = _patient(actor)
+    obligation = _entry(
+        actor, patient, PatientLedgerEntry.EntryType.OBLIGATION, 9_000, "inst:obligation:stale"
+    )
+    receipt = _entry(
+        actor, patient, PatientLedgerEntry.EntryType.RECEIPT, 2_000, "inst:receipt:stale"
+    )
+    allocation = allocate_patient_credit(
+        credit_entry_id=receipt.pk,
+        obligation_entry_id=obligation.pk,
+        amount_rial=2_000,
+        actor=actor,
+        source_key="inst:allocation:stale",
+    )
+    plan = create_installment_plan(
+        obligation_entry_id=obligation.pk,
+        installment_count=3,
+        due_dates=DUE_DATES,
+        actor=actor,
+    )
+    old_installment = plan.revisions.get(revision_number=1).installments.get(sequence=1)
+    revise_installment_plan(
+        plan_id=plan.pk,
+        installment_count=2,
+        due_dates=[date(2027, 4, 1), date(2027, 5, 1)],
+        reason="تغییر برنامه پرداخت",
+        actor=actor,
+    )
+
+    with pytest.raises(InstallmentInputInvalid, match="current plan revision"):
+        allocate_installment_payment(
+            installment_id=old_installment.pk,
+            ledger_allocation_id=allocation.pk,
+            amount_rial=500,
+            actor=actor,
+            source_key="inst:payment:stale-revision",
+        )
+    assert PatientInstallmentPayment.objects.count() == 0
+
+
+@pytest.mark.django_db(transaction=True)
+def test_database_rejects_payment_on_a_superseded_revision() -> None:
+    actor = _actor()
+    patient = _patient(actor)
+    obligation = _entry(
+        actor, patient, PatientLedgerEntry.EntryType.OBLIGATION, 9_000, "inst:obligation:stale-db"
+    )
+    receipt = _entry(
+        actor, patient, PatientLedgerEntry.EntryType.RECEIPT, 2_000, "inst:receipt:stale-db"
+    )
+    allocation = allocate_patient_credit(
+        credit_entry_id=receipt.pk,
+        obligation_entry_id=obligation.pk,
+        amount_rial=2_000,
+        actor=actor,
+        source_key="inst:allocation:stale-db",
+    )
+    plan = create_installment_plan(
+        obligation_entry_id=obligation.pk,
+        installment_count=3,
+        due_dates=DUE_DATES,
+        actor=actor,
+    )
+    old_installment = plan.revisions.get(revision_number=1).installments.get(sequence=1)
+    revise_installment_plan(
+        plan_id=plan.pk,
+        installment_count=2,
+        due_dates=[date(2027, 4, 1), date(2027, 5, 1)],
+        reason="تغییر برنامه پرداخت",
+        actor=actor,
+    )
+
+    with pytest.raises(DatabaseError), transaction.atomic():
+        PatientInstallmentPayment.objects.create(
+            installment=old_installment,
+            ledger_allocation=allocation,
+            amount_rial=500,
+            allocated_by=actor,
+            source_key="inst:payment:stale-db",
+        )
