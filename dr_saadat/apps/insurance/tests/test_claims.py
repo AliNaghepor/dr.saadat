@@ -1,6 +1,6 @@
 """Regression tests for insurer claim batches and append-only reviews."""
 
-from datetime import date, timedelta
+from datetime import timedelta
 from decimal import Decimal
 from typing import Any
 from uuid import uuid4
@@ -15,7 +15,6 @@ from dr_saadat.apps.identity.models import IdentityProfile, PermissionCode, Role
 from dr_saadat.apps.insurance.models import (
     InsuranceClaim,
     InsuranceClaimBatch,
-    InsuranceClaimReview,
     InsuranceReferral,
     Insurer,
 )
@@ -118,7 +117,7 @@ def _completed_item(
 def _batch_payload(insurer: Insurer, item_ids: list[Any], *, key: Any = None) -> dict[str, Any]:
     return {
         "insurer_id": str(insurer.pk),
-        "submitted_on": date.today().isoformat(),
+        "submitted_on": timezone.localdate().isoformat(),
         "treatment_item_ids": [str(item_id) for item_id in item_ids],
         "idempotency_key": str(key or uuid4()),
         "notes": "Synthetic claim submission",
