@@ -84,6 +84,7 @@ class InsuranceClaimReadSerializer(serializers.ModelSerializer):
             "session_number",
             "session_date",
             "tooth_details_snapshot",
+            "insurance_service_snapshot",
             "referral_id",
             "referral_number_snapshot",
             "treatment_code_snapshot",
