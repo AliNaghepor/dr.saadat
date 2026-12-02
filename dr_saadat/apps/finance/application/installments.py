@@ -253,9 +253,7 @@ def allocate_installment_payment(
         )
 
     installment_ref = (
-        PatientInstallment.objects.filter(pk=installment_id)
-        .values("revision__plan_id")
-        .first()
+        PatientInstallment.objects.filter(pk=installment_id).values("revision__plan_id").first()
     )
     if installment_ref is None:
         raise InstallmentReferenceUnavailable("The installment does not exist.")
