@@ -11,6 +11,7 @@ from uuid import UUID
 
 from django.db import IntegrityError, transaction
 from django.db.models import Max
+from django.utils import timezone
 
 from dr_saadat.apps.audit.application.record import record_event
 from dr_saadat.apps.insurance.models import (
@@ -80,7 +81,10 @@ def _fingerprint(
 
 
 def _validate_treatment(
-    item: ClaimableTreatmentSnapshot, *, insurer_id: UUID
+    item: ClaimableTreatmentSnapshot,
+    *,
+    insurer_id: UUID,
+    submitted_on: date,
 ) -> None:
     if item.status != "completed":
         raise InsuranceClaimReferenceUnavailable(
@@ -105,6 +109,14 @@ def _validate_treatment(
     if item.referral_expires_at is not None and item.referral_expires_at < item.session_date:
         raise InsuranceClaimReferenceUnavailable(
             "The referral was not valid on the treatment date."
+        )
+    if item.session_date > submitted_on:
+        raise InsuranceClaimReferenceUnavailable(
+            "A treatment cannot be included before its treatment date."
+        )
+    if timezone.localdate(item.referral_sent_at) > submitted_on:
+        raise InsuranceClaimReferenceUnavailable(
+            "The referral must be submitted no later than the claim batch date."
         )
 
 
@@ -211,7 +223,7 @@ def create_claim_batch(
             raise InsuranceClaimConflict(
                 "A treatment item's patient, session, or referral changed during claim creation."
             )
-        _validate_treatment(item, insurer_id=insurer.pk)
+        _validate_treatment(\n            item, insurer_id=insurer.pk, submitted_on=submitted_on\n        )
         if item.referral_id is not None:
             referral = referrals[item.referral_id]
             if referral.patient_id != item.patient_id or referral.insurer_id != insurer.pk:
