@@ -712,9 +712,6 @@ class InsuranceClaimReview(models.Model):
     reviewed_at = models.DateTimeField(auto_now_add=True)
     note = models.CharField(max_length=500, blank=True, default="")
 
-    def __str__(self) -> str:
-        return f"{self.claim_line_id}/{self.reviewed_at.isoformat()}"
-
     class Meta:
         ordering = ("reviewed_at", "pk")
         constraints = [
@@ -726,6 +723,9 @@ class InsuranceClaimReview(models.Model):
         indexes = [
             models.Index(fields=("claim_line", "reviewed_at"), name="ins_claim_review_time_idx"),
         ]
+
+    def __str__(self) -> str:
+        return f"{self.claim_line_id}/{self.reviewed_at.isoformat()}"
 
 
 class InsuranceReceipt(models.Model):
@@ -785,9 +785,6 @@ class InsuranceReceiptAllocation(models.Model):
     )
     created_at = models.DateTimeField(auto_now_add=True)
 
-    def __str__(self) -> str:
-        return f"{self.receipt.receipt_number}/{self.claim_line_id}"
-
     class Meta:
         ordering = ("created_at", "pk")
         constraints = [
@@ -803,3 +800,6 @@ class InsuranceReceiptAllocation(models.Model):
         indexes = [
             models.Index(fields=("claim_line", "created_at"), name="ins_receipt_alloc_line_idx"),
         ]
+
+    def __str__(self) -> str:
+        return f"{self.receipt.receipt_number}/{self.claim_line_id}"
