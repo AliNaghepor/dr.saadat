@@ -599,9 +599,7 @@ class InsuranceClaimBatch(models.Model):
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     batch_number = models.CharField(max_length=32, unique=True)
-    insurer = models.ForeignKey(
-        Insurer, on_delete=models.PROTECT, related_name="claim_batches"
-    )
+    insurer = models.ForeignKey(Insurer, on_delete=models.PROTECT, related_name="claim_batches")
     status = models.CharField(max_length=24, choices=Status.choices, default=Status.SUBMITTED)
     submitted_at = models.DateTimeField()
     submitted_by = models.ForeignKey(
@@ -642,9 +640,7 @@ class InsuranceClaimLine(models.Model):
         PAID = "paid", "Paid"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    batch = models.ForeignKey(
-        InsuranceClaimBatch, on_delete=models.PROTECT, related_name="lines"
-    )
+    batch = models.ForeignKey(InsuranceClaimBatch, on_delete=models.PROTECT, related_name="lines")
     referral = models.ForeignKey(
         InsuranceReferral, on_delete=models.PROTECT, related_name="claim_lines"
     )
@@ -716,6 +712,9 @@ class InsuranceClaimReview(models.Model):
     reviewed_at = models.DateTimeField(auto_now_add=True)
     note = models.CharField(max_length=500, blank=True, default="")
 
+    def __str__(self) -> str:
+        return f"{self.claim_line_id}/{self.reviewed_at.isoformat()}"
+
     class Meta:
         ordering = ("reviewed_at", "pk")
         constraints = [
@@ -785,6 +784,9 @@ class InsuranceReceiptAllocation(models.Model):
         related_name="allocated_insurance_receipts",
     )
     created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self) -> str:
+        return f"{self.receipt.receipt_number}/{self.claim_line_id}"
 
     class Meta:
         ordering = ("created_at", "pk")
