@@ -14,13 +14,19 @@ from dr_saadat.apps.finance.application.installments import (
     create_installment_plan,
     revise_installment_plan,
 )
-from dr_saadat.apps.finance.application.ledger import allocate_patient_credit, post_patient_entry
+from dr_saadat.apps.finance.application.ledger import (
+    allocate_patient_credit,
+    issue_patient_zero_receipt,
+    post_patient_entry,
+)
 from dr_saadat.apps.finance.models import (
     PatientInstallment,
     PatientInstallmentPayment,
     PatientInstallmentPlan,
     PatientInstallmentPlanRevision,
+    PatientLedgerAllocation,
     PatientLedgerEntry,
+    PatientZeroReceipt,
 )
 from dr_saadat.apps.identity.models import IdentityProfile
 from dr_saadat.apps.patients.models import Patient
@@ -397,3 +403,60 @@ def test_database_rejects_payment_on_a_superseded_revision() -> None:
             allocated_by=actor,
             source_key="inst:payment:stale-db",
         )
+
+
+@pytest.mark.django_db(transaction=True)
+def test_all_financial_documents_reject_queryset_updates_and_deletes() -> None:
+    """Bulk ORM operations must not bypass database-level immutability guards."""
+    actor = _actor()
+    patient = _patient(actor)
+    obligation = _entry(
+        actor, patient, PatientLedgerEntry.EntryType.OBLIGATION, 3_000, "fin14:obligation"
+    )
+    receipt_entry = _entry(
+        actor, patient, PatientLedgerEntry.EntryType.RECEIPT, 3_000, "fin14:receipt"
+    )
+    allocation = allocate_patient_credit(
+        credit_entry_id=receipt_entry.pk,
+        obligation_entry_id=obligation.pk,
+        amount_rial=3_000,
+        actor=actor,
+        source_key="fin14:allocation",
+    )
+    zero_receipt = issue_patient_zero_receipt(
+        account_id=patient.financial_account.pk,
+        reason="FIN-14 immutability regression",
+        actor=actor,
+        source_key="fin14:zero-receipt",
+    )
+    plan = create_installment_plan(
+        obligation_entry_id=obligation.pk,
+        installment_count=3,
+        due_dates=DUE_DATES,
+        actor=actor,
+    )
+    revision = plan.revisions.get(revision_number=1)
+    installment = revision.installments.get(sequence=1)
+    payment = allocate_installment_payment(
+        installment_id=installment.pk,
+        ledger_allocation_id=allocation.pk,
+        amount_rial=500,
+        actor=actor,
+        source_key="fin14:installment-payment",
+    )
+
+    immutable_documents = (
+        (PatientLedgerEntry, obligation.pk, {"description": "tampered"}),
+        (PatientLedgerAllocation, allocation.pk, {"amount_rial": 2_999}),
+        (PatientZeroReceipt, zero_receipt.pk, {"reason": "tampered"}),
+        (PatientInstallmentPlan, plan.pk, {"created_by_id": actor.pk}),
+        (PatientInstallmentPlanRevision, revision.pk, {"reason": "tampered"}),
+        (PatientInstallment, installment.pk, {"amount_rial": installment.amount_rial + 1}),
+        (PatientInstallmentPayment, payment.pk, {"amount_rial": payment.amount_rial + 1}),
+    )
+
+    for model, document_id, changes in immutable_documents:
+        with pytest.raises(DatabaseError), transaction.atomic():
+            model.objects.filter(pk=document_id).update(**changes)
+        with pytest.raises(DatabaseError), transaction.atomic():
+            model.objects.filter(pk=document_id).delete()
