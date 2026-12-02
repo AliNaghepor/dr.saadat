@@ -96,6 +96,10 @@ def _validate_treatment(
         raise InsuranceClaimReferenceUnavailable(
             "The referral must be submitted before its treatment can be claimed."
         )
+    if item.referral_expires_at is not None and item.referral_expires_at < item.session_date:
+        raise InsuranceClaimReferenceUnavailable(
+            "The referral was not valid on the treatment date."
+        )
 
 
 @transaction.atomic
@@ -156,16 +160,18 @@ def create_claim_batch(
     if len(referrals) != len(referral_ids):
         raise InsuranceClaimReferenceUnavailable("One or more insurance referrals are unavailable.")
     for item in snapshots.values():
+        if item.referral_id is None:
+            raise InsuranceClaimReferenceUnavailable(
+                "A treatment item has no insurance referral."
+            )
         referral = referrals[item.referral_id]
         if referral.patient_id != item.patient_id or referral.insurer_id != insurer.pk:
             raise InsuranceClaimReferenceUnavailable(
                 "The treatment item and referral patient/insurer do not match."
             )
 
-    latest_number = InsuranceClaimBatch.objects.filter(insurer=insurer).aggregate(
-        value=Max("batch_number")
-    )["value"]
-    next_number = int(latest_number.rsplit("-", 1)[-1]) + 1 if latest_number else 1
+    # The insurer row lock serializes this count-based sequence; batches are never deleted.
+    next_number = InsuranceClaimBatch.objects.filter(insurer=insurer).count() + 1
     batch_number = f"CLM-{next_number:06d}"
 
     try:
