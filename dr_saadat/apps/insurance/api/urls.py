@@ -31,7 +31,22 @@ from dr_saadat.apps.insurance.api.views import (
     TariffVersionResolveView,
 )
 
-urlpatterns = [
+urlpatterns = [\n    path(
+        "claims/batches/",
+        InsuranceClaimBatchListCreateView.as_view(),
+        name="insurance-claim-batch-list-create",
+    ),
+    path(
+        "claims/batches/<uuid:batch_id>/",
+        InsuranceClaimBatchDetailView.as_view(),
+        name="insurance-claim-batch-detail",
+    ),
+    path(
+        "claims/<uuid:claim_id>/reviews/",
+        InsuranceClaimReviewListCreateView.as_view(),
+        name="insurance-claim-review-list-create",
+    ),
+
     path(
         "insurers/<uuid:insurer_id>/tariff-versions/",
         InsuranceTariffVersionListCreateView.as_view(),

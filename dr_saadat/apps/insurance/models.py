@@ -575,3 +575,157 @@ class InsuranceReferralStatusHistory(models.Model):
 
     def __str__(self) -> str:
         return f"{self.referral_id}: {self.action}"
+
+
+
+class InsuranceClaimBatch(models.Model):
+    """Immutable submission envelope for one insurer and submission date."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    insurer = models.ForeignKey(Insurer, on_delete=models.PROTECT, related_name="claim_batches")
+    batch_number = models.CharField(max_length=32)
+    submitted_on = models.DateField()
+    idempotency_key = models.UUIDField()
+    request_fingerprint = models.CharField(max_length=64)
+    notes = models.TextField(blank=True, default="")
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="created_insurance_claim_batches",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-submitted_on", "-created_at", "-pk")
+        constraints = [
+            models.UniqueConstraint(
+                fields=("insurer", "batch_number"), name="ins_claim_batch_num_uniq"
+            ),
+            models.UniqueConstraint(
+                fields=("insurer", "idempotency_key"), name="ins_claim_batch_idem_uniq"
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=("insurer", "-submitted_on"), name="ins_claim_batch_date_idx"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.insurer.code}/{self.batch_number}"
+
+
+class InsuranceClaim(models.Model):
+    """Immutable insurer-facing snapshot of one completed treatment item."""
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending review"
+        PARTIAL = "partial", "Partially reviewed"
+        ACCEPTED = "accepted", "Fully accepted"
+        REJECTED = "rejected", "Fully rejected"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    batch = models.ForeignKey(
+        InsuranceClaimBatch, on_delete=models.PROTECT, related_name="claims"
+    )
+    # Cross-module reference only: clinical owns the treatment item and its lifecycle.
+    treatment_item_id = models.UUIDField(unique=True)
+    treatment_session_id = models.UUIDField()
+    patient_id = models.UUIDField(db_index=True)
+    session_number = models.CharField(max_length=12)
+    session_date = models.DateField()
+    referral = models.ForeignKey(
+        InsuranceReferral, on_delete=models.PROTECT, related_name="claims"
+    )
+    referral_number_snapshot = models.CharField(max_length=64)
+    treatment_code_snapshot = models.CharField(max_length=64, blank=True, default="")
+    treatment_name_snapshot = models.CharField(max_length=250)
+    treatment_price_snapshot = models.DecimalField(max_digits=14, decimal_places=2)
+    insurance_only = models.BooleanField(default=False)
+    claimed_amount_rial = models.DecimalField(max_digits=14, decimal_places=2)
+    accepted_amount_rial = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    rejected_amount_rial = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("created_at", "pk")
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(claimed_amount_rial__gt=0),
+                name="ins_claim_amount_positive",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(accepted_amount_rial__gte=0)
+                    & Q(rejected_amount_rial__gte=0)
+                    & Q(
+                        accepted_amount_rial__lte=F("claimed_amount_rial")
+                        - F("rejected_amount_rial")
+                    )
+                ),
+                name="ins_claim_review_within_amount",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=("batch", "status"), name="ins_claim_batch_status_idx"),
+            models.Index(fields=("referral", "created_at"), name="ins_claim_ref_date_idx"),
+            models.Index(fields=("patient_id", "session_date"), name="ins_claim_patient_date_idx"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.batch.batch_number}/{self.treatment_item_id}"
+
+    @property
+    def remaining_amount_rial(self) -> Decimal:
+        return self.claimed_amount_rial - self.accepted_amount_rial - self.rejected_amount_rial
+
+
+class InsuranceClaimReview(models.Model):
+    """Append-only insurer review event; partial decisions accumulate under a claim lock."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    claim = models.ForeignKey(InsuranceClaim, on_delete=models.PROTECT, related_name="reviews")
+    review_number = models.PositiveIntegerField()
+    accepted_amount_rial = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    rejected_amount_rial = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    reason = models.TextField()
+    reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="insurance_claim_reviews",
+    )
+    reviewed_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("review_number", "pk")
+        constraints = [
+            models.UniqueConstraint(
+                fields=("claim", "review_number"), name="ins_claim_review_num_uniq"
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(accepted_amount_rial__gte=0)
+                    & Q(rejected_amount_rial__gte=0)
+                    & (
+                        Q(accepted_amount_rial__gt=0)
+                        | Q(rejected_amount_rial__gt=0)
+                    )
+                ),
+                name="ins_claim_review_amount_valid",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=("claim", "reviewed_at"), name="ins_claim_review_date_idx"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.claim_id}: review {self.review_number}"
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        if not self._state.adding:
+            raise ValueError("Insurance claim reviews are append-only.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args: Any, **kwargs: Any) -> tuple[int, dict[str, int]]:
+        raise ValueError("Insurance claim reviews are append-only.")
