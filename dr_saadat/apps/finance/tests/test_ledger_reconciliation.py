@@ -44,7 +44,9 @@ def _patient(actor: Any) -> Patient:
 
 
 @pytest.mark.django_db
-def test_ledger_is_authoritative_and_projection_rebuild_excludes_allocations_and_zero_receipts() -> None:
+def test_ledger_is_authoritative_and_projection_rebuild_excludes_allocations_and_zero_receipts() -> (
+    None
+):
     actor = _actor()
     patient = _patient(actor)
     obligation = post_patient_entry(
