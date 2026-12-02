@@ -3,12 +3,14 @@
 import uuid
 
 import django.db.models.deletion
+from django.apps.registry import Apps
 from django.conf import settings
 from django.db import migrations, models
+from django.db.backends.base.schema import BaseDatabaseSchemaEditor
 from django.db.models import F, Q
 
 
-def add_permissions(apps, schema_editor):
+def add_permissions(apps: Apps, schema_editor: BaseDatabaseSchemaEditor) -> None:
     PermissionCode = apps.get_model("identity", "PermissionCode")
     manager = PermissionCode.objects.using(schema_editor.connection.alias)
     permissions = (
@@ -25,7 +27,7 @@ def add_permissions(apps, schema_editor):
         )
 
 
-def remove_permissions(apps, schema_editor):
+def remove_permissions(apps: Apps, schema_editor: BaseDatabaseSchemaEditor) -> None:
     PermissionCode = apps.get_model("identity", "PermissionCode")
     PermissionCode.objects.using(schema_editor.connection.alias).filter(
         code__in=[
@@ -205,8 +207,7 @@ class Migration(migrations.Migration):
             model_name="insuranceclaimline",
             constraint=models.CheckConstraint(
                 condition=Q(
-                    approved_amount_rial__lte=F("claimed_amount_rial")
-                    - F("rejected_amount_rial")
+                    approved_amount_rial__lte=F("claimed_amount_rial") - F("rejected_amount_rial")
                 ),
                 name="ins_claim_line_review_within_claim",
             ),
@@ -271,8 +272,7 @@ class Migration(migrations.Migration):
         migrations.AddConstraint(
             model_name="insuranceclaimreview",
             constraint=models.CheckConstraint(
-                condition=Q(approved_amount_rial__gte=0)
-                & Q(rejected_amount_rial__gte=0),
+                condition=Q(approved_amount_rial__gte=0) & Q(rejected_amount_rial__gte=0),
                 name="ins_claim_review_amounts_nonnegative",
             ),
         ),
