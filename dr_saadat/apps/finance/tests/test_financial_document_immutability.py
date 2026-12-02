@@ -5,7 +5,7 @@ from typing import Any
 
 import pytest
 from django.contrib.auth import get_user_model
-from django.db import DatabaseError, transaction
+from django.db import DatabaseError, connection, transaction
 from django.utils import timezone
 
 from dr_saadat.apps.finance.application.installments import (
@@ -120,6 +120,12 @@ def test_every_posted_financial_document_rejects_direct_update_and_delete() -> N
 
         with pytest.raises(DatabaseError):
             with transaction.atomic():
-                model.objects.filter(pk=record_id).delete()
+                table_name = connection.ops.quote_name(model._meta.db_table)
+                primary_key = connection.ops.quote_name(model._meta.pk.column)
+                with connection.cursor() as cursor:
+                    cursor.execute(
+                        f"DELETE FROM {table_name} WHERE {primary_key} = %s",
+                        [record_id],
+                    )
 
         assert model.objects.filter(pk=record_id).exists(), model.__name__
