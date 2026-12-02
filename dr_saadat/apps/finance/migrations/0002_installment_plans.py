@@ -75,6 +75,12 @@ BEGIN
     IF plan_obligation IS NULL OR NEW.down_payment_rial >= obligation_amount THEN
         RAISE EXCEPTION 'Installment down payment must be smaller than the obligation';
     END IF;
+    IF NEW.installment_count < 1 OR NEW.installment_count > 120 THEN
+        RAISE EXCEPTION 'An installment plan must contain between 1 and 120 installments';
+    END IF;
+    IF NEW.revision_number > 1 AND length(btrim(NEW.reason)) = 0 THEN
+        RAISE EXCEPTION 'An installment revision requires a reason';
+    END IF;
     IF NEW.down_payment_rial = 0 AND NEW.down_payment_allocation_id IS NOT NULL THEN
         RAISE EXCEPTION 'Zero down payment cannot reference a ledger allocation';
     END IF;
@@ -96,6 +102,68 @@ $$;
 CREATE TRIGGER finance_installment_revision_validate
 BEFORE INSERT ON finance_patientinstallmentplanrevision
 FOR EACH ROW EXECUTE FUNCTION finance_validate_installment_revision();
+
+
+CREATE OR REPLACE FUNCTION finance_validate_installment_schedule()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $
+DECLARE
+    revision_row finance_patientinstallmentplanrevision%ROWTYPE;
+    obligation_amount bigint;
+    installment_total bigint;
+    installment_rows bigint;
+    invalid_sequence boolean;
+BEGIN
+    SELECT * INTO revision_row
+      FROM finance_patientinstallmentplanrevision
+     WHERE id = NEW.id;
+    IF NOT FOUND THEN
+        RETURN NULL;
+    END IF;
+
+    SELECT amount_rial INTO obligation_amount
+      FROM finance_patientledgerentry
+     WHERE id = (
+         SELECT obligation_entry_id
+           FROM finance_patientinstallmentplan
+          WHERE id = revision_row.plan_id
+     );
+
+    SELECT COUNT(*), COALESCE(SUM(amount_rial), 0)
+      INTO installment_rows, installment_total
+      FROM finance_patientinstallment
+     WHERE revision_id = revision_row.id;
+
+    IF installment_rows <> revision_row.installment_count
+       OR installment_total <> obligation_amount - revision_row.down_payment_rial THEN
+        RAISE EXCEPTION 'Installment rows must exactly cover the revised principal and count';
+    END IF;
+
+    SELECT EXISTS (
+        SELECT 1
+          FROM (
+              SELECT sequence, due_date,
+                     LAG(sequence) OVER (ORDER BY sequence) AS previous_sequence,
+                     LAG(due_date) OVER (ORDER BY sequence) AS previous_due_date
+                FROM finance_patientinstallment
+               WHERE revision_id = revision_row.id
+          ) ordered_rows
+         WHERE (previous_sequence IS NOT NULL AND sequence <> previous_sequence + 1)
+            OR (previous_due_date IS NOT NULL AND due_date <= previous_due_date)
+    ) INTO invalid_sequence;
+
+    IF invalid_sequence THEN
+        RAISE EXCEPTION 'Installment sequence must be contiguous and due dates strictly increasing';
+    END IF;
+    RETURN NULL;
+END;
+$;
+
+CREATE CONSTRAINT TRIGGER finance_installment_schedule_validate
+AFTER INSERT ON finance_patientinstallmentplanrevision
+DEFERRABLE INITIALLY DEFERRED
+FOR EACH ROW EXECUTE FUNCTION finance_validate_installment_schedule();
 
 CREATE OR REPLACE FUNCTION finance_validate_installment_payment()
 RETURNS trigger
@@ -124,7 +192,13 @@ BEGIN
      FOR UPDATE;
     IF installment_row.id IS NULL
        OR allocation_obligation IS DISTINCT FROM plan_obligation
-       OR NEW.amount_rial <= 0 THEN
+       OR NEW.amount_rial <= 0
+       OR EXISTS (
+            SELECT 1
+              FROM finance_patientinstallmentplanrevision r
+             WHERE r.id = installment_row.revision_id
+               AND r.down_payment_allocation_id = NEW.ledger_allocation_id
+       ) THEN
         RAISE EXCEPTION 'Installment payment must map an allocation for the same obligation';
     END IF;
     SELECT COALESCE(sum(amount_rial), 0) INTO installment_paid
@@ -154,6 +228,8 @@ DROP TRIGGER IF EXISTS finance_installment_plan_validate ON finance_patientinsta
 DROP TRIGGER IF EXISTS finance_installment_payment_immutable ON finance_patientinstallmentpayment;
 DROP TRIGGER IF EXISTS finance_installment_row_immutable ON finance_patientinstallment;
 DROP TRIGGER IF EXISTS finance_installment_revision_immutable ON finance_patientinstallmentplanrevision;
+DROP TRIGGER IF EXISTS finance_installment_schedule_validate ON finance_patientinstallmentplanrevision;
+DROP FUNCTION IF EXISTS finance_validate_installment_schedule();
 DROP FUNCTION IF EXISTS finance_validate_installment_payment();
 DROP FUNCTION IF EXISTS finance_validate_installment_revision();
 DROP FUNCTION IF EXISTS finance_validate_installment_plan();
