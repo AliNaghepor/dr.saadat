@@ -50,7 +50,6 @@ def _patient(actor: Any) -> Patient:
         updated_by=actor,
     )
 
-
 @pytest.mark.django_db
 def test_refund_is_rejected_when_patient_is_still_owed_money() -> None:
     actor = _actor()
@@ -76,7 +75,6 @@ def test_refund_is_rejected_when_patient_is_still_owed_money() -> None:
             actor=actor,
         )
     assert PatientAccount.objects.get(patient=patient).balance_rial == 4_000_000
-
 
 @pytest.mark.django_db
 def test_partial_and_full_refunds_are_capped_by_patient_credit() -> None:
@@ -118,7 +116,6 @@ def test_partial_and_full_refunds_are_capped_by_patient_credit() -> None:
     assert full.amount_rial == 500_000
     assert account.balance_rial == 0
 
-
 @pytest.mark.django_db
 def test_refund_cannot_exceed_credit_after_receipt_allocation() -> None:
     actor = _actor()
@@ -158,7 +155,6 @@ def test_refund_cannot_exceed_credit_after_receipt_allocation() -> None:
     assert refunded.amount_rial == 2_000_000
     assert PatientAccount.objects.get(patient=patient).balance_rial == 0
 
-
 @pytest.mark.django_db
 def test_refund_requires_permission_and_reason() -> None:
     actor = _actor()
@@ -187,7 +183,6 @@ def test_refund_requires_permission_and_reason() -> None:
         )
     assert PatientAccount.objects.get(patient=patient).balance_rial == -1_000
 
-
 @pytest.mark.django_db
 def test_refund_source_key_is_idempotent() -> None:
     actor = _actor()
@@ -215,7 +210,6 @@ def test_refund_source_key_is_idempotent() -> None:
         )
     assert PatientAccount.objects.get(patient=patient).balance_rial == -600
 
-
 @pytest.mark.django_db
 def test_database_trigger_rejects_refund_beyond_available_credit() -> None:
     actor = _actor()
@@ -237,7 +231,6 @@ def test_database_trigger_rejects_refund_beyond_available_credit() -> None:
                 reason="Invalid direct database refund",
                 created_by=actor,
             )
-
 
 @pytest.mark.django_db
 def test_refund_ledger_entry_is_append_only() -> None:
@@ -261,8 +254,6 @@ def test_refund_ledger_entry_is_append_only() -> None:
         with transaction.atomic():
             PatientLedgerEntry.objects.filter(pk=refund.pk).update(description="Tampered")
 
-
-
 @pytest.mark.django_db
 def test_generic_ledger_posting_cannot_bypass_refund_command() -> None:
     actor = _actor(superuser=False)
@@ -274,7 +265,6 @@ def test_generic_ledger_posting_cannot_bypass_refund_command() -> None:
             amount_rial=100,
             actor=actor,
         )
-
 
 @pytest.mark.django_db
 def test_database_trigger_reconciles_prior_refund_before_accepting_another() -> None:

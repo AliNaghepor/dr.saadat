@@ -59,9 +59,7 @@ def refund_patient_credit(
     PatientAccount.objects.get_or_create(patient=patient)
     account = PatientAccount.objects.select_for_update().get(patient=patient)
     if account.balance_rial >= 0 or amount > -account.balance_rial:
-        raise LedgerInputInvalid(
-            "A refund cannot exceed the patient's available positive credit."
-        )
+        raise LedgerInputInvalid("A refund cannot exceed the patient's available positive credit.")
 
     try:
         with transaction.atomic():
