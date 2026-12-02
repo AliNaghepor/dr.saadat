@@ -250,6 +250,8 @@ def allocate_installment_payment(
     plan = installment.revision.plan
     if allocation.obligation_entry_id != plan.obligation_entry_id:
         raise InstallmentInputInvalid("The ledger allocation belongs to a different obligation.")
+    if plan.revisions.filter(down_payment_allocation=allocation).exists():
+        raise InstallmentInputInvalid("The down-payment allocation cannot also pay an installment.")
 
     allocated_to_installments = (
         PatientInstallmentPayment.objects.filter(ledger_allocation=allocation).aggregate(
