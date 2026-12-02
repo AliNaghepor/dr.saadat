@@ -176,7 +176,8 @@ def test_ledger_source_key_is_idempotency_guard() -> None:
 def test_invalid_amounts_and_entry_types_are_rejected() -> None:
     actor = _actor()
     patient = _patient(actor)
-    for amount in (0, -1, True, 1.5):
+    amounts: tuple[Any, ...] = (0, -1, True, 1.5)
+    for amount in amounts:
         with pytest.raises(LedgerInputInvalid):
             post_patient_entry(
                 patient_id=patient.pk,
@@ -251,3 +252,58 @@ def test_balance_projection_can_be_rebuilt_from_immutable_entries() -> None:
     account.balance_rial = 999_999
     account.save(update_fields=("balance_rial",))
     assert rebuild_patient_account_balance(account_id=account.pk) == 7_500
+
+@pytest.mark.django_db
+def test_multiple_partial_allocations_from_one_receipt_are_append_only() -> None:
+    actor = _actor()
+    patient = _patient(actor)
+    obligation = post_patient_entry(
+        patient_id=patient.pk,
+        entry_type=PatientLedgerEntry.EntryType.OBLIGATION,
+        amount_rial=4_000,
+        actor=actor,
+    )
+    receipt = post_patient_entry(
+        patient_id=patient.pk,
+        entry_type=PatientLedgerEntry.EntryType.RECEIPT,
+        amount_rial=3_000,
+        actor=actor,
+    )
+    allocate_patient_credit(
+        credit_entry_id=receipt.pk,
+        obligation_entry_id=obligation.pk,
+        amount_rial=1_000,
+        actor=actor,
+        source_key="allocation:partial:1",
+    )
+    allocate_patient_credit(
+        credit_entry_id=receipt.pk,
+        obligation_entry_id=obligation.pk,
+        amount_rial=1_500,
+        actor=actor,
+        source_key="allocation:partial:2",
+    )
+    assert PatientLedgerAllocation.objects.filter(
+        credit_entry=receipt,
+        obligation_entry=obligation,
+    ).count() == 2
+
+
+@pytest.mark.django_db
+def test_discount_cannot_exceed_positive_patient_debt() -> None:
+    actor = _actor()
+    patient = _patient(actor)
+    post_patient_entry(
+        patient_id=patient.pk,
+        entry_type=PatientLedgerEntry.EntryType.OBLIGATION,
+        amount_rial=1_000,
+        actor=actor,
+    )
+    with pytest.raises(LedgerInputInvalid):
+        post_patient_entry(
+            patient_id=patient.pk,
+            entry_type=PatientLedgerEntry.EntryType.DISCOUNT,
+            amount_rial=1_001,
+            actor=actor,
+        )
+    assert PatientAccount.objects.get(patient=patient).balance_rial == 1_000

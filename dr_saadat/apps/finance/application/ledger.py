@@ -58,6 +58,9 @@ def post_patient_entry(
     else:
         delta = -amount
 
+    if metadata is not None and not isinstance(metadata, dict):
+        raise LedgerInputInvalid("Ledger metadata must be a JSON object.")
+
     if source_key and PatientLedgerEntry.objects.filter(source_key=source_key).exists():
         raise LedgerDuplicateSource("This source event has already been posted.")
 
@@ -67,6 +70,13 @@ def post_patient_entry(
 
     PatientAccount.objects.get_or_create(patient=patient)
     account = PatientAccount.objects.select_for_update().get(patient=patient)
+    if (
+        normalized_type == PatientLedgerEntry.EntryType.DISCOUNT
+        and (account.balance_rial <= 0 or amount > account.balance_rial)
+    ):
+        raise LedgerInputInvalid(
+            "A discount cannot exceed the patient's positive outstanding debt."
+        )
 
     try:
         with transaction.atomic():
@@ -98,12 +108,16 @@ def allocate_patient_credit(
     obligation_entry_id: UUID,
     amount_rial: int,
     actor: Any,
+    source_key: str = "",
 ) -> PatientLedgerAllocation:
     """Allocate an existing patient receipt/credit to an outstanding obligation.
 
     Allocation is a settlement relationship, not a second balance movement.
     """
     amount = _positive_rial_amount(amount_rial)
+    if source_key and PatientLedgerAllocation.objects.filter(source_key=source_key).exists():
+        raise LedgerDuplicateSource("This allocation source has already been recorded.")
+
     entries = {
         entry.pk: entry
         for entry in PatientLedgerEntry.objects.filter(
@@ -150,12 +164,21 @@ def allocate_patient_credit(
     if amount > obligation.amount_rial - allocated_obligation:
         raise LedgerInputInvalid("Allocation exceeds the outstanding obligation.")
 
-    return PatientLedgerAllocation.objects.create(
-        credit_entry=credit,
-        obligation_entry=obligation,
-        amount_rial=amount,
-        allocated_by=actor,
-    )
+    try:
+        with transaction.atomic():
+            return PatientLedgerAllocation.objects.create(
+                credit_entry=credit,
+                obligation_entry=obligation,
+                amount_rial=amount,
+                source_key=source_key,
+                allocated_by=actor,
+            )
+    except IntegrityError as exc:
+        if source_key:
+            raise LedgerDuplicateSource(
+                "This allocation source has already been recorded."
+            ) from exc
+        raise
 
 
 @transaction.atomic

@@ -271,6 +271,7 @@ class Migration(migrations.Migration):
                     ),
                 ),
                 ("amount_rial", models.PositiveBigIntegerField()),
+                ("source_key", models.CharField(blank=True, default="", max_length=128)),
                 ("created_at", models.DateTimeField(auto_now_add=True)),
                 (
                     "allocated_by",
@@ -309,8 +310,9 @@ class Migration(migrations.Migration):
         migrations.AddConstraint(
             model_name="patientledgerallocation",
             constraint=models.UniqueConstraint(
-                fields=("credit_entry", "obligation_entry"),
-                name="fin_ledger_alloc_pair_uniq",
+                fields=("source_key",),
+                condition=~Q(source_key=""),
+                name="fin_ledger_alloc_source_key_uniq",
             ),
         ),
         migrations.AddIndex(

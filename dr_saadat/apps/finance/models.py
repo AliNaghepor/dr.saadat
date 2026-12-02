@@ -94,7 +94,7 @@ class PatientLedgerEntry(models.Model):
             raise ValueError("Patient ledger entries are append-only.")
         super().save(*args, **kwargs)
 
-    def delete(self, *args: Any, **kwargs: Any) -> None:
+    def delete(self, *args: Any, **kwargs: Any) -> tuple[int, dict[str, int]]:
         raise ValueError("Patient ledger entries are append-only.")
 
 
@@ -113,6 +113,7 @@ class PatientLedgerAllocation(models.Model):
         related_name="allocations_as_obligation",
     )
     amount_rial = models.PositiveBigIntegerField()
+    source_key = models.CharField(max_length=128, blank=True, default="")
     allocated_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
@@ -128,8 +129,9 @@ class PatientLedgerAllocation(models.Model):
                 name="fin_ledger_alloc_amount_positive",
             ),
             models.UniqueConstraint(
-                fields=("credit_entry", "obligation_entry"),
-                name="fin_ledger_alloc_pair_uniq",
+                fields=("source_key",),
+                condition=~Q(source_key=""),
+                name="fin_ledger_alloc_source_key_uniq",
             ),
         ]
         indexes = [
@@ -148,5 +150,5 @@ class PatientLedgerAllocation(models.Model):
             raise ValueError("Patient ledger allocations are append-only.")
         super().save(*args, **kwargs)
 
-    def delete(self, *args: Any, **kwargs: Any) -> None:
+    def delete(self, *args: Any, **kwargs: Any) -> tuple[int, dict[str, int]]:
         raise ValueError("Patient ledger allocations are append-only.")
