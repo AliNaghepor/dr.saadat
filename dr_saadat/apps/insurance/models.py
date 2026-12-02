@@ -583,6 +583,9 @@ class InsuranceClaimBatchSequence(models.Model):
     id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
     next_number = models.PositiveBigIntegerField(default=1)
 
+    def __str__(self) -> str:
+        return f"Next insurance claim batch number: {self.next_number}"
+
 
 class InsuranceClaimBatch(models.Model):
     """An immutable submission batch containing payable treatment claim lines."""
