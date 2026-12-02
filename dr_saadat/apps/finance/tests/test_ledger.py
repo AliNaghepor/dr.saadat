@@ -1,0 +1,253 @@
+"""Patient ledger invariants and allocation regression tests."""
+
+from typing import Any
+
+import pytest
+from django.contrib.auth import get_user_model
+from django.db import DatabaseError, transaction
+
+from dr_saadat.apps.finance.application.ledger import (
+    LedgerDuplicateSource,
+    LedgerInputInvalid,
+    allocate_patient_credit,
+    post_patient_entry,
+    rebuild_patient_account_balance,
+)
+from dr_saadat.apps.finance.models import (
+    PatientAccount,
+    PatientLedgerAllocation,
+    PatientLedgerEntry,
+)
+from dr_saadat.apps.identity.models import IdentityProfile
+from dr_saadat.apps.patients.models import Patient
+
+User = get_user_model()
+
+
+def _actor() -> Any:
+    count = User.objects.count() + 1
+    user = User.objects.create_superuser(
+        username=f"finance-test-{count}",
+        email=f"finance-test-{count}@example.test",
+        password="Strong-test-password-123",
+    )
+    IdentityProfile.objects.create(user=user)
+    return user
+
+
+def _patient(actor: Any) -> Patient:
+    count = Patient.objects.count() + 1
+    return Patient.objects.create(
+        file_number=f"{count:08d}",
+        alternate_identifier=f"FIN-PAT-{count}",
+        first_name="Ledger",
+        last_name=f"Patient {count}",
+        created_by=actor,
+        updated_by=actor,
+    )
+
+
+@pytest.mark.django_db
+def test_patient_balance_uses_positive_debt_and_negative_credit_convention() -> None:
+    actor = _actor()
+    patient = _patient(actor)
+
+    obligation = post_patient_entry(
+        patient_id=patient.pk,
+        entry_type=PatientLedgerEntry.EntryType.OBLIGATION,
+        amount_rial=10_000,
+        actor=actor,
+        source_key="treatment:obligation:1",
+    )
+    receipt = post_patient_entry(
+        patient_id=patient.pk,
+        entry_type=PatientLedgerEntry.EntryType.RECEIPT,
+        amount_rial=4_000,
+        actor=actor,
+        source_key="payment:receipt:1",
+    )
+    discount = post_patient_entry(
+        patient_id=patient.pk,
+        entry_type=PatientLedgerEntry.EntryType.DISCOUNT,
+        amount_rial=1_000,
+        actor=actor,
+        source_key="discount:1",
+    )
+    credit = post_patient_entry(
+        patient_id=patient.pk,
+        entry_type=PatientLedgerEntry.EntryType.CREDIT,
+        amount_rial=6_000,
+        actor=actor,
+        source_key="credit:1",
+    )
+
+    account = PatientAccount.objects.get(patient=patient)
+    assert obligation.balance_delta_rial == 10_000
+    assert receipt.balance_delta_rial == -4_000
+    assert discount.balance_delta_rial == -1_000
+    assert credit.balance_delta_rial == -6_000
+    assert account.balance_rial == -1_000
+
+
+@pytest.mark.django_db
+def test_credit_allocation_is_distinct_from_balance_movement() -> None:
+    actor = _actor()
+    patient = _patient(actor)
+    obligation = post_patient_entry(
+        patient_id=patient.pk,
+        entry_type=PatientLedgerEntry.EntryType.OBLIGATION,
+        amount_rial=8_000,
+        actor=actor,
+        source_key="treatment:allocation:1",
+    )
+    receipt = post_patient_entry(
+        patient_id=patient.pk,
+        entry_type=PatientLedgerEntry.EntryType.RECEIPT,
+        amount_rial=5_000,
+        actor=actor,
+        source_key="payment:allocation:1",
+    )
+    account = PatientAccount.objects.get(patient=patient)
+    balance_before = account.balance_rial
+
+    allocation = allocate_patient_credit(
+        credit_entry_id=receipt.pk,
+        obligation_entry_id=obligation.pk,
+        amount_rial=3_000,
+        actor=actor,
+    )
+
+    account.refresh_from_db()
+    assert allocation.amount_rial == 3_000
+    assert account.balance_rial == balance_before == 3_000
+    assert PatientLedgerAllocation.objects.filter(credit_entry=receipt).count() == 1
+
+
+@pytest.mark.django_db
+def test_allocation_cannot_exceed_credit_or_obligation() -> None:
+    actor = _actor()
+    patient = _patient(actor)
+    obligation = post_patient_entry(
+        patient_id=patient.pk,
+        entry_type=PatientLedgerEntry.EntryType.OBLIGATION,
+        amount_rial=2_000,
+        actor=actor,
+    )
+    receipt = post_patient_entry(
+        patient_id=patient.pk,
+        entry_type=PatientLedgerEntry.EntryType.RECEIPT,
+        amount_rial=3_000,
+        actor=actor,
+    )
+
+    with pytest.raises(LedgerInputInvalid):
+        allocate_patient_credit(
+            credit_entry_id=receipt.pk,
+            obligation_entry_id=obligation.pk,
+            amount_rial=2_001,
+            actor=actor,
+        )
+    assert PatientLedgerAllocation.objects.count() == 0
+
+
+@pytest.mark.django_db
+def test_ledger_source_key_is_idempotency_guard() -> None:
+    actor = _actor()
+    patient = _patient(actor)
+    post_patient_entry(
+        patient_id=patient.pk,
+        entry_type=PatientLedgerEntry.EntryType.OBLIGATION,
+        amount_rial=1_000,
+        actor=actor,
+        source_key="treatment:unique-source",
+    )
+
+    with pytest.raises(LedgerDuplicateSource):
+        post_patient_entry(
+            patient_id=patient.pk,
+            entry_type=PatientLedgerEntry.EntryType.OBLIGATION,
+            amount_rial=1_000,
+            actor=actor,
+            source_key="treatment:unique-source",
+        )
+
+
+@pytest.mark.django_db
+def test_invalid_amounts_and_entry_types_are_rejected() -> None:
+    actor = _actor()
+    patient = _patient(actor)
+    for amount in (0, -1, True, 1.5):
+        with pytest.raises(LedgerInputInvalid):
+            post_patient_entry(
+                patient_id=patient.pk,
+                entry_type=PatientLedgerEntry.EntryType.OBLIGATION,
+                amount_rial=amount,
+                actor=actor,
+            )
+    with pytest.raises(LedgerInputInvalid):
+        post_patient_entry(
+            patient_id=patient.pk,
+            entry_type="unsupported",
+            amount_rial=1,
+            actor=actor,
+        )
+    assert PatientLedgerEntry.objects.count() == 0
+
+
+@pytest.mark.django_db
+def test_ledger_entries_and_allocations_are_append_only_at_database_level() -> None:
+    actor = _actor()
+    patient = _patient(actor)
+    obligation = post_patient_entry(
+        patient_id=patient.pk,
+        entry_type=PatientLedgerEntry.EntryType.OBLIGATION,
+        amount_rial=1_000,
+        actor=actor,
+    )
+    receipt = post_patient_entry(
+        patient_id=patient.pk,
+        entry_type=PatientLedgerEntry.EntryType.RECEIPT,
+        amount_rial=500,
+        actor=actor,
+    )
+    allocation = allocate_patient_credit(
+        credit_entry_id=receipt.pk,
+        obligation_entry_id=obligation.pk,
+        amount_rial=250,
+        actor=actor,
+    )
+
+    with pytest.raises(ValueError, match="append-only"):
+        obligation.description = "tampered"
+        obligation.save()
+    with pytest.raises(ValueError, match="append-only"):
+        allocation.delete()
+
+    with pytest.raises(DatabaseError):
+        with transaction.atomic():
+            PatientLedgerEntry.objects.filter(pk=obligation.pk).update(description="tampered")
+    with pytest.raises(DatabaseError):
+        with transaction.atomic():
+            PatientLedgerAllocation.objects.filter(pk=allocation.pk).delete()
+
+
+@pytest.mark.django_db
+def test_balance_projection_can_be_rebuilt_from_immutable_entries() -> None:
+    actor = _actor()
+    patient = _patient(actor)
+    post_patient_entry(
+        patient_id=patient.pk,
+        entry_type=PatientLedgerEntry.EntryType.OBLIGATION,
+        amount_rial=9_000,
+        actor=actor,
+    )
+    post_patient_entry(
+        patient_id=patient.pk,
+        entry_type=PatientLedgerEntry.EntryType.DISCOUNT,
+        amount_rial=1_500,
+        actor=actor,
+    )
+    account = PatientAccount.objects.get(patient=patient)
+    account.balance_rial = 999_999
+    account.save(update_fields=("balance_rial",))
+    assert rebuild_patient_account_balance(account_id=account.pk) == 7_500

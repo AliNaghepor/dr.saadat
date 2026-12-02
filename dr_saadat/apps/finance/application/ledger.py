@@ -1,0 +1,178 @@
+"""Transactional posting and allocation services for patient accounts."""
+
+from __future__ import annotations
+
+from typing import Any
+from uuid import UUID
+
+from django.db import IntegrityError, transaction
+from django.db.models import Sum
+from django.utils import timezone
+
+from dr_saadat.apps.finance.models import (
+    PatientAccount,
+    PatientLedgerAllocation,
+    PatientLedgerEntry,
+)
+from dr_saadat.apps.patients.models import Patient
+
+
+class LedgerInputInvalid(ValueError):
+    """A ledger command violates a financial invariant."""
+
+
+class LedgerDuplicateSource(ValueError):
+    """A source event has already been posted to the ledger."""
+
+
+class LedgerReferenceUnavailable(ValueError):
+    """A patient or ledger entry does not exist."""
+
+
+def _positive_rial_amount(value: Any) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+        raise LedgerInputInvalid("Ledger amounts must be positive whole Rial integers.")
+    return value
+
+
+@transaction.atomic
+def post_patient_entry(
+    *,
+    patient_id: UUID,
+    entry_type: str,
+    amount_rial: int,
+    actor: Any,
+    source_key: str = "",
+    description: str = "",
+    metadata: dict[str, Any] | None = None,
+) -> PatientLedgerEntry:
+    """Append one event and update the patient's balance projection atomically."""
+    amount = _positive_rial_amount(amount_rial)
+    try:
+        normalized_type = PatientLedgerEntry.EntryType(entry_type)
+    except ValueError as exc:
+        raise LedgerInputInvalid("Unsupported patient ledger entry type.") from exc
+
+    if normalized_type == PatientLedgerEntry.EntryType.OBLIGATION:
+        delta = amount
+    else:
+        delta = -amount
+
+    if source_key and PatientLedgerEntry.objects.filter(source_key=source_key).exists():
+        raise LedgerDuplicateSource("This source event has already been posted.")
+
+    patient = Patient.objects.filter(pk=patient_id).first()
+    if patient is None:
+        raise LedgerReferenceUnavailable("The selected patient does not exist.")
+
+    PatientAccount.objects.get_or_create(patient=patient)
+    account = PatientAccount.objects.select_for_update().get(patient=patient)
+
+    try:
+        with transaction.atomic():
+            entry = PatientLedgerEntry.objects.create(
+                account=account,
+                entry_type=normalized_type,
+                amount_rial=amount,
+                balance_delta_rial=delta,
+                source_key=source_key,
+                description=description,
+                metadata=metadata or {},
+                created_by=actor,
+            )
+    except IntegrityError as exc:
+        if source_key:
+            raise LedgerDuplicateSource("This source event has already been posted.") from exc
+        raise
+
+    account.balance_rial += delta
+    account.last_posted_at = timezone.now()
+    account.save(update_fields=("balance_rial", "last_posted_at", "updated_at"))
+    return entry
+
+
+@transaction.atomic
+def allocate_patient_credit(
+    *,
+    credit_entry_id: UUID,
+    obligation_entry_id: UUID,
+    amount_rial: int,
+    actor: Any,
+) -> PatientLedgerAllocation:
+    """Allocate an existing patient receipt/credit to an outstanding obligation.
+
+    Allocation is a settlement relationship, not a second balance movement.
+    """
+    amount = _positive_rial_amount(amount_rial)
+    entries = {
+        entry.pk: entry
+        for entry in PatientLedgerEntry.objects.filter(
+            pk__in=(credit_entry_id, obligation_entry_id)
+        ).order_by("pk")
+    }
+    if len(entries) != 2:
+        raise LedgerReferenceUnavailable("One or more ledger entries do not exist.")
+    credit = entries[credit_entry_id]
+    obligation = entries[obligation_entry_id]
+    if credit.account_id != obligation.account_id:
+        raise LedgerInputInvalid("Ledger allocations must belong to the same patient account.")
+    if credit.entry_type not in {
+        PatientLedgerEntry.EntryType.RECEIPT,
+        PatientLedgerEntry.EntryType.CREDIT,
+    }:
+        raise LedgerInputInvalid("The source entry must be a receipt or patient credit.")
+    if obligation.entry_type != PatientLedgerEntry.EntryType.OBLIGATION:
+        raise LedgerInputInvalid("The target entry must be a patient obligation.")
+
+    PatientAccount.objects.select_for_update().get(pk=credit.account_id)
+    locked = {
+        entry.pk: entry
+        for entry in PatientLedgerEntry.objects.select_for_update()
+        .filter(pk__in=(credit_entry_id, obligation_entry_id))
+        .order_by("pk")
+    }
+    credit = locked[credit_entry_id]
+    obligation = locked[obligation_entry_id]
+    allocated_credit = (
+        PatientLedgerAllocation.objects.filter(credit_entry=credit).aggregate(
+            total=Sum("amount_rial")
+        )["total"]
+        or 0
+    )
+    allocated_obligation = (
+        PatientLedgerAllocation.objects.filter(obligation_entry=obligation).aggregate(
+            total=Sum("amount_rial")
+        )["total"]
+        or 0
+    )
+    if amount > credit.amount_rial - allocated_credit:
+        raise LedgerInputInvalid("Allocation exceeds the available patient credit.")
+    if amount > obligation.amount_rial - allocated_obligation:
+        raise LedgerInputInvalid("Allocation exceeds the outstanding obligation.")
+
+    return PatientLedgerAllocation.objects.create(
+        credit_entry=credit,
+        obligation_entry=obligation,
+        amount_rial=amount,
+        allocated_by=actor,
+    )
+
+
+@transaction.atomic
+def rebuild_patient_account_balance(*, account_id: UUID) -> int:
+    """Rebuild the cached signed balance from the immutable ledger."""
+    account = PatientAccount.objects.select_for_update().filter(pk=account_id).first()
+    if account is None:
+        raise LedgerReferenceUnavailable("The patient account does not exist.")
+    balance = (
+        PatientLedgerEntry.objects.filter(account=account).aggregate(
+            total=Sum("balance_delta_rial")
+        )["total"]
+        or 0
+    )
+    account.balance_rial = balance
+    account.last_posted_at = account.entries.order_by("-created_at").values_list(
+        "created_at", flat=True
+    ).first()
+    account.save(update_fields=("balance_rial", "last_posted_at", "updated_at"))
+    return balance
