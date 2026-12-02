@@ -90,7 +90,7 @@ def _completed_item(
         created_by=actor,
     )
     session = TreatmentSession.objects.create(
-        session_number=f"TS-{suffix}",
+        session_number=f"TS-{TreatmentSession.objects.count() + 1:06d}",
         patient_id=patient.pk,
         session_date=timezone.localdate(),
         created_by=actor,
@@ -350,7 +350,14 @@ def test_claim_snapshot_is_immutable_and_referral_must_cover_treatment_date() ->
 
     item.treatment_name_snapshot = "Changed after submission"
     item.treatment_price_snapshot = Decimal("1200.00")
-    item.save(update_fields=("treatment_name_snapshot", "treatment_price_snapshot"))
+    item.insurance_share = Decimal("1000.00")
+    item.save(
+        update_fields=(
+            "treatment_name_snapshot",
+            "treatment_price_snapshot",
+            "insurance_share",
+        )
+    )
     claim = InsuranceClaim.objects.get(pk=claim_id)
     assert claim.treatment_name_snapshot == "Synthetic dental service"
     assert claim.treatment_price_snapshot == Decimal("1000.00")
