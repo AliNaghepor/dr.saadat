@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import hashlib
 import json
-from datetime import date\nfrom decimal import Decimal
+from datetime import date
+from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
@@ -143,7 +144,9 @@ def create_claim_batch(
     for item in snapshots.values():
         _validate_treatment(item, insurer_id=insurer.pk)
 
-    referral_ids = {\n        item.referral_id for item in snapshots.values() if item.referral_id is not None\n    }
+    referral_ids = {
+        item.referral_id for item in snapshots.values() if item.referral_id is not None
+    }
     referrals = {
         referral.pk: referral
         for referral in InsuranceReferral.objects.select_for_update()
@@ -175,25 +178,30 @@ def create_claim_batch(
             notes=notes.strip(),
             created_by=actor,
         )
-        claims = [
-            InsuranceClaim(
-                batch=batch,
-                treatment_item_id=item.treatment_item_id,
-                treatment_session_id=item.treatment_session_id,
-                patient_id=item.patient_id,
-                session_number=item.session_number,
-                session_date=item.session_date,
-                referral_id=item.referral_id,
-                referral_number_snapshot=item.referral_number,
-                treatment_code_snapshot=item.treatment_code,
-                treatment_name_snapshot=item.treatment_name,
-                treatment_price_snapshot=item.treatment_price_rial,
-                insurance_only=item.insurance_only,
-                # The claim is exactly the insurer share. Mode-D waiver is never included.
-                claimed_amount_rial=item.insurance_share_rial,
+        claims = []
+        for item in snapshots.values():
+            if item.referral_id is None:
+                raise InsuranceClaimReferenceUnavailable(
+                    "A treatment item has no insurance referral."
+                )
+            claims.append(
+                InsuranceClaim(
+                    batch=batch,
+                    treatment_item_id=item.treatment_item_id,
+                    treatment_session_id=item.treatment_session_id,
+                    patient_id=item.patient_id,
+                    session_number=item.session_number,
+                    session_date=item.session_date,
+                    referral_id=item.referral_id,
+                    referral_number_snapshot=item.referral_number,
+                    treatment_code_snapshot=item.treatment_code,
+                    treatment_name_snapshot=item.treatment_name,
+                    treatment_price_snapshot=item.treatment_price_rial,
+                    insurance_only=item.insurance_only,
+                    # The claim is exactly the insurer share. Mode-D waiver is never included.
+                    claimed_amount_rial=item.insurance_share_rial,
+                )
             )
-            for item in snapshots.values()
-        ]
         InsuranceClaim.objects.bulk_create(claims)
     except IntegrityError as exc:
         raise InsuranceClaimConflict(
