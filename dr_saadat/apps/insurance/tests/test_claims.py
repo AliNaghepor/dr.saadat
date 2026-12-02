@@ -165,7 +165,9 @@ def test_claim_batch_snapshots_insurer_share_and_excludes_mode_d_waiver() -> Non
     assert item.insurance_only_waiver_amount == Decimal("200.00")
     claim = InsuranceClaim.objects.get(pk=claim_data["id"])
     assert claim.claimed_amount_rial == item.insurance_share
-    assert claim.tooth_details_snapshot == [\n        {"fdi_code": "11", "surface_code": "M"}\n    ]
+    assert claim.tooth_details_snapshot == [
+        {"fdi_code": "11", "surface_code": "M"}
+    ]
     assert claim.claimed_amount_rial != item.insurance_share + item.insurance_only_waiver_amount
     assert AuditEvent.objects.filter(
         module="insurance",
