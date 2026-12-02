@@ -253,6 +253,7 @@ def test_balance_projection_can_be_rebuilt_from_immutable_entries() -> None:
     account.save(update_fields=("balance_rial",))
     assert rebuild_patient_account_balance(account_id=account.pk) == 7_500
 
+
 @pytest.mark.django_db
 def test_multiple_partial_allocations_from_one_receipt_are_append_only() -> None:
     actor = _actor()
@@ -283,10 +284,13 @@ def test_multiple_partial_allocations_from_one_receipt_are_append_only() -> None
         actor=actor,
         source_key="allocation:partial:2",
     )
-    assert PatientLedgerAllocation.objects.filter(
-        credit_entry=receipt,
-        obligation_entry=obligation,
-    ).count() == 2
+    assert (
+        PatientLedgerAllocation.objects.filter(
+            credit_entry=receipt,
+            obligation_entry=obligation,
+        ).count()
+        == 2
+    )
 
 
 @pytest.mark.django_db
