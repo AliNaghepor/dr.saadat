@@ -96,6 +96,7 @@ class Migration(migrations.Migration):
                 ("session_number", models.CharField(max_length=12)),
                 ("session_date", models.DateField()),
                 ("tooth_details_snapshot", models.JSONField(blank=True, default=list)),
+                ("insurance_service_snapshot", models.JSONField(blank=True, default=dict)),
                 ("referral_number_snapshot", models.CharField(max_length=64)),
                 (
                     "treatment_code_snapshot",
