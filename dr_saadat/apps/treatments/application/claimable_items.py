@@ -1,6 +1,7 @@
 """Explicit query contracts exposing claimable clinical facts to insurance."""
 
 from dataclasses import dataclass
+from typing import Any
 from datetime import date, datetime
 from decimal import Decimal
 from uuid import UUID
@@ -26,6 +27,7 @@ class ClaimableTreatmentSnapshot:
     session_number: str
     session_date: date
     tooth_details: list[dict[str, str]]
+    insurance_service_snapshot: dict[str, Any]
     status: str
     treatment_code: str
     treatment_name: str
@@ -98,6 +100,15 @@ def lock_treatment_items_for_claim(
                 }
                 for link in item.tooth_links.all()
             ],
+            insurance_service_snapshot=(
+                dict(item.insurance_alternative_tariff_snapshot)
+                if item.insurance_alternative_tariff_snapshot
+                else {
+                    "code": item.treatment_code_snapshot,
+                    "description": item.treatment_name_snapshot,
+                    "price_rial": str(item.treatment_price_snapshot),
+                }
+            ),
             status=item.status,
             treatment_code=item.treatment_code_snapshot,
             treatment_name=item.treatment_name_snapshot,
