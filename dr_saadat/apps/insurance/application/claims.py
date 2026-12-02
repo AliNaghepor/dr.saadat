@@ -262,6 +262,7 @@ def create_claim_batch(
                     session_number=item.session_number,
                     session_date=item.session_date,
                     tooth_details_snapshot=item.tooth_details,
+                    insurance_service_snapshot=item.insurance_service_snapshot,
                     referral_id=item.referral_id,
                     referral_number_snapshot=item.referral_number,
                     treatment_code_snapshot=item.treatment_code,
