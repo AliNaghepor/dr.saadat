@@ -398,6 +398,18 @@ def test_claim_snapshot_is_immutable_and_referral_must_cover_treatment_date() ->
         )
     )
     claim = InsuranceClaim.objects.get(pk=claim_id)
+    claim.treatment_name_snapshot = "Tampered claim snapshot"
+    with pytest.raises(ValueError, match="snapshots are immutable"):
+        claim.save()
+    with pytest.raises(ValueError, match="snapshots are immutable"):
+        claim.delete()
+    claim.refresh_from_db()
+    batch_record = InsuranceClaimBatch.objects.get(pk=created.data["id"])
+    batch_record.notes = "Tampered batch"
+    with pytest.raises(ValueError, match="batches are immutable"):
+        batch_record.save()
+    with pytest.raises(ValueError, match="batches are immutable"):
+        batch_record.delete()
     assert claim.treatment_name_snapshot == "Synthetic dental service"
     assert claim.treatment_price_snapshot == Decimal("1000.00")
     assert claim.claimed_amount_rial == Decimal("800.00")
