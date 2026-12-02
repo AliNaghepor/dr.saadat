@@ -127,7 +127,9 @@ def create_claim_batch(
 
     insurer = Insurer.objects.select_for_update().filter(pk=insurer_id, is_active=True).first()
     if insurer is None:
-        raise InsuranceClaimReferenceUnavailable("The selected insurer does not exist or is inactive.")
+        raise InsuranceClaimReferenceUnavailable(
+            "The selected insurer does not exist or is inactive."
+        )
 
     existing = InsuranceClaimBatch.objects.filter(
         insurer=insurer, idempotency_key=idempotency_key
@@ -248,7 +250,9 @@ def review_claim(
     accepted = Decimal(accepted_amount_rial)
     rejected = Decimal(rejected_amount_rial)
     if accepted < 0 or rejected < 0 or accepted + rejected <= 0:
-        raise InsuranceClaimConflict("Accepted and rejected amounts must be non-negative and non-zero in total.")
+        raise InsuranceClaimConflict(
+            "Accepted and rejected amounts must be non-negative and non-zero in total."
+        )
     if not reason.strip():
         raise InsuranceClaimConflict("A review reason is required.")
     remaining = claim.remaining_amount_rial
