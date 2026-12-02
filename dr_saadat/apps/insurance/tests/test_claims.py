@@ -332,6 +332,14 @@ def test_claim_review_accumulates_partial_decisions_and_rejects_over_allocation(
     assert claim.accepted_amount_rial == Decimal("700.00")
     assert claim.rejected_amount_rial == Decimal("100.00")
     assert claim.reviews.count() == 2
+    first_review = claim.reviews.first()
+    assert first_review is not None
+    first_review.reason = "Attempted edit"
+    with pytest.raises(ValueError, match="append-only"):
+        first_review.save()
+    with pytest.raises(ValueError, match="append-only"):
+        first_review.delete()
+    assert claim.reviews.count() == 2
     assert AuditEvent.objects.filter(
         module="insurance",
         action="insurance.claim.reviewed",
