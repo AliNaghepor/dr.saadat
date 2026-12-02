@@ -550,3 +550,50 @@ def test_mode_c_claim_snapshots_selected_insurer_tariff_service() -> None:
         "description": "Insurer-approved dental service",
         "price_rial": 1000,
     }
+
+
+
+@pytest.mark.django_db
+def test_mode_c_claim_rejects_tariff_service_owned_by_another_insurer() -> None:
+    actor, client = _client(*CLAIM_PERMISSIONS)
+    insurer = _insurer(actor, "MODEC-OWNER")
+    other_insurer = _insurer(actor, "MODEC-FOREIGN")
+    patient = _patient(actor, "MODEC-FOREIGN")
+    item = _completed_item(actor, patient, insurer, suffix="MODEC-FOREIGN")
+    version = InsuranceTariffVersion.objects.create(
+        insurer=other_insurer,
+        version_number=1,
+        is_active=True,
+        created_by=actor,
+    )
+    tariff_item = InsuranceTariffItem.objects.create(
+        tariff_version=version,
+        code="FOREIGN-001",
+        description="Foreign insurer service",
+        price_rial=1000,
+    )
+    item.insurance_alternative_tariff_item = tariff_item
+    item.insurance_alternative_tariff_snapshot = {
+        "id": str(tariff_item.pk),
+        "tariff_version_id": str(version.pk),
+        "version_number": version.version_number,
+        "insurer_id": str(other_insurer.pk),
+        "code": tariff_item.code,
+        "description": tariff_item.description,
+        "price_rial": tariff_item.price_rial,
+    }
+    item.save(
+        update_fields=(
+            "insurance_alternative_tariff_item",
+            "insurance_alternative_tariff_snapshot",
+        )
+    )
+
+    rejected = client.post(
+        "/api/v1/insurance/claims/batches/",
+        _batch_payload(insurer, [item.pk]),
+        format="json",
+    )
+    assert rejected.status_code == 400
+    assert InsuranceClaimBatch.objects.count() == 0
+    assert InsuranceClaim.objects.count() == 0
