@@ -19,6 +19,7 @@ from dr_saadat.apps.insurance.models import (
     InsuranceClaim,
     InsuranceClaimBatch,
     InsuranceClaimReview,
+    InsuranceReferral,
     Insurer,
 )
 from dr_saadat.apps.treatments.application.claimable_items import (
@@ -132,14 +133,9 @@ def create_claim_batch(
         notes=notes,
     )
 
-    insurer = Insurer.objects.select_for_update().filter(pk=insurer_id, is_active=True).first()
-    if insurer is None:
-        raise InsuranceClaimReferenceUnavailable(
-            "The selected insurer does not exist or is inactive."
-        )
-
     existing = InsuranceClaimBatch.objects.filter(
-        insurer=insurer, idempotency_key=idempotency_key
+        insurer_id=insurer_id,
+        idempotency_key=idempotency_key,
     ).first()
     if existing is not None:
         if existing.request_fingerprint != fingerprint:
@@ -154,12 +150,31 @@ def create_claim_batch(
             "One or more treatment items do not exist or are unavailable."
         )
 
+    # Patient locks precede insurer locks, matching referral creation's lock order.
     patient_ids = sorted({reference.patient_id for reference in references.values()}, key=str)
     for patient_id in patient_ids:
         if not lock_patient(patient_id):
             raise InsuranceClaimReferenceUnavailable(
                 "A treatment item's patient record is unavailable."
             )
+
+    insurer = Insurer.objects.select_for_update().filter(pk=insurer_id, is_active=True).first()
+    if insurer is None:
+        raise InsuranceClaimReferenceUnavailable(
+            "The selected insurer does not exist or is inactive."
+        )
+
+    # Recheck after acquiring the insurer lock to make concurrent idempotent retries safe.
+    existing = InsuranceClaimBatch.objects.filter(
+        insurer=insurer,
+        idempotency_key=idempotency_key,
+    ).first()
+    if existing is not None:
+        if existing.request_fingerprint != fingerprint:
+            raise InsuranceClaimConflict(
+                "This idempotency key was already used with a different claim-batch payload."
+            )
+        return existing, False
 
     session_ids = {reference.session_id for reference in references.values()}
     if lock_treatment_sessions_for_claim(session_ids) != session_ids:
