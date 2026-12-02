@@ -1,5 +1,12 @@
 from django.urls import path
 
+from dr_saadat.apps.insurance.api.claim_views import (
+    InsuranceClaimBatchDetailView,
+    InsuranceClaimBatchListCreateView,
+    InsuranceClaimBatchReviewView,
+    InsuranceReceiptListCreateView,
+)
+
 from dr_saadat.apps.insurance.api.mapping_views import (
     TariffInsuranceMappingDetailView,
     TariffInsuranceMappingListCreateView,
@@ -32,6 +39,10 @@ from dr_saadat.apps.insurance.api.views import (
 )
 
 urlpatterns = [
+    path("claims/batches/", InsuranceClaimBatchListCreateView.as_view(), name="insurance-claim-batch-list-create"),
+    path("claims/batches/<uuid:batch_id>/", InsuranceClaimBatchDetailView.as_view(), name="insurance-claim-batch-detail"),
+    path("claims/batches/<uuid:batch_id>/review/", InsuranceClaimBatchReviewView.as_view(), name="insurance-claim-batch-review"),
+    path("receipts/", InsuranceReceiptListCreateView.as_view(), name="insurance-receipt-list-create"),
     path(
         "insurers/<uuid:insurer_id>/tariff-versions/",
         InsuranceTariffVersionListCreateView.as_view(),
