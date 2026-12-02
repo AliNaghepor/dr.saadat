@@ -46,9 +46,7 @@ class InsuranceClaimBatchListCreateView(APIView):
 
     def get_permissions(self) -> Sequence[Any]:
         self.required_permission = (
-            "insurance.claims.create"
-            if self.request.method == "POST"
-            else "insurance.claims.read"
+            "insurance.claims.create" if self.request.method == "POST" else "insurance.claims.read"
         )
         return super().get_permissions()
 
@@ -213,9 +211,7 @@ class InsuranceReceiptListCreateView(APIView):
         allowed = {"insurer_id", "received_date", "page", "page_size"}
         unknown = set(request.query_params) - allowed
         if unknown:
-            raise ValidationError(
-                {"query": f"Unsupported filters: {', '.join(sorted(unknown))}."}
-            )
+            raise ValidationError({"query": f"Unsupported filters: {', '.join(sorted(unknown))}."})
         queryset = InsuranceReceipt.objects.select_related(
             "insurer", "recorded_by"
         ).prefetch_related("allocations__claim_line__batch")
