@@ -1,6 +1,6 @@
 """Strict API serializers for insurer claim batches and reviews."""
 
-from rest_framework import serializers
+from typing import Any\n\nfrom rest_framework import serializers
 
 from dr_saadat.apps.core.api.serializers import StrictSerializer
 from dr_saadat.apps.insurance.models import (
@@ -19,7 +19,7 @@ class InsuranceClaimBatchCreateSerializer(StrictSerializer):
     idempotency_key = serializers.UUIDField()
     notes = serializers.CharField(required=False, allow_blank=True, max_length=4000)
 
-    def validate_treatment_item_ids(self, value):
+    def validate_treatment_item_ids(self, value: list[Any]) -> list[Any]:
         if len(value) != len(set(value)):
             raise serializers.ValidationError("Treatment item IDs must be unique.")
         return value
@@ -34,7 +34,7 @@ class InsuranceClaimReviewCreateSerializer(StrictSerializer):
     )
     reason = serializers.CharField(max_length=4000, trim_whitespace=True)
 
-    def validate(self, attrs):
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         if attrs["accepted_amount_rial"] + attrs["rejected_amount_rial"] <= 0:
             raise serializers.ValidationError(
                 "Accepted and rejected amounts cannot both be zero."
