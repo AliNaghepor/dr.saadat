@@ -168,6 +168,11 @@ def test_claim_batch_snapshots_insurer_share_and_excludes_mode_d_waiver() -> Non
     assert claim.tooth_details_snapshot == [
         {"fdi_code": "11", "surface_code": "M"}
     ]
+    assert claim.insurance_service_snapshot == {
+        "code": "DENT-001",
+        "description": "Synthetic dental service",
+        "price_rial": "1000.00",
+    }
     assert claim.claimed_amount_rial != item.insurance_share + item.insurance_only_waiver_amount
     assert AuditEvent.objects.filter(
         module="insurance",
