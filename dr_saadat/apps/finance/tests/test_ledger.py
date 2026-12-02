@@ -311,3 +311,99 @@ def test_discount_cannot_exceed_positive_patient_debt() -> None:
             actor=actor,
         )
     assert PatientAccount.objects.get(patient=patient).balance_rial == 1_000
+
+
+@pytest.mark.django_db
+def test_one_receipt_can_be_allocated_across_multiple_obligations() -> None:
+    actor = _actor()
+    patient = _patient(actor)
+    first_obligation = post_patient_entry(
+        patient_id=patient.pk,
+        entry_type=PatientLedgerEntry.EntryType.OBLIGATION,
+        amount_rial=3_000,
+        actor=actor,
+        source_key="treatment:split-payment:1",
+    )
+    second_obligation = post_patient_entry(
+        patient_id=patient.pk,
+        entry_type=PatientLedgerEntry.EntryType.OBLIGATION,
+        amount_rial=4_000,
+        actor=actor,
+        source_key="treatment:split-payment:2",
+    )
+    receipt = post_patient_entry(
+        patient_id=patient.pk,
+        entry_type=PatientLedgerEntry.EntryType.RECEIPT,
+        amount_rial=6_000,
+        actor=actor,
+        source_key="payment:split-across-obligations",
+    )
+    balance_before = PatientAccount.objects.get(patient=patient).balance_rial
+
+    first_allocation = allocate_patient_credit(
+        credit_entry_id=receipt.pk,
+        obligation_entry_id=first_obligation.pk,
+        amount_rial=3_000,
+        actor=actor,
+        source_key="allocation:split-payment:1",
+    )
+    second_allocation = allocate_patient_credit(
+        credit_entry_id=receipt.pk,
+        obligation_entry_id=second_obligation.pk,
+        amount_rial=3_000,
+        actor=actor,
+        source_key="allocation:split-payment:2",
+    )
+
+    account = PatientAccount.objects.get(patient=patient)
+    assert first_allocation.amount_rial + second_allocation.amount_rial == 6_000
+    assert PatientLedgerAllocation.objects.filter(credit_entry=receipt).count() == 2
+    assert account.balance_rial == balance_before == 1_000
+
+
+@pytest.mark.django_db
+def test_multiple_receipts_can_be_allocated_to_one_obligation() -> None:
+    actor = _actor()
+    patient = _patient(actor)
+    obligation = post_patient_entry(
+        patient_id=patient.pk,
+        entry_type=PatientLedgerEntry.EntryType.OBLIGATION,
+        amount_rial=7_000,
+        actor=actor,
+        source_key="treatment:multiple-payments:1",
+    )
+    first_receipt = post_patient_entry(
+        patient_id=patient.pk,
+        entry_type=PatientLedgerEntry.EntryType.RECEIPT,
+        amount_rial=2_500,
+        actor=actor,
+        source_key="payment:multiple-payments:1",
+    )
+    second_receipt = post_patient_entry(
+        patient_id=patient.pk,
+        entry_type=PatientLedgerEntry.EntryType.RECEIPT,
+        amount_rial=4_500,
+        actor=actor,
+        source_key="payment:multiple-payments:2",
+    )
+    balance_before = PatientAccount.objects.get(patient=patient).balance_rial
+
+    first_allocation = allocate_patient_credit(
+        credit_entry_id=first_receipt.pk,
+        obligation_entry_id=obligation.pk,
+        amount_rial=2_500,
+        actor=actor,
+        source_key="allocation:multiple-payments:1",
+    )
+    second_allocation = allocate_patient_credit(
+        credit_entry_id=second_receipt.pk,
+        obligation_entry_id=obligation.pk,
+        amount_rial=4_500,
+        actor=actor,
+        source_key="allocation:multiple-payments:2",
+    )
+
+    account = PatientAccount.objects.get(patient=patient)
+    assert first_allocation.amount_rial + second_allocation.amount_rial == 7_000
+    assert PatientLedgerAllocation.objects.filter(obligation_entry=obligation).count() == 2
+    assert account.balance_rial == balance_before == 0
