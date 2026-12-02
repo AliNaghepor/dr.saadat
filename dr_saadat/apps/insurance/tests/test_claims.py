@@ -1,0 +1,278 @@
+"""Regression tests for insurer claim batches, review, and partial receipts."""
+
+from datetime import date
+from decimal import Decimal
+from typing import Any
+from uuid import uuid4
+
+import pytest
+from django.contrib.auth import get_user_model
+
+from dr_saadat.apps.insurance.application.claims import (
+    ClaimDuplicate,
+    ClaimInputInvalid,
+    ClaimStateConflict,
+    create_claim_batch,
+    record_insurance_receipt,
+    review_claim_batch,
+)
+from dr_saadat.apps.insurance.application.referrals import set_referral_sent
+from dr_saadat.apps.insurance.models import (
+    InsuranceClaimBatch,
+    InsuranceClaimLine,
+    InsuranceClaimReview,
+    InsuranceReceipt,
+    InsuranceReceiptAllocation,
+    InsuranceReferral,
+    Insurer,
+)
+from dr_saadat.apps.patients.models import Patient
+from dr_saadat.apps.treatments.models import TreatmentItem, TreatmentSession
+
+User = get_user_model()
+
+
+def _actor() -> Any:
+    count = User.objects.count() + 1
+    return User.objects.create_superuser(
+        username=f"claim-test-{count}",
+        email=f"claim-test-{count}@example.test",
+        password="Strong-test-password-123",
+    )
+
+
+def _referral(actor: Any) -> tuple[Insurer, InsuranceReferral, Patient]:
+    count = Insurer.objects.count() + 1
+    insurer = Insurer.objects.create(
+        code=f"CLAIM-{count}",
+        name=f"Claim test insurer {count}",
+        created_by=actor,
+        updated_by=actor,
+    )
+    patient = Patient.objects.create(
+        file_number=f"{count:08d}",
+        alternate_identifier=f"CLAIM-PAT-{count}",
+        first_name="Test",
+        last_name=f"Claim patient {count}",
+        created_by=actor,
+        updated_by=actor,
+    )
+    referral = InsuranceReferral.objects.create(
+        patient_id=patient.pk,
+        insurer=insurer,
+        expires_at=date(2027, 12, 31),
+        referral_number=f"REF-{count}",
+        cap_amount_rial=10_000_000,
+        franchise_percent=Decimal("10.00"),
+        created_by=actor,
+    )
+    set_referral_sent(referral.pk, sent=True, actor=actor, note="Submitted for insurer")
+    return insurer, referral, patient
+
+
+def _completed_item(
+    actor: Any,
+    referral: InsuranceReferral,
+    patient: Patient,
+    *,
+    insurance_only: bool = False,
+) -> TreatmentItem:
+    session = TreatmentSession.objects.create(
+        session_number=f"TR-{TreatmentSession.objects.count() + 1:06d}",
+        patient_id=patient.pk,
+        session_date=date(2026, 12, 1),
+        created_by=actor,
+        updated_by=actor,
+    )
+    return TreatmentItem.objects.create(
+        session=session,
+        insurance_referral=referral,
+        treatment_name_snapshot="Dental restoration",
+        treatment_code_snapshot="REST-01",
+        treatment_price_snapshot=Decimal("1000.00"),
+        insurance_only=insurance_only,
+        insurance_only_waiver_amount=Decimal("100.00") if insurance_only else Decimal("0.00"),
+        doctor_id=uuid4(),
+        insurance_share=Decimal("900.00"),
+        patient_share=Decimal("0.00") if insurance_only else Decimal("100.00"),
+        status=TreatmentItem.Status.COMPLETED,
+        created_by=actor,
+        updated_by=actor,
+    )
+
+
+@pytest.mark.django_db
+def test_claim_batch_snapshots_completed_items_and_prevents_duplicate_claims() -> None:
+    actor = _actor()
+    insurer, referral, patient = _referral(actor)
+    regular = _completed_item(actor, referral, patient)
+    insurance_only = _completed_item(actor, referral, patient, insurance_only=True)
+
+    batch = create_claim_batch(
+        values={
+            "insurer_id": insurer.pk,
+            "referral_ids": [referral.pk],
+            "note": "December submission",
+        },
+        actor=actor,
+    )
+
+    lines = list(batch.lines.order_by("treatment_item_id"))
+    assert batch.status == InsuranceClaimBatch.Status.SUBMITTED
+    assert batch.batch_number.startswith("IC-")
+    assert len(lines) == 2
+    assert {line.treatment_item_id for line in lines} == {regular.pk, insurance_only.pk}
+    assert all(line.claimed_amount_rial == 900 for line in lines)
+    assert any(line.service_snapshot["insurance_only"] for line in lines)
+    assert insurance_only.patient_share == Decimal("0.00")
+    assert insurance_only.insurance_only_waiver_amount == Decimal("100.00")
+
+    with pytest.raises(ClaimDuplicate):
+        create_claim_batch(
+            values={"insurer_id": insurer.pk, "referral_ids": [referral.pk]},
+            actor=actor,
+        )
+
+
+@pytest.mark.django_db
+def test_claim_review_requires_exact_amounts_and_a_reason_for_rejection() -> None:
+    actor = _actor()
+    insurer, referral, patient = _referral(actor)
+    _completed_item(actor, referral, patient)
+    batch = create_claim_batch(
+        values={"insurer_id": insurer.pk, "referral_ids": [referral.pk]},
+        actor=actor,
+    )
+    line = batch.lines.get()
+
+    with pytest.raises(ClaimInputInvalid):
+        review_claim_batch(
+            batch.pk,
+            decisions=[
+                {
+                    "claim_line_id": line.pk,
+                    "approved_amount_rial": 700,
+                    "rejected_amount_rial": 100,
+                }
+            ],
+            actor=actor,
+        )
+    with pytest.raises(ClaimInputInvalid):
+        review_claim_batch(
+            batch.pk,
+            decisions=[
+                {
+                    "claim_line_id": line.pk,
+                    "approved_amount_rial": 700,
+                    "rejected_amount_rial": 200,
+                }
+            ],
+            actor=actor,
+        )
+    assert InsuranceClaimReview.objects.count() == 0
+    assert line.approved_amount_rial == 0
+
+
+@pytest.mark.django_db
+def test_partial_review_and_multiple_partial_receipts_reconcile_claim_without_patient_debt() -> None:
+    actor = _actor()
+    insurer, referral, patient = _referral(actor)
+    item = _completed_item(actor, referral, patient, insurance_only=True)
+    batch = create_claim_batch(
+        values={"insurer_id": insurer.pk, "referral_ids": [referral.pk]},
+        actor=actor,
+    )
+    line = batch.lines.get()
+
+    reviewed = review_claim_batch(
+        batch.pk,
+        decisions=[
+            {
+                "claim_line_id": line.pk,
+                "approved_amount_rial": 700,
+                "rejected_amount_rial": 200,
+                "rejection_reason": "Insurer tariff limit",
+            }
+        ],
+        actor=actor,
+    )
+    assert reviewed is not None
+    assert reviewed.status == InsuranceClaimBatch.Status.PARTIALLY_REVIEWED
+    assert line.reviews.get().rejected_amount_rial == 200
+
+    first = record_insurance_receipt(
+        values={
+            "insurer_id": insurer.pk,
+            "receipt_number": "BANK-001",
+            "received_date": date(2026, 12, 2),
+            "amount_rial": 250,
+            "allocations": [{"claim_line_id": line.pk, "amount_rial": 250}],
+        },
+        actor=actor,
+    )
+    line.refresh_from_db()
+    batch.refresh_from_db()
+    assert line.received_amount_rial == 250
+    assert line.status == InsuranceClaimLine.Status.PARTIALLY_PAID
+    assert batch.status == InsuranceClaimBatch.Status.PARTIALLY_PAID
+    assert first.allocations.get().amount_rial == 250
+
+    second = record_insurance_receipt(
+        values={
+            "insurer_id": insurer.pk,
+            "receipt_number": "BANK-002",
+            "received_date": date(2026, 12, 3),
+            "amount_rial": 450,
+            "allocations": [{"claim_line_id": line.pk, "amount_rial": 450}],
+        },
+        actor=actor,
+    )
+    line.refresh_from_db()
+    batch.refresh_from_db()
+    assert line.received_amount_rial == 700
+    assert line.status == InsuranceClaimLine.Status.PAID
+    assert batch.status == InsuranceClaimBatch.Status.PAID
+    assert InsuranceReceiptAllocation.objects.filter(claim_line=line).count() == 2
+    assert InsuranceReceipt.objects.count() == 2
+    item.refresh_from_db()
+    assert item.patient_share == Decimal("0.00")
+    assert item.insurance_only_waiver_amount == Decimal("100.00")
+    assert sum(a.amount_rial for a in second.allocations.all()) == 450
+
+
+@pytest.mark.django_db
+def test_receipt_allocation_cannot_exceed_approved_claim_amount() -> None:
+    actor = _actor()
+    insurer, referral, patient = _referral(actor)
+    _completed_item(actor, referral, patient)
+    batch = create_claim_batch(
+        values={"insurer_id": insurer.pk, "referral_ids": [referral.pk]},
+        actor=actor,
+    )
+    line = batch.lines.get()
+    review_claim_batch(
+        batch.pk,
+        decisions=[
+            {
+                "claim_line_id": line.pk,
+                "approved_amount_rial": 600,
+                "rejected_amount_rial": 300,
+                "rejection_reason": "Partial rejection",
+            }
+        ],
+        actor=actor,
+    )
+
+    with pytest.raises(ClaimInputInvalid):
+        record_insurance_receipt(
+            values={
+                "insurer_id": insurer.pk,
+                "receipt_number": "BANK-OVER",
+                "received_date": date(2026, 12, 2),
+                "amount_rial": 601,
+                "allocations": [{"claim_line_id": line.pk, "amount_rial": 601}],
+            },
+            actor=actor,
+        )
+    assert InsuranceReceipt.objects.count() == 0
+    assert InsuranceReceiptAllocation.objects.count() == 0
