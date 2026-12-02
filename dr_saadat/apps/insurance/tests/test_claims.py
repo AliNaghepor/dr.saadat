@@ -18,6 +18,8 @@ from dr_saadat.apps.insurance.models import (
     InsuranceClaim,
     InsuranceClaimBatch,
     InsuranceReferral,
+    InsuranceTariffItem,
+    InsuranceTariffVersion,
     Insurer,
 )
 from dr_saadat.apps.patients.models import Patient
@@ -493,3 +495,58 @@ def test_concurrent_reviews_cannot_over_allocate_a_claim() -> None:
     assert claim.accepted_amount_rial == Decimal("500.00")
     assert claim.rejected_amount_rial == Decimal("0.00")
     assert claim.reviews.count() == 1
+
+
+
+@pytest.mark.django_db
+def test_mode_c_claim_snapshots_selected_insurer_tariff_service() -> None:
+    actor, client = _client(*CLAIM_PERMISSIONS)
+    insurer = _insurer(actor, "MODEC")
+    patient = _patient(actor, "MODEC")
+    item = _completed_item(actor, patient, insurer, suffix="MODEC")
+    version = InsuranceTariffVersion.objects.create(
+        insurer=insurer,
+        version_number=1,
+        is_active=True,
+        created_by=actor,
+    )
+    tariff_item = InsuranceTariffItem.objects.create(
+        tariff_version=version,
+        code="INS-001",
+        description="Insurer-approved dental service",
+        price_rial=1000,
+    )
+    item.insurance_alternative_tariff_item = tariff_item
+    item.insurance_alternative_tariff_snapshot = {
+        "id": str(tariff_item.pk),
+        "tariff_version_id": str(version.pk),
+        "version_number": version.version_number,
+        "insurer_id": str(insurer.pk),
+        "code": tariff_item.code,
+        "description": tariff_item.description,
+        "price_rial": tariff_item.price_rial,
+    }
+    item.save(
+        update_fields=(
+            "insurance_alternative_tariff_item",
+            "insurance_alternative_tariff_snapshot",
+        )
+    )
+
+    created = client.post(
+        "/api/v1/insurance/claims/batches/",
+        _batch_payload(insurer, [item.pk]),
+        format="json",
+    )
+    assert created.status_code == 201, created.data
+    claim_data = created.data["claims"][0]
+    assert claim_data["treatment_code_snapshot"] == "DENT-001"
+    assert claim_data["insurance_service_snapshot"] == {
+        "id": str(tariff_item.pk),
+        "tariff_version_id": str(version.pk),
+        "version_number": 1,
+        "insurer_id": str(insurer.pk),
+        "code": "INS-001",
+        "description": "Insurer-approved dental service",
+        "price_rial": 1000,
+    }
