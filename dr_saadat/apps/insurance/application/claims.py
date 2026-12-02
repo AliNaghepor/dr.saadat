@@ -94,6 +94,11 @@ def _validate_treatment(
         raise InsuranceClaimReferenceUnavailable(
             "Every treatment item must have a positive insurer share."
         )
+    tariff_insurer_id = item.insurance_service_snapshot.get("insurer_id")
+    if tariff_insurer_id is not None and tariff_insurer_id != str(insurer_id):
+        raise InsuranceClaimReferenceUnavailable(
+            "The selected insurer tariff service belongs to another insurer."
+        )
     if (
         item.referral_id is None
         or item.referral_insurer_id != insurer_id
