@@ -9,6 +9,7 @@ import pytest
 from django.contrib.auth import get_user_model
 from rest_framework.test import APIClient
 
+from dr_saadat.apps.identity.models import IdentityProfile
 from dr_saadat.apps.insurance.application.claims import (
     ClaimDuplicate,
     ClaimInputInvalid,
@@ -34,11 +35,13 @@ User = get_user_model()
 
 def _actor() -> Any:
     count = User.objects.count() + 1
-    return User.objects.create_superuser(
+    user = User.objects.create_superuser(
         username=f"claim-test-{count}",
         email=f"claim-test-{count}@example.test",
         password="Strong-test-password-123",
     )
+    IdentityProfile.objects.create(user=user)
+    return user
 
 
 def _referral(actor: Any) -> tuple[Insurer, InsuranceReferral, Patient]:
