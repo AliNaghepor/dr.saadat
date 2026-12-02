@@ -70,17 +70,15 @@ DECLARE
     allocated_credit bigint;
     allocated_obligation bigint;
 BEGIN
-    SELECT account_id, entry_type, amount_rial
-      INTO credit_account, credit_type, credit_amount
+    SELECT account_id
+      INTO credit_account
       FROM finance_patientledgerentry
-     WHERE id = NEW.credit_entry_id
-     FOR UPDATE;
+     WHERE id = NEW.credit_entry_id;
 
-    SELECT account_id, entry_type, amount_rial
-      INTO obligation_account, obligation_type, obligation_amount
+    SELECT account_id
+      INTO obligation_account
       FROM finance_patientledgerentry
-     WHERE id = NEW.obligation_entry_id
-     FOR UPDATE;
+     WHERE id = NEW.obligation_entry_id;
 
     IF credit_account IS NULL OR obligation_account IS NULL THEN
         RAISE EXCEPTION 'Ledger allocation references an unavailable entry';
@@ -88,14 +86,28 @@ BEGIN
     IF credit_account <> obligation_account THEN
         RAISE EXCEPTION 'Ledger allocation entries must belong to the same patient account';
     END IF;
-    IF credit_type NOT IN ('receipt', 'credit') OR obligation_type <> 'obligation' THEN
-        RAISE EXCEPTION 'Ledger allocation requires a receipt/credit and an obligation';
-    END IF;
 
+    -- Keep the lock order consistent with application services: account, then entries.
     PERFORM id
       FROM finance_patientaccount
      WHERE id = credit_account
      FOR UPDATE;
+
+    SELECT entry_type, amount_rial
+      INTO credit_type, credit_amount
+      FROM finance_patientledgerentry
+     WHERE id = NEW.credit_entry_id
+     FOR UPDATE;
+
+    SELECT entry_type, amount_rial
+      INTO obligation_type, obligation_amount
+      FROM finance_patientledgerentry
+     WHERE id = NEW.obligation_entry_id
+     FOR UPDATE;
+
+    IF credit_type NOT IN ('receipt', 'credit') OR obligation_type <> 'obligation' THEN
+        RAISE EXCEPTION 'Ledger allocation requires a receipt/credit and an obligation';
+    END IF;
 
     SELECT COALESCE(SUM(amount_rial), 0)
       INTO allocated_credit
