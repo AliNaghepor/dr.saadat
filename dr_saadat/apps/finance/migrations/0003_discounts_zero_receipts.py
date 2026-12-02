@@ -3,8 +3,10 @@
 import uuid
 
 import django.db.models.deletion
+from django.apps.registry import Apps
 from django.conf import settings
 from django.db import migrations, models
+from django.db.backends.base.schema import BaseDatabaseSchemaEditor
 from django.db.models import Q
 
 
@@ -71,7 +73,7 @@ DROP FUNCTION IF EXISTS finance_validate_discount_entry();
 """
 
 
-def add_permissions(apps, schema_editor):
+def add_permissions(apps: Apps, schema_editor: BaseDatabaseSchemaEditor) -> None:
     PermissionCode = apps.get_model("identity", "PermissionCode")
     manager = PermissionCode.objects.using(schema_editor.connection.alias)
     for code, description in (
@@ -85,7 +87,7 @@ def add_permissions(apps, schema_editor):
         )
 
 
-def remove_permissions(apps, schema_editor):
+def remove_permissions(apps: Apps, schema_editor: BaseDatabaseSchemaEditor) -> None:
     PermissionCode = apps.get_model("identity", "PermissionCode")
     PermissionCode.objects.using(schema_editor.connection.alias).filter(
         code__in=(
