@@ -193,6 +193,14 @@ class PatientInstallmentPlan(models.Model):
     def __str__(self) -> str:
         return f"Installment plan for {self.obligation_entry_id}"
 
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        if not self._state.adding:
+            raise ValueError("Installment plan identity is immutable.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args: Any, **kwargs: Any) -> tuple[int, dict[str, int]]:
+        raise ValueError("Installment plan identity is immutable.")
+
 
 class PatientInstallmentPlanRevision(models.Model):
     """Immutable snapshot of one approved installment schedule revision."""
