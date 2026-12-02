@@ -54,7 +54,6 @@ def claim_snapshot(claim: InsuranceClaim) -> dict[str, Any]:
         "id": str(claim.pk),
         "batch_id": str(claim.batch_id),
         "treatment_item_id": str(claim.treatment_item_id),
-        "patient_id": str(claim.patient_id),
         "referral_id": str(claim.referral_id),
         "claimed_amount_rial": str(claim.claimed_amount_rial),
         "accepted_amount_rial": str(claim.accepted_amount_rial),
@@ -348,7 +347,6 @@ def review_claim(
         after_data={
             **claim_snapshot(claim),
             "review_number": review.review_number,
-            "review_reason": review.reason,
         },
         request=request,
     )
