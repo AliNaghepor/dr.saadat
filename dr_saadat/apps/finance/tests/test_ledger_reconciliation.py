@@ -18,7 +18,7 @@ from dr_saadat.apps.patients.models import Patient
 User = get_user_model()
 
 
-def _actor():
+def _actor() -> Any:
     count = User.objects.count() + 1
     user = User.objects.create_superuser(
         username=f"finance-reconcile-{count}",
@@ -29,7 +29,7 @@ def _actor():
     return user
 
 
-def _patient(actor):
+def _patient(actor: Any) -> Patient:
     count = Patient.objects.count() + 1
     return Patient.objects.create(
         file_number=f"{count:08d}",
@@ -102,9 +102,9 @@ def test_ledger_is_authoritative_and_projection_rebuild_excludes_allocations_and
 
     account.refresh_from_db()
     ledger_total = (
-        PatientLedgerEntry.objects.filter(account=account).aggregate(total=Sum("balance_delta_rial"))[
-            "total"
-        ]
+        PatientLedgerEntry.objects.filter(account=account).aggregate(
+            total=Sum("balance_delta_rial")
+        )["total"]
         or 0
     )
     assert ledger_total == account.balance_rial == -100
