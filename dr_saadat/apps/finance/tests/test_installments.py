@@ -15,7 +15,6 @@ from dr_saadat.apps.finance.application.installments import (
 )
 from dr_saadat.apps.finance.application.ledger import allocate_patient_credit, post_patient_entry
 from dr_saadat.apps.finance.models import (
-    PatientInstallment,
     PatientInstallmentPayment,
     PatientInstallmentPlanRevision,
     PatientLedgerEntry,
