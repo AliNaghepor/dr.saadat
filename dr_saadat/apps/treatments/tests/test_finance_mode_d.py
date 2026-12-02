@@ -130,7 +130,7 @@ def test_mode_d_treatment_does_not_increase_patient_ledger_or_account_balance() 
     assert created.status_code == 201, created.data
     assert created.data["insurance_only"] is True
     assert created.data["patient_share"] == "0.00"
-    assert Decimal(created.data["insurance_only_waiver_amount"]) >= Decimal("0.00")
+    assert Decimal(created.data["insurance_only_waiver_amount"]) == Decimal("200.00")
 
     account.refresh_from_db()
     ending_entry_ids = set(
