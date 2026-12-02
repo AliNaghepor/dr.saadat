@@ -67,12 +67,7 @@ def _refresh_batch_status(batch: InsuranceClaimBatch) -> None:
     elif any_paid:
         batch.status = InsuranceClaimBatch.Status.PARTIALLY_PAID
     elif all_reviewed:
-        has_rejection = any(line.rejected_amount_rial for line in lines)
-        batch.status = (
-            InsuranceClaimBatch.Status.PARTIALLY_REVIEWED
-            if has_rejection
-            else InsuranceClaimBatch.Status.REVIEWED
-        )
+        batch.status = InsuranceClaimBatch.Status.REVIEWED
     elif any_reviewed:
         batch.status = InsuranceClaimBatch.Status.PARTIALLY_REVIEWED
     else:
