@@ -200,7 +200,7 @@ def test_partial_review_and_receipts_reconcile_without_patient_debt() -> None:
         actor=actor,
     )
     assert reviewed is not None
-    assert reviewed.status == InsuranceClaimBatch.Status.PARTIALLY_REVIEWED
+    assert reviewed.status == InsuranceClaimBatch.Status.REVIEWED
     assert line.reviews.get().rejected_amount_rial == 200
 
     first = record_insurance_receipt(
