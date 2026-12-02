@@ -10,7 +10,7 @@ The insurance module owns insurer claim submission envelopes, immutable claim sn
 - The batch request contains treatment item IDs. The clinical module exposes a locked read contract; insurance does not import clinical ORM models.
 - Every item must be completed, have a positive insurer share, reference a submitted referral belonging to the selected insurer and same patient, and not have been claimed before.
 - The whole batch is atomic. One invalid item or duplicate rolls back the batch and all claim rows.
-- A claim snapshots patient/session identifiers, referral number, treatment code/name/price, Mode D flag, and insurer share at submission. Future clinical edits or tariff changes do not rewrite the claim.
+- A claim snapshots patient/session identifiers, referral number, treatment code/name/price, tooth FDI codes and surfaces, Mode D flag, and insurer share at submission. Future clinical edits or tariff changes do not rewrite the claim.
 - The claimed amount is exactly `insurance_share`. The Mode D waiver is never included.
 
 ## Review
