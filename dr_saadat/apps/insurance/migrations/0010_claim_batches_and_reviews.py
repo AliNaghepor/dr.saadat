@@ -1,12 +1,14 @@
 """Create immutable insurer claim batches, claim snapshots, and review events."""
 
 import uuid
+from typing import Any
+
 from django.conf import settings
 from django.db import migrations, models
 import django.db.models.deletion
 
 
-def add_permissions(apps, schema_editor):
+def add_permissions(apps: Any, schema_editor: Any) -> None:
     PermissionCode = apps.get_model("identity", "PermissionCode")
     manager = PermissionCode.objects.using(schema_editor.connection.alias)
     for code, description in (
@@ -20,7 +22,7 @@ def add_permissions(apps, schema_editor):
         )
 
 
-def remove_permissions(apps, schema_editor):
+def remove_permissions(apps: Any, schema_editor: Any) -> None:
     PermissionCode = apps.get_model("identity", "PermissionCode")
     PermissionCode.objects.using(schema_editor.connection.alias).filter(
         code__in=[
