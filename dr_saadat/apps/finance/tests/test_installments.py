@@ -90,6 +90,15 @@ def test_installment_plan_splits_principal_in_whole_rial_and_records_down_paymen
     assert revision.down_payment_allocation_id == down_payment.pk
     assert PatientInstallmentPlanRevision.objects.filter(plan=plan).count() == 1
 
+    with pytest.raises(InstallmentInputInvalid, match="down-payment allocation"):
+        allocate_installment_payment(
+            installment_id=installments[0].pk,
+            ledger_allocation_id=down_payment.pk,
+            amount_rial=1,
+            actor=actor,
+            source_key="inst:down-payment-double-map",
+        )
+
 
 @pytest.mark.django_db
 def test_installment_payment_maps_existing_ledger_allocation_without_double_posting() -> None:
