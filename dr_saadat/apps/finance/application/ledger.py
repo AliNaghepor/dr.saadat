@@ -119,6 +119,11 @@ def post_patient_entry(
     except ValueError as exc:
         raise LedgerInputInvalid("Unsupported patient ledger entry type.") from exc
 
+    if normalized_type == PatientLedgerEntry.EntryType.REFUND:
+        raise LedgerInputInvalid(
+            "Patient credit refunds must use the dedicated refund_patient_credit command."
+        )
+
     normalized_reason = reason.strip() if isinstance(reason, str) else ""
     if normalized_type == PatientLedgerEntry.EntryType.DISCOUNT:
         _require_permission(actor, "finance.apply_patient_discount")

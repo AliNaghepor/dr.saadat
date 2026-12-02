@@ -12,6 +12,7 @@ LANGUAGE plpgsql
 AS $$
 DECLARE
     current_balance bigint;
+    ledger_balance numeric;
 BEGIN
     IF NEW.entry_type = 'refund' THEN
         IF NEW.reason IS NULL OR char_length(btrim(NEW.reason)) = 0 THEN
@@ -24,9 +25,15 @@ BEGIN
          WHERE id = NEW.account_id
          FOR UPDATE;
 
-        IF current_balance IS NULL OR current_balance >= 0
-           OR NEW.amount_rial::numeric > -current_balance::numeric THEN
-            RAISE EXCEPTION 'A patient credit refund cannot exceed available patient credit';
+        SELECT COALESCE(SUM(balance_delta_rial), 0)::numeric
+          INTO ledger_balance
+          FROM finance_patientledgerentry
+         WHERE account_id = NEW.account_id;
+
+        IF current_balance IS NULL OR current_balance::numeric <> ledger_balance
+           OR ledger_balance >= 0
+           OR NEW.amount_rial::numeric > -ledger_balance THEN
+            RAISE EXCEPTION 'A patient credit refund cannot exceed reconciled available patient credit';
         END IF;
     END IF;
     RETURN NEW;

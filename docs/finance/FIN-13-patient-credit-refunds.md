@@ -20,7 +20,7 @@ Examples:
 - Add the immutable `refund` ledger entry type with a positive balance delta, moving the account toward zero.
 - Require the existing `payments.refund` permission, a non-empty reason, and a positive whole-Rial amount.
 - Lock the patient account and cap the refund by the current negative balance in one transaction.
-- Add a PostgreSQL trigger to repeat the available-credit and reason checks at the database boundary.
+- Add a PostgreSQL trigger that locks the account, reconciles the cached balance against the authoritative ledger, and repeats the available-credit and reason checks at the database boundary.
 - Keep source-key idempotency and append-only ledger protections.
 - No allocation reversal, debt cancellation, treatment correction, cashbox, POS, or payout-destination workflow is introduced by this task.
 

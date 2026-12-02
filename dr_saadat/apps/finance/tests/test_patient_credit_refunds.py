@@ -260,3 +260,49 @@ def test_refund_ledger_entry_is_append_only() -> None:
     with pytest.raises(DatabaseError):
         with transaction.atomic():
             PatientLedgerEntry.objects.filter(pk=refund.pk).update(description="Tampered")
+
+
+
+@pytest.mark.django_db
+def test_generic_ledger_posting_cannot_bypass_refund_command() -> None:
+    actor = _actor(superuser=False)
+    patient = _patient(actor)
+    with pytest.raises(LedgerInputInvalid, match="dedicated refund_patient_credit"):
+        post_patient_entry(
+            patient_id=patient.pk,
+            entry_type=PatientLedgerEntry.EntryType.REFUND,
+            amount_rial=100,
+            actor=actor,
+        )
+
+
+@pytest.mark.django_db
+def test_database_trigger_reconciles_prior_refund_before_accepting_another() -> None:
+    actor = _actor()
+    patient = _patient(actor)
+    post_patient_entry(
+        patient_id=patient.pk,
+        entry_type=PatientLedgerEntry.EntryType.RECEIPT,
+        amount_rial=1_000,
+        actor=actor,
+    )
+    account = PatientAccount.objects.get(patient=patient)
+    with transaction.atomic():
+        PatientLedgerEntry.objects.create(
+            account=account,
+            entry_type=PatientLedgerEntry.EntryType.REFUND,
+            amount_rial=600,
+            balance_delta_rial=600,
+            reason="First direct refund",
+            created_by=actor,
+        )
+        with pytest.raises(DatabaseError):
+            with transaction.atomic():
+                PatientLedgerEntry.objects.create(
+                    account=account,
+                    entry_type=PatientLedgerEntry.EntryType.REFUND,
+                    amount_rial=500,
+                    balance_delta_rial=500,
+                    reason="Excess second direct refund",
+                    created_by=actor,
+                )
