@@ -7,6 +7,7 @@ from uuid import uuid4
 
 import pytest
 from django.contrib.auth import get_user_model
+from rest_framework.test import APIClient
 
 from dr_saadat.apps.insurance.application.claims import (
     ClaimDuplicate,
@@ -275,3 +276,62 @@ def test_receipt_allocation_cannot_exceed_approved_claim_amount() -> None:
         )
     assert InsuranceReceipt.objects.count() == 0
     assert InsuranceReceiptAllocation.objects.count() == 0
+
+
+
+@pytest.mark.django_db
+def test_claim_and_receipt_api_serialization_and_workflow() -> None:
+    actor = _actor()
+    insurer, referral, patient = _referral(actor)
+    _completed_item(actor, referral, patient)
+    client = APIClient()
+    client.force_authenticate(user=actor)
+
+    created = client.post(
+        "/api/v1/insurance/claims/batches/",
+        {
+            "insurer_id": str(insurer.pk),
+            "referral_ids": [str(referral.pk)],
+            "note": "API submission",
+        },
+        format="json",
+    )
+    assert created.status_code == 201, created.data
+    assert created.data["batch_number"].startswith("IC-")
+    line = created.data["lines"][0]
+    assert line["claimed_amount_rial"] == 900
+    assert line["referral_id"] == str(referral.pk)
+
+    reviewed = client.post(
+        f"/api/v1/insurance/claims/batches/{created.data['id']}/review/",
+        {
+            "decisions": [
+                {
+                    "claim_line_id": line["id"],
+                    "approved_amount_rial": 800,
+                    "rejected_amount_rial": 100,
+                    "rejection_reason": "Insurer adjustment",
+                }
+            ]
+        },
+        format="json",
+    )
+    assert reviewed.status_code == 200, reviewed.data
+    assert reviewed.data["lines"][0]["approved_amount_rial"] == 800
+    assert reviewed.data["lines"][0]["reviews"][0]["rejection_reason"] == "Insurer adjustment"
+
+    receipt = client.post(
+        "/api/v1/insurance/receipts/",
+        {
+            "insurer_id": str(insurer.pk),
+            "receipt_number": "API-BANK-001",
+            "received_date": "2026-12-02",
+            "amount_rial": 300,
+            "allocations": [{"claim_line_id": line["id"], "amount_rial": 300}],
+        },
+        format="json",
+    )
+    assert receipt.status_code == 201, receipt.data
+    assert receipt.data["allocated_amount_rial"] == 300
+    assert receipt.data["unallocated_amount_rial"] == 0
+    assert receipt.data["allocations"][0]["claim_batch_number"] == created.data["batch_number"]
