@@ -70,6 +70,7 @@ def test_patient_balance_uses_positive_debt_and_negative_credit_convention() -> 
         patient_id=patient.pk,
         entry_type=PatientLedgerEntry.EntryType.DISCOUNT,
         amount_rial=1_000,
+        reason="Approved test discount",
         actor=actor,
         source_key="discount:1",
     )
@@ -246,6 +247,7 @@ def test_balance_projection_can_be_rebuilt_from_immutable_entries() -> None:
         patient_id=patient.pk,
         entry_type=PatientLedgerEntry.EntryType.DISCOUNT,
         amount_rial=1_500,
+        reason="Approved test discount",
         actor=actor,
     )
     account = PatientAccount.objects.get(patient=patient)
@@ -308,6 +310,7 @@ def test_discount_cannot_exceed_positive_patient_debt() -> None:
             patient_id=patient.pk,
             entry_type=PatientLedgerEntry.EntryType.DISCOUNT,
             amount_rial=1_001,
+            reason="Over-debt discount regression",
             actor=actor,
         )
     assert PatientAccount.objects.get(patient=patient).balance_rial == 1_000
