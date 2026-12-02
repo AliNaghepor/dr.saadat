@@ -216,8 +216,10 @@ class InsuranceReceiptListCreateView(APIView):
             raise ValidationError(
                 {"query": f"Unsupported filters: {', '.join(sorted(unknown))}."}
             )
-        queryset = InsuranceReceipt.objects.select_related("insurer", "recorded_by").prefetch_related(
-            "allocations__claim_line__batch"
+        queryset = (
+            InsuranceReceipt.objects.select_related("insurer", "recorded_by").prefetch_related(
+                "allocations__claim_line__batch"
+            )
         )
         insurer_id = request.query_params.get("insurer_id")
         if insurer_id:
