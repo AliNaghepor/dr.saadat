@@ -1,0 +1,314 @@
+"""Regression tests for insurer claim batches and append-only reviews."""
+
+from datetime import date, timedelta
+from decimal import Decimal
+from typing import Any
+from uuid import uuid4
+
+import pytest
+from django.contrib.auth import get_user_model
+from django.utils import timezone
+from rest_framework.test import APIClient
+
+from dr_saadat.apps.audit.models import AuditEvent
+from dr_saadat.apps.identity.models import IdentityProfile, PermissionCode, Role
+from dr_saadat.apps.insurance.models import (
+    InsuranceClaim,
+    InsuranceClaimBatch,
+    InsuranceClaimReview,
+    InsuranceReferral,
+    Insurer,
+)
+from dr_saadat.apps.patients.models import Patient
+from dr_saadat.apps.treatments.models import TreatmentItem, TreatmentSession
+
+User = get_user_model()
+
+CLAIM_PERMISSIONS = (
+    "patients.read",
+    "insurance.claims.read",
+    "insurance.claims.create",
+    "insurance.claims.review",
+)
+
+
+def _client(*permissions: str) -> tuple[Any, APIClient]:
+    count = User.objects.count() + 1
+    user = User.objects.create_user(
+        username=f"insurance-claim-user-{count}",
+        password="Strong-test-password-123",
+    )
+    profile = IdentityProfile.objects.create(user=user)
+    role = Role.objects.create(
+        code=f"insurance_claim_role_{count}",
+        name="Insurance claim test role",
+    )
+    role.permissions.set(PermissionCode.objects.filter(code__in=permissions))
+    profile.roles.add(role)
+    client = APIClient()
+    client.force_authenticate(user=user)
+    return user, client
+
+
+def _insurer(actor: Any, suffix: str) -> Insurer:
+    return Insurer.objects.create(
+        code=f"INS-CLAIM-{suffix}",
+        name=f"Insurance claim insurer {suffix}",
+        created_by=actor,
+        updated_by=actor,
+    )
+
+
+def _patient(actor: Any, suffix: str) -> Patient:
+    return Patient.objects.create(
+        file_number=f"{Patient.objects.count() + 1:08d}",
+        alternate_identifier=f"INS-CLAIM-{suffix}",
+        first_name="Synthetic",
+        last_name=f"Claim patient {suffix}",
+        created_by=actor,
+        updated_by=actor,
+    )
+
+
+def _completed_item(
+    actor: Any,
+    patient: Patient,
+    insurer: Insurer,
+    *,
+    suffix: str,
+    insurance_only: bool = False,
+    status: str = TreatmentItem.Status.COMPLETED,
+) -> TreatmentItem:
+    referral = InsuranceReferral.objects.create(
+        patient_id=patient.pk,
+        insurer=insurer,
+        referral_number=f"REF-{suffix}",
+        cap_amount_rial=10_000,
+        franchise_percent=Decimal("20.00"),
+        expires_at=timezone.localdate() + timedelta(days=30),
+        sent_at=timezone.now(),
+        sent_by=actor,
+        created_by=actor,
+    )
+    session = TreatmentSession.objects.create(
+        session_number=f"TS-{suffix}",
+        patient_id=patient.pk,
+        session_date=timezone.localdate(),
+        created_by=actor,
+        updated_by=actor,
+    )
+    return TreatmentItem.objects.create(
+        session=session,
+        treatment_name_snapshot="Synthetic dental service",
+        treatment_code_snapshot="DENT-001",
+        treatment_price_snapshot=Decimal("1000.00"),
+        insurance_referral=referral,
+        insurance_letter_snapshot={"referral_number": referral.referral_number},
+        insurance_only=insurance_only,
+        insurance_only_waiver_amount=Decimal("200.00") if insurance_only else Decimal("0.00"),
+        doctor_id=uuid4(),
+        insurance_share=Decimal("800.00"),
+        patient_share=Decimal("0.00") if insurance_only else Decimal("200.00"),
+        status=status,
+        created_by=actor,
+        updated_by=actor,
+    )
+
+
+def _batch_payload(insurer: Insurer, item_ids: list[Any], *, key: Any = None) -> dict[str, Any]:
+    return {
+        "insurer_id": str(insurer.pk),
+        "submitted_on": date.today().isoformat(),
+        "treatment_item_ids": [str(item_id) for item_id in item_ids],
+        "idempotency_key": str(key or uuid4()),
+        "notes": "Synthetic claim submission",
+    }
+
+
+@pytest.mark.django_db
+def test_claim_batch_snapshots_insurer_share_and_excludes_mode_d_waiver() -> None:
+    actor, client = _client(*CLAIM_PERMISSIONS)
+    insurer = _insurer(actor, "MODED")
+    patient = _patient(actor, "MODED")
+    item = _completed_item(actor, patient, insurer, suffix="MODED", insurance_only=True)
+    payload = _batch_payload(insurer, [item.pk])
+
+    created = client.post("/api/v1/insurance/claims/batches/", payload, format="json")
+    assert created.status_code == 201, created.data
+    assert created.data["batch_number"] == "CLM-000001"
+    assert created.data["created_by_id"] == actor.pk
+    assert len(created.data["claims"]) == 1
+    claim_data = created.data["claims"][0]
+    assert claim_data["claimed_amount_rial"] == "800.00"
+    assert claim_data["insurance_only"] is True
+    assert claim_data["treatment_name_snapshot"] == item.treatment_name_snapshot
+    assert item.insurance_only_waiver_amount == Decimal("200.00")
+    claim = InsuranceClaim.objects.get(pk=claim_data["id"])
+    assert claim.claimed_amount_rial == item.insurance_share
+    assert claim.claimed_amount_rial != item.insurance_share + item.insurance_only_waiver_amount
+    assert AuditEvent.objects.filter(
+        module="insurance",
+        action="insurance.claim_batch.created",
+        object_id=created.data["id"],
+    ).exists()
+
+    replay = client.post("/api/v1/insurance/claims/batches/", payload, format="json")
+    assert replay.status_code == 200
+    assert replay.data["id"] == created.data["id"]
+    assert InsuranceClaimBatch.objects.count() == 1
+    assert InsuranceClaim.objects.count() == 1
+
+
+@pytest.mark.django_db
+def test_claim_batch_is_atomic_and_rejects_uncompleted_or_cross_insurer_items() -> None:
+    actor, client = _client(*CLAIM_PERMISSIONS)
+    insurer = _insurer(actor, "ATOMIC")
+    other_insurer = _insurer(actor, "OTHER")
+    patient = _patient(actor, "ATOMIC")
+    completed = _completed_item(actor, patient, insurer, suffix="ATOMIC-1")
+    planned = _completed_item(
+        actor,
+        patient,
+        insurer,
+        suffix="ATOMIC-2",
+        status=TreatmentItem.Status.PLANNED,
+    )
+
+    invalid = client.post(
+        "/api/v1/insurance/claims/batches/",
+        _batch_payload(insurer, [completed.pk, planned.pk]),
+        format="json",
+    )
+    assert invalid.status_code == 400
+    assert InsuranceClaimBatch.objects.count() == 0
+    assert InsuranceClaim.objects.count() == 0
+
+    wrong_insurer = client.post(
+        "/api/v1/insurance/claims/batches/",
+        _batch_payload(other_insurer, [completed.pk]),
+        format="json",
+    )
+    assert wrong_insurer.status_code == 400
+    assert InsuranceClaimBatch.objects.count() == 0
+
+
+@pytest.mark.django_db
+def test_treatment_item_cannot_be_claimed_twice_and_idempotency_payload_is_bound() -> None:
+    actor, client = _client(*CLAIM_PERMISSIONS)
+    insurer = _insurer(actor, "DUP")
+    patient = _patient(actor, "DUP")
+    item = _completed_item(actor, patient, insurer, suffix="DUP")
+    key = uuid4()
+    payload = _batch_payload(insurer, [item.pk], key=key)
+
+    first = client.post("/api/v1/insurance/claims/batches/", payload, format="json")
+    assert first.status_code == 201, first.data
+
+    changed_payload = {**payload, "notes": "Different payload"}
+    conflict = client.post(
+        "/api/v1/insurance/claims/batches/", changed_payload, format="json"
+    )
+    assert conflict.status_code == 409
+
+    duplicate_claim = client.post(
+        "/api/v1/insurance/claims/batches/",
+        _batch_payload(insurer, [item.pk]),
+        format="json",
+    )
+    assert duplicate_claim.status_code == 409
+    assert InsuranceClaimBatch.objects.count() == 1
+    assert InsuranceClaim.objects.count() == 1
+
+
+@pytest.mark.django_db
+def test_claim_review_accumulates_partial_decisions_and_rejects_over_allocation() -> None:
+    actor, client = _client(*CLAIM_PERMISSIONS)
+    insurer = _insurer(actor, "REVIEW")
+    patient = _patient(actor, "REVIEW")
+    item = _completed_item(actor, patient, insurer, suffix="REVIEW")
+    batch_response = client.post(
+        "/api/v1/insurance/claims/batches/",
+        _batch_payload(insurer, [item.pk]),
+        format="json",
+    )
+    claim_id = batch_response.data["claims"][0]["id"]
+    review_url = f"/api/v1/insurance/claims/{claim_id}/reviews/"
+
+    first = client.post(
+        review_url,
+        {
+            "accepted_amount_rial": "300.00",
+            "rejected_amount_rial": "100.00",
+            "reason": "Partial approval; supporting document missing for balance.",
+        },
+        format="json",
+    )
+    assert first.status_code == 201, first.data
+    assert first.data["accepted_amount_rial"] == "300.00"
+    assert first.data["rejected_amount_rial"] == "100.00"
+    assert first.data["remaining_amount_rial"] == "400.00"
+    assert first.data["status"] == InsuranceClaim.Status.PARTIAL
+
+    second = client.post(
+        review_url,
+        {
+            "accepted_amount_rial": "400.00",
+            "rejected_amount_rial": "0.00",
+            "reason": "Remaining amount approved.",
+        },
+        format="json",
+    )
+    assert second.status_code == 201, second.data
+    assert second.data["accepted_amount_rial"] == "700.00"
+    assert second.data["rejected_amount_rial"] == "100.00"
+    assert second.data["remaining_amount_rial"] == "0.00"
+    assert second.data["status"] == InsuranceClaim.Status.PARTIAL
+    assert second.data["reviews"][0]["review_number"] == 1
+    assert second.data["reviews"][1]["review_number"] == 2
+
+    over_allocation = client.post(
+        review_url,
+        {
+            "accepted_amount_rial": "0.01",
+            "rejected_amount_rial": "0.00",
+            "reason": "Must not exceed the claim.",
+        },
+        format="json",
+    )
+    assert over_allocation.status_code == 409
+    claim = InsuranceClaim.objects.get(pk=claim_id)
+    assert claim.accepted_amount_rial == Decimal("700.00")
+    assert claim.rejected_amount_rial == Decimal("100.00")
+    assert claim.reviews.count() == 2
+    assert AuditEvent.objects.filter(
+        module="insurance",
+        action="insurance.claim.reviewed",
+        object_id=claim_id,
+    ).count() == 2
+
+
+@pytest.mark.django_db
+def test_claim_creation_and_review_require_independent_permissions() -> None:
+    actor, _ = _client()
+    insurer = _insurer(actor, "PERM")
+    patient = _patient(actor, "PERM")
+    item = _completed_item(actor, patient, insurer, suffix="PERM")
+    _, read_only = _client("patients.read", "insurance.claims.read")
+    denied_create = read_only.post(
+        "/api/v1/insurance/claims/batches/",
+        _batch_payload(insurer, [item.pk]),
+        format="json",
+    )
+    assert denied_create.status_code == 403
+
+    creator, create_only = _client(
+        "patients.read", "insurance.claims.create"
+    )
+    denied_without_read = create_only.post(
+        "/api/v1/insurance/claims/batches/",
+        _batch_payload(insurer, [item.pk]),
+        format="json",
+    )
+    assert denied_without_read.status_code == 403
+    assert InsuranceClaimBatch.objects.count() == 0
+    assert actor.pk != creator.pk
