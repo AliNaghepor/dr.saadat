@@ -1,0 +1,154 @@
+"""PostgreSQL concurrency regressions for patient discounts and payments."""
+
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+from typing import Any
+
+import pytest
+from django.contrib.auth import get_user_model
+from django.db import close_old_connections
+
+from dr_saadat.apps.finance.application.ledger import (
+    LedgerInputInvalid,
+    allocate_patient_credit,
+    post_patient_entry,
+)
+from dr_saadat.apps.finance.models import (
+    PatientAccount,
+    PatientLedgerAllocation,
+    PatientLedgerEntry,
+)
+from dr_saadat.apps.identity.models import IdentityProfile
+from dr_saadat.apps.patients.models import Patient
+
+User = get_user_model()
+
+
+def _actor() -> Any:
+    count = User.objects.count() + 1
+    user = User.objects.create_superuser(
+        username=f"finance-concurrency-{count}",
+        email=f"finance-concurrency-{count}@example.test",
+        password="Strong-test-password-123",
+    )
+    IdentityProfile.objects.create(user=user)
+    return user
+
+
+def _patient(actor: Any) -> Patient:
+    count = Patient.objects.count() + 1
+    return Patient.objects.create(
+        file_number=f"{count:08d}",
+        alternate_identifier=f"FIN-CONCURRENCY-{count}",
+        first_name="Concurrent",
+        last_name=f"Financial patient {count}",
+        created_by=actor,
+        updated_by=actor,
+    )
+
+
+def _parallel_call(barrier: Barrier, actor_id: int, operation: Any) -> str:
+    close_old_connections()
+    try:
+        actor = User.objects.get(pk=actor_id)
+        barrier.wait(timeout=15)
+        operation(actor)
+        return "posted"
+    except LedgerInputInvalid:
+        return "rejected"
+    finally:
+        close_old_connections()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_concurrent_discounts_cannot_exceed_positive_patient_debt() -> None:
+    actor = _actor()
+    patient = _patient(actor)
+    post_patient_entry(
+        patient_id=patient.pk,
+        entry_type=PatientLedgerEntry.EntryType.OBLIGATION,
+        amount_rial=1_000,
+        actor=actor,
+        source_key="fin17:discount-obligation",
+    )
+    barrier = Barrier(2)
+
+    def discount(source_key: str) -> Any:
+        return lambda user: post_patient_entry(
+            patient_id=patient.pk,
+            entry_type=PatientLedgerEntry.EntryType.DISCOUNT,
+            amount_rial=700,
+            reason="Concurrent approved discount",
+            actor=user,
+            source_key=source_key,
+        )
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        results = list(
+            executor.map(
+                lambda source: _parallel_call(barrier, actor.pk, discount(source)),
+                ("fin17:discount-a", "fin17:discount-b"),
+            )
+        )
+
+    assert sorted(results) == ["posted", "rejected"]
+    account = PatientAccount.objects.get(patient=patient)
+    assert account.balance_rial == 300
+    assert PatientLedgerEntry.objects.filter(
+        account=account,
+        entry_type=PatientLedgerEntry.EntryType.DISCOUNT,
+    ).count() == 1
+
+
+@pytest.mark.django_db(transaction=True)
+def test_concurrent_payment_allocations_cannot_settle_one_obligation_twice() -> None:
+    actor = _actor()
+    patient = _patient(actor)
+    obligation = post_patient_entry(
+        patient_id=patient.pk,
+        entry_type=PatientLedgerEntry.EntryType.OBLIGATION,
+        amount_rial=1_000,
+        actor=actor,
+        source_key="fin17:allocation-obligation",
+    )
+    first_receipt = post_patient_entry(
+        patient_id=patient.pk,
+        entry_type=PatientLedgerEntry.EntryType.RECEIPT,
+        amount_rial=700,
+        actor=actor,
+        source_key="fin17:allocation-receipt-a",
+    )
+    second_receipt = post_patient_entry(
+        patient_id=patient.pk,
+        entry_type=PatientLedgerEntry.EntryType.RECEIPT,
+        amount_rial=700,
+        actor=actor,
+        source_key="fin17:allocation-receipt-b",
+    )
+    barrier = Barrier(2)
+
+    def allocation(receipt_id: Any, source_key: str) -> Any:
+        return lambda user: allocate_patient_credit(
+            credit_entry_id=receipt_id,
+            obligation_entry_id=obligation.pk,
+            amount_rial=700,
+            actor=user,
+            source_key=source_key,
+        )
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        results = list(
+            executor.map(
+                lambda args: _parallel_call(barrier, actor.pk, allocation(*args)),
+                (
+                    (first_receipt.pk, "fin17:allocation-a"),
+                    (second_receipt.pk, "fin17:allocation-b"),
+                ),
+            )
+        )
+
+    assert sorted(results) == ["posted", "rejected"]
+    allocations = PatientLedgerAllocation.objects.filter(obligation_entry=obligation)
+    assert allocations.count() == 1
+    assert sum(item.amount_rial for item in allocations) == 700
+    assert PatientAccount.objects.get(patient=patient).balance_rial == -400
