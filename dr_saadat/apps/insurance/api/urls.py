@@ -6,7 +6,6 @@ from dr_saadat.apps.insurance.api.claim_views import (
     InsuranceClaimBatchReviewView,
     InsuranceReceiptListCreateView,
 )
-
 from dr_saadat.apps.insurance.api.mapping_views import (
     TariffInsuranceMappingDetailView,
     TariffInsuranceMappingListCreateView,
