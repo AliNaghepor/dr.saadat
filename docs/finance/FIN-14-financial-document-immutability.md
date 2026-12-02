@@ -12,7 +12,7 @@ The corresponding Django models also reject updates/deletes through their instan
 
 ## This task
 
-Adds one integration regression test that creates a valid example of every append-only finance record and attempts direct queryset-level UPDATE and DELETE operations. Each operation is isolated in its own transaction so a PostgreSQL trigger error cannot contaminate the next assertion.
+Adds one integration regression test that creates a valid example of every append-only finance record and attempts direct database UPDATE and DELETE operations. UPDATE uses queryset.update(); DELETE uses parameterized raw SQL to bypass Django's deletion collector and prove that the PostgreSQL trigger itself rejects the mutation. Each operation is isolated in its own transaction so a trigger error cannot contaminate the next assertion.
 
 ## Acceptance
 
