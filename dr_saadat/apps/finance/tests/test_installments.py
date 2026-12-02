@@ -6,6 +6,7 @@ from typing import Any
 import pytest
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied
+from django.db import DatabaseError, transaction
 
 from dr_saadat.apps.finance.application.installments import (
     InstallmentInputInvalid,
@@ -15,7 +16,9 @@ from dr_saadat.apps.finance.application.installments import (
 )
 from dr_saadat.apps.finance.application.ledger import allocate_patient_credit, post_patient_entry
 from dr_saadat.apps.finance.models import (
+    PatientInstallment,
     PatientInstallmentPayment,
+    PatientInstallmentPlan,
     PatientInstallmentPlanRevision,
     PatientLedgerEntry,
 )
@@ -57,6 +60,50 @@ def _entry(actor: Any, patient: Patient, entry_type: str, amount: int, source: s
         actor=actor,
         source_key=source,
     )
+
+
+@pytest.mark.django_db
+def test_installment_plan_identity_is_immutable_in_model_and_database() -> None:
+    actor = _actor()
+    patient = _patient(actor)
+    obligation = _entry(actor, patient, PatientLedgerEntry.EntryType.OBLIGATION, 3_000, "inst:immutable-plan")
+    plan = create_installment_plan(
+        obligation_entry_id=obligation.pk,
+        installment_count=3,
+        due_dates=DUE_DATES,
+        actor=actor,
+    )
+
+    plan.created_by = actor
+    with pytest.raises(ValueError, match="identity is immutable"):
+        plan.save()
+    with pytest.raises(ValueError, match="identity is immutable"):
+        plan.delete()
+
+    with pytest.raises(DatabaseError), transaction.atomic():
+        PatientInstallmentPlan.objects.filter(pk=plan.pk).update(created_by=actor)
+
+
+@pytest.mark.django_db
+def test_installment_rows_cannot_be_appended_after_schedule_commit() -> None:
+    actor = _actor()
+    patient = _patient(actor)
+    obligation = _entry(actor, patient, PatientLedgerEntry.EntryType.OBLIGATION, 3_000, "inst:immutable-schedule")
+    plan = create_installment_plan(
+        obligation_entry_id=obligation.pk,
+        installment_count=3,
+        due_dates=DUE_DATES,
+        actor=actor,
+    )
+    revision = plan.revisions.get(revision_number=1)
+
+    with pytest.raises(DatabaseError), transaction.atomic():
+        PatientInstallment.objects.create(
+            revision=revision,
+            sequence=4,
+            amount_rial=1,
+            due_date=date(2027, 4, 1),
+        )
 
 
 @pytest.mark.django_db
