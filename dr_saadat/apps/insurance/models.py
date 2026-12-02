@@ -575,3 +575,231 @@ class InsuranceReferralStatusHistory(models.Model):
 
     def __str__(self) -> str:
         return f"{self.referral_id}: {self.action}"
+
+
+class InsuranceClaimBatchSequence(models.Model):
+    """Transactional sequence for insurer claim submission batches."""
+
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
+    next_number = models.PositiveBigIntegerField(default=1)
+
+    def __str__(self) -> str:
+        return f"Next insurance claim batch number: {self.next_number}"
+
+
+class InsuranceClaimBatch(models.Model):
+    """An immutable submission batch containing payable treatment claim lines."""
+
+    class Status(models.TextChoices):
+        SUBMITTED = "submitted", "Submitted"
+        PARTIALLY_REVIEWED = "partially_reviewed", "Partially reviewed"
+        REVIEWED = "reviewed", "Reviewed"
+        PARTIALLY_PAID = "partially_paid", "Partially paid"
+        PAID = "paid", "Paid"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    batch_number = models.CharField(max_length=32, unique=True)
+    insurer = models.ForeignKey(Insurer, on_delete=models.PROTECT, related_name="claim_batches")
+    status = models.CharField(max_length=24, choices=Status.choices, default=Status.SUBMITTED)
+    submitted_at = models.DateTimeField()
+    submitted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="submitted_insurance_claim_batches",
+    )
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="created_insurance_claim_batches",
+    )
+    note = models.TextField(blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-created_at", "-pk")
+        indexes = [
+            models.Index(
+                fields=("insurer", "status", "created_at"),
+                name="ins_claim_batch_state_idx",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return self.batch_number
+
+
+class InsuranceClaimLine(models.Model):
+    """Immutable treatment snapshot and insurer-claimed Rial amount."""
+
+    class Status(models.TextChoices):
+        SUBMITTED = "submitted", "Submitted"
+        APPROVED = "approved", "Approved"
+        PARTIALLY_APPROVED = "partially_approved", "Partially approved"
+        REJECTED = "rejected", "Rejected"
+        PARTIALLY_PAID = "partially_paid", "Partially paid"
+        PAID = "paid", "Paid"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    batch = models.ForeignKey(InsuranceClaimBatch, on_delete=models.PROTECT, related_name="lines")
+    referral = models.ForeignKey(
+        InsuranceReferral, on_delete=models.PROTECT, related_name="claim_lines"
+    )
+    # Scalar reference avoids a reverse ORM dependency on the treatments bounded context.
+    treatment_item_id = models.UUIDField(unique=True)
+    patient_id = models.UUIDField(db_index=True)
+    treatment_date = models.DateField()
+    service_snapshot = models.JSONField(default=dict)
+    claimed_amount_rial = models.PositiveBigIntegerField()
+    approved_amount_rial = models.PositiveBigIntegerField(default=0)
+    rejected_amount_rial = models.PositiveBigIntegerField(default=0)
+    received_amount_rial = models.PositiveBigIntegerField(default=0)
+    status = models.CharField(max_length=24, choices=Status.choices, default=Status.SUBMITTED)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("created_at", "pk")
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(claimed_amount_rial__gt=0),
+                name="ins_claim_line_claim_positive",
+            ),
+            models.CheckConstraint(
+                condition=Q(approved_amount_rial__lte=F("claimed_amount_rial")),
+                name="ins_claim_line_approved_lte_claim",
+            ),
+            models.CheckConstraint(
+                condition=Q(rejected_amount_rial__lte=F("claimed_amount_rial")),
+                name="ins_claim_line_rejected_lte_claim",
+            ),
+            models.CheckConstraint(
+                condition=Q(
+                    approved_amount_rial__lte=F("claimed_amount_rial") - F("rejected_amount_rial")
+                ),
+                name="ins_claim_line_review_within_claim",
+            ),
+            models.CheckConstraint(
+                condition=Q(received_amount_rial__lte=F("approved_amount_rial")),
+                name="ins_claim_line_received_lte_approved",
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=("patient_id", "treatment_date"),
+                name="ins_claim_line_patient_idx",
+            ),
+            models.Index(fields=("batch", "status"), name="ins_claim_line_batch_state_idx"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.batch.batch_number}/{self.treatment_item_id}"
+
+
+class InsuranceClaimReview(models.Model):
+    """Append-only insurer review decision for one submitted claim line."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    claim_line = models.ForeignKey(
+        InsuranceClaimLine, on_delete=models.PROTECT, related_name="reviews"
+    )
+    approved_amount_rial = models.PositiveBigIntegerField()
+    rejected_amount_rial = models.PositiveBigIntegerField()
+    rejection_reason = models.CharField(max_length=500, blank=True, default="")
+    reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="reviewed_insurance_claim_lines",
+    )
+    reviewed_at = models.DateTimeField(auto_now_add=True)
+    note = models.CharField(max_length=500, blank=True, default="")
+
+    class Meta:
+        ordering = ("reviewed_at", "pk")
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(approved_amount_rial__gte=0) & Q(rejected_amount_rial__gte=0),
+                name="ins_claim_review_amounts_nonnegative",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=("claim_line", "reviewed_at"), name="ins_claim_review_time_idx"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.claim_line_id}/{self.reviewed_at.isoformat()}"
+
+
+class InsuranceReceipt(models.Model):
+    """A received insurer payment, independent from patient receipts and cash ledger."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    insurer = models.ForeignKey(
+        Insurer, on_delete=models.PROTECT, related_name="insurance_receipts"
+    )
+    receipt_number = models.CharField(max_length=64)
+    received_date = models.DateField()
+    amount_rial = models.PositiveBigIntegerField()
+    reference = models.CharField(max_length=128, blank=True, default="")
+    note = models.CharField(max_length=500, blank=True, default="")
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="recorded_insurance_receipts",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-received_date", "-created_at")
+        constraints = [
+            models.UniqueConstraint(
+                fields=("insurer", "receipt_number"),
+                name="ins_receipt_insurer_number_uniq",
+            ),
+            models.CheckConstraint(
+                condition=Q(amount_rial__gt=0),
+                name="ins_receipt_amount_positive",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=("insurer", "received_date"), name="ins_receipt_insurer_date_idx"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.insurer.code}/{self.receipt_number}"
+
+
+class InsuranceReceiptAllocation(models.Model):
+    """Allocation of an insurer receipt to an approved claim line."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    receipt = models.ForeignKey(
+        InsuranceReceipt, on_delete=models.PROTECT, related_name="allocations"
+    )
+    claim_line = models.ForeignKey(
+        InsuranceClaimLine, on_delete=models.PROTECT, related_name="receipt_allocations"
+    )
+    amount_rial = models.PositiveBigIntegerField()
+    allocated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="allocated_insurance_receipts",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("created_at", "pk")
+        constraints = [
+            models.UniqueConstraint(
+                fields=("receipt", "claim_line"),
+                name="ins_receipt_claim_line_uniq",
+            ),
+            models.CheckConstraint(
+                condition=Q(amount_rial__gt=0),
+                name="ins_receipt_allocation_positive",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=("claim_line", "created_at"), name="ins_receipt_alloc_line_idx"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.receipt.receipt_number}/{self.claim_line_id}"

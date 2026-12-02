@@ -10,6 +10,7 @@ from django.db.models import Sum
 from django.utils import timezone
 
 from dr_saadat.apps.insurance.models import (
+    InsuranceClaimLine,
     InsuranceContract,
     InsuranceReferral,
     InsuranceReferralStatusHistory,
@@ -131,6 +132,10 @@ def set_referral_sent(
         return None
     if referral.is_sent == sent:
         raise ReferralStateConflict("The referral already has the requested send state.")
+    if not sent and InsuranceClaimLine.objects.filter(referral=referral).exists():
+        raise ReferralStateConflict(
+            "A referral with submitted claim lines cannot have its submission reverted."
+        )
     if sent:
         referral.sent_at = timezone.now()
         referral.sent_by = actor
