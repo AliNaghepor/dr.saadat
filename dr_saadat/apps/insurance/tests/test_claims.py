@@ -21,7 +21,12 @@ from dr_saadat.apps.insurance.models import (
     Insurer,
 )
 from dr_saadat.apps.patients.models import Patient
-from dr_saadat.apps.treatments.models import TreatmentItem, TreatmentSession
+from dr_saadat.apps.treatments.models import (
+    Tooth,
+    TreatmentItem,
+    TreatmentItemTooth,
+    TreatmentSession,
+)
 
 User = get_user_model()
 
@@ -132,6 +137,20 @@ def test_claim_batch_snapshots_insurer_share_and_excludes_mode_d_waiver() -> Non
     insurer = _insurer(actor, "MODED")
     patient = _patient(actor, "MODED")
     item = _completed_item(actor, patient, insurer, suffix="MODED", insurance_only=True)
+    tooth, _ = Tooth.objects.get_or_create(
+        fdi_code="11",
+        defaults={
+            "dentition": Tooth.Dentition.PERMANENT,
+            "quadrant": Tooth.Quadrant.UPPER_RIGHT,
+            "position": 1,
+        },
+    )
+    TreatmentItemTooth.objects.create(
+        treatment_item=item,
+        tooth=tooth,
+        surface_code=TreatmentItemTooth.Surface.MESIAL,
+        created_by=actor,
+    )
     payload = _batch_payload(insurer, [item.pk])
 
     created = client.post("/api/v1/insurance/claims/batches/", payload, format="json")
@@ -146,7 +165,7 @@ def test_claim_batch_snapshots_insurer_share_and_excludes_mode_d_waiver() -> Non
     assert item.insurance_only_waiver_amount == Decimal("200.00")
     claim = InsuranceClaim.objects.get(pk=claim_data["id"])
     assert claim.claimed_amount_rial == item.insurance_share
-    assert claim.tooth_details_snapshot == []
+    assert claim.tooth_details_snapshot == [\n        {"fdi_code": "11", "surface_code": "M"}\n    ]
     assert claim.claimed_amount_rial != item.insurance_share + item.insurance_only_waiver_amount
     assert AuditEvent.objects.filter(
         module="insurance",
