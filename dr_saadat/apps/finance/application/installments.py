@@ -252,9 +252,27 @@ def allocate_installment_payment(
             "This installment payment source has already been recorded."
         )
 
+    installment_ref = (
+        PatientInstallment.objects.filter(pk=installment_id)
+        .values("revision__plan_id")
+        .first()
+    )
+    if installment_ref is None:
+        raise InstallmentReferenceUnavailable("The installment does not exist.")
+
+    # Serialize payment allocation with schedule revisions. Keep the lock order
+    # identical to the database trigger: plan, installment, then ledger allocation.
+    plan = (
+        PatientInstallmentPlan.objects.select_for_update()
+        .filter(pk=installment_ref["revision__plan_id"])
+        .first()
+    )
+    if plan is None:
+        raise InstallmentReferenceUnavailable("The installment plan does not exist.")
+
     installment = (
         PatientInstallment.objects.select_for_update()
-        .select_related("revision__plan")
+        .select_related("revision")
         .filter(pk=installment_id)
         .first()
     )
@@ -265,7 +283,11 @@ def allocate_installment_payment(
         raise InstallmentReferenceUnavailable(
             "The installment or ledger allocation does not exist."
         )
-    plan = installment.revision.plan
+    latest_revision_id = plan.revisions.order_by("-revision_number").values_list("pk", flat=True).first()
+    if installment.revision_id != latest_revision_id:
+        raise InstallmentInputInvalid(
+            "Installment payments can only be allocated to the current plan revision."
+        )
     if allocation.obligation_entry_id != plan.obligation_entry_id:
         raise InstallmentInputInvalid("The ledger allocation belongs to a different obligation.")
     if plan.revisions.filter(down_payment_allocation=allocation).exists():
