@@ -617,7 +617,10 @@ class InsuranceClaimBatch(models.Model):
     class Meta:
         ordering = ("-created_at", "-pk")
         indexes = [
-            models.Index(fields=("insurer", "status", "created_at"), name="ins_claim_batch_state_idx"),
+            models.Index(
+                fields=("insurer", "status", "created_at"),
+                name="ins_claim_batch_state_idx",
+            ),
         ]
 
     def __str__(self) -> str:
@@ -681,7 +684,10 @@ class InsuranceClaimLine(models.Model):
             ),
         ]
         indexes = [
-            models.Index(fields=("patient_id", "treatment_date"), name="ins_claim_line_patient_idx"),
+            models.Index(
+                fields=("patient_id", "treatment_date"),
+                name="ins_claim_line_patient_idx",
+            ),
             models.Index(fields=("batch", "status"), name="ins_claim_line_batch_state_idx"),
         ]
 
@@ -746,7 +752,10 @@ class InsuranceReceipt(models.Model):
                 fields=("insurer", "receipt_number"),
                 name="ins_receipt_insurer_number_uniq",
             ),
-            models.CheckConstraint(condition=Q(amount_rial__gt=0), name="ins_receipt_amount_positive"),
+            models.CheckConstraint(
+                condition=Q(amount_rial__gt=0),
+                name="ins_receipt_amount_positive",
+            ),
         ]
         indexes = [
             models.Index(fields=("insurer", "received_date"), name="ins_receipt_insurer_date_idx"),
