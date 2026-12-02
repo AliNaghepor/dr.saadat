@@ -1,5 +1,7 @@
 """Reconciliation checks for the authoritative ledger and account projection."""
 
+from typing import Any
+
 import pytest
 from django.contrib.auth import get_user_model
 from django.db.models import Sum
