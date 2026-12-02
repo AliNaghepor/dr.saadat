@@ -7,7 +7,6 @@ from typing import Any
 from uuid import UUID
 
 from django.db import IntegrityError, transaction
-from django.db.models import Sum
 from django.utils import timezone
 
 from dr_saadat.apps.insurance.models import (
@@ -112,7 +111,8 @@ def create_claim_batch(*, values: dict[str, Any], actor: Any) -> InsuranceClaimB
     )
     if not items:
         raise ClaimStateConflict(
-            "No completed, non-zero insurer-share treatment items are available for these referrals."
+            "No completed, non-zero insurer-share treatment items are available "
+            "for these referrals."
         )
     item_ids = [item.pk for item in items]
     if InsuranceClaimLine.objects.filter(treatment_item_id__in=item_ids).exists():
@@ -162,7 +162,9 @@ def create_claim_batch(*, values: dict[str, Any], actor: Any) -> InsuranceClaimB
     try:
         InsuranceClaimLine.objects.bulk_create(lines)
     except IntegrityError as exc:
-        raise ClaimDuplicate("A treatment item has already been submitted in another claim.") from exc
+        raise ClaimDuplicate(
+            "A treatment item has already been submitted in another claim."
+        ) from exc
     return batch
 
 
@@ -275,7 +277,9 @@ def record_insurance_receipt(
             recorded_by=actor,
         )
     except IntegrityError as exc:
-        raise ClaimDuplicate("This receipt number already exists for the selected insurer.") from exc
+        raise ClaimDuplicate(
+            "This receipt number already exists for the selected insurer."
+        ) from exc
 
     affected_batches: dict[UUID, InsuranceClaimBatch] = {}
     for entry in allocations:
