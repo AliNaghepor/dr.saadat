@@ -11,7 +11,6 @@ from django.contrib.auth import get_user_model
 from dr_saadat.apps.insurance.application.claims import (
     ClaimDuplicate,
     ClaimInputInvalid,
-    ClaimStateConflict,
     create_claim_batch,
     record_insurance_receipt,
     review_claim_batch,
@@ -174,7 +173,7 @@ def test_claim_review_requires_exact_amounts_and_a_reason_for_rejection() -> Non
 
 
 @pytest.mark.django_db
-def test_partial_review_and_multiple_partial_receipts_reconcile_claim_without_patient_debt() -> None:
+def test_partial_review_and_receipts_reconcile_without_patient_debt() -> None:
     actor = _actor()
     insurer, referral, patient = _referral(actor)
     item = _completed_item(actor, referral, patient, insurance_only=True)
