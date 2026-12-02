@@ -77,7 +77,7 @@ def _refresh_batch_status(batch: InsuranceClaimBatch) -> None:
 
 @transaction.atomic
 def create_claim_batch(*, values: dict[str, Any], actor: Any) -> InsuranceClaimBatch:
-    from dr_saadat.apps.treatments.models import TreatmentItem, TreatmentItemTooth
+    from dr_saadat.apps.treatments.models import TreatmentItem
 
     insurer = Insurer.objects.select_for_update().filter(pk=values["insurer_id"]).first()
     if insurer is None:
