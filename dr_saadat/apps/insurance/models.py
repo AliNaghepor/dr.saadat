@@ -614,6 +614,14 @@ class InsuranceClaimBatch(models.Model):
     def __str__(self) -> str:
         return f"{self.insurer.code}/{self.batch_number}"
 
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        if not self._state.adding:
+            raise ValueError("Insurance claim batches are immutable.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args: Any, **kwargs: Any) -> tuple[int, dict[str, int]]:
+        raise ValueError("Insurance claim batches are immutable.")
+
 
 class InsuranceClaim(models.Model):
     """Immutable insurer-facing snapshot of one completed treatment item."""
@@ -681,6 +689,17 @@ class InsuranceClaim(models.Model):
     @property
     def remaining_amount_rial(self) -> Decimal:
         return self.claimed_amount_rial - self.accepted_amount_rial - self.rejected_amount_rial
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        if not self._state.adding:
+            update_fields = kwargs.get("update_fields")
+            allowed_fields = {"accepted_amount_rial", "rejected_amount_rial", "status"}
+            if update_fields is None or not set(update_fields).issubset(allowed_fields):
+                raise ValueError("Insurance claim snapshots are immutable.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args: Any, **kwargs: Any) -> tuple[int, dict[str, int]]:
+        raise ValueError("Insurance claim snapshots are immutable.")
 
 
 class InsuranceClaimReview(models.Model):
