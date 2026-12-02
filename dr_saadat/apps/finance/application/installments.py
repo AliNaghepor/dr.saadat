@@ -283,7 +283,9 @@ def allocate_installment_payment(
         raise InstallmentReferenceUnavailable(
             "The installment or ledger allocation does not exist."
         )
-    latest_revision_id = plan.revisions.order_by("-revision_number").values_list("pk", flat=True).first()
+    latest_revision_id = (
+        plan.revisions.order_by("-revision_number").values_list("pk", flat=True).first()
+    )
     if installment.revision_id != latest_revision_id:
         raise InstallmentInputInvalid(
             "Installment payments can only be allocated to the current plan revision."
