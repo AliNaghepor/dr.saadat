@@ -234,6 +234,9 @@ class PatientInstallmentPlanRevision(models.Model):
             ),
         ]
 
+    def __str__(self) -> str:
+        return f"Installment plan {self.plan_id}, revision {self.revision_number}"
+
     def save(self, *args: Any, **kwargs: Any) -> None:
         if not self._state.adding:
             raise ValueError("Installment plan revisions are append-only.")
@@ -279,6 +282,17 @@ class PatientInstallment(models.Model):
             ),
         ]
 
+    def __str__(self) -> str:
+        return f"Installment {self.sequence}: {self.amount_rial} Rial due {self.due_date}"
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        if not self._state.adding:
+            raise ValueError("Installment schedule rows are append-only.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args: Any, **kwargs: Any) -> tuple[int, dict[str, int]]:
+        raise ValueError("Installment schedule rows are append-only.")
+
     @property
     def paid_amount_rial(self) -> int:
         allocated = self.payments.aggregate(total=models.Sum("amount_rial"))["total"] or 0
@@ -300,13 +314,6 @@ class PatientInstallment(models.Model):
             return "overdue"
         return "unpaid"
 
-    def save(self, *args: Any, **kwargs: Any) -> None:
-        if not self._state.adding:
-            raise ValueError("Installment schedule rows are append-only.")
-        super().save(*args, **kwargs)
-
-    def delete(self, *args: Any, **kwargs: Any) -> tuple[int, dict[str, int]]:
-        raise ValueError("Installment schedule rows are append-only.")
 
 
 class PatientInstallmentPayment(models.Model):
@@ -345,6 +352,9 @@ class PatientInstallmentPayment(models.Model):
                 name="fin_installment_payment_source_uniq",
             ),
         ]
+
+    def __str__(self) -> str:
+        return f"{self.amount_rial} Rial installment payment"
 
     def save(self, *args: Any, **kwargs: Any) -> None:
         if not self._state.adding:
