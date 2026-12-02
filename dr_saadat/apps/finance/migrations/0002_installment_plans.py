@@ -190,7 +190,7 @@ LANGUAGE plpgsql
 AS $$
 DECLARE
     installment_row finance_patientinstallment%ROWTYPE;
-    plan_id uuid;
+    v_plan_id uuid;
     latest_revision_id uuid;
     plan_obligation uuid;
     allocation_obligation uuid;
@@ -198,18 +198,18 @@ DECLARE
     installment_paid bigint;
     allocation_mapped bigint;
 BEGIN
-    SELECT r.plan_id INTO plan_id
+    SELECT r.plan_id INTO v_plan_id
       FROM finance_patientinstallment i
       JOIN finance_patientinstallmentplanrevision r ON r.id = i.revision_id
      WHERE i.id = NEW.installment_id;
-    IF plan_id IS NULL THEN
+    IF v_plan_id IS NULL THEN
         RAISE EXCEPTION 'Installment does not exist';
     END IF;
 
     -- Match the service lock order so revisions and payments serialize safely.
     PERFORM 1
       FROM finance_patientinstallmentplan
-     WHERE id = plan_id
+     WHERE id = v_plan_id
      FOR UPDATE;
     SELECT * INTO installment_row
       FROM finance_patientinstallment
@@ -217,12 +217,12 @@ BEGIN
      FOR UPDATE;
     SELECT id INTO latest_revision_id
       FROM finance_patientinstallmentplanrevision
-     WHERE plan_id = plan_id
+     WHERE plan_id = v_plan_id
      ORDER BY revision_number DESC
      LIMIT 1;
     SELECT p.obligation_entry_id INTO plan_obligation
       FROM finance_patientinstallmentplan p
-     WHERE p.id = plan_id;
+     WHERE p.id = v_plan_id;
     SELECT obligation_entry_id, amount_rial
       INTO allocation_obligation, allocation_amount
       FROM finance_patientledgerallocation
