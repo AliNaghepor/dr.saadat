@@ -25,6 +25,7 @@ class ClaimableTreatmentSnapshot:
     patient_id: UUID
     session_number: str
     session_date: date
+    tooth_details: list[dict[str, str]]
     status: str
     treatment_code: str
     treatment_name: str
@@ -77,6 +78,7 @@ def lock_treatment_items_for_claim(
     items: QuerySet[TreatmentItem] = (
         TreatmentItem.objects.select_for_update(of=("self",))
         .select_related("session", "insurance_referral")
+        .prefetch_related("tooth_links__tooth")
         .filter(pk__in=treatment_item_ids)
         .order_by("pk")
     )
@@ -89,6 +91,13 @@ def lock_treatment_items_for_claim(
             patient_id=item.session.patient_id,
             session_number=item.session.session_number,
             session_date=item.session.session_date,
+            tooth_details=[
+                {
+                    "fdi_code": link.tooth.fdi_code,
+                    "surface_code": link.surface_code,
+                }
+                for link in item.tooth_links.all()
+            ],
             status=item.status,
             treatment_code=item.treatment_code_snapshot,
             treatment_name=item.treatment_name_snapshot,
