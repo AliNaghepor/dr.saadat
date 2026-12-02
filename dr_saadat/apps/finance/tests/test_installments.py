@@ -84,7 +84,7 @@ def test_installment_plan_identity_is_immutable_in_model_and_database() -> None:
         PatientInstallmentPlan.objects.filter(pk=plan.pk).update(created_by=actor)
 
 
-@pytest.mark.django_db
+@pytest.mark.django_db(transaction=True)
 def test_installment_rows_cannot_be_appended_after_schedule_commit() -> None:
     actor = _actor()
     patient = _patient(actor)
