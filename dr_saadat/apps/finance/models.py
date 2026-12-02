@@ -7,6 +7,14 @@ from django.conf import settings
 from django.db import models
 from django.db.models import F, Q
 
+from dr_saadat.apps.finance.extra_models import (
+    CashboxMovement,
+    ClinicExpense,
+    ClinicExpenseReversal,
+    PatientPaymentTender,
+    PaymentChannel,
+)  # noqa: F401
+
 
 class PatientAccount(models.Model):
     """Fast patient-balance projection; ledger entries remain authoritative."""
