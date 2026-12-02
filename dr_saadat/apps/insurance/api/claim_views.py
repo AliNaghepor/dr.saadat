@@ -61,9 +61,7 @@ class InsuranceClaimBatchListCreateView(APIView):
         allowed = {"insurer_id", "status", "page", "page_size"}
         unknown = set(request.query_params) - allowed
         if unknown:
-            raise ValidationError(
-                {"query": f"Unsupported filters: {', '.join(sorted(unknown))}."}
-            )
+            raise ValidationError({"query": f"Unsupported filters: {', '.join(sorted(unknown))}."})
         queryset = InsuranceClaimBatch.objects.select_related("insurer").prefetch_related(
             "lines__referral", "lines__reviews"
         )
@@ -176,9 +174,11 @@ class InsuranceClaimBatchReviewView(APIView):
             raise Conflict(str(exc)) from exc
         if batch is None:
             raise Http404
-        batch = InsuranceClaimBatch.objects.select_related("insurer").prefetch_related(
-            "lines__referral", "lines__reviews"
-        ).get(pk=batch.pk)
+        batch = (
+            InsuranceClaimBatch.objects.select_related("insurer")
+            .prefetch_related("lines__referral", "lines__reviews")
+            .get(pk=batch.pk)
+        )
         after = InsuranceClaimBatchReadSerializer(batch).data
         record_event(
             actor=request.user,
@@ -216,11 +216,9 @@ class InsuranceReceiptListCreateView(APIView):
             raise ValidationError(
                 {"query": f"Unsupported filters: {', '.join(sorted(unknown))}."}
             )
-        queryset = (
-            InsuranceReceipt.objects.select_related("insurer", "recorded_by").prefetch_related(
-                "allocations__claim_line__batch"
-            )
-        )
+        queryset = InsuranceReceipt.objects.select_related(
+            "insurer", "recorded_by"
+        ).prefetch_related("allocations__claim_line__batch")
         insurer_id = request.query_params.get("insurer_id")
         if insurer_id:
             try:
@@ -246,9 +244,7 @@ class InsuranceReceiptListCreateView(APIView):
         serializer = InsuranceReceiptCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:
-            receipt = record_insurance_receipt(
-                values=serializer.validated_data, actor=request.user
-            )
+            receipt = record_insurance_receipt(values=serializer.validated_data, actor=request.user)
         except ClaimReferenceUnavailable as exc:
             raise ValidationError(str(exc)) from exc
         except ClaimInputInvalid as exc:
