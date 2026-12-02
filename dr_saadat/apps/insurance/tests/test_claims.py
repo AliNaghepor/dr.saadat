@@ -157,6 +157,17 @@ def test_claim_batch_snapshots_insurer_share_and_excludes_mode_d_waiver() -> Non
     assert InsuranceClaimBatch.objects.count() == 1
     assert InsuranceClaim.objects.count() == 1
 
+    second_item = _completed_item(
+        actor, patient, insurer, suffix="MODED-SECOND"
+    )
+    second_batch = client.post(
+        "/api/v1/insurance/claims/batches/",
+        _batch_payload(insurer, [second_item.pk]),
+        format="json",
+    )
+    assert second_batch.status_code == 201, second_batch.data
+    assert second_batch.data["batch_number"] == "CLM-000002"
+
 
 @pytest.mark.django_db
 def test_claim_batch_is_atomic_and_rejects_uncompleted_or_cross_insurer_items() -> None:
@@ -232,6 +243,17 @@ def test_claim_review_accumulates_partial_decisions_and_rejects_over_allocation(
     )
     claim_id = batch_response.data["claims"][0]["id"]
     review_url = f"/api/v1/insurance/claims/{claim_id}/reviews/"
+    _, reader_only = _client("patients.read", "insurance.claims.read")
+    denied_review = reader_only.post(
+        review_url,
+        {
+            "accepted_amount_rial": "1.00",
+            "rejected_amount_rial": "0.00",
+            "reason": "No review permission.",
+        },
+        format="json",
+    )
+    assert denied_review.status_code == 403
 
     first = client.post(
         review_url,
@@ -300,9 +322,7 @@ def test_claim_creation_and_review_require_independent_permissions() -> None:
     )
     assert denied_create.status_code == 403
 
-    creator, create_only = _client(
-        "patients.read", "insurance.claims.create"
-    )
+    creator, create_only = _client("patients.read", "insurance.claims.create")
     denied_without_read = create_only.post(
         "/api/v1/insurance/claims/batches/",
         _batch_payload(insurer, [item.pk]),
@@ -311,3 +331,41 @@ def test_claim_creation_and_review_require_independent_permissions() -> None:
     assert denied_without_read.status_code == 403
     assert InsuranceClaimBatch.objects.count() == 0
     assert actor.pk != creator.pk
+
+
+
+@pytest.mark.django_db
+def test_claim_snapshot_is_immutable_and_referral_must_cover_treatment_date() -> None:
+    actor, client = _client(*CLAIM_PERMISSIONS)
+    insurer = _insurer(actor, "SNAPSHOT")
+    patient = _patient(actor, "SNAPSHOT")
+    item = _completed_item(actor, patient, insurer, suffix="SNAPSHOT")
+    created = client.post(
+        "/api/v1/insurance/claims/batches/",
+        _batch_payload(insurer, [item.pk]),
+        format="json",
+    )
+    assert created.status_code == 201, created.data
+    claim_id = created.data["claims"][0]["id"]
+
+    item.treatment_name_snapshot = "Changed after submission"
+    item.treatment_price_snapshot = Decimal("1200.00")
+    item.save(update_fields=("treatment_name_snapshot", "treatment_price_snapshot"))
+    claim = InsuranceClaim.objects.get(pk=claim_id)
+    assert claim.treatment_name_snapshot == "Synthetic dental service"
+    assert claim.treatment_price_snapshot == Decimal("1000.00")
+    assert claim.claimed_amount_rial == Decimal("800.00")
+
+    expired_item = _completed_item(
+        actor, patient, insurer, suffix="SNAPSHOT-EXPIRED"
+    )
+    expired_item.insurance_referral.expires_at = expired_item.session.session_date - timedelta(days=1)
+    expired_item.insurance_referral.save(update_fields=("expires_at",))
+    rejected = client.post(
+        "/api/v1/insurance/claims/batches/",
+        _batch_payload(insurer, [expired_item.pk]),
+        format="json",
+    )
+    assert rejected.status_code == 400
+    assert InsuranceClaimBatch.objects.count() == 1
+    assert InsuranceClaim.objects.count() == 1
