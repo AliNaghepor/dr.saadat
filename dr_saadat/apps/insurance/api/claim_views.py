@@ -16,7 +16,6 @@ from rest_framework.views import APIView
 from dr_saadat.apps.audit.application.record import record_event
 from dr_saadat.apps.core.api.exceptions import Conflict
 from dr_saadat.apps.core.api.pagination import BoundedPageNumberPagination
-from dr_saadat.apps.insurance.api.permissions import HasInsurancePermissions
 from dr_saadat.apps.insurance.api.claim_serializers import (
     InsuranceClaimBatchCreateSerializer,
     InsuranceClaimBatchReadSerializer,
@@ -24,6 +23,7 @@ from dr_saadat.apps.insurance.api.claim_serializers import (
     InsuranceReceiptCreateSerializer,
     InsuranceReceiptReadSerializer,
 )
+from dr_saadat.apps.insurance.api.permissions import HasInsurancePermissions
 from dr_saadat.apps.insurance.application.claims import (
     ClaimDuplicate,
     ClaimInputInvalid,
