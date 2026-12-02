@@ -1,6 +1,8 @@
 """Strict API serializers for insurer claim batches and reviews."""
 
-from typing import Any\n\nfrom rest_framework import serializers
+from typing import Any
+
+from rest_framework import serializers
 
 from dr_saadat.apps.core.api.serializers import StrictSerializer
 from dr_saadat.apps.insurance.models import (
