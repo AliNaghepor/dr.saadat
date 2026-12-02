@@ -247,6 +247,7 @@ def test_balance_projection_can_be_rebuilt_from_immutable_entries() -> None:
         patient_id=patient.pk,
         entry_type=PatientLedgerEntry.EntryType.DISCOUNT,
         amount_rial=1_500,
+        reason="Approved test discount",
         actor=actor,
     )
     account = PatientAccount.objects.get(patient=patient)
