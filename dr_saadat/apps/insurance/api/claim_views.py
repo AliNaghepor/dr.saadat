@@ -13,7 +13,6 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from dr_saadat.apps.audit.application.record import record_event
 from dr_saadat.apps.core.api.exceptions import Conflict
 from dr_saadat.apps.core.api.pagination import BoundedPageNumberPagination
 from dr_saadat.apps.insurance.api.claim_serializers import (
@@ -56,8 +55,9 @@ class InsuranceClaimBatchListCreateView(APIView):
         unknown = set(request.query_params) - allowed
         if unknown:
             raise ValidationError({"query": f"Unsupported filters: {', '.join(sorted(unknown))}."})
-        queryset = InsuranceClaimBatch.objects.select_related("insurer", "created_by").prefetch_related(
-            "claims__reviews"
+        queryset = (
+            InsuranceClaimBatch.objects.select_related("insurer", "created_by")
+            .prefetch_related("claims__reviews")
         )
         insurer_id = request.query_params.get("insurer_id")
         if insurer_id:
@@ -68,7 +68,9 @@ class InsuranceClaimBatchListCreateView(APIView):
             queryset = queryset.filter(insurer_id=insurer_id)
         paginator = BoundedPageNumberPagination()
         page = paginator.paginate_queryset(queryset, request, view=self)
-        return paginator.get_paginated_response(InsuranceClaimBatchReadSerializer(page, many=True).data)
+        return paginator.get_paginated_response(
+            InsuranceClaimBatchReadSerializer(page, many=True).data
+        )
 
     @extend_schema(
         operation_id="insurance_claim_batches_create",
