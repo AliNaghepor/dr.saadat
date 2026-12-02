@@ -1,5 +1,10 @@
 from django.urls import path
 
+from dr_saadat.apps.insurance.api.claim_views import (
+    InsuranceClaimBatchDetailView,
+    InsuranceClaimBatchListCreateView,
+    InsuranceClaimReviewListCreateView,
+)
 from dr_saadat.apps.insurance.api.mapping_views import (
     TariffInsuranceMappingDetailView,
     TariffInsuranceMappingListCreateView,
