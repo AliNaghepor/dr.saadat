@@ -95,6 +95,7 @@ class Migration(migrations.Migration):
                 ("patient_id", models.UUIDField(db_index=True)),
                 ("session_number", models.CharField(max_length=12)),
                 ("session_date", models.DateField()),
+                ("tooth_details_snapshot", models.JSONField(blank=True, default=list)),
                 ("referral_number_snapshot", models.CharField(max_length=64)),
                 (
                     "treatment_code_snapshot",
