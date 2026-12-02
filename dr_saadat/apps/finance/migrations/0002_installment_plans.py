@@ -18,6 +18,10 @@ BEGIN
 END;
 $$;
 
+CREATE TRIGGER finance_installment_plan_immutable
+BEFORE UPDATE OR DELETE ON finance_patientinstallmentplan
+FOR EACH ROW EXECUTE FUNCTION finance_reject_installment_mutation();
+
 CREATE TRIGGER finance_installment_revision_immutable
 BEFORE UPDATE OR DELETE ON finance_patientinstallmentplanrevision
 FOR EACH ROW EXECUTE FUNCTION finance_reject_installment_mutation();
@@ -110,6 +114,7 @@ LANGUAGE plpgsql
 AS $$
 DECLARE
     revision_row finance_patientinstallmentplanrevision%ROWTYPE;
+    schedule_revision_id uuid;
     obligation_amount bigint;
     installment_total bigint;
     installment_rows bigint;
@@ -117,9 +122,15 @@ DECLARE
     last_sequence smallint;
     invalid_sequence boolean;
 BEGIN
+    IF TG_TABLE_NAME = 'finance_patientinstallmentplanrevision' THEN
+        schedule_revision_id := NEW.id;
+    ELSE
+        schedule_revision_id := NEW.revision_id;
+    END IF;
+
     SELECT * INTO revision_row
       FROM finance_patientinstallmentplanrevision
-     WHERE id = NEW.id;
+     WHERE id = schedule_revision_id;
     IF NOT FOUND THEN
         RETURN NULL;
     END IF;
@@ -166,6 +177,11 @@ $$;
 
 CREATE CONSTRAINT TRIGGER finance_installment_schedule_validate
 AFTER INSERT ON finance_patientinstallmentplanrevision
+DEFERRABLE INITIALLY DEFERRED
+FOR EACH ROW EXECUTE FUNCTION finance_validate_installment_schedule();
+
+CREATE CONSTRAINT TRIGGER finance_installment_schedule_row_validate
+AFTER INSERT ON finance_patientinstallment
 DEFERRABLE INITIALLY DEFERRED
 FOR EACH ROW EXECUTE FUNCTION finance_validate_installment_schedule();
 
@@ -227,12 +243,14 @@ FOR EACH ROW EXECUTE FUNCTION finance_validate_installment_payment();
 
 REVERSE_INSTALLMENT_SQL = """
 DROP TRIGGER IF EXISTS finance_installment_payment_validate ON finance_patientinstallmentpayment;
+DROP TRIGGER IF EXISTS finance_installment_schedule_row_validate ON finance_patientinstallment;
+DROP TRIGGER IF EXISTS finance_installment_schedule_validate ON finance_patientinstallmentplanrevision;
 DROP TRIGGER IF EXISTS finance_installment_revision_validate ON finance_patientinstallmentplanrevision;
 DROP TRIGGER IF EXISTS finance_installment_plan_validate ON finance_patientinstallmentplan;
+DROP TRIGGER IF EXISTS finance_installment_plan_immutable ON finance_patientinstallmentplan;
 DROP TRIGGER IF EXISTS finance_installment_payment_immutable ON finance_patientinstallmentpayment;
 DROP TRIGGER IF EXISTS finance_installment_row_immutable ON finance_patientinstallment;
 DROP TRIGGER IF EXISTS finance_installment_revision_immutable ON finance_patientinstallmentplanrevision;
-DROP TRIGGER IF EXISTS finance_installment_schedule_validate ON finance_patientinstallmentplanrevision;
 DROP FUNCTION IF EXISTS finance_validate_installment_schedule();
 DROP FUNCTION IF EXISTS finance_validate_installment_payment();
 DROP FUNCTION IF EXISTS finance_validate_installment_revision();
