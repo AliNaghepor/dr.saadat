@@ -94,10 +94,13 @@ def test_concurrent_discounts_cannot_exceed_positive_patient_debt() -> None:
     assert sorted(results) == ["posted", "rejected"]
     account = PatientAccount.objects.get(patient=patient)
     assert account.balance_rial == 300
-    assert PatientLedgerEntry.objects.filter(
-        account=account,
-        entry_type=PatientLedgerEntry.EntryType.DISCOUNT,
-    ).count() == 1
+    assert (
+        PatientLedgerEntry.objects.filter(
+            account=account,
+            entry_type=PatientLedgerEntry.EntryType.DISCOUNT,
+        ).count()
+        == 1
+    )
 
 
 @pytest.mark.django_db(transaction=True)
