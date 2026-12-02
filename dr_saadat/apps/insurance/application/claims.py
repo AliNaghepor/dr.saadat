@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from decimal import Decimal
+from datetime import date\nfrom decimal import Decimal
 from typing import Any
 from uuid import UUID
 
@@ -61,7 +61,7 @@ def claim_snapshot(claim: InsuranceClaim) -> dict[str, Any]:
 def _fingerprint(
     *,
     insurer_id: UUID,
-    submitted_on: Any,
+    submitted_on: date,
     treatment_item_ids: list[UUID],
     notes: str,
 ) -> str:
@@ -101,7 +101,7 @@ def _validate_treatment(
 def create_claim_batch(
     *,
     insurer_id: UUID,
-    submitted_on: Any,
+    submitted_on: date,
     treatment_item_ids: list[UUID],
     idempotency_key: UUID,
     notes: str,
@@ -143,7 +143,7 @@ def create_claim_batch(
     for item in snapshots.values():
         _validate_treatment(item, insurer_id=insurer.pk)
 
-    referral_ids = {item.referral_id for item in snapshots.values()}
+    referral_ids = {\n        item.referral_id for item in snapshots.values() if item.referral_id is not None\n    }
     referrals = {
         referral.pk: referral
         for referral in InsuranceReferral.objects.select_for_update()
