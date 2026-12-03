@@ -42,6 +42,12 @@ BEGIN
              WHERE actor.id = NEW.created_by_id
                AND actor.is_active IS TRUE
                AND actor.is_superuser IS TRUE
+               AND NOT EXISTS (
+                   SELECT 1
+                     FROM identity_identityprofile AS profile
+                    WHERE profile.user_id = actor.id
+                      AND profile.is_locked IS TRUE
+               )
         )
     ) THEN
         RAISE EXCEPTION 'Expense reversal requires an active manager with finance.expense.reverse permission'
