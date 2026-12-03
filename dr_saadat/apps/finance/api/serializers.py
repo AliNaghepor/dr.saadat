@@ -379,6 +379,8 @@ class PaymentBreakdownPatientReceiptsSerializer(serializers.Serializer):
     cash_amount_rial = serializers.IntegerField()
     card_amount_rial = serializers.IntegerField()
     bank_transfer_amount_rial = serializers.IntegerField()
+    unclassified_count = serializers.IntegerField()
+    unclassified_amount_rial = serializers.IntegerField()
     total_amount_rial = serializers.IntegerField()
 
 

@@ -6,6 +6,7 @@ import pytest
 from django.contrib.auth import get_user_model
 from django.db.models import Sum
 
+from dr_saadat.apps.finance.application.reports import get_payment_breakdown_report
 from dr_saadat.apps.finance.application.ledger import (
     allocate_patient_credit,
     issue_patient_zero_receipt,
@@ -122,3 +123,10 @@ def test_ledger_is_authoritative_and_projection_rebuild_excludes_allocations_and
     account.refresh_from_db()
     assert rebuilt == ledger_total
     assert account.balance_rial == ledger_total == -100
+
+    report = get_payment_breakdown_report(actor=actor)
+    assert report["patient_receipts"]["unclassified_count"] == 1
+    assert report["patient_receipts"]["unclassified_amount_rial"] == 1_000
+    assert report["patient_receipts"]["total_amount_rial"] == 1_000
+    assert report["discounts"]["ledger_amount_rial"] == 200
+    assert report["discounts"]["total_amount_rial"] == 200

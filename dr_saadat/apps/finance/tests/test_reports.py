@@ -156,6 +156,13 @@ def test_payment_breakdown_report_separates_tenders_discounts_and_insurer_receip
         actor=actor,
         source_key="fin16:report:discount",
     )
+    post_patient_entry(
+        patient_id=patient.pk,
+        entry_type=PatientLedgerEntry.EntryType.RECEIPT,
+        amount_rial=25,
+        actor=actor,
+        source_key="fin16:report:unclassified-receipt",
+    )
     record_patient_payment(
         patient_id=patient.pk,
         cash_amount_rial=200,
@@ -249,11 +256,13 @@ def test_payment_breakdown_report_separates_tenders_discounts_and_insurer_receip
         "date_from": today,
         "date_to": today,
         "patient_receipts": {
-            "count": 1,
+            "count": 2,
             "cash_amount_rial": 200,
             "card_amount_rial": 300,
             "bank_transfer_amount_rial": 400,
-            "total_amount_rial": 900,
+            "unclassified_count": 1,
+            "unclassified_amount_rial": 25,
+            "total_amount_rial": 925,
         },
         "discounts": {
             "treatment_item_count": 1,
@@ -304,6 +313,7 @@ def test_payment_breakdown_report_api_documents_filters_and_rejects_invalid_quer
     assert response.status_code == 200, response.data
     assert response.data["date_from"] == today.isoformat()
     assert response.data["patient_receipts"]["total_amount_rial"] == 0
+    assert response.data["patient_receipts"]["unclassified_amount_rial"] == 0
     assert response.data["discounts"]["total_amount_rial"] == 0
     assert response.data["insurance_only_waivers"]["amount_rial"] == 0
     assert response.data["insurance_receipts"]["amount_rial"] == 0

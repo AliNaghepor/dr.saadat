@@ -12,6 +12,7 @@ from django.db import close_old_connections
 from dr_saadat.apps.finance.application.cashbox import (
     CashboxInputInvalid,
     record_clinic_expense,
+    record_patient_payment,
     reverse_clinic_expense,
 )
 from dr_saadat.apps.finance.application.ledger import (
@@ -112,6 +113,71 @@ def test_concurrent_discounts_cannot_exceed_positive_patient_debt() -> None:
         ).count()
         == 1
     )
+
+
+@pytest.mark.django_db(transaction=True)
+def test_concurrent_discount_and_patient_payment_serialize_on_account_balance() -> None:
+    actor = _actor()
+    patient = _patient(actor)
+    post_patient_entry(
+        patient_id=patient.pk,
+        entry_type=PatientLedgerEntry.EntryType.OBLIGATION,
+        amount_rial=1_000,
+        actor=actor,
+        source_key="fin17:discount-payment-obligation",
+    )
+    barrier = Barrier(2)
+
+    def discount(user: Any) -> Any:
+        return post_patient_entry(
+            patient_id=patient.pk,
+            entry_type=PatientLedgerEntry.EntryType.DISCOUNT,
+            amount_rial=700,
+            reason="Concurrent patient discount",
+            actor=user,
+            source_key="fin17:discount-payment-discount",
+        )
+
+    def payment(user: Any) -> Any:
+        return record_patient_payment(
+            patient_id=patient.pk,
+            cash_amount_rial=500,
+            card_amount_rial=0,
+            actor=user,
+            source_key="fin17:discount-payment-receipt",
+        )
+
+    operations = (discount, payment)
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        results = list(
+            executor.map(
+                lambda operation: _parallel_call(barrier, actor.pk, operation),
+                operations,
+            )
+        )
+
+    assert results[1] == "posted"
+    assert results[0] in {"posted", "rejected"}
+    account = PatientAccount.objects.get(patient=patient)
+    discount_entry = PatientLedgerEntry.objects.filter(
+        source_key="fin17:discount-payment-discount"
+    ).first()
+    payment_entry = PatientLedgerEntry.objects.get(
+        source_key="fin17:discount-payment-receipt"
+    )
+    discount_amount = discount_entry.amount_rial if discount_entry is not None else 0
+    assert discount_amount in {0, 700}
+    assert payment_entry.amount_rial == 500
+    assert payment_entry.payment_tender.cash_amount_rial == 500
+    assert CashboxMovement.objects.filter(patient_payment=payment_entry.payment_tender).count() == 1
+
+    ledger_balance = sum(
+        PatientLedgerEntry.objects.filter(account=account).values_list(
+            "balance_delta_rial",
+            flat=True,
+        )
+    )
+    assert account.balance_rial == ledger_balance == 500 - discount_amount
 
 
 @pytest.mark.django_db(transaction=True)

@@ -57,6 +57,10 @@ def get_payment_breakdown_report(
     ledger_discounts = PatientLedgerEntry.objects.filter(
         entry_type=PatientLedgerEntry.EntryType.DISCOUNT
     )
+    unclassified_receipts = PatientLedgerEntry.objects.filter(
+        entry_type=PatientLedgerEntry.EntryType.RECEIPT,
+        payment_tender__isnull=True,
+    )
     treatment_discounts = TreatmentItem.objects.filter(
         status=TreatmentItem.Status.COMPLETED,
         discount_amount__gt=0,
@@ -71,6 +75,7 @@ def get_payment_breakdown_report(
     if start_date is not None:
         tenders = tenders.filter(created_at__date__gte=start_date)
         ledger_discounts = ledger_discounts.filter(created_at__date__gte=start_date)
+        unclassified_receipts = unclassified_receipts.filter(created_at__date__gte=start_date)
         treatment_discounts = treatment_discounts.filter(session__session_date__gte=start_date)
         insurance_only_waivers = insurance_only_waivers.filter(
             session__session_date__gte=start_date
@@ -79,6 +84,7 @@ def get_payment_breakdown_report(
     if end_date is not None:
         tenders = tenders.filter(created_at__date__lte=end_date)
         ledger_discounts = ledger_discounts.filter(created_at__date__lte=end_date)
+        unclassified_receipts = unclassified_receipts.filter(created_at__date__lte=end_date)
         treatment_discounts = treatment_discounts.filter(session__session_date__lte=end_date)
         insurance_only_waivers = insurance_only_waivers.filter(
             session__session_date__lte=end_date
@@ -92,6 +98,10 @@ def get_payment_breakdown_report(
         transfer=Sum("transfer_amount_rial"),
     )
     ledger_discount_totals = ledger_discounts.aggregate(
+        count=Count("pk"),
+        amount=Sum("amount_rial"),
+    )
+    unclassified_receipt_totals = unclassified_receipts.aggregate(
         count=Count("pk"),
         amount=Sum("amount_rial"),
     )
@@ -117,6 +127,8 @@ def get_payment_breakdown_report(
     cash_amount = tender_totals["cash"] or 0
     card_amount = tender_totals["card"] or 0
     transfer_amount = tender_totals["transfer"] or 0
+    unclassified_receipt_count = unclassified_receipt_totals["count"]
+    unclassified_receipt_amount = unclassified_receipt_totals["amount"] or 0
     receipt_amount = receipt_totals["amount"] or 0
     ledger_discount_amount = ledger_discount_totals["amount"] or 0
     treatment_discount_amount = _whole_rial(
@@ -132,11 +144,15 @@ def get_payment_breakdown_report(
         "date_from": start_date,
         "date_to": end_date,
         "patient_receipts": {
-            "count": tender_totals["count"],
+            "count": tender_totals["count"] + unclassified_receipt_count,
             "cash_amount_rial": cash_amount,
             "card_amount_rial": card_amount,
             "bank_transfer_amount_rial": transfer_amount,
-            "total_amount_rial": cash_amount + card_amount + transfer_amount,
+            "unclassified_count": unclassified_receipt_count,
+            "unclassified_amount_rial": unclassified_receipt_amount,
+            "total_amount_rial": (
+                cash_amount + card_amount + transfer_amount + unclassified_receipt_amount
+            ),
         },
         "discounts": {
             "treatment_item_count": treatment_discount_totals["count"],
