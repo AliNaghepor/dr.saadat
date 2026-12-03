@@ -61,6 +61,49 @@ CREATE TRIGGER workforce_advance_repayment_append_only BEFORE UPDATE OR DELETE O
 FOR EACH ROW EXECUTE FUNCTION workforce_prevent_payroll_mutation();
 """
 
+SHIFT_GUARD_SQL = """
+CREATE FUNCTION workforce_staff_shift_insert_guard() RETURNS trigger
+LANGUAGE plpgsql AS $
+BEGIN
+    PERFORM 1 FROM workforce_staffmember WHERE id = NEW.staff_id FOR UPDATE;
+    IF EXISTS (
+        SELECT 1
+          FROM workforce_staffshift existing
+         WHERE existing.staff_id = NEW.staff_id
+           AND existing.status IN ('pending', 'approved')
+           AND NOT EXISTS (
+               SELECT 1 FROM workforce_staffshiftvoidevent voided
+                WHERE voided.shift_id = existing.id
+           )
+           AND tsrange(
+               existing.work_date + existing.start_time,
+               existing.work_date + existing.end_time
+                   + CASE WHEN existing.end_time <= existing.start_time
+                          THEN interval '1 day' ELSE interval '0 day' END,
+               '[)'
+           ) && tsrange(
+               NEW.work_date + NEW.start_time,
+               NEW.work_date + NEW.end_time
+                   + CASE WHEN NEW.end_time <= NEW.start_time
+                          THEN interval '1 day' ELSE interval '0 day' END,
+               '[)'
+           )
+    ) THEN
+        RAISE EXCEPTION 'STAFF_SHIFT_OVERLAPS_EXISTING_SHIFT' USING ERRCODE = '23P01';
+    END IF;
+    RETURN NEW;
+END;
+$;
+CREATE TRIGGER workforce_staff_shift_insert_guard
+BEFORE INSERT ON workforce_staffshift
+FOR EACH ROW EXECUTE FUNCTION workforce_staff_shift_insert_guard();
+"""
+
+REVERSE_SHIFT_GUARD_SQL = """
+DROP TRIGGER IF EXISTS workforce_staff_shift_insert_guard ON workforce_staffshift;
+DROP FUNCTION IF EXISTS workforce_staff_shift_insert_guard();
+"""
+
 REVERSE_APPEND_ONLY_SQL = """
 DROP TRIGGER IF EXISTS workforce_advance_repayment_append_only ON workforce_staffadvancerepayment;
 DROP TRIGGER IF EXISTS workforce_advance_append_only ON workforce_staffadvance;
@@ -232,4 +275,5 @@ class Migration(migrations.Migration):
         migrations.AddConstraint(model_name="staffadvancerepayment", constraint=models.CheckConstraint(condition=Q(period_key__regex=r"^\d{4}-(0[1-9]|1[0-2])$"), name="workforce_advance_repayment_period_valid")),
         migrations.RunPython(add_permissions, remove_permissions),
         migrations.RunSQL(APPEND_ONLY_SQL, REVERSE_APPEND_ONLY_SQL),
+        migrations.RunSQL(SHIFT_GUARD_SQL, REVERSE_SHIFT_GUARD_SQL),
     ]
