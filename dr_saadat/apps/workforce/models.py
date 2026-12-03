@@ -37,9 +37,9 @@ class Doctor(models.Model):
         ]
         indexes = [models.Index(fields=("is_active", "last_name"), name="workforce_doc_active_idx")]
 
+
     def __str__(self) -> str:
         return f"Dr. {self.first_name} {self.last_name}".strip()
-
 
 class StaffMember(models.Model):
     """Operational staff identity, intentionally separate from authentication roles."""
@@ -91,9 +91,9 @@ class StaffMember(models.Model):
             )
         ]
 
+
     def __str__(self) -> str:
         return self.full_name
-
 
 class StaffCompensationTerm(models.Model):
     """Effective-dated compensation agreement; revisions are new records."""
@@ -156,9 +156,9 @@ class StaffCompensationTerm(models.Model):
             ),
         ]
 
+
     def __str__(self) -> str:
         return f"{self.staff.full_name}: {self.compensation_model} from {self.effective_from}"
-
 
 class StaffShift(models.Model):
     """Immutable attendance record; corrections are explicit void events."""
@@ -188,9 +188,6 @@ class StaffShift(models.Model):
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="created_staff_shifts")
     created_at = models.DateTimeField(auto_now_add=True)
 
-    def __str__(self) -> str:
-        return f"{self.staff_name_snapshot} - {self.work_date}"
-
     class Meta:
         ordering = ("-work_date", "-created_at")
         indexes = [models.Index(fields=("staff", "-work_date"), name="workforce_shift_staff_date_idx")]
@@ -205,14 +202,14 @@ class StaffShift(models.Model):
 
 
 
+
+    def __str__(self) -> str:
+        return f"{self.staff_name_snapshot} - {self.work_date}"
 class ShiftDoctorAssignment(models.Model):
     shift = models.ForeignKey(StaffShift, on_delete=models.PROTECT, related_name="doctor_assignments")
     doctor = models.ForeignKey(Doctor, on_delete=models.PROTECT, related_name="assigned_doctor_shifts")
     assignment_order = models.PositiveSmallIntegerField()
     doctor_name_snapshot = models.CharField(max_length=160)
-
-    def __str__(self) -> str:
-        return f"{self.doctor_name_snapshot} - {self.shift_id}"
 
     class Meta:
         ordering = ("assignment_order",)
@@ -224,6 +221,9 @@ class ShiftDoctorAssignment(models.Model):
 
 
 
+
+    def __str__(self) -> str:
+        return f"{self.doctor_name_snapshot} - {self.shift_id}"
 class StaffShiftVoidEvent(models.Model):
     shift = models.OneToOneField(StaffShift, on_delete=models.PROTECT, related_name="void_event")
     reason = models.CharField(max_length=1000)
@@ -250,9 +250,6 @@ class PayrollAdjustment(models.Model):
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="created_payroll_adjustments")
     created_at = models.DateTimeField(auto_now_add=True)
 
-    def __str__(self) -> str:
-        return f"{self.staff.full_name} - {self.period_key} - {self.direction}"
-
     class Meta:
         ordering = ("created_at",)
         indexes = [models.Index(fields=("staff", "period_key"), name="workforce_adj_staff_period_idx")]
@@ -263,6 +260,9 @@ class PayrollAdjustment(models.Model):
 
 
 
+
+    def __str__(self) -> str:
+        return f"{self.staff.full_name} - {self.period_key} - {self.direction}"
 class PayrollPeriod(models.Model):
     class Status(models.TextChoices):
         DRAFT = "draft", "Draft"
@@ -279,9 +279,6 @@ class PayrollPeriod(models.Model):
     issued_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="issued_payroll_periods")
     issued_at = models.DateTimeField(null=True, blank=True)
 
-    def __str__(self) -> str:
-        return self.period_key
-
     class Meta:
         ordering = ("-start_date",)
         constraints = [
@@ -296,6 +293,9 @@ class PayrollPeriod(models.Model):
         ]
 
 
+
+    def __str__(self) -> str:
+        return self.period_key
 class PayrollStatement(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     period = models.ForeignKey(PayrollPeriod, on_delete=models.PROTECT, related_name="statements")
@@ -312,9 +312,6 @@ class PayrollStatement(models.Model):
     issued_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="issued_payroll_statements")
     issued_at = models.DateTimeField(auto_now_add=True)
 
-    def __str__(self) -> str:
-        return f"{self.staff_name_snapshot} - {self.period.period_key}"
-
     class Meta:
         ordering = ("staff_name_snapshot",)
         indexes = [models.Index(fields=("period", "staff"), name="workforce_stmt_period_idx")]
@@ -326,6 +323,9 @@ class PayrollStatement(models.Model):
 
 
 
+
+    def __str__(self) -> str:
+        return f"{self.staff_name_snapshot} - {self.period.period_key}"
 class PayrollPayment(models.Model):
     class Method(models.TextChoices):
         CASH = "cash", "Cash"
@@ -342,9 +342,6 @@ class PayrollPayment(models.Model):
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="recorded_payroll_payments")
     created_at = models.DateTimeField(auto_now_add=True)
 
-    def __str__(self) -> str:
-        return f"{self.statement_id} - {self.amount_rial}"
-
     class Meta:
         ordering = ("payment_date", "created_at")
         indexes = [models.Index(fields=("statement", "payment_date"), name="workforce_payment_stmt_idx")]
@@ -352,6 +349,9 @@ class PayrollPayment(models.Model):
 
 
 
+
+    def __str__(self) -> str:
+        return f"{self.statement_id} - {self.amount_rial}"
 class StaffAdvance(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     staff = models.ForeignKey(StaffMember, on_delete=models.PROTECT, related_name="advances")
@@ -361,15 +361,15 @@ class StaffAdvance(models.Model):
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="issued_staff_advances")
     created_at = models.DateTimeField(auto_now_add=True)
 
-    def __str__(self) -> str:
-        return f"{self.staff.full_name} - {self.amount_rial}"
-
     class Meta:
         ordering = ("-issued_date",)
         constraints = [models.CheckConstraint(condition=Q(amount_rial__gt=0), name="workforce_advance_amount_positive")]
 
 
 
+
+    def __str__(self) -> str:
+        return f"{self.staff.full_name} - {self.amount_rial}"
 class StaffAdvanceRepayment(models.Model):
     advance = models.ForeignKey(StaffAdvance, on_delete=models.PROTECT, related_name="repayments")
     amount_rial = models.PositiveBigIntegerField()
@@ -379,9 +379,6 @@ class StaffAdvanceRepayment(models.Model):
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="recorded_advance_repayments")
     created_at = models.DateTimeField(auto_now_add=True)
 
-    def __str__(self) -> str:
-        return f"{self.advance_id} - {self.amount_rial}"
-
     class Meta:
         indexes = [models.Index(fields=("advance", "repayment_date"), name="workforce_adv_repay_date_idx")]
         constraints = [
@@ -389,3 +386,7 @@ class StaffAdvanceRepayment(models.Model):
             models.CheckConstraint(condition=Q(period_key__regex=r"^\d{4}-(0[1-9]|1[0-2])$"), name="workforce_advance_repayment_period_valid"),
         ]
 
+
+
+    def __str__(self) -> str:
+        return f"{self.advance_id} - {self.amount_rial}"
