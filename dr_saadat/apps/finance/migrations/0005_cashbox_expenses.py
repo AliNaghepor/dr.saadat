@@ -94,6 +94,10 @@ BEGIN
        AND char_length(btrim(NEW.payment_reference)) NOT BETWEEN 1 AND 120 THEN
         RAISE EXCEPTION 'Clinic expense payment reference is invalid';
     END IF;
+    IF NEW.payment_method = 'transfer'
+       AND char_length(btrim(NEW.payment_reference)) NOT BETWEEN 1 AND 120 THEN
+        RAISE EXCEPTION 'Bank transfer expense requires a payment reference';
+    END IF;
     IF NEW.payment_method IN ('card', 'transfer') THEN
         SELECT channel.channel_type, channel.is_active
           INTO selected_channel_type, channel_active
