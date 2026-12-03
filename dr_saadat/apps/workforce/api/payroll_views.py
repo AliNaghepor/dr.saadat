@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import date
+from typing import Any
 from uuid import UUID
 
 from django.db import transaction
@@ -38,7 +39,7 @@ from dr_saadat.apps.workforce.models import (
 
 
 class StrictInputSerializer(serializers.Serializer):
-    def to_internal_value(self, data):
+    def to_internal_value(self, data: Any) -> dict[str, Any]:
         if isinstance(data, dict):
             unknown = set(data) - set(self.fields)
             if unknown:
@@ -105,7 +106,7 @@ class HasWorkforcePermission(BasePermission):
         return bool(request.user and request.user.is_authenticated and request.user.has_perm(view.permission_code))
 
 
-def _audit(request: Request, *, action: str, object_type: str, object_id: str, after: dict):
+def _audit(request: Request, *, action: str, object_type: str, object_id: str, after: dict[str, Any]) -> None:
     record_event(
         actor=request.user, action=action, module="workforce", object_type=object_type,
         object_id=object_id, after_data=after, request=request._request,
@@ -131,7 +132,7 @@ class StaffShiftListCreateView(APIView):
     permission_classes = [IsAuthenticated]
     serializer_class = ShiftInputSerializer
 
-    def get_permissions(self):
+    def get_permissions(self) -> list[BasePermission]:
         self.permission_code = "staff.shift.view"
         return [IsAuthenticated(), HasWorkforcePermission()]
 
