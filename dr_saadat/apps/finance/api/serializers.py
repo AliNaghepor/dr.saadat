@@ -1,7 +1,8 @@
 """Strict API serializers for clinic payments, cashbox and operating expenses."""
 
-from django.core.exceptions import ObjectDoesNotExist
 from typing import cast
+
+from django.core.exceptions import ObjectDoesNotExist
 from rest_framework import serializers
 
 from dr_saadat.apps.core.api.serializers import StrictSerializer
