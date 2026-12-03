@@ -9,17 +9,20 @@ from django.contrib.auth import get_user_model
 from django.test import Client, override_settings
 from dr_saadat.apps.core.api.logging import SafeJSONFormatter
 from dr_saadat.apps.identity.models import IdentityProfile
+from dr_saadat.config.settings import _boolean
 from rest_framework.test import APIClient
 
 User = get_user_model()
 
 
 def test_session_and_csrf_cookie_policy_is_secure_and_http_only() -> None:
+    expected_secure = not _boolean("DJANGO_DEBUG", False)
+
     assert settings.SESSION_COOKIE_HTTPONLY is True
-    assert settings.SESSION_COOKIE_SECURE is (not settings.DEBUG)
+    assert settings.SESSION_COOKIE_SECURE is expected_secure
     assert settings.SESSION_COOKIE_SAMESITE == "Lax"
     assert settings.CSRF_COOKIE_HTTPONLY is True
-    assert settings.CSRF_COOKIE_SECURE is (not settings.DEBUG)
+    assert settings.CSRF_COOKIE_SECURE is expected_secure
     assert settings.CSRF_COOKIE_SAMESITE == "Lax"
 
 
@@ -33,7 +36,7 @@ def test_csrf_endpoint_sets_protected_cookie_and_returns_masked_token() -> None:
     assert response.data["csrf_token"]
     cookie = response.cookies["csrftoken"]
     assert cookie["httponly"] is True
-    assert cookie["secure"] is (not settings.DEBUG)
+    assert bool(cookie["secure"]) is (not _boolean("DJANGO_DEBUG", False))
     assert cookie["samesite"] == "Lax"
 
 
