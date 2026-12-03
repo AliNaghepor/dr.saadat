@@ -30,6 +30,12 @@ const DJANGO_PERMISSION_MAP: Record<string, Permission[]> = {
     'view_patient_search',
     'view_patient_list',
   ],
+  // Appointment list access is read-only. Write permissions remain unmapped
+  // until each workflow is connected to its dedicated Django endpoint.
+  'appointments.read': [
+    'access_appointments_page',
+    'view_appointments',
+  ],
 };
 
 const FRONTEND_ROLES = new Set<UserRole>([
