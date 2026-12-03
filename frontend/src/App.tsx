@@ -5,6 +5,7 @@ import { DashboardPage } from "./pages/DashboardPage";
 import { PatientsPage } from "./pages/PatientsPage";
 import { AppointmentsPage } from "./pages/AppointmentsPage";
 import { ModulePage } from "./pages/ModulePage";
+import { ThemeSettingsPage } from "./pages/ThemeSettingsPage";
 import { api } from "./lib/api-client";
 import { demoUser } from "./data/mock-data";
 import type { AuthenticatedUser } from "./types/api";
@@ -20,6 +21,9 @@ export default function App() {
  const [booting,setBooting]=useState(!mockMode);
  const [authError,setAuthError]=useState("");
  useEffect(()=>{
+  const savedTheme=window.localStorage.getItem("saadat_ui_theme");
+  const supportedThemes=["royal-navy","arctic-silver","dark"];
+  document.documentElement.dataset.theme=supportedThemes.includes(savedTheme??"")?savedTheme!:"royal-navy";
   const onHashChange=()=>setActiveModule(readModule());
   window.addEventListener("hashchange",onHashChange);
   if(!mockMode)api.me().then(setUser).catch(()=>setUser(null)).finally(()=>setBooting(false));
@@ -41,6 +45,7 @@ export default function App() {
   case "dashboard":page=<DashboardPage onNavigate={navigate}/>;break;
   case "patients":page=has("patients.read")?<PatientsPage canCreate={has("patients.create")}/>:<div className="panel module-content"><div className="empty-state">مجوز مشاهده پرونده بیماران برای حساب شما فعال نیست.</div></div>;break;
   case "appointments":page=has("appointments.read")?<AppointmentsPage canCreate={has("appointments.create")&&has("patients.read")&&has("doctors.read")} canReadPatients={has("patients.read")} canReadDoctors={has("doctors.read")}/>:<div className="panel module-content"><div className="empty-state">مجوز مشاهده نوبت‌ها برای حساب شما فعال نیست.</div></div>;break;
+  case "settings":page=<ThemeSettingsPage/>;break;
   default:page=<ModulePage module={activeModule}/>;
  }
  return <AppShell activeModule={activeModule} onNavigate={navigate} user={user} onLogout={handleLogout} mockMode={mockMode}>{page}</AppShell>;
