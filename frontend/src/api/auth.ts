@@ -29,7 +29,6 @@ const DJANGO_PERMISSION_MAP: Record<string, Permission[]> = {
     'view_patient_page_header',
     'view_patient_search',
     'view_patient_list',
-    'open_patient_record',
   ],
 };
 
