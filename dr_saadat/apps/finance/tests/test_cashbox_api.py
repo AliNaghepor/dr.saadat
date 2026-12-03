@@ -125,7 +125,9 @@ def test_payment_channel_api_is_permissioned_audited_and_deactivation_is_non_des
         object_id=channel_id,
     )
     assert created_event.request_id == "550e8400-e29b-41d4-a716-446655440000"
-    assert set(created_event.after_data) == {"channel_type", "is_active"}
+    created_after_data = created_event.after_data
+    assert created_after_data is not None
+    assert set(created_after_data) == {"channel_type", "is_active"}
     assert AuditEvent.objects.filter(
         module="finance",
         action="payment_channel.deactivated",
@@ -344,7 +346,9 @@ def test_expense_api_reversal_requires_manager_permission_and_is_audited() -> No
         action="clinic_expense.reversed",
         object_id=reversed_response.data["id"],
     )
-    assert "reason" not in reversal_event.after_data
+    reversal_after_data = reversal_event.after_data
+    assert reversal_after_data is not None
+    assert "reason" not in reversal_after_data
 
 
 @pytest.mark.django_db
@@ -397,7 +401,9 @@ def test_cashbox_adjustment_api_requires_permission_and_reasoned_opening_inflow(
         action="cashbox.adjusted",
         object_id=created.data["id"],
     )
-    assert "reason" not in adjustment_event.after_data
+    adjustment_after_data = adjustment_event.after_data
+    assert adjustment_after_data is not None
+    assert "reason" not in adjustment_after_data
     assert client.get("/api/v1/finance/cashbox/").data["balance_rial"] == 100_000
 
 
