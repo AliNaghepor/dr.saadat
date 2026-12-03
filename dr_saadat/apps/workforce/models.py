@@ -299,6 +299,7 @@ class PayrollStatement(models.Model):
 
     class Meta:
         ordering = ("staff_name_snapshot",)
+        indexes = [models.Index(fields=("period", "staff"), name="workforce_stmt_period_staff_idx")]
         constraints = [
             models.UniqueConstraint(fields=("period", "staff", "revision"), name="workforce_statement_revision_uniq"),
             models.CheckConstraint(condition=Q(revision__gt=0), name="workforce_statement_revision_positive"),
@@ -325,6 +326,7 @@ class PayrollPayment(models.Model):
 
     class Meta:
         ordering = ("payment_date", "created_at")
+        indexes = [models.Index(fields=("statement", "payment_date"), name="workforce_payment_stmt_date_idx")]
         constraints = [models.CheckConstraint(condition=Q(amount_rial__gt=0), name="workforce_payroll_payment_positive")]
 
 
@@ -353,6 +355,7 @@ class StaffAdvanceRepayment(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
+        indexes = [models.Index(fields=("advance", "repayment_date"), name="workforce_advance_repay_date_idx")]
         constraints = [
             models.CheckConstraint(condition=Q(amount_rial__gt=0), name="workforce_advance_repayment_positive"),
             models.CheckConstraint(condition=Q(period_key__regex=r"^\d{4}-(0[1-9]|1[0-2])$"), name="workforce_advance_repayment_period_valid"),
