@@ -136,7 +136,7 @@ export const ApiFinanceOperationsPage: React.FC<Props> = ({ initialSection = 'ca
         setNextOffset(page.next_offset);
         nextOffsetRef.current = page.next_offset ?? 0;
       } else if (section === 'expenses' && canViewExpenses) {
-        const page: ApiClinicExpensePage = await financeOperationsApi.listExpenses({ date_from: dateFrom || undefined, date_to: dateTo || undefined, limit: 50, offset: append ? (nextOffset ?? 0) : 0 });
+        const page: ApiClinicExpensePage = await financeOperationsApi.listExpenses({ date_from: dateFrom || undefined, date_to: dateTo || undefined, limit: 50, offset: append ? nextOffsetRef.current : 0 });
         setExpenses(previous => append ? [...previous, ...page.results] : page.results);
         setCount(page.count);
         setNextOffset(page.next_offset);
