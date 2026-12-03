@@ -208,7 +208,6 @@ class Migration(migrations.Migration):
                 ("amount_rial", models.PositiveBigIntegerField()),
                 ("reason", models.CharField(max_length=500)),
                 ("issued_date", models.DateField()),
-                ("status", models.CharField(max_length=10, default="open", choices=[("open", "Open"), ("settled", "Settled")])),
                 ("created_at", models.DateTimeField(auto_now_add=True)),
                 ("created_by", models.ForeignKey(to=settings.AUTH_USER_MODEL, on_delete=django.db.models.deletion.PROTECT, related_name="issued_staff_advances")),
                 ("staff", models.ForeignKey(to="workforce.staffmember", on_delete=django.db.models.deletion.PROTECT, related_name="advances")),
