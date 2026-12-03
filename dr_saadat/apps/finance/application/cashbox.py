@@ -90,6 +90,9 @@ def _source_key(value: Any, *, label: str = "Source key") -> str:
 
 
 def _require_manager(actor: Any) -> None:
+    profile = IdentityProfile.objects.filter(user=actor).only("is_locked").first()
+    if not getattr(actor, "is_active", False) or (profile is not None and profile.is_locked):
+        raise PermissionDenied("An active, unlocked actor is required for expense reversals.")
     if getattr(actor, "is_superuser", False):
         return
     is_manager = IdentityProfile.objects.filter(
@@ -283,10 +286,13 @@ def record_patient_payment(
             "Payments without a transfer amount cannot contain bank metadata."
         )
 
-    if bank_account is not None and PatientPaymentTender.objects.filter(
-        bank_account=bank_account,
-        payment_reference=normalized_reference,
-    ).exists():
+    if (
+        bank_account is not None
+        and PatientPaymentTender.objects.filter(
+            bank_account=bank_account,
+            payment_reference=normalized_reference,
+        ).exists()
+    ):
         raise CashboxDuplicateSource("This bank transfer reference has already been recorded.")
 
     if PatientLedgerEntry.objects.filter(source_key=normalized_source).exists():
