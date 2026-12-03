@@ -22,7 +22,7 @@ from dr_saadat.apps.treatments.models import TreatmentItem, TreatmentSession
 
 
 REPORT_SOURCE_PERMISSIONS = (
-    "finance.reports.view",
+    "finance.reports",
     "finance.ledger.read",
     "finance.patient_payment.view",
     "finance.expense.view",
