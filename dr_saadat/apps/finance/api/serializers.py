@@ -385,8 +385,16 @@ class FinanceReportSummaryResponseSerializer(serializers.Serializer):
         decimal_places=2,
         help_text="Gross clinical service value; this is not recognized revenue.",
     )
-    treatment_patient_share_rial = serializers.DecimalField(max_digits=18, decimal_places=2)
-    treatment_insurance_share_rial = serializers.DecimalField(max_digits=18, decimal_places=2)
+    treatment_patient_share_rial = serializers.DecimalField(
+        max_digits=18,
+        decimal_places=2,
+        help_text="Calculated patient share, not the amount actually collected.",
+    )
+    treatment_insurance_share_rial = serializers.DecimalField(
+        max_digits=18,
+        decimal_places=2,
+        help_text="Calculated treatment-side insurer share, not insurer cash received.",
+    )
     treatment_discount_rial = serializers.DecimalField(max_digits=18, decimal_places=2)
     insurance_only_waiver_rial = serializers.DecimalField(
         max_digits=18,
@@ -409,7 +417,9 @@ class FinanceReportSummaryResponseSerializer(serializers.Serializer):
         ),
     )
     patient_ledger_discount_count = serializers.IntegerField()
-    patient_ledger_discount_rial = serializers.IntegerField()
+    patient_ledger_discount_rial = serializers.IntegerField(
+        help_text="Patient-account ledger write-offs; treatment discounts are reported separately.",
+    )
     zero_receipt_count = serializers.IntegerField()
     payment_count = serializers.IntegerField()
     real_payment_count = serializers.IntegerField()
