@@ -1,5 +1,7 @@
 """Enforce manager authorization and unique patient bank-transfer references."""
 
+from typing import Any
+
 from django.db import migrations, models
 
 
@@ -118,7 +120,7 @@ $$;
 """
 
 
-def assert_no_duplicate_patient_transfer_references(apps, schema_editor):
+def assert_no_duplicate_patient_transfer_references(apps: Any, schema_editor: Any) -> None:
     """Fail with a clear message before adding uniqueness over existing tender data."""
     PatientPaymentTender = apps.get_model("finance", "PatientPaymentTender")
     duplicates = (
