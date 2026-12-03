@@ -63,7 +63,7 @@ FOR EACH ROW EXECUTE FUNCTION workforce_prevent_payroll_mutation();
 
 SHIFT_GUARD_SQL = """
 CREATE FUNCTION workforce_staff_shift_insert_guard() RETURNS trigger
-LANGUAGE plpgsql AS $
+LANGUAGE plpgsql AS $$
 BEGIN
     PERFORM 1 FROM workforce_staffmember WHERE id = NEW.staff_id FOR UPDATE;
     IF EXISTS (
@@ -93,7 +93,7 @@ BEGIN
     END IF;
     RETURN NEW;
 END;
-$;
+$$;
 CREATE TRIGGER workforce_staff_shift_insert_guard
 BEFORE INSERT ON workforce_staffshift
 FOR EACH ROW EXECUTE FUNCTION workforce_staff_shift_insert_guard();
@@ -101,7 +101,7 @@ FOR EACH ROW EXECUTE FUNCTION workforce_staff_shift_insert_guard();
 
 PAYROLL_PERIOD_GUARD_SQL = """
 CREATE FUNCTION workforce_payroll_period_guard() RETURNS trigger
-LANGUAGE plpgsql AS $
+LANGUAGE plpgsql AS $$
 BEGIN
     IF TG_OP = 'DELETE' THEN
         RAISE EXCEPTION 'PAYROLL_PERIOD_IS_IMMUTABLE' USING ERRCODE = '23514';
@@ -124,7 +124,7 @@ BEGIN
     END IF;
     RAISE EXCEPTION 'INVALID_PAYROLL_PERIOD_TRANSITION' USING ERRCODE = '23514';
 END;
-$;
+$$;
 CREATE TRIGGER workforce_payroll_period_guard
 BEFORE UPDATE OR DELETE ON workforce_payrollperiod
 FOR EACH ROW EXECUTE FUNCTION workforce_payroll_period_guard();
