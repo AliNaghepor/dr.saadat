@@ -75,6 +75,14 @@ def create_compensation_term(*, actor: Any, staff_id: UUID, effective_from: date
     reason = reason.strip()
     if not 3 <= len(reason) <= 500:
         raise ValueError("A reason between 3 and 500 characters is required.")
+    affected_periods = PayrollPeriod.objects.select_for_update().filter(
+        end_date__gte=effective_from,
+    )
+    if effective_to is not None:
+        affected_periods = affected_periods.filter(start_date__lte=effective_to)
+    locked_periods = list(affected_periods.order_by("pk"))
+    if any(period.status != PayrollPeriod.Status.DRAFT for period in locked_periods):
+        raise Conflict("Compensation terms cannot change a period whose payroll has been issued.")
     staff = StaffMember.objects.select_for_update().filter(
         pk=staff_id, status=StaffMember.Status.ACTIVE,
     ).first()
