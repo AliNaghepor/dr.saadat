@@ -25,7 +25,7 @@ export type ApiToothStatusHistory = {
   fdi_code: string;
   old_status: string;
   new_status: string;
-  before_data: Record<string, unknown>;
+  before_data: Record<string, unknown> | null;
   after_data: Record<string, unknown>;
   note: string;
   changed_by_id: number;
@@ -72,6 +72,8 @@ export type ApiTreatmentItem = {
   note: string;
   is_manual: boolean;
   tooth_links: Array<{ fdi_code: string; palmer_code: string; tooth_name: string; surface_code: string; note: string }>;
+  created_by_id: number;
+  updated_by_id: number;
   created_at: string;
   updated_at: string;
 };
