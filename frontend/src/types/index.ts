@@ -30,6 +30,8 @@ export interface User {
   permissionSchemaVersion?: number;
   /** Per-user notation preference; clinical tooth numbers remain stored canonically as FDI. */
   toothNumberDisplay?: ToothNumberDisplay;
+  /** Marks identities issued by the Django session API; legacy UI permissions must not be implicitly elevated. */
+  authorizationSource?: 'api';
 }
 
 export interface PatientReferralLetter {
