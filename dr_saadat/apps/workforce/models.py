@@ -99,10 +99,10 @@ class StaffCompensationTerm(models.Model):
     """Effective-dated compensation agreement; revisions are new records."""
 
     class CompensationModel(models.TextChoices):
-        MONTHLY = "monthly", "Monthly"
+        FIXED = "fixed", "Fixed monthly"
+        FIXED_OVERTIME = "fixed_overtime", "Fixed plus overtime"
         HOURLY = "hourly", "Hourly"
-        PER_SHIFT = "per_shift", "Per shift"
-        FIXED_PLUS_COMMISSION = "fixed_plus_commission", "Fixed plus commission"
+        SHIFT = "shift", "Per shift"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     staff = models.ForeignKey(
@@ -117,13 +117,7 @@ class StaffCompensationTerm(models.Model):
         choices=CompensationModel.choices,
     )
     base_amount_rial = models.PositiveBigIntegerField(default=0)
-    hourly_amount_rial = models.PositiveBigIntegerField(default=0)
-    per_shift_amount_rial = models.PositiveBigIntegerField(default=0)
-    overtime_multiplier = models.DecimalField(
-        max_digits=6,
-        decimal_places=3,
-        default="1.400",
-    )
+    overtime_rate_rial = models.PositiveBigIntegerField(default=0)
     reason = models.CharField(max_length=500)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -148,28 +142,15 @@ class StaffCompensationTerm(models.Model):
             models.CheckConstraint(
                 condition=Q(
                     compensation_model__in=[
-                        "monthly",
+                        "fixed",
+                        "fixed_overtime",
                         "hourly",
-                        "per_shift",
-                        "fixed_plus_commission",
+                        "shift",
                     ]
                 ),
                 name="workforce_comp_model_valid",
             ),
-            models.CheckConstraint(
-                condition=Q(overtime_multiplier__gte=1) & Q(overtime_multiplier__lte=5),
-                name="workforce_comp_overtime_valid",
-            ),
-            models.CheckConstraint(
-                condition=Q(compensation_model="hourly", hourly_amount_rial__gt=0)
-                | ~Q(compensation_model="hourly"),
-                name="workforce_comp_hourly_rate_valid",
-            ),
-            models.CheckConstraint(
-                condition=Q(compensation_model="per_shift", per_shift_amount_rial__gt=0)
-                | ~Q(compensation_model="per_shift"),
-                name="workforce_comp_shift_rate_valid",
-            ),
+
         ]
 
     def __str__(self) -> str:
