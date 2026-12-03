@@ -179,7 +179,7 @@ def test_payment_breakdown_report_separates_tenders_discounts_and_insurer_receip
     _insurance_receipt(actor, received_date=today - timedelta(days=1), amount_rial=900)
 
     session = TreatmentSession.objects.create(
-        session_number=f"FINRPT-TR-{TreatmentSession.objects.count() + 1:06d}",
+        session_number=f"FR{TreatmentSession.objects.count() + 1:010d}",
         patient_id=patient.pk,
         session_date=today,
         created_by=actor,
