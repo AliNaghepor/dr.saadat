@@ -109,13 +109,11 @@ def _active_channel(
 ) -> PaymentChannel:
     if channel_id is None:
         raise CashboxInputInvalid("A payment channel is required for this payment method.")
-    channel = (
-        PaymentChannel.objects.select_for_update()
-        .filter(pk=channel_id, channel_type=channel_type, is_active=True)
-        .first()
-    )
+    channel = PaymentChannel.objects.select_for_update().filter(pk=channel_id, is_active=True).first()
     if channel is None:
         raise CashboxReferenceUnavailable("The selected active payment channel does not exist.")
+    if channel.channel_type != channel_type:
+        raise CashboxInputInvalid("The selected payment channel has an incompatible type.")
     return channel
 
 
