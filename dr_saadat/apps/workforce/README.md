@@ -51,6 +51,7 @@ Employment dates use ISO Gregorian dates in the API. An end date cannot precede 
 
 ## Payroll adjustments (OPS-06)
 
+- `GET /api/v1/staff/payroll/adjustments/` lists immutable adjustment history with optional `period_key` and `staff_id` filters.
 - `POST /api/v1/staff/payroll/adjustments/` records a positive addition or deduction against an existing draft period, with category and reason.
 - Adjustments are append-only and included in the issued statement snapshot. Additions increase gross pay; deductions reduce net pay. Issue is rejected if deductions exceed gross pay.
 
