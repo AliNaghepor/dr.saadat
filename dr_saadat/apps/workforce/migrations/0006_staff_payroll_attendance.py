@@ -4,9 +4,9 @@ import uuid
 from typing import Any
 
 from django.conf import settings
+import django.db.models.deletion
 from django.db import migrations, models
 from django.db.models import F, Q
-import django.db.models.deletion
 
 PERMISSIONS = [
     ("staff.shift.view", "Can view staff shifts and attendance"),
