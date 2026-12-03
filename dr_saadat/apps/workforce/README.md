@@ -32,7 +32,7 @@ Employment dates use ISO Gregorian dates in the API. An end date cannot precede 
 ## Staff shifts and attendance (OPS-05)
 
 - `GET /api/v1/staff/shifts/` lists shifts. Filters: `staff_id`, paired `start_date`/`end_date`, and `attendance_state`. Staff without the manager permission can only read their own linked staff profile.
-- `POST /api/v1/staff/shifts/` records a shift with ISO date/time, attendance state, optional overtime minutes and up to two doctor staff assignments. An overnight shift is supported when the end time is earlier than the start time.
+- `POST /api/v1/staff/shifts/` records a shift with ISO date/time, attendance state, optional overtime minutes and up to two doctor profile assignments. An overnight shift is supported when the end time is earlier than the start time.
 - `POST /api/v1/staff/shifts/{shift_id}/void/` records an immutable correction event with a reason. The original shift is never edited or deleted; a corrected replacement is recorded as a new shift.
 - Attendance states are `present`, `absent`, `late`, `leave`, and `holiday`. Only present/late time contributes to payable work minutes.
 
