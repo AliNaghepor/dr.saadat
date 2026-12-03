@@ -1,0 +1,34 @@
+{
+  "name": "dr-saadat-frontend",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "tsc -b && vite build",
+    "typecheck": "tsc -b --pretty",
+    "lint": "eslint --ext .ts,.tsx src vite.config.ts eslint.config.js",
+    "test": "tsx --test src/lib/api-client.test.ts src/lib/format.test.ts"
+  },
+  "dependencies": {
+    "@fontsource-variable/vazirmatn": "5.3.0",
+    "lucide-react": "0.546.0",
+    "react": "^19.0.1",
+    "react-dom": "^19.0.1"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.19.0",
+    "@types/node": "^22.14.0",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "6.1.1",
+    "eslint": "^9.19.0",
+    "eslint-plugin-react-hooks": "^5.1.0",
+    "eslint-plugin-react-refresh": "^0.4.18",
+    "globals": "^15.14.0",
+    "tsx": "^4.21.0",
+    "typescript": "^7.0.2",
+    "typescript-eslint": "^8.22.0",
+    "vite": "8.3.7"
+  }
+}
