@@ -47,7 +47,7 @@ const AppContent: React.FC = () => {
     return () => window.removeEventListener('saadat-theme-change', applyTheme);
   }, []);
 
-  const { currentUser, hasExistingUsers, authBootstrapStatus, activeModule, setActiveModule, setActivePatient, storageWarning, storageOperationError, dismissStorageWarning, isFeatureLocked, clinicIdentity } = useClinic();
+  const { currentUser, hasExistingUsers, authBootstrapStatus, authBootstrapMessage, activeModule, setActiveModule, setActivePatient, storageWarning, storageOperationError, dismissStorageWarning, isFeatureLocked, clinicIdentity } = useClinic();
   const storageSectionLabels: Record<string, string> = {
     users: 'حساب‌های کاربری',
     identity: 'اطلاعات مطب',
@@ -169,7 +169,7 @@ const AppContent: React.FC = () => {
             : authBootstrapStatus === 'recovery'
               ? isApiMode
                 ? <div role="alert" className="min-h-full flex flex-col items-center justify-center gap-4 p-6 text-center text-sm text-[#F4B3BA]">
-                    <p>ارتباط با سرویس احراز هویت برقرار نشد. صفحه را دوباره بارگذاری کنید.</p>
+                    <p>{authBootstrapMessage || 'ارتباط با سرویس احراز هویت برقرار نشد. صفحه را دوباره بارگذاری کنید.'}</p>
                     <button type="button" onClick={() => window.location.reload()} className="rounded-xl bg-[#8B5CF6] px-5 py-3 font-semibold text-white">تلاش دوباره</button>
                   </div>
                 : <StorageRecovery />
