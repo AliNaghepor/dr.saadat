@@ -65,7 +65,7 @@ async function send<T>(path: string, options: RequestOptions): Promise<T> {
   if (isUnsafeMethod(method) && csrfToken) headers.set('X-CSRFToken', csrfToken);
 
   const normalizedPath = path.replace(/^\/+/, '');
-  const response = await fetch(\`\${API_BASE_URL}/\${normalizedPath}\`, {
+  const response = await fetch(API_BASE_URL + '/' + normalizedPath, {
     ...options,
     method,
     headers,
