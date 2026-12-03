@@ -292,9 +292,12 @@ def issue_period(*, actor: Any, period_id: UUID) -> list[PayrollStatement]:
         lines = [
             {"code": "base_pay", "amount_rial": str(base_pay)},
             {"code": "overtime_pay", "amount_rial": str(overtime)},
-            {"code": "adjustments_addition", "amount_rial": str(additions)},
-            {"code": "adjustments_deduction", "amount_rial": str(deductions)},
         ]
+        lines.extend({
+            "adjustment_id": str(item.pk), "code": item.category_code,
+            "direction": item.direction, "amount_rial": str(item.amount_rial),
+            "reason": item.reason,
+        } for item in adjustments)
         statement = PayrollStatement.objects.create(
             period=period, staff=staff, revision=1, staff_name_snapshot=staff.full_name,
             position_snapshot=staff.position_code,
