@@ -229,7 +229,7 @@ class Migration(migrations.Migration):
             ],
         ),
         migrations.AddConstraint(model_name="staffadvancerepayment", constraint=models.CheckConstraint(condition=Q(amount_rial__gt=0), name="workforce_advance_repayment_positive")),
-        migrations.AddConstraint(model_name="staffadvancerepayment", constraint=models.CheckConstraint(condition=Q(period_key__regex=r"^\\d{4}-(0[1-9]|1[0-2])$"), name="workforce_advance_repayment_period_valid")),
+        migrations.AddConstraint(model_name="staffadvancerepayment", constraint=models.CheckConstraint(condition=Q(period_key__regex=r"^\d{4}-(0[1-9]|1[0-2])$"), name="workforce_advance_repayment_period_valid")),
         migrations.RunPython(add_permissions, remove_permissions),
         migrations.RunSQL(APPEND_ONLY_SQL, REVERSE_APPEND_ONLY_SQL),
     ]
