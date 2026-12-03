@@ -4,6 +4,8 @@
  */
 
 import React, { useEffect, useState } from 'react';
+import { isApiMode } from '../api/config';
+import { patientsApi, type ApiPatient } from '../api/patients';
 import { printElement } from '../utils/printing';
 import {
   Search,
@@ -42,6 +44,33 @@ const normalizePatientSearchText = (value: string) =>
     .trim()
     .toLocaleLowerCase('fa-IR');
 
+// Django's current patient serializer is a directory projection, not a full
+// clinical record. Do not copy national_id into the legacy Patient state model.
+const toDirectoryPatient = (patient: ApiPatient): Patient => ({
+  id: patient.id,
+  fileNumber: patient.file_number,
+  nationalId: '',
+  firstName: patient.first_name,
+  lastName: patient.last_name,
+  fatherName: patient.father_name || '',
+  gender: patient.gender === 'male' ? 'مرد' : patient.gender === 'female' ? 'زن' : '',
+  phone: patient.landline || '',
+  mobile: patient.mobile || '',
+  address: patient.address || '',
+  organizationName: patient.organization_name || '',
+  job: patient.occupation || '',
+  education: patient.education || '',
+  maritalStatus: patient.marital_status || '',
+  acquaintance: patient.referral_source || '',
+  primaryDoctorId: patient.primary_doctor_id || '',
+  primaryDoctorName: patient.primary_doctor?.full_name || '',
+  registrationDateJalali: '',
+  lastVisitJalali: '',
+  balance: 0,
+  imagingHandedToReception: false,
+  isActive: true,
+});
+
 export const PatientsPage: React.FC = () => {
   const {
     activePatient,
@@ -72,6 +101,11 @@ export const PatientsPage: React.FC = () => {
   const [allPatientsPage, setAllPatientsPage] = useState(1);
   const [tableFilter, setTableFilter] = useState('');
   const [isCreatingNew, setIsCreatingNew] = useState(false);
+  const [apiDirectoryPatients, setApiDirectoryPatients] = useState<Patient[]>([]);
+  const [apiDirectoryCount, setApiDirectoryCount] = useState(0);
+  const [apiDirectoryPages, setApiDirectoryPages] = useState(1);
+  const [apiDirectoryLoading, setApiDirectoryLoading] = useState(false);
+  const [apiDirectoryError, setApiDirectoryError] = useState('');
 
   useEffect(() => {
     if (currentUser?.role !== 'receptionist') return;
@@ -116,8 +150,11 @@ export const PatientsPage: React.FC = () => {
     hasPermission(currentUser, 'open_patient_record') || canEditPatients || canDeletePatients
   );
   const canViewPatientList = canViewPatientData && hasPermission(currentUser, 'view_patient_list');
-  const canOpenPatientRecord = canEnterPatientModule &&
-    (canViewPatientData || hasPermission(currentUser, 'open_patient_record') || canEditPatients || canDeletePatients);
+  const canOpenPatientRecord = canEnterPatientModule && (
+    currentUser?.authorizationSource === 'api'
+      ? hasPermission(currentUser, 'open_patient_record')
+      : (canViewPatientData || hasPermission(currentUser, 'open_patient_record') || canEditPatients || canDeletePatients)
+  );
   const canPrintPatientFile = canOpenPatientRecord && hasPermission(currentUser, 'print_patients');
   const canViewFullNationalId = canOpenPatientRecord && hasPermission(currentUser, 'view_national_id');
   const canViewFinance = canOpenPatientRecord && hasPermission(currentUser, 'view_financial_balance');
@@ -299,8 +336,36 @@ export const PatientsPage: React.FC = () => {
     setReferralError('');
   };
 
+  // Django-backed directory list uses server pagination and server-side filtering.
+  useEffect(() => {
+    if (!isApiMode || !canViewPatientList || !showAllPatients || activePatient || isCreatingNew) return;
+    let cancelled = false;
+    setApiDirectoryLoading(true);
+    setApiDirectoryError('');
+    patientsApi.list({
+      q: tableFilter.trim() || undefined,
+      page: allPatientsPage,
+      page_size: 8,
+      ordering: 'file_number',
+    }).then((response) => {
+      if (cancelled) return;
+      setApiDirectoryPatients(response.results.map(toDirectoryPatient));
+      setApiDirectoryCount(response.count);
+      setApiDirectoryPages(Math.max(1, Math.ceil(response.count / 8)));
+    }).catch((error: unknown) => {
+      if (cancelled) return;
+      setApiDirectoryPatients([]);
+      setApiDirectoryCount(0);
+      setApiDirectoryPages(1);
+      setApiDirectoryError(error instanceof Error ? error.message : 'دریافت فهرست بیماران ناموفق بود.');
+    }).finally(() => {
+      if (!cancelled) setApiDirectoryLoading(false);
+    });
+    return () => { cancelled = true; };
+  }, [allPatientsPage, canViewPatientList, isCreatingNew, showAllPatients, activePatient, tableFilter]);
+
   // Search handler (Section 12.2 & 14.2)
-  const handleSearch = () => {
+  const handleSearch = async () => {
     if (!canUsePatientSearch) return;
     setSearchError('');
     setIsCreatingNew(false);
@@ -309,6 +374,35 @@ export const PatientsPage: React.FC = () => {
 
     if (!searchInput.trim()) {
       setSearchError('لطفاً کد ملی، شماره پرونده، نام یا نام خانوادگی را وارد کنید.');
+      return;
+    }
+
+    if (isApiMode) {
+      try {
+        const response = await patientsApi.list({ q: searchInput.trim(), page: 1, page_size: 50 });
+        const matches = response.results.map(toDirectoryPatient);
+        if (matches.length === 1 && response.count === 1 && canOpenPatientRecord) {
+          setActivePatient(matches[0]);
+          setActiveTab('summary');
+          populateForm(matches[0]);
+          return;
+        }
+        if (matches.length > 0) {
+          setSearchResults(matches);
+          setActivePatient(null);
+          if (response.count > matches.length) {
+            setSearchError('بیش از ۵۰ نتیجه وجود دارد؛ عبارت جستجو را دقیق‌تر کنید.');
+          } else if (response.count === 1 && !canOpenPatientRecord) {
+            setSearchError('پرونده پیدا شد؛ اما مجوز بازکردن پرونده برای این حساب فعال نیست.');
+          }
+          return;
+        }
+        setActivePatient(null);
+        setSearchError('پرونده‌ای با این مشخصات یافت نشد.');
+      } catch (error) {
+        setActivePatient(null);
+        setSearchError(error instanceof Error ? error.message : 'جستجوی بیماران ناموفق بود.');
+      }
       return;
     }
 
@@ -651,7 +745,7 @@ export const PatientsPage: React.FC = () => {
                 }`}
               >
                 <FileText size={15} />
-                <span>نمایش همه پرونده‌ها ({toPersianDigits(patients.length)})</span>
+                <span>نمایش همه پرونده‌ها ({toPersianDigits(isApiMode ? apiDirectoryCount : patients.length)})</span>
               </button>
             )}
 
@@ -760,7 +854,7 @@ export const PatientsPage: React.FC = () => {
             <div className="flex items-center gap-2">
               <span className="w-2.5 h-2.5 rounded-full bg-[#2EC4A6]"></span>
               <h3 className="text-sm font-bold text-[#F4F3F8]">
-                فهرست همه پرونده‌های کلینیک ({toPersianDigits(patients.length)} پرونده)
+                فهرست همه پرونده‌های کلینیک ({toPersianDigits(isApiMode ? apiDirectoryCount : patients.length)} پرونده)
               </h3>
             </div>
 
@@ -778,9 +872,18 @@ export const PatientsPage: React.FC = () => {
             </div>
           </div>
 
+          {isApiMode && apiDirectoryLoading && (
+            <p className="text-xs text-[#B9B8C8] py-3">در حال دریافت فهرست بیماران از سرور...</p>
+          )}
+          {isApiMode && apiDirectoryError && (
+            <div role="alert" className="rounded-xl border border-[#EF5B6B]/40 bg-[#EF5B6B]/10 p-3 text-xs text-[#EF5B6B]">
+              دریافت فهرست بیماران ناموفق بود: {apiDirectoryError}
+            </div>
+          )}
+
           {/* Table */}
-          {(() => {
-            const filtered = patients.filter((p) => {
+          {(!isApiMode || (!apiDirectoryLoading && !apiDirectoryError)) && (() => {
+            const filtered = isApiMode ? apiDirectoryPatients : patients.filter((p) => {
               if (!tableFilter.trim()) return true;
               const q = normalizePatientSearchText(tableFilter);
               const searchableName = normalizePatientSearchText(`${p.firstName} ${p.lastName}`);
@@ -798,8 +901,9 @@ export const PatientsPage: React.FC = () => {
             });
 
             const pageSize = 8;
-            const totalPages = Math.ceil(filtered.length / pageSize) || 1;
-            const pageItems = filtered.slice((allPatientsPage - 1) * pageSize, allPatientsPage * pageSize);
+            const totalPages = isApiMode ? apiDirectoryPages : (Math.ceil(filtered.length / pageSize) || 1);
+            const pageItems = isApiMode ? filtered : filtered.slice((allPatientsPage - 1) * pageSize, allPatientsPage * pageSize);
+            const totalFiltered = isApiMode ? apiDirectoryCount : filtered.length;
 
             return (
               <div className="space-y-4">
@@ -871,7 +975,7 @@ export const PatientsPage: React.FC = () => {
                 {/* Pagination Controls */}
                 <div className="flex items-center justify-between pt-2 border-t border-[#30323E] text-xs">
                   <span className="text-[#85869A]">
-                    صفحه {toPersianDigits(allPatientsPage)} از {toPersianDigits(totalPages)} ({toPersianDigits(filtered.length)} پرونده)
+                    صفحه {toPersianDigits(allPatientsPage)} از {toPersianDigits(totalPages)} ({toPersianDigits(totalFiltered)} پرونده)
                   </span>
 
                   <div className="flex items-center gap-1.5">
