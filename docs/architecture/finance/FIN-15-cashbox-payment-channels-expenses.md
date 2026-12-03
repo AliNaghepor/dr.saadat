@@ -21,7 +21,7 @@ Scope: finance-domain persistence and application commands; no production databa
 6. Financial records and cashbox movements are append-only at the model and database layers.
 7. Retryable commands require source keys. Duplicate source keys, duplicate expense payment references and duplicate patient bank-transfer references within one destination account are rejected.
 8. Channel deactivation preserves historical references; channel identity cannot be rewritten after use.
-9. Expense reversal requires an active manager role (code manager) and finance.expense.reverse. The application service and PostgreSQL trigger both enforce this; active superusers retain the explicit administrative bypass. The migration creates/reuses the manager role and grants the permission; an administrator must assign only authorized staff profiles to it.
+9. Expense reversal requires an active manager role (code manager) and finance.expense.reverse. The application service and PostgreSQL trigger both enforce this; active superusers that pass clinic-account access checks retain the explicit administrative bypass. The migration creates/reuses the manager role and grants the permission; an administrator must assign only authorized staff profiles to it.
 10. Expense-register reads include each reversal's date, amount, reason, actor and timestamp, not only aggregate reversed/net amounts.
 
 ## Cashbox semantics
@@ -31,6 +31,8 @@ The current cashbox balance is derived from the immutable movement ledger:
 cash inflows - cash outflows.
 
 An opening balance is an explicit, reasoned opening_balance movement. Manual corrections are explicit, reasoned adjustment movements. There is intentionally no editable balance column.
+
+Historical patient receipt ledger entries created before FIN-04/FIN-15 are not assigned fabricated tender breakdowns or cashbox movements by this migration. Before operational use, the clinic must reconcile the physical cash and record a documented opening balance; historical card/bank splits remain unknown unless supported by source records.
 
 Expense and reversal dates are stored as canonical Gregorian DateField values, following the approved target architecture. The Jalali presentation/conversion contract belongs in the shared calendar layer; it is not duplicated as a second writable date column.
 
