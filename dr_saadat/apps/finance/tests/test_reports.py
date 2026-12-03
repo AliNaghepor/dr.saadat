@@ -404,7 +404,7 @@ def test_finance_report_does_not_double_count_tenders_or_insurer_allocations() -
 
 @pytest.mark.django_db
 def test_finance_report_requires_each_source_read_permission() -> None:
-    client = _client_with_permissions("finance.reports.view")
+    client = _client_with_permissions("finance.reports")
     today = timezone.localdate().isoformat()
     response = client.get(
         "/api/v1/finance/reports/summary/",
