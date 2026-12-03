@@ -213,9 +213,7 @@ def deactivate_payment_channel(
     return channel
 
 
-def list_payment_channels(
-    *, actor: Any, active_only: bool = True
-) -> QuerySet[PaymentChannel]:
+def list_payment_channels(*, actor: Any, active_only: bool = True) -> QuerySet[PaymentChannel]:
     """List payment channels without exposing credentials or sensitive terminal data."""
     _require_permission(actor, "finance.payment_channel.view")
     queryset = PaymentChannel.objects.all()
