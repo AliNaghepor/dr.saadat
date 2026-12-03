@@ -6,7 +6,7 @@ from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from typing import Any
 
-from django.db.models import Count, Q, QuerySet, Sum
+from django.db.models import Count, QuerySet, Sum
 from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied
 
@@ -22,6 +22,7 @@ from dr_saadat.apps.treatments.models import TreatmentItem, TreatmentSession
 
 
 REPORT_SOURCE_PERMISSIONS = (
+    "finance.reports.view",
     "finance.ledger.read",
     "finance.patient_payment.view",
     "finance.expense.view",
@@ -168,7 +169,7 @@ def get_finance_report_summary(
         "zero_receipt_count": zero_receipts.count(),
         "payment_count": receipt_entries.count() + zero_receipts.count(),
         "real_payment_count": receipt_entries.count(),
-        "discount_payment_count": discount_entries.count() + zero_receipts.count(),
+        "discount_payment_count": zero_receipts.count(),
         "insurance_receipt_count": insurer_receipts.count(),
         "insurance_received_rial": insurance_received,
         "insurance_allocated_rial": insurance_allocated,
