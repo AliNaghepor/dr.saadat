@@ -18,6 +18,7 @@ urlpatterns = [
     path("api/v1/patients/", include("dr_saadat.apps.patients.api.urls")),
     path("api/v1/organizations/", include("dr_saadat.apps.organizations.api.urls")),
     path("api/v1/doctors/", include("dr_saadat.apps.workforce.api.urls")),
+    path("api/v1/staff/", include("dr_saadat.apps.workforce.api.staff_urls")),
     path("api/v1/appointments/", include("dr_saadat.apps.appointments.api.urls")),
     path("api/v1/treatments/", include("dr_saadat.apps.treatments.api.urls")),
     path("api/v1/insurance/", include("dr_saadat.apps.insurance.api.urls")),
