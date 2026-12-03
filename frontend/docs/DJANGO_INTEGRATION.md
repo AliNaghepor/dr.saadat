@@ -14,7 +14,7 @@ The following paths and request/response fields were checked against the destina
 | Adapter | Endpoints | Status |
 |---|---|---|
 | `auth.ts` | `/api/v1/auth/csrf/`, `login/`, `logout/`, `me/` | Connected to App/ClinicContext; HttpOnly session cookie + in-memory CSRF token |
-| `patients.ts` | `/api/v1/patients/`, `{uuid}/` | Typed list, detail, create and update adapter exists |
+| `patients.ts` | `/api/v1/patients/`, `{uuid}/` | Directory list, server-side search and page-number pagination are connected in `PatientsPage`; detail/create/update adapters exist but are not wired to the legacy record form |
 | `appointments.ts` | `/api/v1/appointments/`, `{uuid}/`, `{uuid}/cancel/` | Typed list, detail, create, update and cancel adapter exists |
 | `doctors.ts` | `/api/v1/doctors/`, `{uuid}/` | Typed list, detail, create and update adapter exists |
 
@@ -26,9 +26,14 @@ The following paths and request/response fields were checked against the destina
 - Only `patients.read` currently maps to patient-directory navigation, list, and search presentation. It does not grant the frontend's `open_patient_record` capability: the current patient read serializer exposes demographics only, not the full clinical, financial, and insurance record required by the legacy patient detail screen. Unknown backend permissions are ignored. Patient create/update and all other permission bridges remain disabled until their UI actions use the matching API endpoints.
 - The backend remains the authorization authority. The frontend permission bridge controls presentation only and does not replace Django permission checks.
 
-## Important integration boundary
+## Patient directory integration boundary
 
-The source application's `ClinicContext` still owns the legacy domain model. Patient API adapters exist but are not yet wired into the patient list and mutations. Keep API mode limited to integration testing until each domain is migrated end-to-end (loading, writes, loading/error states, and server permission failures). Never silently fall back from a failed API request to local mock data in API mode.
+- In API mode, the patient directory list, quick filter, and search use Django's paginated `GET /api/v1/patients/` endpoint. Loading, empty, and request-error states are shown without falling back to local demo data.
+- The current patient read serializer does not provide the legacy screen's full clinical, insurance, and financial record. API-backed directory rows therefore cannot open the legacy patient detail view; that action remains hidden unless `open_patient_record` is explicitly granted.
+- The directory mapper deliberately does not copy `national_id` into the legacy frontend patient model. However, the current backend serializer still includes `national_id` in the HTTP response, so the value remains visible in browser Network tools. This is a backend response-data exposure to address in a separate, explicitly approved backend change; masking it in the UI is not a security control.
+- The directory API does not provide last-visit date or account balance; those values are not fabricated or displayed as real data.
+
+The source application's `ClinicContext` still owns the legacy domain model. Patient create/update and other domain mutations are not wired to Django. Keep API mode limited to integration testing until each domain is migrated end-to-end (loading, writes, loading/error states, and server permission failures). Never silently fall back from a failed API request to local mock data in API mode.
 
 ## Not yet represented by a backend contract
 
