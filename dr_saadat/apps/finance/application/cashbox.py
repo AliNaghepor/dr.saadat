@@ -553,6 +553,106 @@ def record_clinic_expense(
 
 
 @transaction.atomic
+def record_staff_payroll_expense(
+    *,
+    expense_date: date,
+    amount_rial: int,
+    payment_method: str,
+    actor: Any,
+    source_key: str,
+    payee: str,
+    payment_channel_id: UUID | None = None,
+    payment_reference: str = "",
+) -> tuple[ClinicExpense, CashboxMovement | None]:
+    """Create the expense leg of an already-authorized staff payroll payment.
+
+    This is an internal part of the payroll.payment.record command, not a
+    separate finance.expense.create action. The caller owns authorization and
+    the surrounding transaction.
+    """
+    normalized_date = _business_date(expense_date, label="Payroll expense date")
+    normalized_payee = _required_text(payee, minimum=1, maximum=160, label="Payroll payee")
+    amount = _positive_rial(amount_rial)
+    normalized_source = _source_key(source_key)
+    normalized_reference = _optional_text(
+        payment_reference, maximum=120, label="Payroll payment reference"
+    )
+    try:
+        method = ClinicExpense.PaymentMethod(payment_method)
+    except ValueError as exc:
+        raise CashboxInputInvalid("Unsupported payroll payment method.") from exc
+
+    channel = None
+    if method == ClinicExpense.PaymentMethod.CARD:
+        channel = _active_channel(
+            channel_id=payment_channel_id,
+            channel_type=PaymentChannel.ChannelType.CARD_TERMINAL,
+        )
+    elif method == ClinicExpense.PaymentMethod.TRANSFER:
+        normalized_reference = _required_text(
+            payment_reference,
+            minimum=1,
+            maximum=120,
+            label="Bank transfer reference",
+        )
+        channel = _active_channel(
+            channel_id=payment_channel_id,
+            channel_type=PaymentChannel.ChannelType.BANK_ACCOUNT,
+        )
+    elif payment_channel_id is not None:
+        raise CashboxInputInvalid(
+            "Cash and other payroll payments cannot reference a payment channel."
+        )
+
+    try:
+        expense = ClinicExpense.objects.create(
+            expense_date=normalized_date,
+            category_label="Staff payroll",
+            payee_label=normalized_payee,
+            description="Staff payroll payment installment",
+            amount_rial=amount,
+            payment_method=method,
+            payment_channel=channel,
+            payment_reference=normalized_reference,
+            source_key=normalized_source,
+            created_by=actor,
+        )
+    except IntegrityError as exc:
+        raise CashboxDuplicateSource(
+            "This payroll expense source or payment reference has already been recorded."
+        ) from exc
+
+    movement = None
+    if method == ClinicExpense.PaymentMethod.CASH:
+        movement = CashboxMovement.objects.create(
+            direction=CashboxMovement.Direction.OUT,
+            movement_type=CashboxMovement.MovementType.CLINIC_EXPENSE,
+            amount_rial=amount,
+            source_key=f"clinic-expense:{expense.pk}",
+            expense=expense,
+            created_by=actor,
+        )
+
+    record_event(
+        action="staff_payroll_expense.recorded",
+        module="finance",
+        actor=actor,
+        object_type="clinic_expense",
+        object_id=str(expense.pk),
+        after_data={
+            "expense_date": normalized_date.isoformat(),
+            "category": expense.category_label,
+            "payee": normalized_payee,
+            "amount_rial": amount,
+            "payment_method": method,
+            "payment_channel_id": str(channel.pk) if channel else None,
+            "source_key": normalized_source,
+        },
+    )
+    return expense, movement
+
+
+@transaction.atomic
 def reverse_clinic_expense(
     *,
     expense_id: UUID,
