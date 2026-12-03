@@ -1,9 +1,10 @@
-"""Doctor profiles owned by the workforce bounded context."""
+"""Doctor and staff profiles owned by the workforce bounded context."""
 
 import uuid
 
 from django.conf import settings
 from django.db import models
+from django.db.models import F, Q
 
 
 class Doctor(models.Model):
@@ -38,3 +39,59 @@ class Doctor(models.Model):
 
     def __str__(self) -> str:
         return f"Dr. {self.first_name} {self.last_name}".strip()
+
+
+class StaffMember(models.Model):
+    """Operational staff identity, intentionally separate from authentication roles."""
+
+    class Status(models.TextChoices):
+        ACTIVE = "active", "Active"
+        INACTIVE = "inactive", "Inactive"
+        ON_LEAVE = "on_leave", "On leave"
+        TERMINATED = "terminated", "Terminated"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    full_name = models.CharField(max_length=160)
+    phone = models.CharField(max_length=20, blank=True)
+    mobile = models.CharField(max_length=20, blank=True)
+    position_code = models.CharField(max_length=80)
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.ACTIVE)
+    start_date = models.DateField(null=True, blank=True)
+    end_date = models.DateField(null=True, blank=True)
+    linked_user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        related_name="staff_member",
+        null=True,
+        blank=True,
+    )
+    notes = models.TextField(blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="created_staff_members",
+    )
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="updated_staff_members",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("full_name", "pk")
+        indexes = [
+            models.Index(fields=("status", "full_name"), name="workforce_staff_status_idx")
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(end_date__isnull=True)
+                | Q(start_date__isnull=True)
+                | Q(end_date__gte=F("start_date")),
+                name="workforce_staff_dates_valid",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return self.full_name
