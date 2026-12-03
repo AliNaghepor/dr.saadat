@@ -117,6 +117,11 @@ export type ApiManualTreatmentItemCreateInput = {
   note?: string;
 };
 
+export type ApiTreatmentItemUpdateInput = {
+  status?: ApiTreatmentItem['status'];
+  note?: string;
+};
+
 export const treatmentsApi = {
   listSessions(params: { patient_id: string; session_date?: string; status?: ApiTreatmentSession['status']; page?: number; page_size?: number }): Promise<ApiTreatmentSessionPage> {
     const query = new URLSearchParams();
@@ -142,7 +147,7 @@ export const treatmentsApi = {
   createItem(sessionId: string, input: ApiManualTreatmentItemCreateInput): Promise<ApiTreatmentItem> {
     return apiRequest(`api/v1/treatments/sessions/${encodeURIComponent(sessionId)}/items/`, { method: 'POST', body: JSON.stringify(input) });
   },
-  updateItem(itemId: string, input: Record<string, unknown>): Promise<ApiTreatmentItem> {
+  updateItem(itemId: string, input: ApiTreatmentItemUpdateInput): Promise<ApiTreatmentItem> {
     return apiRequest(`api/v1/treatments/items/${encodeURIComponent(itemId)}/`, { method: 'PATCH', body: JSON.stringify(input) });
   },
   getSessionHistory(sessionId: string): Promise<{ session_history: Array<Record<string, unknown>>; item_history: Array<{ treatment_item_id: string; history: Array<Record<string, unknown>> }> }> {
