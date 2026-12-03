@@ -115,6 +115,8 @@ export type ApiTreatmentSessionUpdateInput = {
 export type ApiTreatmentItemCreateInput = {
   doctor_id: string;
   note?: string;
+  insurance_referral_id?: string;
+  confirm_referral_cap_overflow?: boolean;
 } & (
   | { tariff_reference_id: string }
   | { treatment_name_snapshot: string; treatment_price_snapshot: string }
