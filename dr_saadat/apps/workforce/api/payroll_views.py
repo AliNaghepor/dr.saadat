@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import date
+import re
 from typing import Any
 from uuid import UUID
 
@@ -363,7 +364,7 @@ class PayrollStatementListView(APIView):
         period_key = request.query_params.get("period_key")
         staff_id = request.query_params.get("staff_id")
         if period_key:
-            if not __import__("re").fullmatch(r"\d{4}-(0[1-9]|1[0-2])", period_key):
+            if not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", period_key):
                 raise ValidationError({"period_key": "Invalid period key."})
             queryset = queryset.filter(period__period_key=period_key)
         if staff_id:
