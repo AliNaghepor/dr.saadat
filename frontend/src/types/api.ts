@@ -11,7 +11,7 @@ export interface Patient {
   first_name: string; last_name: string; gender: string; birth_date: string | null; birth_date_jalali: string;
   father_name: string; address: string; landline: string; mobile: string; occupation: string; education: string;
   marital_status: string; referral_source: string; organization_id: number | null; organization_name: string | null;
-  primary_doctor_id: string | null; primary_doctor: { id?: string; name?: string } | null;
+  primary_doctor_id: string | null; primary_doctor: { id?: string; full_name?: string; specialty?: string } | null;
   created_at: string; updated_at: string;
 }
 export interface PatientCreateInput {
@@ -27,7 +27,7 @@ export interface Doctor {
 export interface Appointment {
   id: string; appointment_number: string; patient_id: string | null;
   temporary_patient_info: { first_name: string; last_name: string; mobile?: string; landline?: string } | null;
-  doctor_id: string; doctor: { first_name?: string; last_name?: string; name?: string } | null;
+  doctor_id: string; doctor: { id?: string; full_name?: string; specialty?: string } | null;
   appointment_date: string; start_time: string; duration_minutes: number; reason: string; status: string;
   followup_status: string; rescheduled_to_id: string | null; created_by_id: number; updated_by_id: number;
   created_at: string; updated_at: string;
