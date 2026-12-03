@@ -201,6 +201,9 @@ def test_payment_breakdown_report_requires_permission_and_valid_date_range() -> 
     denied_user = _report_user(allowed=False)
     with pytest.raises(PermissionDenied):
         get_payment_breakdown_report(actor=denied_user)
+    denied_client = APIClient()
+    denied_client.force_authenticate(user=denied_user)
+    assert denied_client.get("/api/v1/finance/reports/payment-breakdown/").status_code == 403
 
     actor = _actor()
     with pytest.raises(FinanceReportInputInvalid, match="cannot be after"):

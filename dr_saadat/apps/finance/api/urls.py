@@ -7,8 +7,8 @@ from dr_saadat.apps.finance.api.views import (
     ClinicExpenseListCreateView,
     ClinicExpenseReversalCreateView,
     PatientPaymentListCreateView,
-    PaymentChannelDeactivateView,
     PaymentBreakdownReportView,
+    PaymentChannelDeactivateView,
     PaymentChannelListCreateView,
 )
 
