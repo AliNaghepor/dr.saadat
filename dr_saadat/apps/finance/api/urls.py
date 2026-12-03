@@ -6,12 +6,18 @@ from dr_saadat.apps.finance.api.views import (
     CashboxSummaryView,
     ClinicExpenseListCreateView,
     ClinicExpenseReversalCreateView,
+    FinanceReportSummaryView,
     PatientPaymentListCreateView,
     PaymentChannelDeactivateView,
     PaymentChannelListCreateView,
 )
 
 urlpatterns = [
+    path(
+        "reports/summary/",
+        FinanceReportSummaryView.as_view(),
+        name="finance-report-summary",
+    ),
     path(
         "payment-channels/",
         PaymentChannelListCreateView.as_view(),
