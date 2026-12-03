@@ -688,6 +688,18 @@ def test_locked_superuser_cannot_reverse_clinic_expense() -> None:
         )
     assert ClinicExpenseReversal.objects.filter(expense=expense).count() == 0
 
+    with pytest.raises(DatabaseError):
+        with transaction.atomic():
+            ClinicExpenseReversal.objects.create(
+                expense=expense,
+                reversal_date=date(2026, 12, 2),
+                amount_rial=1_000,
+                reason="Direct locked-superuser reversal",
+                source_key="fin15:expense:locked-superuser:direct-db",
+                created_by=actor,
+            )
+    assert ClinicExpenseReversal.objects.filter(expense=expense).count() == 0
+
 
 @pytest.mark.django_db
 def test_bank_transfer_patient_payment_targets_bank_account_without_cash_inflow() -> None:
