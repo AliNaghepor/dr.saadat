@@ -5,6 +5,7 @@ import { useClinic } from '../context/ClinicContext';
 import { toPersianDigits } from '../utils/jalali';
 import { ApiDentalChartPanel } from './ApiDentalChartPanel';
 import { ApiTreatmentSessionsPanel } from './ApiTreatmentSessionsPanel';
+import { ApiPatientPaymentPanel } from './ApiPatientPaymentPanel';
 
 type PatientDraft = {
   first_name: string;
@@ -66,6 +67,8 @@ export const ApiPatientsPage: React.FC = () => {
   const canUseTreatmentTariffs = grants.includes('insurance.tariffs.read') && grants.includes('insurance.tariff_versions.read');
   const canUseTreatmentReferrals = grants.includes('insurance.referrals.read');
   const canUseInsurerTariffItems = grants.includes('insurance.tariff_versions.read');
+  const canRecordPatientPayment = grants.includes('finance.patient_payment.record');
+  const canReadPaymentChannels = grants.includes('finance.payment_channel.view');
   const [query, setQuery] = useState('');
   const [appliedQuery, setAppliedQuery] = useState('');
   const [page, setPage] = useState(1);
@@ -81,6 +84,7 @@ export const ApiPatientsPage: React.FC = () => {
   const [success, setSuccess] = useState('');
   const [dentalPatient, setDentalPatient] = useState<ApiPatient | null>(null);
   const [treatmentPatient, setTreatmentPatient] = useState<ApiPatient | null>(null);
+  const [paymentPatient, setPaymentPatient] = useState<ApiPatient | null>(null);
 
   const load = useCallback(async () => {
     if (!canRead) return;
@@ -184,7 +188,7 @@ export const ApiPatientsPage: React.FC = () => {
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-bold text-[#F4F3F8]">فهرست بیماران</h2>
-          <p className="mt-1 text-xs text-[#A6A7B8]">اطلاعات هویتی از Django دریافت و ذخیره می‌شود؛ پرونده پزشکی و مالی هنوز در این صفحه ارائه نمی‌شود.</p>
+          <p className="mt-1 text-xs text-[#A6A7B8]">اطلاعات هویتی از Django دریافت و ذخیره می‌شود؛ جزئیات کامل پرونده پزشکی و مالی هنوز در این صفحه ارائه نمی‌شود.</p>
         </div>
         {canCreate && <button onClick={openCreate} className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#59A7F5] px-4 text-xs font-bold text-white"><Plus size={15}/> ثبت بیمار جدید</button>}
       </header>
@@ -206,7 +210,7 @@ export const ApiPatientsPage: React.FC = () => {
             <tbody className="divide-y divide-[#3D4050]">
               {loading ? <tr><td colSpan={5} className="p-8 text-center text-[#A6A7B8]"><Loader2 className="mx-auto animate-spin" size={18}/><span className="mt-2 block">در حال دریافت اطلاعات...</span></td></tr>
                 : rows.length === 0 ? <tr><td colSpan={5} className="p-8 text-center text-[#85869A]">بیماری برای نمایش وجود ندارد.</td></tr>
-                : rows.map(patient => <tr key={patient.id} className="hover:bg-[#2B2D39]"><td className="px-4 py-3 font-mono text-[#59A7F5]">{toPersianDigits(patient.file_number)}</td><td className="px-4 py-3 font-bold text-[#F4F3F8]"><span className="inline-flex items-center gap-2"><UserRound size={14}/>{patient.first_name} {patient.last_name}</span></td><td className="px-4 py-3 text-[#B9B8C8]">{patient.mobile || '—'}</td><td className="px-4 py-3 text-[#B9B8C8]">{patient.primary_doctor?.full_name || '—'}</td><td className="px-4 py-3"><div className="flex flex-wrap gap-2">{canUpdate && <button onClick={() => void openEdit(patient)} className="inline-flex items-center gap-1 rounded-md border border-[#3D4050] px-2 py-1 text-[#B9B8C8]"><Pencil size={12}/> ویرایش</button>}{canReadToothChart && <button onClick={() => setDentalPatient(patient)} className="inline-flex items-center gap-1 rounded-md border border-[#3D4050] px-2 py-1 text-[#B9B8C8]">چارت دندان</button>}{canReadTreatmentSessions && <button onClick={() => setTreatmentPatient(patient)} className="inline-flex items-center gap-1 rounded-md border border-[#3D4050] px-2 py-1 text-[#B9B8C8]">جلسات درمان</button>}</div></td></tr>)}
+                : rows.map(patient => <tr key={patient.id} className="hover:bg-[#2B2D39]"><td className="px-4 py-3 font-mono text-[#59A7F5]">{toPersianDigits(patient.file_number)}</td><td className="px-4 py-3 font-bold text-[#F4F3F8]"><span className="inline-flex items-center gap-2"><UserRound size={14}/>{patient.first_name} {patient.last_name}</span></td><td className="px-4 py-3 text-[#B9B8C8]">{patient.mobile || '—'}</td><td className="px-4 py-3 text-[#B9B8C8]">{patient.primary_doctor?.full_name || '—'}</td><td className="px-4 py-3"><div className="flex flex-wrap gap-2">{canUpdate && <button onClick={() => void openEdit(patient)} className="inline-flex items-center gap-1 rounded-md border border-[#3D4050] px-2 py-1 text-[#B9B8C8]"><Pencil size={12}/> ویرایش</button>}{canReadToothChart && <button onClick={() => setDentalPatient(patient)} className="inline-flex items-center gap-1 rounded-md border border-[#3D4050] px-2 py-1 text-[#B9B8C8]">چارت دندان</button>}{canReadTreatmentSessions && <button onClick={() => setTreatmentPatient(patient)} className="inline-flex items-center gap-1 rounded-md border border-[#3D4050] px-2 py-1 text-[#B9B8C8]">جلسات درمان</button>}{canRecordPatientPayment && <button onClick={() => setPaymentPatient(patient)} className="inline-flex items-center gap-1 rounded-md border border-[#3D4050] px-2 py-1 text-[#B9B8C8]">ثبت دریافت وجه</button>}</div></td></tr>)}
             </tbody>
           </table>
         </div>
@@ -215,6 +219,7 @@ export const ApiPatientsPage: React.FC = () => {
 
       {dentalPatient && <ApiDentalChartPanel patientId={dentalPatient.id} patientName={dentalPatient.first_name + ' ' + dentalPatient.last_name} canManage={canManageToothChart} canReadHistory={canReadTreatmentHistory} onClose={() => setDentalPatient(null)} />}
       {treatmentPatient && <div className="fixed inset-0 z-[65] flex items-center justify-center overflow-y-auto bg-black/70 p-4"><div className="my-auto w-full max-w-4xl"><div className="mb-2 flex justify-end"><button onClick={() => setTreatmentPatient(null)} className="rounded-lg border border-[#3D4050] bg-[#242631] p-2 text-[#B9B8C8]"><X size={16}/></button></div><ApiTreatmentSessionsPanel patientId={treatmentPatient.id} patientName={treatmentPatient.first_name + ' ' + treatmentPatient.last_name} canRead={canReadTreatmentSessions} canCreate={canCreateTreatmentSessions} canUpdate={canUpdateTreatmentSessions} canApprove={canApproveTreatments} canReadHistory={canReadTreatmentHistory} canCreateItem={canCreateTreatmentItems} canUseTariffs={canUseTreatmentTariffs} canUseReferrals={canUseTreatmentReferrals} canUseInsurerTariffItems={canUseInsurerTariffItems} /></div></div>}
+      {paymentPatient && <ApiPatientPaymentPanel patientId={paymentPatient.id} patientName={paymentPatient.first_name + ' ' + paymentPatient.last_name} canReadChannels={canReadPaymentChannels} onClose={() => setPaymentPatient(null)} />}
       {editorOpen && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"><form onSubmit={save} className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-[#3D4050] bg-[#242631] p-5 shadow-2xl">
         <div className="mb-4 flex items-center justify-between"><h3 className="text-base font-bold text-[#F4F3F8]">{editingId ? 'ویرایش اطلاعات هویتی بیمار' : 'ثبت بیمار جدید'}</h3><button type="button" onClick={() => setEditorOpen(false)} className="rounded-lg p-2 text-[#A6A7B8]"><X size={17}/></button></div>
         {!editingId && <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2"><label className={labelClass}>کد ملی<input value={draft.national_id} onChange={event => change('national_id', event.target.value)} className={inputClass} inputMode="numeric" /></label><label className={labelClass}>شناسه جایگزین (در صورت نداشتن کد ملی)<input value={draft.alternate_identifier} onChange={event => change('alternate_identifier', event.target.value)} className={inputClass}/></label></div>}
