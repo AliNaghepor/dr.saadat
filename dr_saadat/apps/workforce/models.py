@@ -93,3 +93,75 @@ class StaffMember(models.Model):
 
     def __str__(self) -> str:
         return self.full_name
+
+
+class StaffCompensationTerm(models.Model):
+    """Effective-dated compensation agreement; revisions are new records."""
+
+    class CompensationModel(models.TextChoices):
+        MONTHLY = "monthly", "Monthly"
+        HOURLY = "hourly", "Hourly"
+        PER_SHIFT = "per_shift", "Per shift"
+        FIXED_PLUS_COMMISSION = "fixed_plus_commission", "Fixed plus commission"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    staff = models.ForeignKey(
+        StaffMember,
+        on_delete=models.PROTECT,
+        related_name="compensation_terms",
+    )
+    effective_from = models.DateField()
+    effective_to = models.DateField(null=True, blank=True)
+    compensation_model = models.CharField(
+        max_length=32,
+        choices=CompensationModel.choices,
+    )
+    base_amount_rial = models.PositiveBigIntegerField(default=0)
+    hourly_amount_rial = models.PositiveBigIntegerField(default=0)
+    per_shift_amount_rial = models.PositiveBigIntegerField(default=0)
+    overtime_multiplier = models.DecimalField(
+        max_digits=6,
+        decimal_places=3,
+        default="1.400",
+    )
+    reason = models.CharField(max_length=500)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="created_staff_compensation_terms",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("staff_id", "-effective_from", "pk")
+        indexes = [
+            models.Index(
+                fields=("staff", "-effective_from"),
+                name="workforce_comp_staff_eff_idx",
+            )
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(effective_to__isnull=True)
+                | Q(effective_to__gte=F("effective_from")),
+                name="workforce_comp_dates_valid",
+            ),
+            models.CheckConstraint(
+                condition=Q(overtime_multiplier__gte=1)
+                & Q(overtime_multiplier__lte=5),
+                name="workforce_comp_overtime_valid",
+            ),
+            models.CheckConstraint(
+                condition=Q(compensation_model="hourly", hourly_amount_rial__gt=0)
+                | ~Q(compensation_model="hourly"),
+                name="workforce_comp_hourly_rate_valid",
+            ),
+            models.CheckConstraint(
+                condition=Q(compensation_model="per_shift", per_shift_amount_rial__gt=0)
+                | ~Q(compensation_model="per_shift"),
+                name="workforce_comp_shift_rate_valid",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.staff.full_name}: {self.compensation_model} from {self.effective_from}"
