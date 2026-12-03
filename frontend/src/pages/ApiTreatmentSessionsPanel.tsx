@@ -47,6 +47,7 @@ export const ApiTreatmentSessionsPanel: React.FC<Props> = ({
 }) => {
   const [sessions, setSessions] = useState<ApiTreatmentSession[]>([]);
   const [count, setCount] = useState(0);
+  const [sessionPage, setSessionPage] = useState(1);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -71,7 +72,7 @@ export const ApiTreatmentSessionsPanel: React.FC<Props> = ({
     setLoading(true);
     setError('');
     try {
-      const result = await treatmentsApi.listSessions({ patient_id: patientId, page: 1, page_size: 20 });
+      const result = await treatmentsApi.listSessions({ patient_id: patientId, page: sessionPage, page_size: 20 });
       setSessions(result.results);
       setCount(result.count);
       setSelected(current => current ? result.results.find(item => item.id === current.id) ?? current : null);
@@ -82,7 +83,7 @@ export const ApiTreatmentSessionsPanel: React.FC<Props> = ({
     } finally {
       setLoading(false);
     }
-  }, [canRead, patientId]);
+  }, [canRead, patientId, sessionPage]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -101,7 +102,8 @@ export const ApiTreatmentSessionsPanel: React.FC<Props> = ({
       setCreateOpen(false);
       setSessionNote('');
       setSuccess('جلسه درمان در سرور ثبت شد.');
-      await load();
+      if (sessionPage === 1) await load();
+      else setSessionPage(1);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'ثبت جلسه درمان ناموفق بود.');
     } finally {
@@ -233,6 +235,7 @@ export const ApiTreatmentSessionsPanel: React.FC<Props> = ({
             <span className="rounded-md bg-[#343644] px-2 py-1 text-[11px] text-[#D4D3DF]">{sessionStatusLabels[session.status]}</span>
           </button>)}
       </div>
+      {count > 20 && <footer className="flex items-center justify-between text-[11px] text-[#A6A7B8]"><span>صفحه {toPersianDigits(sessionPage)} از {toPersianDigits(Math.ceil(count / 20))}</span><div className="flex gap-2"><button type="button" disabled={sessionPage <= 1 || loading} onClick={() => setSessionPage(value => value - 1)} className="rounded-md border border-[#3D4050] px-3 py-1 disabled:opacity-40">قبلی</button><button type="button" disabled={sessionPage >= Math.ceil(count / 20) || loading} onClick={() => setSessionPage(value => value + 1)} className="rounded-md border border-[#3D4050] px-3 py-1 disabled:opacity-40">بعدی</button></div></footer>}
 
       {createOpen && <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/70 p-4">
         <form onSubmit={create} className="w-full max-w-lg space-y-4 rounded-2xl border border-[#3D4050] bg-[#242631] p-5">
