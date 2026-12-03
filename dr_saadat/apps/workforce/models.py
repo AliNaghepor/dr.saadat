@@ -188,6 +188,9 @@ class StaffShift(models.Model):
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="created_staff_shifts")
     created_at = models.DateTimeField(auto_now_add=True)
 
+    def __str__(self) -> str:
+        return f"{self.staff_name_snapshot} - {self.work_date}"
+
     class Meta:
         ordering = ("-work_date", "-created_at")
         indexes = [models.Index(fields=("staff", "-work_date"), name="workforce_shift_staff_date_idx")]
@@ -208,6 +211,9 @@ class ShiftDoctorAssignment(models.Model):
     assignment_order = models.PositiveSmallIntegerField()
     doctor_name_snapshot = models.CharField(max_length=160)
 
+    def __str__(self) -> str:
+        return f"{self.doctor_name_snapshot} - {self.shift_id}"
+
     class Meta:
         ordering = ("assignment_order",)
         constraints = [
@@ -225,6 +231,9 @@ class StaffShiftVoidEvent(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
 
+    def __str__(self) -> str:
+        return f"Void event for shift {self.shift_id}"
+
 
 class PayrollAdjustment(models.Model):
     class Direction(models.TextChoices):
@@ -240,6 +249,9 @@ class PayrollAdjustment(models.Model):
     reason = models.CharField(max_length=1000)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="created_payroll_adjustments")
     created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self) -> str:
+        return f"{self.staff.full_name} - {self.period_key} - {self.direction}"
 
     class Meta:
         ordering = ("created_at",)
@@ -266,6 +278,9 @@ class PayrollPeriod(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     issued_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="issued_payroll_periods")
     issued_at = models.DateTimeField(null=True, blank=True)
+
+    def __str__(self) -> str:
+        return self.period_key
 
     class Meta:
         ordering = ("-start_date",)
@@ -297,6 +312,9 @@ class PayrollStatement(models.Model):
     issued_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="issued_payroll_statements")
     issued_at = models.DateTimeField(auto_now_add=True)
 
+    def __str__(self) -> str:
+        return f"{self.staff_name_snapshot} - {self.period.period_key}"
+
     class Meta:
         ordering = ("staff_name_snapshot",)
         indexes = [models.Index(fields=("period", "staff"), name="workforce_stmt_period_idx")]
@@ -324,6 +342,9 @@ class PayrollPayment(models.Model):
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="recorded_payroll_payments")
     created_at = models.DateTimeField(auto_now_add=True)
 
+    def __str__(self) -> str:
+        return f"{self.statement_id} - {self.amount_rial}"
+
     class Meta:
         ordering = ("payment_date", "created_at")
         indexes = [models.Index(fields=("statement", "payment_date"), name="workforce_payment_stmt_idx")]
@@ -340,6 +361,9 @@ class StaffAdvance(models.Model):
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="issued_staff_advances")
     created_at = models.DateTimeField(auto_now_add=True)
 
+    def __str__(self) -> str:
+        return f"{self.staff.full_name} - {self.amount_rial}"
+
     class Meta:
         ordering = ("-issued_date",)
         constraints = [models.CheckConstraint(condition=Q(amount_rial__gt=0), name="workforce_advance_amount_positive")]
@@ -354,6 +378,9 @@ class StaffAdvanceRepayment(models.Model):
     repayment_date = models.DateField()
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="recorded_advance_repayments")
     created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self) -> str:
+        return f"{self.advance_id} - {self.amount_rial}"
 
     class Meta:
         indexes = [models.Index(fields=("advance", "repayment_date"), name="workforce_adv_repay_date_idx")]
