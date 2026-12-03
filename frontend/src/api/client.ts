@@ -61,8 +61,9 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   if (options.body != null && !(options.body instanceof FormData) && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }
-  if (isUnsafeMethod(method) && csrfToken) {
-    headers.set('X-CSRFToken', csrfToken);
+  if (isUnsafeMethod(method)) {
+    if (!csrfToken) await obtainCsrfToken();
+    if (csrfToken) headers.set('X-CSRFToken', csrfToken);
   }
 
   const response = await fetch(`${API_BASE_URL}/${path.replace(/^\\/+/, '')}`, {
