@@ -7,11 +7,17 @@ from dr_saadat.apps.finance.api.views import (
     ClinicExpenseListCreateView,
     ClinicExpenseReversalCreateView,
     PatientPaymentListCreateView,
+    PaymentBreakdownReportView,
     PaymentChannelDeactivateView,
     PaymentChannelListCreateView,
 )
 
 urlpatterns = [
+    path(
+        "reports/payment-breakdown/",
+        PaymentBreakdownReportView.as_view(),
+        name="finance-payment-breakdown-report",
+    ),
     path(
         "payment-channels/",
         PaymentChannelListCreateView.as_view(),

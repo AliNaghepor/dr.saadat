@@ -7,7 +7,8 @@ from uuid import UUID
 
 from django.http import Http404
 from django.utils.dateparse import parse_date
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import status
 from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAuthenticated
@@ -31,6 +32,7 @@ from dr_saadat.apps.finance.api.serializers import (
     PatientPaymentCreateSerializer,
     PatientPaymentListResponseSerializer,
     PatientPaymentReadSerializer,
+    PaymentBreakdownReportSerializer,
     PaymentChannelCreateSerializer,
     PaymentChannelListResponseSerializer,
     PaymentChannelReadSerializer,
@@ -55,6 +57,10 @@ from dr_saadat.apps.finance.application.ledger import (
     LedgerDuplicateSource,
     LedgerInputInvalid,
     LedgerReferenceUnavailable,
+)
+from dr_saadat.apps.finance.application.reports import (
+    FinanceReportInputInvalid,
+    get_payment_breakdown_report,
 )
 from dr_saadat.apps.finance.models import ClinicExpense
 
@@ -562,3 +568,50 @@ class ClinicExpenseReversalCreateView(APIView):
             ClinicExpenseReversalReadSerializer(payload).data,
             status=status.HTTP_201_CREATED,
         )
+
+
+class PaymentBreakdownReportView(APIView):
+    permission_classes = [IsAuthenticated, HasFinancePermissions]
+    required_permission = "finance.reports"
+
+    @extend_schema(
+        operation_id="finance_payment_breakdown_report",
+        parameters=[
+            OpenApiParameter(
+                name="date_from",
+                type=OpenApiTypes.DATE,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                description="Inclusive start date (YYYY-MM-DD).",
+            ),
+            OpenApiParameter(
+                name="date_to",
+                type=OpenApiTypes.DATE,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                description="Inclusive end date (YYYY-MM-DD).",
+            ),
+        ],
+        responses={
+            200: PaymentBreakdownReportSerializer,
+            400: OpenApiTypes.OBJECT,
+            403: OpenApiTypes.OBJECT,
+        },
+    )
+    def get(self, request: Request) -> Response:
+        allowed = {"date_from", "date_to"}
+        unknown = set(request.query_params) - allowed
+        if unknown:
+            raise ValidationError({"query": f"Unsupported filters: {', '.join(sorted(unknown))}."})
+
+        date_from = _parse_date_query(request, name="date_from")
+        date_to = _parse_date_query(request, name="date_to")
+        try:
+            payload = get_payment_breakdown_report(
+                actor=request.user,
+                date_from=date_from,
+                date_to=date_to,
+            )
+        except FinanceReportInputInvalid as exc:
+            raise ValidationError({"date_range": str(exc)}) from exc
+        return Response(PaymentBreakdownReportSerializer(payload).data)

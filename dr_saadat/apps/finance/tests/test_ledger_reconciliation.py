@@ -13,6 +13,7 @@ from dr_saadat.apps.finance.application.ledger import (
     rebuild_patient_account_balance,
     refund_patient_credit,
 )
+from dr_saadat.apps.finance.application.reports import get_payment_breakdown_report
 from dr_saadat.apps.finance.models import PatientAccount, PatientLedgerEntry
 from dr_saadat.apps.identity.models import IdentityProfile
 from dr_saadat.apps.patients.models import Patient
@@ -122,3 +123,10 @@ def test_ledger_is_authoritative_and_projection_rebuild_excludes_allocations_and
     account.refresh_from_db()
     assert rebuilt == ledger_total
     assert account.balance_rial == ledger_total == -100
+
+    report = get_payment_breakdown_report(actor=actor)
+    assert report["patient_receipts"]["unclassified_count"] == 1
+    assert report["patient_receipts"]["unclassified_amount_rial"] == 1_000
+    assert report["patient_receipts"]["total_amount_rial"] == 1_000
+    assert report["discounts"]["ledger_amount_rial"] == 200
+    assert report["discounts"]["total_amount_rial"] == 200
