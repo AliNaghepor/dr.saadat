@@ -944,12 +944,13 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   // Logout handler (Clears session & patient context - Section 13.3)
   const logout = () => {
     if (isApiMode) {
-      void logoutFromServer().catch((error) => console.error('Django sign-out failed:', error));
-      setCurrentUser(null);
-      setActivePatient(null);
-      setActiveReferralLetterId(null);
-      setActiveModule('dashboard');
-      setAuthBootstrapStatus('login');
+      void logoutFromServer().then(() => {
+        setCurrentUser(null);
+        setActivePatient(null);
+        setActiveReferralLetterId(null);
+        setActiveModule('dashboard');
+        setAuthBootstrapStatus('login');
+      }).catch((error) => console.error('Django sign-out failed; the current UI session remains active:', error));
       return;
     }
     if (isPackagedDesktopRuntime()) {
