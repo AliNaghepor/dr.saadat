@@ -39,7 +39,7 @@ The source application's `ClinicContext` still owns the legacy domain model. Pat
 
 ## Not yet represented by a backend contract
 
-Inventory, reports aggregation, workday operations, and some desktop-only workflows do not have matching registered API endpoints in the audited backend. Those screens remain mock/demo-only until a real backend contract is implemented; do not invent URLs for them.
+Inventory and workday operations, plus some desktop-only workflows, do not have matching registered API endpoints in the audited backend. A read-only finance payment-breakdown report endpoint is now registered, but its frontend integration is still pending. Screens without a connected, verified workflow remain mock/demo-only; do not invent URLs for them.
 
 ## Current rollout status (2026-12-04)
 
@@ -53,7 +53,7 @@ The browser application is in a staged integration state, not yet a production-r
 | Appointments | Django API list/create/update/cancel/reschedule | Date-filtered server pagination; create supports exactly one existing or temporary patient source; update is limited to reason/status/follow-up; cancellation and rescheduling use dedicated endpoints |
 | Operational staff directory | Django API list/create/update | Server search, status filtering and pagination; create/update only with `staff.directory.manage`; no delete |
 | Doctors | Django API list/create/update in a separate section of the staff workspace | Server search and pagination; create/update only with `workforce.manage`; no delete |
-| Treatments, payments, insurance, accounting, shifts, payroll, user administration, inventory, reports, workday | No complete screen-to-API integration yet | Preview only; changes are not persisted to Django |
+| Treatments, payments, insurance, accounting, shifts, payroll, user administration, inventory, reports, workday | Partial backend endpoints exist in several domains; no complete frontend workflow yet | Preview-only UI; do not treat local changes as persisted to Django. Finance payment-breakdown report API is available but not yet surfaced in the frontend |
 | Documents and desktop-only workflows | Partially local / desktop-specific | Preview or deferred |
 
 The application now displays a persistent mode notice while authenticated:
