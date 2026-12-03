@@ -138,10 +138,8 @@ export const ApiInsuranceClaimsPage: React.FC = () => {
   }, [receiptsRead, selectedInsurerId, receivedDate, page]);
 
   useEffect(() => { void loadInsurers(); }, [loadInsurers]);
-  useEffect(() => {
-    if (section === 'claims') void loadBatches();
-    else if (section === 'receipts') void loadReceipts();
-  }, [section, loadBatches, loadReceipts]);
+  useEffect(() => { if (section === 'claims') void loadBatches(); }, [section, loadBatches]);
+  useEffect(() => { if (section === 'receipts') void loadReceipts(); }, [section, loadReceipts]);
 
   const selectedReferrals = referrals.filter(item => item.is_sent && item.insurer_id === selectedInsurerId);
   const canCreateClaimNow = claimsCreate && Boolean(selectedInsurerId) && Boolean(selectedPatient) && selectedReferralIds.length > 0 && selectedReferralIds.length <= 100;
@@ -151,6 +149,9 @@ export const ApiInsuranceClaimsPage: React.FC = () => {
     setFormError('');
     if (!patientsRead) { setFormError('برای جستجوی بیمار مجوز patients.read لازم است.'); return; }
     if (patientQuery.trim().length < 2) { setFormError('حداقل دو نویسه از نام یا شماره پرونده را وارد کنید.'); return; }
+    setSelectedPatient(null);
+    setReferrals([]);
+    setSelectedReferralIds([]);
     setPatientSearchLoading(true);
     try {
       const result = await patientsApi.list({ q: patientQuery.trim(), page: 1, page_size: 10, ordering: 'file_number' });
