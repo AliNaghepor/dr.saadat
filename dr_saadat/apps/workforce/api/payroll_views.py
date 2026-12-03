@@ -56,7 +56,7 @@ class ShiftInputSerializer(StrictInputSerializer):
     attendance_state = serializers.ChoiceField(choices=StaffShift.AttendanceState.choices)
     overtime_minutes = serializers.IntegerField(min_value=0, max_value=1440, default=0)
     notes = serializers.CharField(required=False, allow_blank=True, max_length=2000, default="")
-    doctor_staff_ids = serializers.ListField(
+    doctor_ids = serializers.ListField(
         child=serializers.UUIDField(), required=False, allow_empty=True, max_length=2, default=list
     )
 
@@ -172,7 +172,7 @@ class StaffShiftListCreateView(APIView):
             "work_date": x.work_date, "start_time": x.start_time, "end_time": x.end_time,
             "attendance_state": x.attendance_state, "overtime_minutes": x.overtime_minutes,
             "status": x.status, "notes": x.notes,
-            "doctors": [{"staff_id": str(a.doctor_id), "name": a.doctor_name_snapshot}
+            "doctors": [{"doctor_id": str(a.doctor_id), "name": a.doctor_name_snapshot}
                         for a in x.doctor_assignments.all()],
         } for x in page]
         return paginator.get_paginated_response(items)
