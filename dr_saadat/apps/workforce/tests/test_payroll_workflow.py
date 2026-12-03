@@ -51,22 +51,35 @@ def test_shift_payroll_counts_two_doctor_assignments_as_two_shift_units(
     payroll_context: tuple[Any, StaffMember],
 ) -> None:
     user, staff = payroll_context
-    doctor_one = Doctor.objects.create(first_name="Doctor", last_name="One", created_by=user, updated_by=user)
-    doctor_two = Doctor.objects.create(first_name="Doctor", last_name="Two", created_by=user, updated_by=user)
+    doctor_one = Doctor.objects.create(
+        first_name="Doctor", last_name="One", created_by=user, updated_by=user
+    )
+    doctor_two = Doctor.objects.create(
+        first_name="Doctor", last_name="Two", created_by=user, updated_by=user
+    )
     StaffCompensationTerm.objects.create(
-        staff=staff, effective_from=date(2026, 1, 1),
+        staff=staff,
+        effective_from=date(2026, 1, 1),
         compensation_model=StaffCompensationTerm.CompensationModel.SHIFT,
-        base_amount_rial=10_000, reason="Per shift compensation", created_by=user,
+        base_amount_rial=10_000,
+        reason="Per shift compensation",
+        created_by=user,
     )
     period = create_period(
-        actor=user, period_key="2026-02",
-        start_date=date(2026, 2, 1), end_date=date(2026, 2, 28),
+        actor=user,
+        period_key="2026-02",
+        start_date=date(2026, 2, 1),
+        end_date=date(2026, 2, 28),
     )
     shift = record_shift(
-        actor=user, staff_id=staff.pk, work_date=date(2026, 2, 10),
-        start_time=time(20, 0), end_time=time(22, 0),
+        actor=user,
+        staff_id=staff.pk,
+        work_date=date(2026, 2, 10),
+        start_time=time(20, 0),
+        end_time=time(22, 0),
         attendance_state=StaffShift.AttendanceState.PRESENT,
-        overtime_minutes=0, doctor_ids=[doctor_one.pk, doctor_two.pk],
+        overtime_minutes=0,
+        doctor_ids=[doctor_one.pk, doctor_two.pk],
     )
 
     statements = issue_period(actor=user, period_id=period.pk)
@@ -83,17 +96,25 @@ def test_hourly_payroll_uses_actual_minutes_and_fixed_overtime_uses_separate_rat
 ) -> None:
     user, staff = payroll_context
     StaffCompensationTerm.objects.create(
-        staff=staff, effective_from=date(2026, 1, 1),
+        staff=staff,
+        effective_from=date(2026, 1, 1),
         compensation_model=StaffCompensationTerm.CompensationModel.HOURLY,
-        base_amount_rial=6_000, reason="Hourly compensation", created_by=user,
+        base_amount_rial=6_000,
+        reason="Hourly compensation",
+        created_by=user,
     )
     period = create_period(
-        actor=user, period_key="2026-03",
-        start_date=date(2026, 3, 1), end_date=date(2026, 3, 31),
+        actor=user,
+        period_key="2026-03",
+        start_date=date(2026, 3, 1),
+        end_date=date(2026, 3, 31),
     )
     record_shift(
-        actor=user, staff_id=staff.pk, work_date=date(2026, 3, 5),
-        start_time=time(8, 0), end_time=time(9, 30),
+        actor=user,
+        staff_id=staff.pk,
+        work_date=date(2026, 3, 5),
+        start_time=time(8, 0),
+        end_time=time(9, 30),
         attendance_state=StaffShift.AttendanceState.LATE,
     )
     statement = issue_period(actor=user, period_id=period.pk)[0]
@@ -101,23 +122,34 @@ def test_hourly_payroll_uses_actual_minutes_and_fixed_overtime_uses_separate_rat
 
     other_user = user
     other_staff = StaffMember.objects.create(
-        full_name="Overtime Assistant", position_code="assistant",
-        created_by=other_user, updated_by=other_user,
+        full_name="Overtime Assistant",
+        position_code="assistant",
+        created_by=other_user,
+        updated_by=other_user,
     )
     StaffCompensationTerm.objects.create(
-        staff=other_staff, effective_from=date(2026, 1, 1),
+        staff=other_staff,
+        effective_from=date(2026, 1, 1),
         compensation_model=StaffCompensationTerm.CompensationModel.FIXED_OVERTIME,
-        base_amount_rial=100_000, overtime_rate_rial=1_200,
-        reason="Fixed salary and overtime rate", created_by=user,
+        base_amount_rial=100_000,
+        overtime_rate_rial=1_200,
+        reason="Fixed salary and overtime rate",
+        created_by=user,
     )
     second_period = create_period(
-        actor=user, period_key="2026-04",
-        start_date=date(2026, 4, 1), end_date=date(2026, 4, 30),
+        actor=user,
+        period_key="2026-04",
+        start_date=date(2026, 4, 1),
+        end_date=date(2026, 4, 30),
     )
     record_shift(
-        actor=user, staff_id=other_staff.pk, work_date=date(2026, 4, 5),
-        start_time=time(8, 0), end_time=time(16, 0),
-        attendance_state=StaffShift.AttendanceState.PRESENT, overtime_minutes=30,
+        actor=user,
+        staff_id=other_staff.pk,
+        work_date=date(2026, 4, 5),
+        start_time=time(8, 0),
+        end_time=time(16, 0),
+        attendance_state=StaffShift.AttendanceState.PRESENT,
+        overtime_minutes=30,
     )
     statements = issue_period(actor=user, period_id=second_period.pk)
     overtime_statement = next(item for item in statements if item.staff_id == other_staff.pk)
@@ -130,22 +162,35 @@ def test_adjustments_are_included_in_issued_payroll_snapshot(
 ) -> None:
     user, staff = payroll_context
     StaffCompensationTerm.objects.create(
-        staff=staff, effective_from=date(2026, 1, 1),
+        staff=staff,
+        effective_from=date(2026, 1, 1),
         compensation_model=StaffCompensationTerm.CompensationModel.FIXED,
-        base_amount_rial=100_000, reason="Monthly compensation", created_by=user,
+        base_amount_rial=100_000,
+        reason="Monthly compensation",
+        created_by=user,
     )
     period = create_period(
-        actor=user, period_key="2026-05",
-        start_date=date(2026, 5, 1), end_date=date(2026, 5, 31),
+        actor=user,
+        period_key="2026-05",
+        start_date=date(2026, 5, 1),
+        end_date=date(2026, 5, 31),
     )
     add_adjustment(
-        actor=user, staff_id=staff.pk, period_key=period.period_key,
-        direction="addition", category_code="bonus", amount_rial=10_000,
+        actor=user,
+        staff_id=staff.pk,
+        period_key=period.period_key,
+        direction="addition",
+        category_code="bonus",
+        amount_rial=10_000,
         reason="Performance bonus",
     )
     add_adjustment(
-        actor=user, staff_id=staff.pk, period_key=period.period_key,
-        direction="deduction", category_code="penalty", amount_rial=5_000,
+        actor=user,
+        staff_id=staff.pk,
+        period_key=period.period_key,
+        direction="deduction",
+        category_code="penalty",
+        amount_rial=5_000,
         reason="Documented deduction",
     )
 
@@ -163,23 +208,34 @@ def test_payroll_statement_accepts_multiple_partial_payments_and_rejects_overpay
 ) -> None:
     user, staff = payroll_context
     StaffCompensationTerm.objects.create(
-        staff=staff, effective_from=date(2026, 1, 1),
+        staff=staff,
+        effective_from=date(2026, 1, 1),
         compensation_model=StaffCompensationTerm.CompensationModel.FIXED,
-        base_amount_rial=30_000, reason="Monthly compensation", created_by=user,
+        base_amount_rial=30_000,
+        reason="Monthly compensation",
+        created_by=user,
     )
     period = create_period(
-        actor=user, period_key="2027-06",
-        start_date=date(2027, 6, 1), end_date=date(2027, 6, 30),
+        actor=user,
+        period_key="2027-06",
+        start_date=date(2027, 6, 1),
+        end_date=date(2027, 6, 30),
     )
     statement = issue_period(actor=user, period_id=period.pk)[0]
 
     first, first_balance = record_payment(
-        actor=user, statement_id=statement.pk, amount_rial=10_000,
-        payment_method=PayrollPayment.Method.CASH, payment_date=date(2027, 6, 20),
+        actor=user,
+        statement_id=statement.pk,
+        amount_rial=10_000,
+        payment_method=PayrollPayment.Method.CASH,
+        payment_date=date(2027, 6, 20),
     )
     second, second_balance = record_payment(
-        actor=user, statement_id=statement.pk, amount_rial=15_000,
-        payment_method=PayrollPayment.Method.TRANSFER, payment_date=date(2027, 6, 25),
+        actor=user,
+        statement_id=statement.pk,
+        amount_rial=15_000,
+        payment_method=PayrollPayment.Method.TRANSFER,
+        payment_date=date(2027, 6, 25),
         tracking_reference="BANK-REF-02",
     )
 
@@ -188,8 +244,11 @@ def test_payroll_statement_accepts_multiple_partial_payments_and_rejects_overpay
     assert statement.payments.count() == 2
     with pytest.raises(Conflict):
         record_payment(
-            actor=user, statement_id=statement.pk, amount_rial=5_001,
-            payment_method=PayrollPayment.Method.CASH, payment_date=date(2027, 6, 28),
+            actor=user,
+            statement_id=statement.pk,
+            amount_rial=5_001,
+            payment_method=PayrollPayment.Method.CASH,
+            payment_date=date(2027, 6, 28),
         )
 
 
@@ -199,17 +258,25 @@ def test_advance_repayment_creates_period_deduction_and_preserves_outstanding_ba
 ) -> None:
     user, staff = payroll_context
     advance = issue_advance(
-        actor=user, staff_id=staff.pk, amount_rial=50_000,
-        reason="Emergency staff advance", issued_date=date(2026, 7, 2),
+        actor=user,
+        staff_id=staff.pk,
+        amount_rial=50_000,
+        reason="Emergency staff advance",
+        issued_date=date(2026, 7, 2),
     )
     period = create_period(
-        actor=user, period_key="2026-07",
-        start_date=date(2026, 7, 1), end_date=date(2026, 7, 31),
+        actor=user,
+        period_key="2026-07",
+        start_date=date(2026, 7, 1),
+        end_date=date(2026, 7, 31),
     )
 
     first, remaining = repay_advance(
-        actor=user, advance_id=advance.pk, amount_rial=20_000,
-        period_key=period.period_key, repayment_date=date(2026, 7, 20),
+        actor=user,
+        advance_id=advance.pk,
+        amount_rial=20_000,
+        period_key=period.period_key,
+        repayment_date=date(2026, 7, 20),
     )
 
     assert remaining == 30_000
@@ -218,8 +285,11 @@ def test_advance_repayment_creates_period_deduction_and_preserves_outstanding_ba
     assert advance.staff.payroll_adjustments.get().category_code == "advance_repayment"
     with pytest.raises(Conflict):
         repay_advance(
-            actor=user, advance_id=advance.pk, amount_rial=30_001,
-            period_key=period.period_key, repayment_date=date(2026, 7, 21),
+            actor=user,
+            advance_id=advance.pk,
+            amount_rial=30_001,
+            period_key=period.period_key,
+            repayment_date=date(2026, 7, 21),
         )
 
 
@@ -229,8 +299,11 @@ def test_shift_correction_is_a_void_event_not_an_update(
 ) -> None:
     user, staff = payroll_context
     shift = record_shift(
-        actor=user, staff_id=staff.pk, work_date=date(2026, 8, 10),
-        start_time=time(8, 0), end_time=time(16, 0),
+        actor=user,
+        staff_id=staff.pk,
+        work_date=date(2026, 8, 10),
+        start_time=time(8, 0),
+        end_time=time(16, 0),
         attendance_state=StaffShift.AttendanceState.PRESENT,
     )
 
@@ -248,13 +321,18 @@ def test_payroll_statements_are_database_append_only(
 ) -> None:
     user, staff = payroll_context
     StaffCompensationTerm.objects.create(
-        staff=staff, effective_from=date(2026, 1, 1),
+        staff=staff,
+        effective_from=date(2026, 1, 1),
         compensation_model=StaffCompensationTerm.CompensationModel.FIXED,
-        base_amount_rial=10_000, reason="Monthly compensation", created_by=user,
+        base_amount_rial=10_000,
+        reason="Monthly compensation",
+        created_by=user,
     )
     period = create_period(
-        actor=user, period_key="2026-09",
-        start_date=date(2026, 9, 1), end_date=date(2026, 9, 30),
+        actor=user,
+        period_key="2026-09",
+        start_date=date(2026, 9, 1),
+        end_date=date(2026, 9, 30),
     )
     statement = issue_period(actor=user, period_id=period.pk)[0]
 
@@ -268,21 +346,29 @@ def test_payroll_issue_rejects_missing_or_mid_period_compensation(
 ) -> None:
     user, staff = payroll_context
     period = create_period(
-        actor=user, period_key="2026-10",
-        start_date=date(2026, 10, 1), end_date=date(2026, 10, 31),
+        actor=user,
+        period_key="2026-10",
+        start_date=date(2026, 10, 1),
+        end_date=date(2026, 10, 31),
     )
     with pytest.raises(Conflict):
         issue_period(actor=user, period_id=period.pk)
 
     StaffCompensationTerm.objects.create(
-        staff=staff, effective_from=date(2026, 10, 1),
+        staff=staff,
+        effective_from=date(2026, 10, 1),
         compensation_model=StaffCompensationTerm.CompensationModel.FIXED,
-        base_amount_rial=20_000, reason="Initial October terms", created_by=user,
+        base_amount_rial=20_000,
+        reason="Initial October terms",
+        created_by=user,
     )
     StaffCompensationTerm.objects.create(
-        staff=staff, effective_from=date(2026, 10, 15),
+        staff=staff,
+        effective_from=date(2026, 10, 15),
         compensation_model=StaffCompensationTerm.CompensationModel.FIXED,
-        base_amount_rial=25_000, reason="Mid-period change", created_by=user,
+        base_amount_rial=25_000,
+        reason="Mid-period change",
+        created_by=user,
     )
     with pytest.raises(Conflict):
         issue_period(actor=user, period_id=period.pk)
@@ -294,25 +380,36 @@ def test_shift_cannot_be_recorded_or_corrected_after_payroll_issue(
 ) -> None:
     user, staff = payroll_context
     StaffCompensationTerm.objects.create(
-        staff=staff, effective_from=date(2026, 1, 1),
+        staff=staff,
+        effective_from=date(2026, 1, 1),
         compensation_model=StaffCompensationTerm.CompensationModel.FIXED,
-        base_amount_rial=20_000, reason="Monthly compensation", created_by=user,
+        base_amount_rial=20_000,
+        reason="Monthly compensation",
+        created_by=user,
     )
     period = create_period(
-        actor=user, period_key="2026-11",
-        start_date=date(2026, 11, 1), end_date=date(2026, 11, 30),
+        actor=user,
+        period_key="2026-11",
+        start_date=date(2026, 11, 1),
+        end_date=date(2026, 11, 30),
     )
     shift = record_shift(
-        actor=user, staff_id=staff.pk, work_date=date(2026, 11, 3),
-        start_time=time(8, 0), end_time=time(16, 0),
+        actor=user,
+        staff_id=staff.pk,
+        work_date=date(2026, 11, 3),
+        start_time=time(8, 0),
+        end_time=time(16, 0),
         attendance_state=StaffShift.AttendanceState.PRESENT,
     )
     issue_period(actor=user, period_id=period.pk)
 
     with pytest.raises(Conflict):
         record_shift(
-            actor=user, staff_id=staff.pk, work_date=date(2026, 11, 4),
-            start_time=time(8, 0), end_time=time(16, 0),
+            actor=user,
+            staff_id=staff.pk,
+            work_date=date(2026, 11, 4),
+            start_time=time(8, 0),
+            end_time=time(16, 0),
             attendance_state=StaffShift.AttendanceState.PRESENT,
         )
     with pytest.raises(Conflict):
@@ -325,15 +422,21 @@ def test_staff_shift_insert_rejects_overlapping_intervals(
 ) -> None:
     user, staff = payroll_context
     record_shift(
-        actor=user, staff_id=staff.pk, work_date=date(2026, 12, 10),
-        start_time=time(8, 0), end_time=time(12, 0),
+        actor=user,
+        staff_id=staff.pk,
+        work_date=date(2026, 12, 10),
+        start_time=time(8, 0),
+        end_time=time(12, 0),
         attendance_state=StaffShift.AttendanceState.PRESENT,
     )
 
     with pytest.raises(Conflict):
         record_shift(
-            actor=user, staff_id=staff.pk, work_date=date(2026, 12, 10),
-            start_time=time(11, 30), end_time=time(15, 0),
+            actor=user,
+            staff_id=staff.pk,
+            work_date=date(2026, 12, 10),
+            start_time=time(11, 30),
+            end_time=time(15, 0),
             attendance_state=StaffShift.AttendanceState.PRESENT,
         )
 
@@ -346,21 +449,33 @@ def test_compensation_cannot_be_changed_retroactively_after_payroll_issue(
 
     user, staff = payroll_context
     create_compensation_term(
-        actor=user, staff_id=staff.pk, effective_from=date(2026, 1, 1),
-        effective_to=None, compensation_model=StaffCompensationTerm.CompensationModel.FIXED,
-        base_amount_rial=20_000, overtime_rate_rial=0, reason="Initial terms",
+        actor=user,
+        staff_id=staff.pk,
+        effective_from=date(2026, 1, 1),
+        effective_to=None,
+        compensation_model=StaffCompensationTerm.CompensationModel.FIXED,
+        base_amount_rial=20_000,
+        overtime_rate_rial=0,
+        reason="Initial terms",
     )
     period = create_period(
-        actor=user, period_key="2026-12",
-        start_date=date(2026, 12, 1), end_date=date(2026, 12, 31),
+        actor=user,
+        period_key="2026-12",
+        start_date=date(2026, 12, 1),
+        end_date=date(2026, 12, 31),
     )
     issue_period(actor=user, period_id=period.pk)
 
     with pytest.raises(Conflict):
         create_compensation_term(
-            actor=user, staff_id=staff.pk, effective_from=date(2026, 12, 15),
-            effective_to=None, compensation_model=StaffCompensationTerm.CompensationModel.FIXED,
-            base_amount_rial=25_000, overtime_rate_rial=0, reason="Retroactive terms",
+            actor=user,
+            staff_id=staff.pk,
+            effective_from=date(2026, 12, 15),
+            effective_to=None,
+            compensation_model=StaffCompensationTerm.CompensationModel.FIXED,
+            base_amount_rial=25_000,
+            overtime_rate_rial=0,
+            reason="Retroactive terms",
         )
 
 
@@ -370,8 +485,10 @@ def test_payroll_period_definition_is_immutable(
 ) -> None:
     user, _staff = payroll_context
     period = create_period(
-        actor=user, period_key="2027-01",
-        start_date=date(2027, 1, 1), end_date=date(2027, 1, 31),
+        actor=user,
+        period_key="2027-01",
+        start_date=date(2027, 1, 1),
+        end_date=date(2027, 1, 31),
     )
 
     with pytest.raises(IntegrityError), transaction.atomic():

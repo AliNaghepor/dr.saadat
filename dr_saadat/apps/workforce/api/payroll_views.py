@@ -46,9 +46,7 @@ class StrictInputSerializer(serializers.Serializer):
         if isinstance(data, dict):
             unknown = set(data) - set(self.fields)
             if unknown:
-                raise serializers.ValidationError(
-                    {"unknown_fields": sorted(unknown)}
-                )
+                raise serializers.ValidationError({"unknown_fields": sorted(unknown)})
         return super().to_internal_value(data)
 
 
@@ -56,7 +54,9 @@ class CompensationTermInputSerializer(StrictInputSerializer):
     staff_id = serializers.UUIDField()
     effective_from = serializers.DateField()
     effective_to = serializers.DateField(required=False, allow_null=True, default=None)
-    compensation_model = serializers.ChoiceField(choices=StaffCompensationTerm.CompensationModel.choices)
+    compensation_model = serializers.ChoiceField(
+        choices=StaffCompensationTerm.CompensationModel.choices
+    )
     base_amount_rial = serializers.IntegerField(min_value=0)
     overtime_rate_rial = serializers.IntegerField(min_value=0, required=False, default=0)
     reason = serializers.CharField(min_length=3, max_length=500)
@@ -64,7 +64,9 @@ class CompensationTermInputSerializer(StrictInputSerializer):
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         effective_to = attrs.get("effective_to")
         if effective_to is not None and effective_to < attrs["effective_from"]:
-            raise serializers.ValidationError({"effective_to": "End date cannot precede start date."})
+            raise serializers.ValidationError(
+                {"effective_to": "End date cannot precede start date."}
+            )
         return attrs
 
 
@@ -104,7 +106,9 @@ class PaymentInputSerializer(StrictInputSerializer):
     amount_rial = serializers.IntegerField(min_value=1)
     payment_method = serializers.ChoiceField(choices=PayrollPayment.Method.choices)
     payment_date = serializers.DateField()
-    tracking_reference = serializers.CharField(required=False, allow_blank=True, max_length=120, default="")
+    tracking_reference = serializers.CharField(
+        required=False, allow_blank=True, max_length=120, default=""
+    )
 
 
 class AdvanceInputSerializer(StrictInputSerializer):
@@ -132,29 +136,48 @@ class HasWorkforcePermission(BasePermission):
         )
 
 
-def _audit(request: Request, *, action: str, object_type: str, object_id: str, after: dict[str, Any]) -> None:
+def _audit(
+    request: Request, *, action: str, object_type: str, object_id: str, after: dict[str, Any]
+) -> None:
     record_event(
-        actor=request.user, action=action, module="workforce", object_type=object_type,
-        object_id=object_id, after_data=after, request=request._request,
+        actor=request.user,
+        action=action,
+        module="workforce",
+        object_type=object_type,
+        object_id=object_id,
+        after_data=after,
+        request=request._request,
     )
 
 
 def _statement_data(statement: PayrollStatement) -> dict:
     paid = statement.payments.aggregate(total=Sum("amount_rial"))["total"] or 0
     return {
-        "id": str(statement.pk), "period_key": statement.period.period_key,
-        "staff_id": str(statement.staff_id), "staff_name": statement.staff_name_snapshot,
-        "position": statement.position_snapshot, "revision": statement.revision,
-        "compensation": statement.compensation_snapshot, "attendance": statement.attendance_snapshot,
-        "lines": statement.lines_snapshot, "gross_amount_rial": statement.gross_amount_rial,
+        "id": str(statement.pk),
+        "period_key": statement.period.period_key,
+        "staff_id": str(statement.staff_id),
+        "staff_name": statement.staff_name_snapshot,
+        "position": statement.position_snapshot,
+        "revision": statement.revision,
+        "compensation": statement.compensation_snapshot,
+        "attendance": statement.attendance_snapshot,
+        "lines": statement.lines_snapshot,
+        "gross_amount_rial": statement.gross_amount_rial,
         "deduction_amount_rial": statement.deduction_amount_rial,
-        "net_amount_rial": statement.net_amount_rial, "paid_amount_rial": paid,
+        "net_amount_rial": statement.net_amount_rial,
+        "paid_amount_rial": paid,
         "outstanding_amount_rial": statement.net_amount_rial - paid,
-        "payments": [{
-            "id": str(payment.pk), "amount_rial": payment.amount_rial,
-            "payment_method": payment.payment_method, "payment_date": payment.payment_date,
-            "tracking_reference": payment.tracking_reference, "created_at": payment.created_at,
-        } for payment in statement.payments.all()],
+        "payments": [
+            {
+                "id": str(payment.pk),
+                "amount_rial": payment.amount_rial,
+                "payment_method": payment.payment_method,
+                "payment_date": payment.payment_date,
+                "tracking_reference": payment.tracking_reference,
+                "created_at": payment.created_at,
+            }
+            for payment in statement.payments.all()
+        ],
         "issued_at": statement.issued_at,
     }
 
@@ -165,7 +188,8 @@ class StaffCompensationTermListCreateView(APIView):
 
     def get_permissions(self) -> list[BasePermission]:
         self.permission_code = (
-            "payroll.compensation.view" if self.request.method in {"GET", "HEAD"}
+            "payroll.compensation.view"
+            if self.request.method in {"GET", "HEAD"}
             else "payroll.compensation.manage"
         )
         return [IsAuthenticated(), HasWorkforcePermission()]
@@ -174,7 +198,9 @@ class StaffCompensationTermListCreateView(APIView):
         allowed = {"staff_id", "page", "page_size"}
         unknown = set(request.query_params) - allowed
         if unknown:
-            raise ValidationError({"query": f"Unsupported parameters: {', '.join(sorted(unknown))}."})
+            raise ValidationError(
+                {"query": f"Unsupported parameters: {', '.join(sorted(unknown))}."}
+            )
         queryset = StaffCompensationTerm.objects.select_related("staff", "created_by")
         if not request.user.has_perm("payroll.compensation.manage"):
             queryset = queryset.filter(staff__linked_user_id=request.user.pk)
@@ -187,13 +213,21 @@ class StaffCompensationTermListCreateView(APIView):
             queryset = queryset.filter(staff_id=staff_uuid)
         paginator = BoundedPageNumberPagination()
         page = paginator.paginate_queryset(queryset, request, view=self)
-        data = [{
-            "id": str(item.pk), "staff_id": str(item.staff_id), "staff_name": item.staff.full_name,
-            "effective_from": item.effective_from, "effective_to": item.effective_to,
-            "compensation_model": item.compensation_model, "base_amount_rial": item.base_amount_rial,
-            "overtime_rate_rial": item.overtime_rate_rial, "reason": item.reason,
-            "created_at": item.created_at,
-        } for item in (page or [])]
+        data = [
+            {
+                "id": str(item.pk),
+                "staff_id": str(item.staff_id),
+                "staff_name": item.staff.full_name,
+                "effective_from": item.effective_from,
+                "effective_to": item.effective_to,
+                "compensation_model": item.compensation_model,
+                "base_amount_rial": item.base_amount_rial,
+                "overtime_rate_rial": item.overtime_rate_rial,
+                "reason": item.reason,
+                "created_at": item.created_at,
+            }
+            for item in (page or [])
+        ]
         return paginator.get_paginated_response(data)
 
     @transaction.atomic
@@ -204,14 +238,30 @@ class StaffCompensationTermListCreateView(APIView):
             term = create_compensation_term(actor=request.user, **serializer.validated_data)
         except ValueError as exc:
             raise ValidationError({"detail": str(exc)}) from exc
-        _audit(request, action="workforce.compensation.created", object_type="staff_compensation_term",
-               object_id=str(term.pk), after={"staff_id": str(term.staff_id),
-               "effective_from": term.effective_from.isoformat(), "effective_to": term.effective_to.isoformat() if term.effective_to else None,
-               "compensation_model": term.compensation_model, "base_amount_rial": term.base_amount_rial,
-               "overtime_rate_rial": term.overtime_rate_rial, "reason": term.reason})
-        return Response({"id": str(term.pk), "staff_id": str(term.staff_id),
-                         "effective_from": term.effective_from, "compensation_model": term.compensation_model},
-                        status=status.HTTP_201_CREATED)
+        _audit(
+            request,
+            action="workforce.compensation.created",
+            object_type="staff_compensation_term",
+            object_id=str(term.pk),
+            after={
+                "staff_id": str(term.staff_id),
+                "effective_from": term.effective_from.isoformat(),
+                "effective_to": term.effective_to.isoformat() if term.effective_to else None,
+                "compensation_model": term.compensation_model,
+                "base_amount_rial": term.base_amount_rial,
+                "overtime_rate_rial": term.overtime_rate_rial,
+                "reason": term.reason,
+            },
+        )
+        return Response(
+            {
+                "id": str(term.pk),
+                "staff_id": str(term.staff_id),
+                "effective_from": term.effective_from,
+                "compensation_model": term.compensation_model,
+            },
+            status=status.HTTP_201_CREATED,
+        )
 
 
 class StaffShiftListCreateView(APIView):
@@ -226,8 +276,14 @@ class StaffShiftListCreateView(APIView):
         allowed = {"staff_id", "start_date", "end_date", "attendance_state", "page", "page_size"}
         unknown = set(request.query_params) - allowed
         if unknown:
-            raise ValidationError({"query": f"Unsupported parameters: {', '.join(sorted(unknown))}."})
-        queryset = StaffShift.objects.select_related("staff", "created_by").prefetch_related("doctor_assignments").exclude(void_event__isnull=False)
+            raise ValidationError(
+                {"query": f"Unsupported parameters: {', '.join(sorted(unknown))}."}
+            )
+        queryset = (
+            StaffShift.objects.select_related("staff", "created_by")
+            .prefetch_related("doctor_assignments")
+            .exclude(void_event__isnull=False)
+        )
         if not request.user.has_perm("staff.shift.manage"):
             queryset = queryset.filter(staff__linked_user_id=request.user.pk)
         staff_id = request.query_params.get("staff_id")
@@ -247,7 +303,9 @@ class StaffShiftListCreateView(APIView):
             except ValueError as exc:
                 raise ValidationError({"date_range": "Dates must use ISO format."}) from exc
             if end_date < start_date or (end_date - start_date).days > 366:
-                raise ValidationError({"date_range": "Date range must be valid and at most 367 days."})
+                raise ValidationError(
+                    {"date_range": "Date range must be valid and at most 367 days."}
+                )
             queryset = queryset.filter(work_date__range=(start_date, end_date))
         state = request.query_params.get("attendance_state")
         if state:
@@ -256,14 +314,25 @@ class StaffShiftListCreateView(APIView):
             queryset = queryset.filter(attendance_state=state)
         paginator = BoundedPageNumberPagination()
         page = paginator.paginate_queryset(queryset, request, view=self)
-        items = [{
-            "id": str(x.pk), "staff_id": str(x.staff_id), "staff_name": x.staff_name_snapshot,
-            "work_date": x.work_date, "start_time": x.start_time, "end_time": x.end_time,
-            "attendance_state": x.attendance_state, "overtime_minutes": x.overtime_minutes,
-            "status": x.status, "notes": x.notes,
-            "doctors": [{"doctor_id": str(a.doctor_id), "name": a.doctor_name_snapshot}
-                        for a in x.doctor_assignments.all()],
-        } for x in (page or [])]
+        items = [
+            {
+                "id": str(x.pk),
+                "staff_id": str(x.staff_id),
+                "staff_name": x.staff_name_snapshot,
+                "work_date": x.work_date,
+                "start_time": x.start_time,
+                "end_time": x.end_time,
+                "attendance_state": x.attendance_state,
+                "overtime_minutes": x.overtime_minutes,
+                "status": x.status,
+                "notes": x.notes,
+                "doctors": [
+                    {"doctor_id": str(a.doctor_id), "name": a.doctor_name_snapshot}
+                    for a in x.doctor_assignments.all()
+                ],
+            }
+            for x in (page or [])
+        ]
         return paginator.get_paginated_response(items)
 
     @transaction.atomic
@@ -276,12 +345,23 @@ class StaffShiftListCreateView(APIView):
             shift = record_shift(actor=request.user, **serializer.validated_data)
         except ValueError as exc:
             raise ValidationError({"detail": str(exc)}) from exc
-        _audit(request, action="workforce.shift.created", object_type="staff_shift",
-               object_id=str(shift.pk), after={"staff_id": str(shift.staff_id),
-               "work_date": shift.work_date.isoformat(), "attendance_state": shift.attendance_state,
-               "overtime_minutes": shift.overtime_minutes, "notes": shift.notes,
-               "doctor_ids": [str(item.doctor_id) for item in shift.doctor_assignments.all()]})
-        return Response({"id": str(shift.pk), "status": shift.status}, status=status.HTTP_201_CREATED)
+        _audit(
+            request,
+            action="workforce.shift.created",
+            object_type="staff_shift",
+            object_id=str(shift.pk),
+            after={
+                "staff_id": str(shift.staff_id),
+                "work_date": shift.work_date.isoformat(),
+                "attendance_state": shift.attendance_state,
+                "overtime_minutes": shift.overtime_minutes,
+                "notes": shift.notes,
+                "doctor_ids": [str(item.doctor_id) for item in shift.doctor_assignments.all()],
+            },
+        )
+        return Response(
+            {"id": str(shift.pk), "status": shift.status}, status=status.HTTP_201_CREATED
+        )
 
 
 class StaffShiftVoidView(APIView):
@@ -299,8 +379,13 @@ class StaffShiftVoidView(APIView):
             raise ValidationError({"detail": str(exc)}) from exc
         except Conflict:
             raise
-        _audit(request, action="workforce.shift.voided", object_type="staff_shift",
-               object_id=str(shift_id), after={"reason": event.reason})
+        _audit(
+            request,
+            action="workforce.shift.voided",
+            object_type="staff_shift",
+            object_id=str(shift_id),
+            after={"reason": event.reason},
+        )
         return Response({"shift_id": str(shift_id), "voided": True, "reason": event.reason})
 
 
@@ -313,7 +398,9 @@ class PayrollAdjustmentCreateView(APIView):
         allowed = {"period_key", "staff_id", "page", "page_size"}
         unknown = set(request.query_params) - allowed
         if unknown:
-            raise ValidationError({"query": f"Unsupported parameters: {', '.join(sorted(unknown))}."})
+            raise ValidationError(
+                {"query": f"Unsupported parameters: {', '.join(sorted(unknown))}."}
+            )
         queryset = PayrollAdjustment.objects.select_related("staff", "created_by")
         period_key = request.query_params.get("period_key")
         staff_id = request.query_params.get("staff_id")
@@ -329,12 +416,20 @@ class PayrollAdjustmentCreateView(APIView):
             queryset = queryset.filter(staff_id=staff_uuid)
         paginator = BoundedPageNumberPagination()
         page = paginator.paginate_queryset(queryset, request, view=self)
-        data = [{
-            "id": str(item.pk), "staff_id": str(item.staff_id), "staff_name": item.staff.full_name,
-            "period_key": item.period_key, "direction": item.direction,
-            "category_code": item.category_code, "amount_rial": item.amount_rial,
-            "reason": item.reason, "created_at": item.created_at,
-        } for item in (page or [])]
+        data = [
+            {
+                "id": str(item.pk),
+                "staff_id": str(item.staff_id),
+                "staff_name": item.staff.full_name,
+                "period_key": item.period_key,
+                "direction": item.direction,
+                "category_code": item.category_code,
+                "amount_rial": item.amount_rial,
+                "reason": item.reason,
+                "created_at": item.created_at,
+            }
+            for item in (page or [])
+        ]
         return paginator.get_paginated_response(data)
 
     @transaction.atomic
@@ -345,11 +440,23 @@ class PayrollAdjustmentCreateView(APIView):
             item = add_adjustment(actor=request.user, **serializer.validated_data)
         except ValueError as exc:
             raise ValidationError({"detail": str(exc)}) from exc
-        _audit(request, action="workforce.payroll.adjustment.created", object_type="payroll_adjustment",
-               object_id=str(item.pk), after={"staff_id": str(item.staff_id), "period_key": item.period_key,
-               "direction": item.direction, "amount_rial": item.amount_rial,
-               "category_code": item.category_code, "reason": item.reason})
-        return Response({"id": str(item.pk), "period_key": item.period_key}, status=status.HTTP_201_CREATED)
+        _audit(
+            request,
+            action="workforce.payroll.adjustment.created",
+            object_type="payroll_adjustment",
+            object_id=str(item.pk),
+            after={
+                "staff_id": str(item.staff_id),
+                "period_key": item.period_key,
+                "direction": item.direction,
+                "amount_rial": item.amount_rial,
+                "category_code": item.category_code,
+                "reason": item.reason,
+            },
+        )
+        return Response(
+            {"id": str(item.pk), "period_key": item.period_key}, status=status.HTTP_201_CREATED
+        )
 
 
 class PayrollPeriodListCreateView(APIView):
@@ -359,9 +466,18 @@ class PayrollPeriodListCreateView(APIView):
 
     def get(self, request: Request) -> Response:
         items = PayrollPeriod.objects.all()
-        return Response([{"id": str(x.pk), "period_key": x.period_key,
-                           "start_date": x.start_date, "end_date": x.end_date,
-                           "status": x.status} for x in items[:100]])
+        return Response(
+            [
+                {
+                    "id": str(x.pk),
+                    "period_key": x.period_key,
+                    "start_date": x.start_date,
+                    "end_date": x.end_date,
+                    "status": x.status,
+                }
+                for x in items[:100]
+            ]
+        )
 
     @transaction.atomic
     def post(self, request: Request) -> Response:
@@ -371,11 +487,21 @@ class PayrollPeriodListCreateView(APIView):
             period = create_period(actor=request.user, **serializer.validated_data)
         except ValueError as exc:
             raise ValidationError({"detail": str(exc)}) from exc
-        _audit(request, action="workforce.payroll.period.created", object_type="payroll_period",
-               object_id=str(period.pk), after={"period_key": period.period_key,
-               "start_date": period.start_date.isoformat(), "end_date": period.end_date.isoformat()})
-        return Response({"id": str(period.pk), "period_key": period.period_key, "status": period.status},
-                        status=status.HTTP_201_CREATED)
+        _audit(
+            request,
+            action="workforce.payroll.period.created",
+            object_type="payroll_period",
+            object_id=str(period.pk),
+            after={
+                "period_key": period.period_key,
+                "start_date": period.start_date.isoformat(),
+                "end_date": period.end_date.isoformat(),
+            },
+        )
+        return Response(
+            {"id": str(period.pk), "period_key": period.period_key, "status": period.status},
+            status=status.HTTP_201_CREATED,
+        )
 
 
 class PayrollPeriodIssueView(APIView):
@@ -390,11 +516,27 @@ class PayrollPeriodIssueView(APIView):
             statements = issue_period(actor=request.user, period_id=period_id)
         except ValueError as exc:
             raise ValidationError({"detail": str(exc)}) from exc
-        _audit(request, action="workforce.payroll.period.issued", object_type="payroll_period",
-               object_id=str(period_id), after={"statement_count": len(statements)})
-        return Response({"status": "issued", "statement_count": len(statements),
-                         "statements": [{"id": str(x.pk), "staff_id": str(x.staff_id),
-                                         "net_amount_rial": x.net_amount_rial} for x in statements]})
+        _audit(
+            request,
+            action="workforce.payroll.period.issued",
+            object_type="payroll_period",
+            object_id=str(period_id),
+            after={"statement_count": len(statements)},
+        )
+        return Response(
+            {
+                "status": "issued",
+                "statement_count": len(statements),
+                "statements": [
+                    {
+                        "id": str(x.pk),
+                        "staff_id": str(x.staff_id),
+                        "net_amount_rial": x.net_amount_rial,
+                    }
+                    for x in statements
+                ],
+            }
+        )
 
 
 class PayrollStatementListView(APIView):
@@ -405,8 +547,12 @@ class PayrollStatementListView(APIView):
         allowed = {"period_key", "staff_id", "page", "page_size"}
         unknown = set(request.query_params) - allowed
         if unknown:
-            raise ValidationError({"query": f"Unsupported parameters: {', '.join(sorted(unknown))}."})
-        queryset = PayrollStatement.objects.select_related("period", "staff").prefetch_related("payments")
+            raise ValidationError(
+                {"query": f"Unsupported parameters: {', '.join(sorted(unknown))}."}
+            )
+        queryset = PayrollStatement.objects.select_related("period", "staff").prefetch_related(
+            "payments"
+        )
         if not request.user.has_perm("payroll.period.manage"):
             queryset = queryset.filter(staff__linked_user_id=request.user.pk)
         period_key = request.query_params.get("period_key")
@@ -441,13 +587,28 @@ class PayrollPaymentCreateView(APIView):
             )
         except ValueError as exc:
             raise ValidationError({"detail": str(exc)}) from exc
-        _audit(request, action="workforce.payroll.payment.recorded", object_type="payroll_payment",
-               object_id=str(payment.pk), after={"statement_id": str(statement_id),
-               "amount_rial": payment.amount_rial, "outstanding_amount_rial": outstanding,
-               "payment_method": payment.payment_method, "payment_date": payment.payment_date.isoformat(),
-               "tracking_reference": payment.tracking_reference})
-        return Response({"id": str(payment.pk), "amount_rial": payment.amount_rial,
-                         "outstanding_amount_rial": outstanding}, status=status.HTTP_201_CREATED)
+        _audit(
+            request,
+            action="workforce.payroll.payment.recorded",
+            object_type="payroll_payment",
+            object_id=str(payment.pk),
+            after={
+                "statement_id": str(statement_id),
+                "amount_rial": payment.amount_rial,
+                "outstanding_amount_rial": outstanding,
+                "payment_method": payment.payment_method,
+                "payment_date": payment.payment_date.isoformat(),
+                "tracking_reference": payment.tracking_reference,
+            },
+        )
+        return Response(
+            {
+                "id": str(payment.pk),
+                "amount_rial": payment.amount_rial,
+                "outstanding_amount_rial": outstanding,
+            },
+            status=status.HTTP_201_CREATED,
+        )
 
 
 class StaffAdvanceListCreateView(APIView):
@@ -460,14 +621,27 @@ class StaffAdvanceListCreateView(APIView):
         result = []
         for advance in queryset[:100]:
             repaid = sum(x.amount_rial for x in advance.repayments.all())
-            result.append({"id": str(advance.pk), "staff_id": str(advance.staff_id),
-                           "staff_name": advance.staff.full_name, "amount_rial": advance.amount_rial,
-                           "repaid_amount_rial": repaid, "outstanding_amount_rial": advance.amount_rial - repaid,
-                           "reason": advance.reason, "issued_date": advance.issued_date,
-                           "repayments": [{
-                               "id": repayment.pk, "amount_rial": repayment.amount_rial,
-                               "period_key": repayment.period_key, "repayment_date": repayment.repayment_date,
-                           } for repayment in advance.repayments.all()]})
+            result.append(
+                {
+                    "id": str(advance.pk),
+                    "staff_id": str(advance.staff_id),
+                    "staff_name": advance.staff.full_name,
+                    "amount_rial": advance.amount_rial,
+                    "repaid_amount_rial": repaid,
+                    "outstanding_amount_rial": advance.amount_rial - repaid,
+                    "reason": advance.reason,
+                    "issued_date": advance.issued_date,
+                    "repayments": [
+                        {
+                            "id": repayment.pk,
+                            "amount_rial": repayment.amount_rial,
+                            "period_key": repayment.period_key,
+                            "repayment_date": repayment.repayment_date,
+                        }
+                        for repayment in advance.repayments.all()
+                    ],
+                }
+            )
         return Response(result)
 
     @transaction.atomic
@@ -478,12 +652,22 @@ class StaffAdvanceListCreateView(APIView):
             advance = issue_advance(actor=request.user, **serializer.validated_data)
         except ValueError as exc:
             raise ValidationError({"detail": str(exc)}) from exc
-        _audit(request, action="workforce.payroll.advance.issued", object_type="staff_advance",
-               object_id=str(advance.pk), after={"staff_id": str(advance.staff_id),
-               "amount_rial": advance.amount_rial, "reason": advance.reason,
-               "issued_date": advance.issued_date.isoformat()})
-        return Response({"id": str(advance.pk), "amount_rial": advance.amount_rial},
-                        status=status.HTTP_201_CREATED)
+        _audit(
+            request,
+            action="workforce.payroll.advance.issued",
+            object_type="staff_advance",
+            object_id=str(advance.pk),
+            after={
+                "staff_id": str(advance.staff_id),
+                "amount_rial": advance.amount_rial,
+                "reason": advance.reason,
+                "issued_date": advance.issued_date.isoformat(),
+            },
+        )
+        return Response(
+            {"id": str(advance.pk), "amount_rial": advance.amount_rial},
+            status=status.HTTP_201_CREATED,
+        )
 
 
 class StaffAdvanceRepaymentCreateView(APIView):
@@ -501,9 +685,24 @@ class StaffAdvanceRepaymentCreateView(APIView):
             )
         except ValueError as exc:
             raise ValidationError({"detail": str(exc)}) from exc
-        _audit(request, action="workforce.payroll.advance.repayment", object_type="staff_advance_repayment",
-               object_id=str(repayment.pk), after={"advance_id": str(advance_id),
-               "amount_rial": repayment.amount_rial, "outstanding_amount_rial": outstanding,
-               "period_key": repayment.period_key, "repayment_date": repayment.repayment_date.isoformat()})
-        return Response({"id": repayment.pk, "amount_rial": repayment.amount_rial,
-                         "outstanding_amount_rial": outstanding}, status=status.HTTP_201_CREATED)
+        _audit(
+            request,
+            action="workforce.payroll.advance.repayment",
+            object_type="staff_advance_repayment",
+            object_id=str(repayment.pk),
+            after={
+                "advance_id": str(advance_id),
+                "amount_rial": repayment.amount_rial,
+                "outstanding_amount_rial": outstanding,
+                "period_key": repayment.period_key,
+                "repayment_date": repayment.repayment_date.isoformat(),
+            },
+        )
+        return Response(
+            {
+                "id": repayment.pk,
+                "amount_rial": repayment.amount_rial,
+                "outstanding_amount_rial": outstanding,
+            },
+            status=status.HTTP_201_CREATED,
+        )
