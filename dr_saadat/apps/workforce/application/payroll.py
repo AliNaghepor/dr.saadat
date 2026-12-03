@@ -53,6 +53,11 @@ def _positive_amount(value: Any) -> int:
 def record_shift(*, actor: Any, staff_id: UUID, work_date: date, start_time: time, end_time: time,
                  attendance_state: str, overtime_minutes: int = 0, notes: str = "",
                  doctor_ids: list[UUID] | None = None) -> StaffShift:
+    locked_periods = list(PayrollPeriod.objects.select_for_update().filter(
+        start_date__lte=work_date, end_date__gte=work_date,
+    ).order_by("pk"))
+    if any(period.status != PayrollPeriod.Status.DRAFT for period in locked_periods):
+        raise Conflict("Shifts cannot be added after the covering payroll period is issued.")
     staff = StaffMember.objects.select_for_update().filter(pk=staff_id).first()
     if staff is None or staff.status != StaffMember.Status.ACTIVE:
         raise ValueError("An active staff member is required.")
@@ -91,6 +96,11 @@ def void_shift(*, actor: Any, shift_id: UUID, reason: str) -> StaffShiftVoidEven
     shift = StaffShift.objects.select_for_update().filter(pk=shift_id).first()
     if shift is None:
         raise ValueError("Shift not found.")
+    locked_periods = list(PayrollPeriod.objects.select_for_update().filter(
+        start_date__lte=shift.work_date, end_date__gte=shift.work_date,
+    ).order_by("pk"))
+    if any(period.status != PayrollPeriod.Status.DRAFT for period in locked_periods):
+        raise Conflict("Shifts cannot be corrected after the covering payroll period is issued.")
     if hasattr(shift, "void_event"):
         raise Conflict("This shift has already been voided.")
     reason = reason.strip()
@@ -131,6 +141,8 @@ def create_period(*, actor: Any, period_key: str, start_date: date, end_date: da
         raise ValueError("end_date cannot be earlier than start_date.")
     if PayrollPeriod.objects.filter(period_key=key).exists():
         raise Conflict("A payroll period with this key already exists.")
+    if PayrollPeriod.objects.filter(start_date__lte=end_date, end_date__gte=start_date).exists():
+        raise Conflict("Payroll periods cannot overlap; a shift must belong to at most one period.")
     try:
         return PayrollPeriod.objects.create(
             period_key=key, start_date=start_date, end_date=end_date, created_by=actor,
