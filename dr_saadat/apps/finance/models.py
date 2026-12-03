@@ -7,13 +7,11 @@ from django.conf import settings
 from django.db import models
 from django.db.models import F, Q
 
-from dr_saadat.apps.finance.extra_models import (
-    CashboxMovement as CashboxMovement,
-    ClinicExpense as ClinicExpense,
-    ClinicExpenseReversal as ClinicExpenseReversal,
-    PatientPaymentTender as PatientPaymentTender,
-    PaymentChannel as PaymentChannel,
-)
+from dr_saadat.apps.finance.extra_models import CashboxMovement as CashboxMovement
+from dr_saadat.apps.finance.extra_models import ClinicExpense as ClinicExpense
+from dr_saadat.apps.finance.extra_models import ClinicExpenseReversal as ClinicExpenseReversal
+from dr_saadat.apps.finance.extra_models import PatientPaymentTender as PatientPaymentTender
+from dr_saadat.apps.finance.extra_models import PaymentChannel as PaymentChannel
 
 
 class PatientAccount(models.Model):
