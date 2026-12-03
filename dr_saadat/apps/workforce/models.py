@@ -397,6 +397,11 @@ class PayrollPayment(models.Model):
     statement = models.ForeignKey(
         PayrollStatement, on_delete=models.PROTECT, related_name="payments"
     )
+    expense = models.OneToOneField(
+        "finance.ClinicExpense",
+        on_delete=models.PROTECT,
+        related_name="staff_payroll_payment",
+    )
     amount_rial = models.PositiveBigIntegerField()
     payment_method = models.CharField(max_length=10, choices=Method.choices)
     tracking_reference = models.CharField(max_length=120, blank=True)
