@@ -8,7 +8,7 @@ from uuid import UUID
 
 from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
-from django.db.models import Q, Sum
+from django.db.models import Q, QuerySet, Sum
 
 from dr_saadat.apps.audit.application.record import record_event
 from dr_saadat.apps.finance.application.ledger import (
@@ -213,7 +213,9 @@ def deactivate_payment_channel(
     return channel
 
 
-def list_payment_channels(*, actor: Any, active_only: bool = True):
+def list_payment_channels(
+    *, actor: Any, active_only: bool = True
+) -> QuerySet[PaymentChannel]:
     """List payment channels without exposing credentials or sensitive terminal data."""
     _require_permission(actor, "finance.payment_channel.view")
     queryset = PaymentChannel.objects.all()
