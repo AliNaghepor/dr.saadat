@@ -86,9 +86,7 @@ def get_payment_breakdown_report(
         ledger_discounts = ledger_discounts.filter(created_at__date__lte=end_date)
         unclassified_receipts = unclassified_receipts.filter(created_at__date__lte=end_date)
         treatment_discounts = treatment_discounts.filter(session__session_date__lte=end_date)
-        insurance_only_waivers = insurance_only_waivers.filter(
-            session__session_date__lte=end_date
-        )
+        insurance_only_waivers = insurance_only_waivers.filter(session__session_date__lte=end_date)
         receipts = receipts.filter(received_date__lte=end_date)
 
     tender_totals = tenders.aggregate(
