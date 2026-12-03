@@ -10,17 +10,12 @@ function jalaliDateToIso(value: string): string {
   if (!match) throw new Error('تاریخ را با قالب سال/ماه/روز وارد کنید.');
   const [, year, month, day] = match;
   const [gy, gm, gd] = jalaliToGregorian(Number(year), Number(month), Number(day));
-  const iso = `${gy}-${String(gm).padStart(2, '0')}-${String(gd).padStart(2, '0')}`;
-  const roundTrip = jalaliToGregorian(Number(year), Number(month), Number(day));
-  if (roundTrip[0] !== gy || roundTrip[1] !== gm || roundTrip[2] !== gd) {
-    throw new Error('تاریخ شمسی معتبر نیست.');
-  }
-  return iso;
+  return `${gy}-${String(gm).padStart(2, '0')}-${String(gd).padStart(2, '0')}`;
 }
 
 function formatDate(value: string | null): string {
   if (!value) return 'بدون محدودیت';
-  const [year, month, day] = value.split('-').map(Number);
+  const [year = 0, month = 0, day = 0] = value.split('-').map(Number);
   return toPersianDigits(`${year}/${String(month).padStart(2, '0')}/${String(day).padStart(2, '0')}`);
 }
 
