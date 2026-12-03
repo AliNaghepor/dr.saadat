@@ -286,6 +286,12 @@ def record_patient_payment(
             "Payments without a transfer amount cannot contain bank metadata."
         )
 
+    if bank_account is not None and PatientPaymentTender.objects.filter(
+        bank_account=bank_account,
+        payment_reference=normalized_reference,
+    ).exists():
+        raise CashboxDuplicateSource("This bank transfer reference has already been recorded.")
+
     if PatientLedgerEntry.objects.filter(source_key=normalized_source).exists():
         raise LedgerDuplicateSource("This patient payment source has already been posted.")
 
@@ -317,7 +323,9 @@ def record_patient_payment(
             created_by=actor,
         )
     except IntegrityError as exc:
-        raise CashboxDuplicateSource("A tender record already exists for this receipt.") from exc
+        raise CashboxDuplicateSource(
+            "A tender already exists for this receipt or bank transfer reference."
+        ) from exc
 
     movement = None
     if cash_amount > 0:
@@ -804,9 +812,9 @@ def list_clinic_expenses(
 
     total_count = queryset.count()
     rows = list(
-        queryset.select_related("payment_channel", "created_by").prefetch_related("reversals")[
-            offset : offset + limit
-        ]
+        queryset.select_related("payment_channel", "created_by").prefetch_related(
+            "reversals__created_by"
+        )[offset : offset + limit]
     )
     entries: list[dict[str, Any]] = []
     gross_total = 0
@@ -833,6 +841,17 @@ def list_clinic_expenses(
                     expense.payment_channel.name if expense.payment_channel is not None else None
                 ),
                 "payment_reference": expense.payment_reference,
+                "reversals": [
+                    {
+                        "id": str(reversal.pk),
+                        "reversal_date": reversal.reversal_date,
+                        "amount_rial": reversal.amount_rial,
+                        "reason": reversal.reason,
+                        "created_by": reversal.created_by.get_username(),
+                        "created_at": reversal.created_at,
+                    }
+                    for reversal in expense.reversals.all()
+                ],
                 "created_by": expense.created_by.get_username(),
                 "created_at": expense.created_at,
             }
