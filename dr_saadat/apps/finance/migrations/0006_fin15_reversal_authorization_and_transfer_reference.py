@@ -118,12 +118,35 @@ $$;
 """
 
 
+def assert_no_duplicate_patient_transfer_references(apps, schema_editor):
+    """Fail with a clear message before adding uniqueness over existing tender data."""
+    PatientPaymentTender = apps.get_model("finance", "PatientPaymentTender")
+    duplicates = (
+        PatientPaymentTender.objects.using(schema_editor.connection.alias)
+        .filter(bank_account__isnull=False, payment_reference__gt="")
+        .values("bank_account_id", "payment_reference")
+        .annotate(reference_count=models.Count("pk"))
+        .filter(reference_count__gt=1)
+    )
+    duplicate_groups = duplicates.count()
+    if duplicate_groups:
+        raise RuntimeError(
+            "Cannot enforce unique patient bank-transfer references: "
+            f"{duplicate_groups} duplicate bank-account/reference groups already exist. "
+            "Reconcile the existing tender records before retrying this migration."
+        )
+
+
 class Migration(migrations.Migration):
     dependencies = [
         ("finance", "0005_cashbox_expenses"),
     ]
 
     operations = [
+        migrations.RunPython(
+            assert_no_duplicate_patient_transfer_references,
+            migrations.RunPython.noop,
+        ),
         migrations.AddConstraint(
             model_name="patientpaymenttender",
             constraint=models.UniqueConstraint(
