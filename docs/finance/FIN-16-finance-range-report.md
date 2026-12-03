@@ -35,12 +35,12 @@ All fields ending in `_rial` are Rial amounts.
 
 1. The date range is inclusive and interpreted in the configured clinic timezone (`Asia/Tehran`) for timestamped records. Date-only records use their stored Gregorian business date.
 2. Treatment rows are selected by `TreatmentSession.session_date`. Cancelled treatment items and cancelled sessions are excluded. Current saved treatment allocations are reported; this is not an immutable historical valuation snapshot.
-3. Treatment discounts and patient-ledger discounts are separate fields. An insurance-only waiver is also separate and is never represented as a patient discount or patient liability.
+3. `treatment_gross_rial` is gross clinical service value, not recognized revenue. Treatment discounts and patient-ledger discounts are separate fields. An insurance-only waiver is also separate and is never represented as a patient discount, patient liability, cash collection or clinic income.
 4. Patient receipt total comes from `PatientLedgerEntry` receipt events. Cash/card/transfer values are a breakdown from the one-to-one `PatientPaymentTender`; they are not added a second time. Historical receipt entries without tender metadata appear in `unclassified_patient_receipts_rial`.
 5. `patient_receipt_tender_delta_rial` is classified tender total minus receipt-ledger total. Zero means the classified tender amounts reconcile exactly; a non-zero value must be investigated.
 6. Insurer received total comes from `InsuranceReceipt.amount_rial`. Allocations are shown separately and are not added to receipts. Unallocated value is the positive remainder; `insurance_allocation_delta_rial` exposes over-allocation instead of hiding it.
 7. Expense totals use expenses dated in the range minus reversals dated in the range. A reversal of an older expense therefore appears as a negative expense in the period in which the reversal was recorded. Payment-method breakdowns follow the original expense method.
-8. No combined `total_income` or `total_revenue` is exposed. Service value, patient collections, insurer collections, discounts and allocations are different accounting facts and must not be summed as if they were independent income events.
+8. `discount_payment_count` counts zero-value receipt records only; patient-ledger discount entries have their own count and amount. These may describe related workflow events and are deliberately not added together.\n9. No combined `total_income` or `total_revenue` is exposed. Service value, patient collections, insurer collections, discounts and allocations are different accounting facts and must not be summed as if they were independent income events.
 
 ## FIN-17–20 verification status
 
