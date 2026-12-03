@@ -23,7 +23,7 @@ The following paths and request/response fields were checked against the destina
 - API-mode session bootstrap checks `/api/v1/auth/me/`; login obtains CSRF first and posts credentials; logout invalidates the server session.
 - API mode bypasses the legacy browser/Electron clinic-data storage helpers. It does not read or write clinic records through `localStorage`.
 - Django roles `manager` and `software_support` are deliberately represented by a neutral frontend role so legacy role shortcuts cannot grant broad client access.
-- Only `patients.read` currently maps to the frontend's patient-directory read/navigation capabilities. Unknown backend permissions are ignored. Patient create/update and all other permission bridges remain disabled until their UI actions use the matching API endpoints.
+- Only `patients.read` currently maps to patient-directory navigation, list, and search presentation. It does not grant the frontend's `open_patient_record` capability: the current patient read serializer exposes demographics only, not the full clinical, financial, and insurance record required by the legacy patient detail screen. Unknown backend permissions are ignored. Patient create/update and all other permission bridges remain disabled until their UI actions use the matching API endpoints.
 - The backend remains the authorization authority. The frontend permission bridge controls presentation only and does not replace Django permission checks.
 
 ## Important integration boundary
