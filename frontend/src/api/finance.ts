@@ -56,6 +56,189 @@ export const financeApi = {
   },
 };
 
+
+export type ApiCashboxBalance = {
+  cash_in_rial: number;
+  cash_out_rial: number;
+  balance_rial: number;
+};
+
+export type ApiCashboxMovement = {
+  id: string;
+  direction: 'in' | 'out' | string;
+  movement_type: string;
+  amount_rial: number;
+  patient_payment_id: string | null;
+  expense_id: string | null;
+  expense_reversal_id: string | null;
+  reason: string;
+  created_by_id: number;
+  created_at: string;
+};
+
+export type ApiOffsetPage<T> = {
+  count: number;
+  limit: number;
+  offset: number;
+  next_offset: number | null;
+  results: T[];
+};
+
+export type ApiPatientPaymentListEntry = {
+  ledger_entry_id: string;
+  patient_id: string;
+  patient_file_number: string;
+  amount_rial: number;
+  cash_amount_rial: number;
+  card_amount_rial: number;
+  transfer_amount_rial: number;
+  payment_channel_id: string | null;
+  payment_channel_name: string | null;
+  tracking_number: string;
+  bank_account_channel_id: string | null;
+  bank_account_name: string | null;
+  payment_reference: string;
+  created_by: string;
+  created_at: string;
+};
+
+export type ApiClinicExpense = {
+  expense_id: string;
+  expense_date: string;
+  category: string;
+  payee: string;
+  description: string;
+  amount_rial: number;
+  reversed_amount_rial: number;
+  net_amount_rial: number;
+  payment_method: 'cash' | 'card' | 'transfer' | 'other' | string;
+  payment_channel_id: string | null;
+  payment_channel: string | null;
+  payment_reference: string;
+  reversals: Array<{
+    id: string;
+    reversal_date: string;
+    amount_rial: number;
+    reason: string;
+    created_by: string;
+    created_at: string;
+  }>;
+  created_by: string;
+  created_at: string;
+};
+
+export type ApiClinicExpensePage = ApiOffsetPage<ApiClinicExpense> & {
+  page_gross_amount_rial: number;
+  page_reversed_amount_rial: number;
+  page_net_amount_rial: number;
+};
+
+export type ApiCashboxMovementQuery = {
+  date_from?: string;
+  date_to?: string;
+  direction?: 'in' | 'out';
+  movement_type?: string;
+  limit?: number;
+  offset?: number;
+};
+
+export type ApiPatientPaymentListQuery = {
+  date_from?: string;
+  date_to?: string;
+  tender_type?: string;
+  payment_channel_id?: string;
+  bank_account_channel_id?: string;
+  limit?: number;
+  offset?: number;
+};
+
+export type ApiClinicExpenseQuery = {
+  date_from?: string;
+  date_to?: string;
+  category?: string;
+  payment_method?: string;
+  limit?: number;
+  offset?: number;
+};
+
+export type ApiClinicExpenseCreateInput = {
+  expense_date: string;
+  category: string;
+  payee?: string;
+  description: string;
+  amount_rial: number;
+  payment_method: 'cash' | 'card' | 'transfer' | 'other';
+  payment_channel_id?: string | null;
+  payment_reference?: string;
+  source_key: string;
+};
+
+export type ApiCashboxAdjustmentInput = {
+  direction: 'in' | 'out';
+  amount_rial: number;
+  reason: string;
+  source_key: string;
+  opening_balance?: boolean;
+};
+
+export type ApiExpenseReversalInput = {
+  reversal_date: string;
+  amount_rial: number;
+  reason: string;
+  source_key: string;
+};
+
+export type ApiExpenseReversalReceipt = {
+  id: string;
+  expense_id: string;
+  reversal_date: string;
+  amount_rial: number;
+  reason: string;
+  cashbox_movement_id: string | null;
+  created_at: string;
+};
+
+function financeQueryString(query: Record<string, string | number | undefined>): string {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) {
+    if (value !== undefined && value !== '') params.set(key, String(value));
+  }
+  const value = params.toString();
+  return value ? `?${value}` : '';
+}
+
+export const financeOperationsApi = {
+  cashboxSummary(): Promise<ApiCashboxBalance> {
+    return apiRequest('api/v1/finance/cashbox/');
+  },
+  listCashboxMovements(query: ApiCashboxMovementQuery = {}): Promise<ApiOffsetPage<ApiCashboxMovement>> {
+    return apiRequest(`api/v1/finance/cashbox/movements/${financeQueryString(query)}`);
+  },
+  createCashboxAdjustment(input: ApiCashboxAdjustmentInput): Promise<ApiCashboxMovement> {
+    return apiRequest('api/v1/finance/cashbox/adjustments/', { method: 'POST', body: JSON.stringify(input) });
+  },
+  listPatientPayments(query: ApiPatientPaymentListQuery = {}): Promise<ApiOffsetPage<ApiPatientPaymentListEntry>> {
+    return apiRequest(`api/v1/finance/patient-payments/${financeQueryString(query)}`);
+  },
+  listExpenses(query: ApiClinicExpenseQuery = {}): Promise<ApiClinicExpensePage> {
+    return apiRequest(`api/v1/finance/expenses/${financeQueryString(query)}`);
+  },
+  createExpense(input: ApiClinicExpenseCreateInput): Promise<{
+    id: string; expense_date: string; category_label: string; payee_label: string;
+    description: string; amount_rial: number; payment_method: string;
+    payment_channel_id: string | null; payment_channel_name: string | null;
+    payment_reference: string; cashbox_movement_id: string | null;
+    created_by_id: number; created_at: string;
+  }> {
+    return apiRequest('api/v1/finance/expenses/', { method: 'POST', body: JSON.stringify(input) });
+  },
+  reverseExpense(expenseId: string, input: ApiExpenseReversalInput): Promise<ApiExpenseReversalReceipt> {
+    return apiRequest(`api/v1/finance/expenses/${encodeURIComponent(expenseId)}/reversals/`, {
+      method: 'POST', body: JSON.stringify(input),
+    });
+  },
+};
+
 export type PaymentBreakdownReport = {
   date_from: string | null;
   date_to: string | null;
