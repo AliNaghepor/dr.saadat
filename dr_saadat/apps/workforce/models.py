@@ -194,6 +194,10 @@ class StaffShift(models.Model):
         constraints = [
             models.CheckConstraint(condition=~Q(start_time=F("end_time")), name="workforce_shift_time_diff"),
             models.CheckConstraint(condition=Q(overtime_minutes__lte=1440), name="workforce_shift_overtime_max"),
+            models.CheckConstraint(
+                condition=Q(attendance_state__in=["present", "absent", "late", "leave", "holiday"]),
+                name="workforce_shift_attendance_valid",
+            ),
         ]
 
     def save(self, *args, **kwargs):
@@ -295,6 +299,12 @@ class PayrollPeriod(models.Model):
         ordering = ("-start_date",)
         constraints = [
             models.CheckConstraint(condition=Q(end_date__gte=F("start_date")), name="workforce_payroll_period_dates_valid"),
+            models.CheckConstraint(condition=Q(status__in=["draft", "issued", "closed"]), name="workforce_payroll_period_status_valid"),
+            models.CheckConstraint(
+                condition=(Q(status="draft", issued_at__isnull=True, issued_by__isnull=True)
+                           | Q(status__in=["issued", "closed"], issued_at__isnull=False, issued_by__isnull=False)),
+                name="workforce_payroll_period_issue_state_valid",
+            ),
             models.CheckConstraint(condition=Q(period_key__regex=r"^\\d{4}-(0[1-9]|1[0-2])$"), name="workforce_payroll_period_key_valid"),
         ]
 
@@ -397,7 +407,10 @@ class StaffAdvanceRepayment(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        constraints = [models.CheckConstraint(condition=Q(amount_rial__gt=0), name="workforce_advance_repayment_positive")]
+        constraints = [
+            models.CheckConstraint(condition=Q(amount_rial__gt=0), name="workforce_advance_repayment_positive"),
+            models.CheckConstraint(condition=Q(period_key__regex=r"^\\d{4}-(0[1-9]|1[0-2])$"), name="workforce_advance_repayment_period_valid"),
+        ]
 
     def save(self, *args, **kwargs):
         if not self._state.adding:
