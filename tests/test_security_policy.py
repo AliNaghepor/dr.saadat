@@ -1,4 +1,4 @@
-"""HTTP security, privacy logging, and direct API authorization regression tests."""
+""""HTTP security, privacy logging, and direct API authorization regression tests."""
 
 import json
 import logging
@@ -8,8 +8,8 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.test import Client, override_settings
 from dr_saadat.apps.core.api.logging import SafeJSONFormatter
-from dr_saadat.config.settings import _boolean
 from dr_saadat.apps.identity.models import IdentityProfile
+from dr_saadat.config.settings import _boolean
 from rest_framework.test import APIClient
 
 User = get_user_model()
