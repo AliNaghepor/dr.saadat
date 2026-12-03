@@ -26,7 +26,7 @@ Employment dates use ISO Gregorian dates in the API. An end date cannot precede 
 - Effective dates are inclusive. An explicit `effective_to` closes a term on that date. A null `effective_to` means the term remains effective until a later term for the same staff member starts; the later insert supersedes it without modifying historical rows. If no later term exists, it remains current.
 - The database trigger serializes inserts by locking the staff row and rejects overlapping effective periods. A later open-ended term may supersede an earlier open-ended term while preserving append-only history; a bounded term cannot supersede an open-ended term because that would make the older agreement ambiguously resume after the bounded term ends.
 - Terms are append-only: existing rows cannot be updated or deleted. Corrections and renewals are represented by new records.
-- The permission codes `payroll.compensation.view` and `payroll.compensation.manage` are registered for the compensation read/create contract. API endpoints and payroll calculations remain separate follow-up work.
+- The permission codes `payroll.compensation.view` and `payroll.compensation.manage` protect the compensation read/create endpoints documented below. Contract history remains append-only.
 
 
 ## Staff shifts and attendance (OPS-05)
@@ -34,6 +34,7 @@ Employment dates use ISO Gregorian dates in the API. An end date cannot precede 
 - `GET /api/v1/staff/shifts/` lists shifts. Filters: `staff_id`, paired `start_date`/`end_date`, and `attendance_state`. Staff without the manager permission can only read their own linked staff profile.
 - `POST /api/v1/staff/shifts/` records a shift with ISO date/time, attendance state, optional overtime minutes and up to two doctor profile assignments. An overnight shift is supported when the end time is earlier than the start time.
 - `POST /api/v1/staff/shifts/{shift_id}/void/` records an immutable correction event with a reason. The original shift is never edited or deleted; a corrected replacement is recorded as a new shift.
+- PostgreSQL serializes shift inserts per staff member and rejects overlapping intervals, including overnight overlaps. Shifts in an issued payroll period cannot be added or corrected.
 - Attendance states are `present`, `absent`, `late`, `leave`, and `holiday`. Only present/late time contributes to payable work minutes.
 
 ## Compensation terms (OPS-03 API dependency)
@@ -43,7 +44,7 @@ Employment dates use ISO Gregorian dates in the API. An end date cannot precede 
 
 ## Payroll calculation (OPS-04)
 
-- `POST /api/v1/staff/payroll/periods/` creates a draft period with a YYYY-MM key and explicit inclusive Gregorian dates.
+- `POST /api/v1/staff/payroll/periods/` creates a draft period with a YYYY-MM key and explicit inclusive Gregorian dates. Period ranges cannot overlap; concurrent period creation is serialized.
 - `POST /api/v1/staff/payroll/periods/{period_id}/issue/` calculates and issues immutable statements for active staff. Every active staff member must have one compensation term covering the entire period; a mid-period contract change blocks issue rather than guessing a split.
 - Fixed monthly terms pay the base amount; fixed-plus-overtime adds the independent overtime hourly amount; hourly terms multiply the hourly rate by approved present/late minutes; per-shift terms multiply the rate by shift units. A shift assigned to two doctors contributes two payable units.
 - Amounts use integer Rial arithmetic. No floating-point money calculations are used. Doctor commission is separate and remains outside staff payroll.
@@ -61,11 +62,13 @@ Employment dates use ISO Gregorian dates in the API. An end date cannot precede 
 - `POST /api/v1/staff/payroll/advances/{advance_id}/repayments/` records a partial or full repayment against an existing draft payroll period. It creates a matching payroll deduction in the same transaction and cannot exceed the remaining advance balance.
 - `GET /api/v1/staff/payroll/statements/` lists statements; linked staff users are restricted to their own statement records unless they have payroll period management permission.
 - `POST /api/v1/staff/payroll/statements/{statement_id}/payments/` records one payment installment. Multiple installments are supported; each payment is immutable and the statement is row-locked while the server recomputes the outstanding balance. Overpayment and payments after full settlement are rejected.
-- Payment methods are `cash`, `card`, `transfer`, and `other`. Each payment stores its own date and optional tracking reference.
+- Payment methods are `cash`, `card`, `transfer`, and `other`. Each payment stores its own date and optional tracking reference; payment dates cannot precede statement issuance. Statement reads include the full installment history.
+- Advance repayments are recorded per draft payroll period as a corresponding deduction; the remaining advance balance is derived from immutable repayment records.
 
 ## Permission codes
 
 - `staff.shift.view`, `staff.shift.manage`, `staff.shift.correct`
+- `payroll.compensation.view`, `payroll.compensation.manage`
 - `payroll.adjustment.manage`, `payroll.period.manage`, `payroll.statement.view`
 - `payroll.payment.record`, `payroll.advance.manage`
 
