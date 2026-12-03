@@ -1,8 +1,6 @@
 """Effective-dated staff compensation agreement constraints."""
 
 from datetime import date
-from decimal import Decimal
-
 import pytest
 from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
@@ -28,7 +26,7 @@ def staff_compensation_context():
 
 
 @pytest.mark.django_db
-def test_staff_compensation_term_records_effective_dated_monthly_terms(
+def test_staff_compensation_term_records_effective_dated_fixed_terms(
     staff_compensation_context,
 ):
     user, staff = staff_compensation_context
@@ -36,9 +34,8 @@ def test_staff_compensation_term_records_effective_dated_monthly_terms(
     term = StaffCompensationTerm.objects.create(
         staff=staff,
         effective_from=date(2026, 1, 1),
-        compensation_model=StaffCompensationTerm.CompensationModel.MONTHLY,
+        compensation_model=StaffCompensationTerm.CompensationModel.FIXED,
         base_amount_rial=250_000_000,
-        overtime_multiplier=Decimal("1.400"),
         reason="Initial employment compensation agreement",
         created_by=user,
     )
@@ -59,7 +56,7 @@ def test_staff_compensation_terms_allow_adjacent_non_overlapping_periods(
         staff=staff,
         effective_from=date(2026, 1, 1),
         effective_to=date(2026, 3, 31),
-        compensation_model=StaffCompensationTerm.CompensationModel.MONTHLY,
+        compensation_model=StaffCompensationTerm.CompensationModel.FIXED,
         base_amount_rial=200_000_000,
         reason="First term",
         created_by=user,
@@ -67,7 +64,7 @@ def test_staff_compensation_terms_allow_adjacent_non_overlapping_periods(
     second = StaffCompensationTerm.objects.create(
         staff=staff,
         effective_from=date(2026, 4, 1),
-        compensation_model=StaffCompensationTerm.CompensationModel.MONTHLY,
+        compensation_model=StaffCompensationTerm.CompensationModel.FIXED,
         base_amount_rial=220_000_000,
         reason="Renewed term",
         created_by=user,
@@ -122,30 +119,75 @@ def test_staff_compensation_terms_reject_invalid_effective_date_range(
 
 
 @pytest.mark.django_db
-def test_staff_compensation_terms_require_positive_hourly_and_shift_rates(
+def test_staff_compensation_terms_allow_zero_base_rates_when_explicitly_configured(
     staff_compensation_context,
 ):
     user, staff = staff_compensation_context
 
-    with pytest.raises(IntegrityError), transaction.atomic():
-        StaffCompensationTerm.objects.create(
-            staff=staff,
-            effective_from=date(2026, 1, 1),
-            compensation_model=StaffCompensationTerm.CompensationModel.HOURLY,
-            hourly_amount_rial=0,
-            reason="Invalid hourly rate",
-            created_by=user,
-        )
+    hourly = StaffCompensationTerm.objects.create(
+        staff=staff,
+        effective_from=date(2026, 1, 1),
+        compensation_model=StaffCompensationTerm.CompensationModel.HOURLY,
+        base_amount_rial=0,
+        reason="Explicit zero hourly rate",
+        created_by=user,
+    )
+    shift = StaffCompensationTerm.objects.create(
+        staff=staff,
+        effective_from=date(2026, 1, 1),
+        compensation_model=StaffCompensationTerm.CompensationModel.SHIFT,
+        base_amount_rial=0,
+        reason="Explicit zero shift rate",
+        created_by=user,
+    )
 
-    with pytest.raises(IntegrityError), transaction.atomic():
-        StaffCompensationTerm.objects.create(
-            staff=staff,
-            effective_from=date(2026, 1, 1),
-            compensation_model=StaffCompensationTerm.CompensationModel.PER_SHIFT,
-            per_shift_amount_rial=0,
-            reason="Invalid shift rate",
-            created_by=user,
-        )
+    assert hourly.base_amount_rial == shift.base_amount_rial == 0
+
+
+@pytest.mark.django_db
+def test_new_term_supersedes_an_open_ended_term_without_mutating_history(
+    staff_compensation_context,
+):
+    user, staff = staff_compensation_context
+    first = StaffCompensationTerm.objects.create(
+        staff=staff,
+        effective_from=date(2026, 1, 1),
+        compensation_model=StaffCompensationTerm.CompensationModel.FIXED,
+        base_amount_rial=200_000_000,
+        reason="Original open-ended terms",
+        created_by=user,
+    )
+    second = StaffCompensationTerm.objects.create(
+        staff=staff,
+        effective_from=date(2026, 4, 1),
+        compensation_model=StaffCompensationTerm.CompensationModel.FIXED,
+        base_amount_rial=220_000_000,
+        reason="Replacement terms",
+        created_by=user,
+    )
+
+    assert first.effective_to is None
+    assert second.effective_to is None
+    assert list(staff.compensation_terms.all()) == [second, first]
+
+
+@pytest.mark.django_db
+def test_fixed_overtime_term_records_an_independent_overtime_rate(
+    staff_compensation_context,
+):
+    user, staff = staff_compensation_context
+    term = StaffCompensationTerm.objects.create(
+        staff=staff,
+        effective_from=date(2026, 1, 1),
+        compensation_model=StaffCompensationTerm.CompensationModel.FIXED_OVERTIME,
+        base_amount_rial=200_000_000,
+        overtime_rate_rial=1_500_000,
+        reason="Fixed salary plus overtime",
+        created_by=user,
+    )
+
+    assert term.base_amount_rial == 200_000_000
+    assert term.overtime_rate_rial == 1_500_000
 
 
 @pytest.mark.django_db
