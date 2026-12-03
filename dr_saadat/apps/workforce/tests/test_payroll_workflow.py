@@ -318,3 +318,22 @@ def test_shift_cannot_be_recorded_or_corrected_after_payroll_issue(
         )
     with pytest.raises(Conflict):
         void_shift(actor=user, shift_id=shift.pk, reason="Late correction")
+
+
+@pytest.mark.django_db
+def test_staff_shift_insert_rejects_overlapping_intervals(
+    payroll_context: tuple[Any, StaffMember],
+) -> None:
+    user, staff = payroll_context
+    record_shift(
+        actor=user, staff_id=staff.pk, work_date=date(2026, 12, 10),
+        start_time=time(8, 0), end_time=time(12, 0),
+        attendance_state=StaffShift.AttendanceState.PRESENT,
+    )
+
+    with pytest.raises(Conflict):
+        record_shift(
+            actor=user, staff_id=staff.pk, work_date=date(2026, 12, 10),
+            start_time=time(11, 30), end_time=time(15, 0),
+            attendance_state=StaffShift.AttendanceState.PRESENT,
+        )
