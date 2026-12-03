@@ -139,6 +139,11 @@ class PatientPaymentTender(models.Model):
                 ),
                 name="fin_patient_tender_transfer_metadata",
             ),
+            models.UniqueConstraint(
+                fields=("bank_account", "payment_reference"),
+                condition=~Q(payment_reference=""),
+                name="fin_patient_tender_bank_ref_uniq",
+            ),
         ]
         indexes = [
             models.Index(
