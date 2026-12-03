@@ -20,9 +20,10 @@ Employment dates use ISO Gregorian dates in the API. An end date cannot precede 
 
 ## Staff compensation terms
 
-- `StaffCompensationTerm` stores effective-dated compensation agreements separately from the staff directory profile.
-- Supported bases are monthly, hourly, per shift, and fixed plus commission. Monetary values are integer IRR; this model does not calculate payroll.
-- Each term records its effective start/end dates, rates, overtime multiplier, reason, creator, and creation timestamp.
-- Effective date ranges are inclusive. A staff member cannot have overlapping terms; the database trigger locks the staff row before checking overlap so concurrent inserts cannot create ambiguous effective terms.
-- Compensation terms are append-only. A change or renewal is represented by a new row after the previous term's end date; existing history cannot be updated or deleted.
-- Reading terms requires `payroll.compensation.view`; creating terms requires `payroll.compensation.manage`. Payroll calculation, adjustments, statements, and payments remain separate follow-up work.
+- `StaffCompensationTerm` stores effective-dated compensation agreements separately from the staff directory profile; OPS-03 defines the contract only and does not calculate payroll.
+- Supported staff pay models are fixed monthly, fixed plus overtime, hourly, and per shift. Doctor percentage commission is a separate doctor-compensation concern and is not a staff-member pay model.
+- `base_amount_rial` stores the model's base amount/rate in integer IRR; zero is valid when explicitly agreed. `overtime_rate_rial` stores the independent hourly overtime amount for fixed-plus-overtime terms.
+- Effective dates are inclusive. An explicit `effective_to` closes a term on that date. A null `effective_to` means the term remains effective until a later term for the same staff member starts; the later insert supersedes it without modifying historical rows. If no later term exists, it remains current.
+- The database trigger serializes inserts by locking the staff row and rejects overlapping explicit effective periods. It permits a later term to supersede an open-ended term while preserving append-only history.
+- Terms are append-only: existing rows cannot be updated or deleted. Corrections and renewals are represented by new records.
+- The permission codes `payroll.compensation.view` and `payroll.compensation.manage` are registered for the compensation read/create contract. API endpoints and payroll calculations remain separate follow-up work.
