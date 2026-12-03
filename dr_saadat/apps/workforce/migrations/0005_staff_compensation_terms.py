@@ -52,6 +52,11 @@ BEGIN
                    NEW.effective_to IS NOT NULL
                    AND existing.effective_from BETWEEN NEW.effective_from AND NEW.effective_to
                )
+               OR (
+                   existing.effective_to IS NULL
+                   AND NEW.effective_to IS NOT NULL
+                   AND existing.effective_from < NEW.effective_from
+               )
            )
     ) THEN
         RAISE EXCEPTION 'STAFF_COMPENSATION_TERM_OVERLAP'
