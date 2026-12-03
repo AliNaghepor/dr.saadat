@@ -161,9 +161,7 @@ def test_staff_compensation_terms_are_append_only(staff_compensation_context):
     )
 
     with pytest.raises(IntegrityError), transaction.atomic():
-        StaffCompensationTerm.objects.filter(pk=term.pk).update(
-            base_amount_rial=300_000_000
-        )
+        StaffCompensationTerm.objects.filter(pk=term.pk).update(base_amount_rial=300_000_000)
 
     with pytest.raises(IntegrityError), transaction.atomic():
         term.delete()
