@@ -8,11 +8,17 @@ import pytest
 from django.contrib.auth import get_user_model
 from django.db import close_old_connections
 
+from dr_saadat.apps.finance.application.cashbox import (
+    CashboxInputInvalid,
+    record_clinic_expense,
+    reverse_clinic_expense,
+)
 from dr_saadat.apps.finance.application.ledger import (
     LedgerInputInvalid,
     allocate_patient_credit,
     post_patient_entry,
 )
+from dr_saadat.apps.finance.models import ClinicExpense, ClinicExpenseReversal, CashboxMovement
 from dr_saadat.apps.finance.models import (
     PatientAccount,
     PatientLedgerAllocation,
@@ -54,7 +60,7 @@ def _parallel_call(barrier: Barrier, actor_id: int, operation: Any) -> str:
         barrier.wait(timeout=15)
         operation(actor)
         return "posted"
-    except LedgerInputInvalid:
+    except (LedgerInputInvalid, CashboxInputInvalid):
         return "rejected"
     finally:
         close_old_connections()
@@ -155,3 +161,45 @@ def test_concurrent_payment_allocations_cannot_settle_one_obligation_twice() -> 
     assert allocations.count() == 1
     assert sum(item.amount_rial for item in allocations) == 700
     assert PatientAccount.objects.get(patient=patient).balance_rial == -400
+
+
+@pytest.mark.django_db(transaction=True)
+def test_concurrent_expense_reversals_cannot_exceed_original_cash_expense() -> None:
+    actor = _actor()
+    expense, _ = record_clinic_expense(
+        expense_date=__import__("datetime").date(2026, 12, 1),
+        category="Maintenance",
+        description="Concurrent reversal fixture",
+        amount_rial=1_000,
+        payment_method=ClinicExpense.PaymentMethod.CASH,
+        actor=actor,
+        source_key="fin17:expense-reversal:original",
+    )
+    barrier = Barrier(2)
+
+    def reversal(source_key: str) -> Any:
+        return lambda user: reverse_clinic_expense(
+            expense_id=expense.pk,
+            reversal_date=__import__("datetime").date(2026, 12, 2),
+            amount_rial=700,
+            reason="Concurrent partial refund",
+            actor=user,
+            source_key=source_key,
+        )
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        results = list(
+            executor.map(
+                lambda source: _parallel_call(barrier, actor.pk, reversal(source)),
+                ("fin17:expense-reversal:a", "fin17:expense-reversal:b"),
+            )
+        )
+
+    assert sorted(results) == ["posted", "rejected"]
+    reversals = ClinicExpenseReversal.objects.filter(expense=expense)
+    assert reversals.count() == 1
+    assert reversals.get().amount_rial == 700
+    assert CashboxMovement.objects.filter(
+        movement_type=CashboxMovement.MovementType.EXPENSE_REVERSAL,
+        expense_reversal__expense=expense,
+    ).count() == 1
