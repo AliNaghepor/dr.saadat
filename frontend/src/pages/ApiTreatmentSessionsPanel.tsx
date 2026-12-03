@@ -169,15 +169,14 @@ export const ApiTreatmentSessionsPanel: React.FC<Props> = ({
     setError('');
     setSuccess('');
     try {
-      await treatmentsApi.createItem(selected.id, {
+      const created = await treatmentsApi.createItem(selected.id, {
         treatment_name_snapshot: itemName.trim(),
         treatment_price_snapshot: normalizedPrice,
         doctor_id: itemDoctorId,
         note: itemNote.trim(),
       });
-      const refreshed = await treatmentsApi.getSession(selected.id);
-      setSelected(refreshed);
-      setSessions(current => current.map(item => item.id === refreshed.id ? refreshed : item));
+      setSelected(current => current ? { ...current, items: [...current.items, created] } : current);
+      setSessions(current => current.map(item => item.id === selected.id ? { ...item, items: [...item.items, created] } : item));
       setItemCreateOpen(false);
       setSuccess('خدمت دستی به جلسه درمان اضافه شد.');
     } catch (reason) {
@@ -269,6 +268,7 @@ export const ApiTreatmentSessionsPanel: React.FC<Props> = ({
               <label className="block text-xs text-[#B9B8C8]">عنوان خدمت *<input required maxLength={250} value={itemName} onChange={event => setItemName(event.target.value)} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#171821] px-3 text-sm text-white"/></label>
               <label className="block text-xs text-[#B9B8C8]">مبلغ خدمت (ریال) *<input required type="number" min="0" step="0.01" value={itemPrice} onChange={event => setItemPrice(event.target.value)} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#171821] px-3 text-sm text-white"/></label>
               <label className="block text-xs text-[#B9B8C8]">پزشک مسئول *<select required value={itemDoctorId} onChange={event => setItemDoctorId(event.target.value)} disabled={doctorsLoading || doctors.length === 0} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#171821] px-3 text-sm text-white"><option value="">انتخاب پزشک</option>{doctors.map(doctor => <option key={doctor.id} value={doctor.id}>{doctor.first_name} {doctor.last_name}{doctor.specialty ? ' · ' + doctor.specialty : ''}</option>)}</select>{doctorsLoading && <span className="mt-1 block text-[10px]">در حال دریافت فهرست پزشکان...</span>}</label>
+              {!doctorsLoading && doctors.length === 0 && <p role="alert" className="rounded-lg bg-rose-400/10 p-2 text-[11px] text-rose-200">فهرست پزشکان فعال دریافت نشد یا پزشک فعالی در دسترس نیست؛ ثبت خدمت ممکن نیست.</p>}
               <label className="block text-xs text-[#B9B8C8]">یادداشت<textarea value={itemNote} onChange={event => setItemNote(event.target.value)} rows={2} maxLength={4000} className="mt-1 w-full rounded-lg border border-[#3D4050] bg-[#171821] p-2 text-sm text-white"/></label>
               <div className="flex justify-end gap-2"><button type="button" onClick={() => setItemCreateOpen(false)} className="rounded-lg border border-[#3D4050] px-3 py-2 text-xs text-[#B9B8C8]">انصراف</button><button disabled={saving || doctorsLoading || !itemDoctorId} className="rounded-lg bg-[#59A7F5] px-4 py-2 text-xs font-bold text-white disabled:opacity-40">{saving ? 'در حال ثبت...' : 'ثبت خدمت در سرور'}</button></div>
             </form>
