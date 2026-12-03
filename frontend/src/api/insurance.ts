@@ -68,6 +68,153 @@ export type ApiTariffVersion = {
   created_at: string;
 };
 
+
+export type ApiInsurer = {
+  id: string;
+  code: string;
+  name: string;
+  contact_person: string;
+  phone: string;
+  email: string;
+  address: string;
+  notes: string;
+  is_active: boolean;
+};
+
+export type ApiInsuranceClaimReview = {
+  id: string;
+  approved_amount_rial: number;
+  rejected_amount_rial: number;
+  rejection_reason: string;
+  reviewed_by_id: number;
+  reviewed_at: string;
+  note: string;
+};
+
+export type ApiInsuranceClaimLine = {
+  id: string;
+  referral_id: string;
+  referral_number: string;
+  treatment_item_id: string;
+  patient_id: string;
+  treatment_date: string;
+  service_snapshot: {
+    treatment_name?: string;
+    treatment_code?: string;
+    treatment_price_rial?: string;
+    insurance_share_rial?: string;
+    insurance_only?: boolean;
+    teeth?: Array<{ fdi_code: string; surface_code: string }>;
+  };
+  claimed_amount_rial: number;
+  approved_amount_rial: number;
+  rejected_amount_rial: number;
+  received_amount_rial: number;
+  status: string;
+  reviews: ApiInsuranceClaimReview[];
+  created_at: string;
+};
+
+export type ApiInsuranceClaimBatch = {
+  id: string;
+  batch_number: string;
+  insurer_id: string;
+  insurer_name: string;
+  status: 'submitted' | 'partially_reviewed' | 'reviewed' | 'partially_paid' | 'paid' | string;
+  submitted_at: string;
+  submitted_by_id: number;
+  created_by_id: number;
+  note: string;
+  claimed_total_rial: number;
+  approved_total_rial: number;
+  received_total_rial: number;
+  lines: ApiInsuranceClaimLine[];
+  created_at: string;
+};
+
+export type ApiInsuranceReceiptAllocation = {
+  id: string;
+  claim_line_id: string;
+  claim_batch_number: string;
+  treatment_item_id: string;
+  amount_rial: number;
+  allocated_by_id: number;
+  created_at: string;
+};
+
+export type ApiInsuranceReceipt = {
+  id: string;
+  insurer_id: string;
+  insurer_name: string;
+  receipt_number: string;
+  received_date: string;
+  amount_rial: number;
+  reference: string;
+  note: string;
+  recorded_by_id: number;
+  allocated_amount_rial: number;
+  unallocated_amount_rial: number;
+  allocations: ApiInsuranceReceiptAllocation[];
+  created_at: string;
+};
+
+export type InsuranceClaimBatchCreateInput = {
+  insurer_id: string;
+  referral_ids: string[];
+  note?: string;
+};
+
+export type InsuranceClaimReviewInput = {
+  decisions: Array<{
+    claim_line_id: string;
+    approved_amount_rial: number;
+    rejected_amount_rial: number;
+    rejection_reason?: string;
+    note?: string;
+  }>;
+};
+
+export type InsuranceReceiptCreateInput = {
+  insurer_id: string;
+  receipt_number: string;
+  received_date: string;
+  amount_rial: number;
+  reference?: string;
+  note?: string;
+  allocations: Array<{ claim_line_id: string; amount_rial: number }>;
+};
+
+export const insuranceClaimsApi = {
+  listInsurers(): Promise<ApiPage<ApiInsurer>> {
+    return apiRequest('api/v1/insurance/insurers/?is_active=true&page=1&page_size=50');
+  },
+  listClaimBatches(query: { insurer_id?: string; status?: string; page?: number; page_size?: number } = {}): Promise<ApiPage<ApiInsuranceClaimBatch>> {
+    const params = new URLSearchParams();
+    if (query.insurer_id) params.set('insurer_id', query.insurer_id);
+    if (query.status) params.set('status', query.status);
+    params.set('page', String(query.page ?? 1));
+    params.set('page_size', String(query.page_size ?? 20));
+    return apiRequest(`api/v1/insurance/claims/batches/?${params.toString()}`);
+  },
+  createClaimBatch(input: InsuranceClaimBatchCreateInput): Promise<ApiInsuranceClaimBatch> {
+    return apiRequest('api/v1/insurance/claims/batches/', { method: 'POST', body: JSON.stringify(input) });
+  },
+  reviewClaimBatch(batchId: string, input: InsuranceClaimReviewInput): Promise<ApiInsuranceClaimBatch> {
+    return apiRequest(`api/v1/insurance/claims/batches/${encodeURIComponent(batchId)}/review/`, { method: 'POST', body: JSON.stringify(input) });
+  },
+  listReceipts(query: { insurer_id?: string; received_date?: string; page?: number; page_size?: number } = {}): Promise<ApiPage<ApiInsuranceReceipt>> {
+    const params = new URLSearchParams();
+    if (query.insurer_id) params.set('insurer_id', query.insurer_id);
+    if (query.received_date) params.set('received_date', query.received_date);
+    params.set('page', String(query.page ?? 1));
+    params.set('page_size', String(query.page_size ?? 20));
+    return apiRequest(`api/v1/insurance/receipts/?${params.toString()}`);
+  },
+  createReceipt(input: InsuranceReceiptCreateInput): Promise<ApiInsuranceReceipt> {
+    return apiRequest('api/v1/insurance/receipts/', { method: 'POST', body: JSON.stringify(input) });
+  },
+};
+
 export const insuranceApi = {
   listInsurerTariffVersions(insurerId: string): Promise<ApiPage<ApiInsurerTariffVersion>> {
     const query = new URLSearchParams({ is_active: 'true', page: '1', page_size: '20' });
