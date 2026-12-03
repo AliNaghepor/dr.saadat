@@ -592,7 +592,11 @@ class PaymentBreakdownReportView(APIView):
                 description="Inclusive end date (YYYY-MM-DD).",
             ),
         ],
-        responses={200: PaymentBreakdownReportSerializer},
+        responses={
+            200: PaymentBreakdownReportSerializer,
+            400: OpenApiTypes.OBJECT,
+            403: OpenApiTypes.OBJECT,
+        },
     )
     def get(self, request: Request) -> Response:
         allowed = {"date_from", "date_to"}
