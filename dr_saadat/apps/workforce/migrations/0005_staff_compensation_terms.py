@@ -175,7 +175,6 @@ class Migration(migrations.Migration):
                 name="workforce_comp_model_valid",
             ),
         ),
-
         migrations.RunPython(add_permissions, remove_permissions),
         migrations.RunSQL(GUARD_SQL, REVERSE_GUARD_SQL),
     ]
