@@ -3,8 +3,9 @@
 import uuid
 from typing import Any
 
-from django.conf import settings
 import django.db.models.deletion
+
+from django.conf import settings
 from django.db import migrations, models
 from django.db.models import F, Q
 
@@ -155,8 +156,7 @@ class Migration(migrations.Migration):
         migrations.AddConstraint(
             model_name="staffcompensationterm",
             constraint=models.CheckConstraint(
-                condition=Q(effective_to__isnull=True)
-                | Q(effective_to__gte=F("effective_from")),
+                condition=Q(effective_to__isnull=True) | Q(effective_to__gte=F("effective_from")),
                 name="workforce_comp_dates_valid",
             ),
         ),
@@ -177,8 +177,7 @@ class Migration(migrations.Migration):
         migrations.AddConstraint(
             model_name="staffcompensationterm",
             constraint=models.CheckConstraint(
-                condition=Q(overtime_multiplier__gte=1)
-                & Q(overtime_multiplier__lte=5),
+                condition=Q(overtime_multiplier__gte=1) & Q(overtime_multiplier__lte=5),
                 name="workforce_comp_overtime_valid",
             ),
         ),
