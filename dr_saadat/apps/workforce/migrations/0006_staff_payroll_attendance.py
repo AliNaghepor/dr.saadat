@@ -1,6 +1,7 @@
 """Add immutable staff attendance, payroll, adjustments and staged payments."""
 
 import uuid
+from typing import Any
 
 from django.conf import settings
 from django.db import migrations, models
@@ -19,7 +20,7 @@ PERMISSIONS = [
 ]
 
 
-def add_permissions(apps, schema_editor):
+def add_permissions(apps: Any, schema_editor: Any) -> None:
     permission_model = apps.get_model("identity", "PermissionCode")
     database = schema_editor.connection.alias
     for code, description in PERMISSIONS:
@@ -28,7 +29,7 @@ def add_permissions(apps, schema_editor):
         )
 
 
-def remove_permissions(apps, schema_editor):
+def remove_permissions(apps: Any, schema_editor: Any) -> None:
     permission_model = apps.get_model("identity", "PermissionCode")
     permission_model.objects.using(schema_editor.connection.alias).filter(
         code__in=[code for code, _ in PERMISSIONS]
