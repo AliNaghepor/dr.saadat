@@ -108,7 +108,7 @@ class Migration(migrations.Migration):
                 ("id", models.BigAutoField(primary_key=True, serialize=False, auto_created=True, verbose_name="ID")),
                 ("assignment_order", models.PositiveSmallIntegerField()),
                 ("doctor_name_snapshot", models.CharField(max_length=160)),
-                ("doctor", models.ForeignKey(to="workforce.staffmember", on_delete=django.db.models.deletion.PROTECT, related_name="assigned_doctor_shifts")),
+                ("doctor", models.ForeignKey(to="workforce.doctor", on_delete=django.db.models.deletion.PROTECT, related_name="assigned_doctor_shifts")),
                 ("shift", models.ForeignKey(to="workforce.staffshift", on_delete=django.db.models.deletion.PROTECT, related_name="doctor_assignments")),
             ],
             options={"ordering": ("assignment_order",)},
