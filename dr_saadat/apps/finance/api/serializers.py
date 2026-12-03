@@ -404,7 +404,9 @@ class FinanceReportSummaryResponseSerializer(serializers.Serializer):
         help_text="Historical patient receipts without a saved cash/card/transfer tender split.",
     )
     patient_receipt_tender_delta_rial = serializers.IntegerField(
-        help_text="Classified tender total minus patient receipt-ledger total; zero means reconciled.",
+        help_text=(
+            "Classified tender total minus patient receipt-ledger total; zero means reconciled."
+        ),
     )
     patient_ledger_discount_count = serializers.IntegerField()
     patient_ledger_discount_rial = serializers.IntegerField()
@@ -421,7 +423,9 @@ class FinanceReportSummaryResponseSerializer(serializers.Serializer):
     )
     insurance_unallocated_rial = serializers.IntegerField()
     insurance_allocation_delta_rial = serializers.IntegerField(
-        help_text="Allocated amount minus actual insurer receipts; positive values flag over-allocation.",
+        help_text=(
+            "Allocated amount minus actual insurer receipts; positive values flag over-allocation."
+        ),
     )
     expense_count = serializers.IntegerField()
     expense_reversal_count = serializers.IntegerField()
