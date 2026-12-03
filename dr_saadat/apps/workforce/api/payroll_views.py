@@ -122,7 +122,14 @@ class AdvanceRepaymentInputSerializer(StrictInputSerializer):
 
 class HasWorkforcePermission(BasePermission):
     def has_permission(self, request: Request, view: APIView) -> bool:
-        return bool(request.user and request.user.is_authenticated and request.user.has_perm(view.permission_code))
+        permission_code = getattr(view, "permission_code", None)
+        return bool(
+            request.user
+            and request.user.is_authenticated
+            and isinstance(permission_code, str)
+            and permission_code
+            and request.user.has_perm(permission_code)
+        )
 
 
 def _audit(request: Request, *, action: str, object_type: str, object_id: str, after: dict[str, Any]) -> None:
