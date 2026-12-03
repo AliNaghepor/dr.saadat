@@ -120,9 +120,7 @@ class PaymentChannelListCreateView(APIView):
         allowed = {"active_only", "page", "page_size"}
         unknown = set(request.query_params) - allowed
         if unknown:
-            raise ValidationError(
-                {"query": f"Unsupported filters: {', '.join(sorted(unknown))}."}
-            )
+            raise ValidationError({"query": f"Unsupported filters: {', '.join(sorted(unknown))}."})
         active_only = request.query_params.get("active_only", "true")
         if active_only not in {"true", "false"}:
             raise ValidationError({"active_only": "Use true or false."})
@@ -132,9 +130,7 @@ class PaymentChannelListCreateView(APIView):
         )
         paginator = BoundedPageNumberPagination()
         page = paginator.paginate_queryset(queryset, request, view=self)
-        return paginator.get_paginated_response(
-            PaymentChannelReadSerializer(page, many=True).data
-        )
+        return paginator.get_paginated_response(PaymentChannelReadSerializer(page, many=True).data)
 
     @extend_schema(
         operation_id="finance_payment_channels_create",
@@ -213,9 +209,7 @@ class PatientPaymentListCreateView(APIView):
         }
         unknown = set(request.query_params) - allowed
         if unknown:
-            raise ValidationError(
-                {"query": f"Unsupported filters: {', '.join(sorted(unknown))}."}
-            )
+            raise ValidationError({"query": f"Unsupported filters: {', '.join(sorted(unknown))}."})
         limit = _parse_integer_query(
             request,
             name="limit",
@@ -350,9 +344,7 @@ class CashboxMovementListView(APIView):
         }
         unknown = set(request.query_params) - allowed
         if unknown:
-            raise ValidationError(
-                {"query": f"Unsupported filters: {', '.join(sorted(unknown))}."}
-            )
+            raise ValidationError({"query": f"Unsupported filters: {', '.join(sorted(unknown))}."})
         limit = _parse_integer_query(
             request,
             name="limit",
@@ -431,9 +423,7 @@ class ClinicExpenseListCreateView(APIView):
 
     def get_permissions(self) -> Sequence[Any]:
         self.required_permission = (
-            "finance.expense.create"
-            if self.request.method == "POST"
-            else "finance.expense.view"
+            "finance.expense.create" if self.request.method == "POST" else "finance.expense.view"
         )
         return super().get_permissions()
 
@@ -452,9 +442,7 @@ class ClinicExpenseListCreateView(APIView):
         }
         unknown = set(request.query_params) - allowed
         if unknown:
-            raise ValidationError(
-                {"query": f"Unsupported filters: {', '.join(sorted(unknown))}."}
-            )
+            raise ValidationError({"query": f"Unsupported filters: {', '.join(sorted(unknown))}."})
         limit = _parse_integer_query(
             request,
             name="limit",
