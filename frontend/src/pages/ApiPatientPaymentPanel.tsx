@@ -132,7 +132,7 @@ export const ApiPatientPaymentPanel: React.FC<Props> = ({ patientId, patientName
           <p className="break-all text-[10px] text-[#A6A7B8]">شناسه سند: {receipt.ledger_entry_id}</p>
           <div className="flex justify-end"><button type="button" onClick={onClose} className="rounded-lg bg-[#59A7F5] px-4 py-2 text-xs font-bold text-white">بستن</button></div>
         </div> : <form onSubmit={submit} className="space-y-4">
-          <div className="rounded-lg bg-[#1D1F29] p-3 text-[11px] text-[#A6A7B8]">مبالغ را به ریال و به‌صورت عدد صحیح وارد کنید. اگر فقط نقدی دریافت می‌شود، مبلغ کارت و واریز را صفر بگذارید.</div>
+          <div className="rounded-lg bg-[#1D1F29] p-3 text-[11px] text-[#A6A7B8]">مبالغ را به ریال و به‌صورت عدد صحیح وارد کنید. اگر فقط نقدی دریافت می‌شود، مبلغ کارت و واریز را صفر بگذارید. این فرم فقط دریافت وجه را ثبت می‌کند و مانده بدهی بیمار را محاسبه یا نمایش نمی‌دهد.</div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <label className="block text-xs text-[#B9B8C8]">نقدی (ریال)<input type="number" min="0" step="1" value={cashAmount} onChange={event => setCashAmount(event.target.value)} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#171821] px-3 text-sm text-white"/></label>
             {canUseCard && <label className="block text-xs text-[#B9B8C8]">کارت‌خوان (ریال)<input type="number" min="0" step="1" value={cardAmount} onChange={event => setCardAmount(event.target.value)} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#171821] px-3 text-sm text-white"/></label>}
@@ -152,8 +152,9 @@ export const ApiPatientPaymentPanel: React.FC<Props> = ({ patientId, patientName
           </div>}
 
           <label className="block text-xs text-[#B9B8C8]">شرح دریافت (اختیاری)<input maxLength={250} value={description} onChange={event => setDescription(event.target.value)} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#171821] px-3 text-sm text-white"/></label>
-          <div className="flex items-center justify-between rounded-lg bg-[#1D1F29] p-3"><span className="text-xs text-[#A6A7B8]">جمع دریافتی</span><strong className="text-sm text-[#F4F3F8]">{rial(total)} ریال</strong></div>
-          <div className="flex justify-end gap-2"><button type="button" onClick={onClose} disabled={saving} className="rounded-lg border border-[#3D4050] px-4 py-2 text-xs text-[#B9B8C8] disabled:opacity-40">انصراف</button><button disabled={saving || !sourceKey || channelsLoading || !validTotal} className="inline-flex items-center gap-2 rounded-lg bg-[#59A7F5] px-4 py-2 text-xs font-bold text-white disabled:opacity-40">{saving && <Loader2 size={14} className="animate-spin"/>}{saving ? 'در حال ثبت...' : 'ثبت دریافت وجه'}</button></div>
+          {!validTotal && <p role="alert" className="text-[11px] text-rose-200">مبالغ باید عدد صحیح، غیرمنفی و در محدوده امن باشند.</p>}
+          <div className="flex items-center justify-between rounded-lg bg-[#1D1F29] p-3"><span className="text-xs text-[#A6A7B8]">جمع دریافتی</span><strong className="text-sm text-[#F4F3F8]">{validTotal ? rial(total) : '—'} ریال</strong></div>
+          <div className="flex justify-end gap-2"><button type="button" onClick={onClose} disabled={saving} className="rounded-lg border border-[#3D4050] px-4 py-2 text-xs text-[#B9B8C8] disabled:opacity-40">انصراف</button><button disabled={saving || !sourceKey || !validTotal} className="inline-flex items-center gap-2 rounded-lg bg-[#59A7F5] px-4 py-2 text-xs font-bold text-white disabled:opacity-40">{saving && <Loader2 size={14} className="animate-spin"/>}{saving ? 'در حال ثبت...' : 'ثبت دریافت وجه'}</button></div>
         </form>}
       </section>
     </div>
