@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { AlertCircle, CalendarDays, ClipboardList, Loader2, Plus, RefreshCw, X } from 'lucide-react';
 import { treatmentsApi, type ApiTreatmentSession, type ApiTreatmentSessionUpdateInput } from '../api/treatments';
+import { doctorsApi, type ApiDoctor } from '../api/doctors';
 import { toPersianDigits } from '../utils/jalali';
 
 type Props = {
@@ -11,6 +12,7 @@ type Props = {
   canUpdate: boolean;
   canApprove: boolean;
   canReadHistory: boolean;
+  canCreateItem: boolean;
 };
 
 const sessionStatusLabels: Record<ApiTreatmentSession['status'], string> = {
@@ -41,7 +43,7 @@ const todayIso = () => {
 };
 
 export const ApiTreatmentSessionsPanel: React.FC<Props> = ({
-  patientId, patientName, canRead, canCreate, canUpdate, canApprove, canReadHistory,
+  patientId, patientName, canRead, canCreate, canUpdate, canApprove, canReadHistory, canCreateItem,
 }) => {
   const [sessions, setSessions] = useState<ApiTreatmentSession[]>([]);
   const [count, setCount] = useState(0);
@@ -56,6 +58,13 @@ export const ApiTreatmentSessionsPanel: React.FC<Props> = ({
   const [editNote, setEditNote] = useState('');
   const [history, setHistory] = useState<{ session_history: Array<Record<string, unknown>>; item_history: Array<{ treatment_item_id: string; history: Array<Record<string, unknown>> }> } | null>(null);
   const [historyError, setHistoryError] = useState('');
+  const [itemCreateOpen, setItemCreateOpen] = useState(false);
+  const [doctors, setDoctors] = useState<ApiDoctor[]>([]);
+  const [doctorsLoading, setDoctorsLoading] = useState(false);
+  const [itemName, setItemName] = useState('');
+  const [itemPrice, setItemPrice] = useState('');
+  const [itemDoctorId, setItemDoctorId] = useState('');
+  const [itemNote, setItemNote] = useState('');
 
   const load = useCallback(async () => {
     if (!canRead) return;
@@ -123,6 +132,59 @@ export const ApiTreatmentSessionsPanel: React.FC<Props> = ({
     setEditNote(session.note);
     setHistory(null);
     setHistoryError('');
+  };
+
+  const openItemCreate = async () => {
+    if (!selected || !canCreateItem || !['open', 'in_progress'].includes(selected.status)) return;
+    setItemName('');
+    setItemPrice('');
+    setItemDoctorId('');
+    setItemNote('');
+    setItemCreateOpen(true);
+    setDoctorsLoading(true);
+    setError('');
+    try {
+      const result = await doctorsApi.list({ page: 1, page_size: 50 });
+      const activeDoctors = result.results.filter(doctor => doctor.is_active);
+      setDoctors(activeDoctors);
+      setItemDoctorId(activeDoctors[0]?.id ?? '');
+      if (activeDoctors.length === 0) setError('پزشک فعالی برای انتخاب در فهرست سرور وجود ندارد.');
+    } catch (reason) {
+      setDoctors([]);
+      setError(reason instanceof Error ? reason.message : 'دریافت فهرست پزشکان ناموفق بود.');
+    } finally {
+      setDoctorsLoading(false);
+    }
+  };
+
+  const createItem = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!selected || !canCreateItem || !itemName.trim() || !itemDoctorId) return;
+    const normalizedPrice = itemPrice.trim();
+    if (!normalizedPrice || !Number.isFinite(Number(normalizedPrice)) || Number(normalizedPrice) < 0) {
+      setError('مبلغ خدمت باید یک عدد معتبر و غیرمنفی بر حسب ریال باشد.');
+      return;
+    }
+    setSaving(true);
+    setError('');
+    setSuccess('');
+    try {
+      await treatmentsApi.createItem(selected.id, {
+        treatment_name_snapshot: itemName.trim(),
+        treatment_price_snapshot: normalizedPrice,
+        doctor_id: itemDoctorId,
+        note: itemNote.trim(),
+      });
+      const refreshed = await treatmentsApi.getSession(selected.id);
+      setSelected(refreshed);
+      setSessions(current => current.map(item => item.id === refreshed.id ? refreshed : item));
+      setItemCreateOpen(false);
+      setSuccess('خدمت دستی به جلسه درمان اضافه شد.');
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'ثبت خدمت درمانی ناموفق بود.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   const loadHistory = async () => {
@@ -193,13 +255,24 @@ export const ApiTreatmentSessionsPanel: React.FC<Props> = ({
             </div>
             {selected.status === 'in_progress' && !canApprove && <p className="text-[10px] text-[#85869A]">برای تکمیل جلسه، مجوز treatments.approve لازم است.</p>}
           </div>}
-          <div><h5 className="mb-2 text-xs font-bold text-[#F4F3F8]">خدمات ثبت‌شده ({toPersianDigits(selected.items.length)})</h5><p className="mb-2 text-[10px] text-[#85869A]">نمایش خدمات از سرور فعال است؛ ثبت و ویرایش خدمت تا اتصال انتخابگر تعرفه، پزشک و ارجاع بیمه غیرفعال نگه داشته شده است.</p>
+          <div><div className="mb-2 flex flex-wrap items-center justify-between gap-2"><h5 className="text-xs font-bold text-[#F4F3F8]">خدمات ثبت‌شده ({toPersianDigits(selected.items.length)})</h5>{canCreateItem && ['open', 'in_progress'].includes(selected.status) && <button type="button" onClick={() => void openItemCreate()} className="rounded-lg bg-[#59A7F5] px-3 py-2 text-[11px] font-bold text-white">ثبت خدمت دستی</button>}</div><p className="mb-2 text-[10px] text-[#85869A]">ثبت خدمت دستی بدون تعرفه و ارجاع بیمه در دسترس است؛ ثبت خدمت تعرفه‌ای و بیمه‌ای تا اتصال انتخابگرهای مربوطه غیرفعال است.</p>
             {selected.items.length ? <div className="space-y-2">{selected.items.map(item => <article key={item.id} className="rounded-lg border border-[#3D4050] bg-[#1D1F29] p-3">
               <div className="flex flex-wrap items-start justify-between gap-2"><strong className="text-xs text-[#F4F3F8]">{item.treatment_name_snapshot}</strong><span className="text-[11px] text-[#B9B8C8]">{itemStatusLabels[item.status] || item.status}</span></div>
               <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-[#A6A7B8]"><span>مبلغ: {money(item.treatment_price_snapshot)} ریال</span><span>سهم بیمار: {money(item.patient_share)} ریال</span><span>سهم بیمه: {money(item.insurance_share)} ریال</span>{item.tooth_links.length > 0 && <span>دندان: {item.tooth_links.map(link => link.fdi_code).join('، ')}</span>}</div>
               {item.note && <p className="mt-2 text-[11px] text-[#85869A]">{item.note}</p>}
             </article>)}</div> : <p className="rounded-lg bg-[#1D1F29] p-3 text-xs text-[#85869A]">هنوز خدمتی برای این جلسه ثبت نشده است.</p>}
           </div>
+          {itemCreateOpen && <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/75 p-4">
+            <form onSubmit={createItem} className="w-full max-w-lg space-y-3 rounded-2xl border border-[#3D4050] bg-[#242631] p-5">
+              <div className="flex items-center justify-between"><h5 className="text-sm font-bold text-[#F4F3F8]">ثبت خدمت دستی</h5><button type="button" onClick={() => setItemCreateOpen(false)} className="p-1 text-[#A6A7B8]"><X size={16}/></button></div>
+              <p className="text-[11px] text-[#85869A]">این فرم فقط خدمت دستیِ بدون تعرفه و بدون محاسبه سهم بیمه را ثبت می‌کند. سهم بیمار توسط سرور محاسبه می‌شود.</p>
+              <label className="block text-xs text-[#B9B8C8]">عنوان خدمت *<input required maxLength={250} value={itemName} onChange={event => setItemName(event.target.value)} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#171821] px-3 text-sm text-white"/></label>
+              <label className="block text-xs text-[#B9B8C8]">مبلغ خدمت (ریال) *<input required type="number" min="0" step="0.01" value={itemPrice} onChange={event => setItemPrice(event.target.value)} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#171821] px-3 text-sm text-white"/></label>
+              <label className="block text-xs text-[#B9B8C8]">پزشک مسئول *<select required value={itemDoctorId} onChange={event => setItemDoctorId(event.target.value)} disabled={doctorsLoading || doctors.length === 0} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#171821] px-3 text-sm text-white"><option value="">انتخاب پزشک</option>{doctors.map(doctor => <option key={doctor.id} value={doctor.id}>{doctor.first_name} {doctor.last_name}{doctor.specialty ? ' · ' + doctor.specialty : ''}</option>)}</select>{doctorsLoading && <span className="mt-1 block text-[10px]">در حال دریافت فهرست پزشکان...</span>}</label>
+              <label className="block text-xs text-[#B9B8C8]">یادداشت<textarea value={itemNote} onChange={event => setItemNote(event.target.value)} rows={2} maxLength={4000} className="mt-1 w-full rounded-lg border border-[#3D4050] bg-[#171821] p-2 text-sm text-white"/></label>
+              <div className="flex justify-end gap-2"><button type="button" onClick={() => setItemCreateOpen(false)} className="rounded-lg border border-[#3D4050] px-3 py-2 text-xs text-[#B9B8C8]">انصراف</button><button disabled={saving || doctorsLoading || !itemDoctorId} className="rounded-lg bg-[#59A7F5] px-4 py-2 text-xs font-bold text-white disabled:opacity-40">{saving ? 'در حال ثبت...' : 'ثبت خدمت در سرور'}</button></div>
+            </form>
+          </div>}
           {canReadHistory && <div className="border-t border-[#3D4050] pt-3"><button type="button" onClick={() => void loadHistory()} className="text-xs text-[#59A7F5]">دریافت تاریخچه تغییرات جلسه</button>
             {historyError && <p role="alert" className="mt-2 text-xs text-rose-300">{historyError}</p>}
             {history && <div className="mt-2 space-y-2 text-[11px] text-[#B9B8C8]"><p>تغییرات جلسه: {toPersianDigits(history.session_history.length)}</p>{history.session_history.map((entry, index) => <p key={String(entry.id ?? index)}>{String(entry.changed_at ?? '')} · {String(entry.change_type ?? '')} · {String(entry.note ?? '')}</p>)}<p>گروه‌های تاریخچه خدمات: {toPersianDigits(history.item_history.length)}</p></div>}
