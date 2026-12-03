@@ -30,6 +30,7 @@ from dr_saadat.apps.insurance.models import (
     Insurer,
 )
 from dr_saadat.apps.patients.models import Patient
+from dr_saadat.apps.treatments.models import TreatmentItem, TreatmentSession
 
 User = get_user_model()
 
@@ -170,6 +171,74 @@ def test_payment_breakdown_report_separates_tenders_discounts_and_insurer_receip
     _insurance_receipt(actor, received_date=today, amount_rial=700)
     _insurance_receipt(actor, received_date=today - timedelta(days=1), amount_rial=900)
 
+    session = TreatmentSession.objects.create(
+        session_number=f"FINRPT-TR-{TreatmentSession.objects.count() + 1:06d}",
+        patient_id=patient.pk,
+        session_date=today,
+        created_by=actor,
+        updated_by=actor,
+    )
+    TreatmentItem.objects.create(
+        session=session,
+        treatment_name_snapshot="Discounted treatment",
+        treatment_code_snapshot="FINRPT-DISCOUNT",
+        treatment_price_snapshot=Decimal("500.00"),
+        insurance_only=False,
+        doctor_id=uuid4(),
+        discount_amount=Decimal("50.00"),
+        discount_reason="Approved treatment discount",
+        insurance_share=Decimal("0.00"),
+        patient_share=Decimal("450.00"),
+        status=TreatmentItem.Status.COMPLETED,
+        created_by=actor,
+        updated_by=actor,
+    )
+    waiver_insurer = Insurer.objects.create(
+        code="FINRPT-WAIVER",
+        name="Finance report waiver insurer",
+        created_by=actor,
+        updated_by=actor,
+    )
+    waiver_referral = InsuranceReferral.objects.create(
+        patient_id=patient.pk,
+        insurer=waiver_insurer,
+        referral_number="FINRPT-WAIVER-REF",
+        cap_amount_rial=1_000_000,
+        franchise_percent=Decimal("10.00"),
+        created_by=actor,
+    )
+    TreatmentItem.objects.create(
+        session=session,
+        insurance_referral=waiver_referral,
+        treatment_name_snapshot="Insurance-only treatment",
+        treatment_code_snapshot="FINRPT-WAIVER",
+        treatment_price_snapshot=Decimal("500.00"),
+        insurance_only=True,
+        insurance_only_waiver_amount=Decimal("100.00"),
+        doctor_id=uuid4(),
+        discount_amount=Decimal("0.00"),
+        insurance_share=Decimal("400.00"),
+        patient_share=Decimal("0.00"),
+        status=TreatmentItem.Status.COMPLETED,
+        created_by=actor,
+        updated_by=actor,
+    )
+    TreatmentItem.objects.create(
+        session=session,
+        treatment_name_snapshot="Planned discounted treatment",
+        treatment_code_snapshot="FINRPT-PLANNED",
+        treatment_price_snapshot=Decimal("500.00"),
+        insurance_only=False,
+        doctor_id=uuid4(),
+        discount_amount=Decimal("200.00"),
+        discount_reason="Not yet performed",
+        insurance_share=Decimal("0.00"),
+        patient_share=Decimal("300.00"),
+        status=TreatmentItem.Status.PLANNED,
+        created_by=actor,
+        updated_by=actor,
+    )
+
     report = get_payment_breakdown_report(
         actor=actor,
         date_from=today,
@@ -186,7 +255,14 @@ def test_payment_breakdown_report_separates_tenders_discounts_and_insurer_receip
             "bank_transfer_amount_rial": 400,
             "total_amount_rial": 900,
         },
-        "discounts": {"count": 1, "amount_rial": 100},
+        "discounts": {
+            "treatment_item_count": 1,
+            "treatment_amount_rial": 50,
+            "ledger_entry_count": 1,
+            "ledger_amount_rial": 100,
+            "total_amount_rial": 150,
+        },
+        "insurance_only_waivers": {"count": 1, "amount_rial": 100},
         "insurance_receipts": {
             "count": 1,
             "amount_rial": 750,
@@ -228,7 +304,8 @@ def test_payment_breakdown_report_api_documents_filters_and_rejects_invalid_quer
     assert response.status_code == 200, response.data
     assert response.data["date_from"] == today.isoformat()
     assert response.data["patient_receipts"]["total_amount_rial"] == 0
-    assert response.data["discounts"]["amount_rial"] == 0
+    assert response.data["discounts"]["total_amount_rial"] == 0
+    assert response.data["insurance_only_waivers"]["amount_rial"] == 0
     assert response.data["insurance_receipts"]["amount_rial"] == 0
 
     invalid_date = client.get(

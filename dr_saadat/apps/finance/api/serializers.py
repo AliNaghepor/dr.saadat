@@ -383,6 +383,14 @@ class PaymentBreakdownPatientReceiptsSerializer(serializers.Serializer):
 
 
 class PaymentBreakdownDiscountsSerializer(serializers.Serializer):
+    treatment_item_count = serializers.IntegerField()
+    treatment_amount_rial = serializers.IntegerField()
+    ledger_entry_count = serializers.IntegerField()
+    ledger_amount_rial = serializers.IntegerField()
+    total_amount_rial = serializers.IntegerField()
+
+
+class PaymentBreakdownWaiversSerializer(serializers.Serializer):
     count = serializers.IntegerField()
     amount_rial = serializers.IntegerField()
 
@@ -399,4 +407,5 @@ class PaymentBreakdownReportSerializer(serializers.Serializer):
     date_to = serializers.DateField(allow_null=True)
     patient_receipts = PaymentBreakdownPatientReceiptsSerializer()
     discounts = PaymentBreakdownDiscountsSerializer()
+    insurance_only_waivers = PaymentBreakdownWaiversSerializer()
     insurance_receipts = PaymentBreakdownInsuranceReceiptsSerializer()
