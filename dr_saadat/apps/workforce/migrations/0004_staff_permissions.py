@@ -1,7 +1,8 @@
 """Register staff directory permissions."""
 
-from django.db import migrations
 from typing import Any
+
+from django.db import migrations
 
 
 PERMISSIONS = [
