@@ -238,7 +238,7 @@ export const ApiTreatmentSessionsPanel: React.FC<Props> = ({
 
   const createItem = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!selected || !canCreateItem || !itemName.trim() || !itemDoctorId) return;
+    if (!selected || !canCreateItem || !itemDoctorId || (itemMode === 'manual' && !itemName.trim())) return;
     const normalizedPrice = itemPrice.trim();
     if (itemMode === 'manual' && (!/^\d{1,12}(\.\d{1,2})?$/.test(normalizedPrice) || !Number.isFinite(Number(normalizedPrice)) || Number(normalizedPrice) < 0)) {
       setError('مبلغ خدمت باید یک عدد معتبر و غیرمنفی بر حسب ریال باشد.');
