@@ -17,6 +17,7 @@ The following paths and request/response fields were checked against the destina
 | `patients.ts` | `/api/v1/patients/`, `{uuid}/` | Directory list, server-side search and pagination plus demographic create/update are connected in `ApiPatientsPage`; medical, insurance and financial chart sections remain deferred |
 | `appointments.ts` | `/api/v1/appointments/`, `{uuid}/`, `{uuid}/cancel/`, `{uuid}/reschedule/` | Typed list, detail, create, update, cancel and reschedule adapter; strict patient-source union for create |
 | `doctors.ts` | `/api/v1/doctors/`, `{uuid}/` | Typed list, detail, create and update adapter; API-mode workspace supports doctor list/create/update with `doctors.read` and `workforce.manage` respectively |
+| `treatments.ts` | `/api/v1/treatments/teeth/`, `preferences/dental-notation/`, `patients/{uuid}/tooth-chart/`, `patients/{uuid}/teeth/{fdi}/status/`, `.../history/` | Patient dental chart read/update/history; chart entry requires `treatments.tooth_chart.read`, updates require `treatments.tooth_chart.manage`, and history requires `treatments.history.read`; all chart operations also require `patients.read` |
 | `finance.ts` | `/api/v1/finance/reports/payment-breakdown/` | Read-only payment breakdown report; requires raw `finance.reports` grant; date filters are converted from Jalali UI input to ISO Gregorian query values; all amounts are displayed in Rial |
 | `staff.ts` | `/api/v1/staff/`, `{uuid}/` | Typed list, detail, create and update adapter; API-mode workspace supports server search, status filtering, pagination and permission-gated create/update; delete is not exposed |
 
@@ -32,7 +33,7 @@ The following paths and request/response fields were checked against the destina
 ## Patient directory integration boundary
 
 - In API mode, the patient directory list, quick filter, and search use Django's paginated `GET /api/v1/patients/` endpoint. Loading, empty, and request-error states are shown without falling back to local demo data.
-- The current patient read serializer does not provide the legacy screen's full clinical, insurance, and financial record. The API-mode patient workspace therefore limits editing to demographics and does not expose a fabricated full chart. Medical history remains a separate endpoint and permission boundary.
+- The current patient read serializer does not provide the legacy screen's full clinical, insurance, and financial record. The API-mode patient workspace limits demographic editing to patient identity fields. Dental chart data is surfaced through the separate permission-gated `ApiDentalChartPanel`; its FDI identifiers remain canonical even when Palmer notation is selected. Medical history remains a separate endpoint and permission boundary and is not yet surfaced in the UI.
 - The directory mapper deliberately does not copy `national_id` into the legacy frontend patient model. However, the current backend serializer still includes `national_id` in the HTTP response, so the value remains visible in browser Network tools. This is a backend response-data exposure to address in a separate, explicitly approved backend change; masking it in the UI is not a security control.
 - The directory API does not provide last-visit date or account balance; those values are not fabricated or displayed as real data.
 
@@ -51,7 +52,8 @@ The browser application is in a staged integration state, not yet a production-r
 | Login, session bootstrap, logout | Django API | Server session cookie + in-memory CSRF token |
 | Patient directory and search | Django API | Server pagination; no fallback to demo records on API failure |
 | Patient demographics list/create/update | Django API | Server-side pagination and demographic writes; no national ID is displayed in the directory UI |
-| Patient medical, insurance and financial chart | Not connected end-to-end | Do not treat directory data as a complete patient chart |
+| Dental tooth chart | Django API read/update/history | Separate permission-gated panel; status updates and history use dedicated endpoints |
+| Patient medical history, insurance and financial chart | Not connected end-to-end | Do not treat directory data as a complete patient chart |
 | Appointments | Django API list/create/update/cancel/reschedule | Date-filtered server pagination; create supports exactly one existing or temporary patient source; update is limited to reason/status/follow-up; cancellation and rescheduling use dedicated endpoints |
 | Operational staff directory | Django API list/create/update | Server search, status filtering and pagination; create/update only with `staff.directory.manage`; no delete |
 | Doctors | Django API list/create/update in a separate section of the staff workspace | Server search and pagination; create/update only with `workforce.manage`; no delete |
@@ -73,7 +75,8 @@ Do not enter real clinical or financial information into modules that are not co
 3. Restart the Vite dev server after changing environment variables.
 4. Sign in with a local Django account. Do not send credentials in chat.
 5. Verify the patient directory loads, server-side search works, and page navigation requests the next server page. With `patients.create`, create a test patient using either a valid national ID or an alternate identifier; with `patients.update` plus `patients.read`, edit demographic fields and confirm the server response is reflected.
-6. Verify that a failed API request displays an error instead of demo patient rows.
+6. With `treatments.tooth_chart.read`, verify the patient dental chart loads from Django. With `treatments.tooth_chart.manage`, update a test tooth status and confirm the server result; with `treatments.history.read`, verify the audit history is displayed. Verify missing grants hide the corresponding actions.
+7. Verify that a failed API request displays an error instead of demo patient rows.
 7. Open the appointment page and verify the date-filtered list and server pagination.
 8. With `appointments.create`, `doctors.read` (or `workforce.manage`), and optionally `patients.read`, verify temporary-patient and existing-patient booking respectively. Confirm the UI never submits both patient sources.
 9. Verify `appointments.update` exposes only reason/status/follow-up changes and that closed appointments allow follow-up-only updates.
