@@ -9,7 +9,7 @@
   - `date_to`: inclusive Gregorian date, `YYYY-MM-DD`
 - Authentication: the existing Django REST Framework authentication configuration.
 - Required permissions:
-  - `finance.reports.view`
+  - `finance.reports`
   - `finance.ledger.read`
   - `finance.patient_payment.view`
   - `finance.expense.view`
