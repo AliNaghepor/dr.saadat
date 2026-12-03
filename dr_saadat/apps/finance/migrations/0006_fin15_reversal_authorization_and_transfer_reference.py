@@ -1,8 +1,7 @@
 """Enforce manager authorization and unique patient bank-transfer references."""
 
-from typing import Any
-
 from django.db import migrations, models
+from typing import Any
 
 
 ENFORCE_REVERSAL_AUTHORIZATION_SQL = """
