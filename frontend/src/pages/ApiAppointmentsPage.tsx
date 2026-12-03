@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { appointmentsApi, type ApiAppointment } from '../api/appointments';
+import { appointmentsApi, type ApiAppointment, type ApiTemporaryPatientInfo } from '../api/appointments';
 import { gregorianToJalali, jalaliToGregorian, getCurrentJalaliDate, toEnglishDigits, toPersianDigits } from '../utils/jalali';
 
 const FOLLOW_UP_LABELS: Record<ApiAppointment['followup_status'], string> = {
@@ -82,7 +82,7 @@ export const ApiAppointmentsPage: React.FC = () => {
               aria-label="تاریخ نوبت‌ها"
               type="date"
               value={selectedDate}
-              onChange={(event) => setSelectedDate(event.target.value)}
+              onChange={(event) => { if (event.target.value) setSelectedDate(event.target.value); }}
               className="h-10 rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-sm text-[#F4F3F8]"
             />
             <span className="tabular-nums text-[#F4F3F8]">{toPersianDigits(jalaliDate)}</span>
@@ -122,14 +122,10 @@ export const ApiAppointmentsPage: React.FC = () => {
             </thead>
             <tbody className="divide-y divide-[#30323E]">
               {appointments.map((appointment) => {
-                const temporary = appointment.temporary_patient_info;
-                const temporaryName = 'first_name' in temporary
-                  ? [temporary.first_name, temporary.last_name].filter(Boolean).join(' ')
-                  : '';
+                const temporary = appointment.temporary_patient_info as Partial<ApiTemporaryPatientInfo>;
+                const temporaryName = [temporary.first_name, temporary.last_name].filter(Boolean).join(' ');
                 const patientName = appointment.patient_id ? 'بیمار دارای پرونده' : temporaryName || 'مراجع موقت';
-                const patientPhone = 'mobile' in temporary
-                  ? temporary.mobile || temporary.landline || ''
-                  : '';
+                const patientPhone = temporary.mobile || temporary.landline || '';
                 return (
                   <tr key={appointment.id} className="text-[#B9B8C8]">
                     <td className="whitespace-nowrap px-3 py-3 font-semibold text-[#59A7F5]">{toPersianDigits(appointment.appointment_number)}</td>
