@@ -101,7 +101,7 @@ FOR EACH ROW EXECUTE FUNCTION workforce_staff_shift_insert_guard();
 
 SHIFT_DOCTOR_ASSIGNMENT_GUARD_SQL = """
 CREATE FUNCTION workforce_shift_doctor_assignment_guard() RETURNS trigger
-LANGUAGE plpgsql AS $
+LANGUAGE plpgsql AS $$
 DECLARE
     shift_state TEXT;
     assignment_count INTEGER;
@@ -127,7 +127,7 @@ BEGIN
     END IF;
     RETURN NEW;
 END;
-$;
+$$;
 CREATE TRIGGER workforce_shift_doctor_assignment_guard
 BEFORE INSERT ON workforce_shiftdoctorassignment
 FOR EACH ROW EXECUTE FUNCTION workforce_shift_doctor_assignment_guard();
