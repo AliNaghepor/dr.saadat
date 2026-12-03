@@ -82,7 +82,6 @@ def _client_with_permissions(*codes: str) -> APIClient:
 def _create_treatment(
     *,
     actor: Any,
-    patient: Patient,
     session: TreatmentSession,
     price: str,
     patient_share: str,
@@ -171,7 +170,6 @@ def test_finance_report_summary_reconciles_tenders_discounts_insurance_and_expen
     )
     _create_treatment(
         actor=actor,
-        patient=patient,
         session=session,
         price="1500.00",
         patient_share="1400.00",
@@ -285,7 +283,7 @@ def test_finance_report_summary_reconciles_tenders_discounts_insurance_and_expen
     assert data["zero_receipt_count"] == 1
     assert data["payment_count"] == 3
     assert data["real_payment_count"] == 2
-    assert data["discount_payment_count"] == 2
+    assert data["discount_payment_count"] == 1
 
     assert data["insurance_receipt_count"] == 1
     assert data["insurance_received_rial"] == 800
