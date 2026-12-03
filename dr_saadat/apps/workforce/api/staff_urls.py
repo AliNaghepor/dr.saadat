@@ -1,6 +1,7 @@
 from django.urls import path
 
 from dr_saadat.apps.workforce.api.payroll_views import (
+    StaffCompensationTermListCreateView,
     PayrollAdjustmentCreateView,
     PayrollPaymentCreateView,
     PayrollPeriodIssueView,
@@ -17,6 +18,7 @@ from dr_saadat.apps.workforce.api.staff_views import (
 )
 
 urlpatterns = [
+    path("compensation-terms/", StaffCompensationTermListCreateView.as_view(), name="staff-compensation-term-list-create"),
     path("shifts/", StaffShiftListCreateView.as_view(), name="staff-shift-list-create"),
     path("shifts/<uuid:shift_id>/void/", StaffShiftVoidView.as_view(), name="staff-shift-void"),
     path("payroll/adjustments/", PayrollAdjustmentCreateView.as_view(), name="payroll-adjustment-create"),
