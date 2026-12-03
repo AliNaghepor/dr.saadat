@@ -300,6 +300,34 @@ class PayrollAdjustmentCreateView(APIView):
     permission_classes = [IsAuthenticated, HasWorkforcePermission]
     permission_code = "payroll.adjustment.manage"
 
+    def get(self, request: Request) -> Response:
+        allowed = {"period_key", "staff_id", "page", "page_size"}
+        unknown = set(request.query_params) - allowed
+        if unknown:
+            raise ValidationError({"query": f"Unsupported parameters: {', '.join(sorted(unknown))}."})
+        queryset = PayrollAdjustment.objects.select_related("staff", "created_by")
+        period_key = request.query_params.get("period_key")
+        staff_id = request.query_params.get("staff_id")
+        if period_key:
+            if not re.fullmatch(r"\\d{4}-(0[1-9]|1[0-2])", period_key):
+                raise ValidationError({"period_key": "Invalid period key."})
+            queryset = queryset.filter(period_key=period_key)
+        if staff_id:
+            try:
+                UUID(staff_id)
+            except ValueError as exc:
+                raise ValidationError({"staff_id": "Invalid UUID."}) from exc
+            queryset = queryset.filter(staff_id=staff_id)
+        paginator = BoundedPageNumberPagination()
+        page = paginator.paginate_queryset(queryset, request, view=self)
+        data = [{
+            "id": str(item.pk), "staff_id": str(item.staff_id), "staff_name": item.staff.full_name,
+            "period_key": item.period_key, "direction": item.direction,
+            "category_code": item.category_code, "amount_rial": item.amount_rial,
+            "reason": item.reason, "created_at": item.created_at,
+        } for item in page]
+        return paginator.get_paginated_response(data)
+
     @transaction.atomic
     def post(self, request: Request) -> Response:
         serializer = AdjustmentInputSerializer(data=request.data)
