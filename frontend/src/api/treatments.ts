@@ -116,6 +116,7 @@ export type ApiTreatmentItemCreateInput = {
   doctor_id: string;
   note?: string;
   insurance_referral_id?: string;
+  insurance_alternative_tariff_item_id?: string;
   confirm_referral_cap_overflow?: boolean;
 } & (
   | { tariff_reference_id: string }
