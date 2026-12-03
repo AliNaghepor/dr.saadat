@@ -211,7 +211,7 @@ class StaffShift(models.Model):
 
 class ShiftDoctorAssignment(models.Model):
     shift = models.ForeignKey(StaffShift, on_delete=models.PROTECT, related_name="doctor_assignments")
-    doctor = models.ForeignKey(StaffMember, on_delete=models.PROTECT, related_name="assigned_doctor_shifts")
+    doctor = models.ForeignKey(Doctor, on_delete=models.PROTECT, related_name="assigned_doctor_shifts")
     assignment_order = models.PositiveSmallIntegerField()
     doctor_name_snapshot = models.CharField(max_length=160)
 
