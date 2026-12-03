@@ -38,3 +38,37 @@ The source application's `ClinicContext` still owns the legacy domain model. Pat
 ## Not yet represented by a backend contract
 
 Inventory, reports aggregation, workday operations, and some desktop-only workflows do not have matching registered API endpoints in the audited backend. Those screens remain mock/demo-only until a real backend contract is implemented; do not invent URLs for them.
+
+## Current rollout status (2026-12-04)
+
+The browser application is in a staged integration state, not yet a production-ready clinic system.
+
+| Area | Current source | Persistence / boundary |
+|---|---|---|
+| Login, session bootstrap, logout | Django API | Server session cookie + in-memory CSRF token |
+| Patient directory and search | Django API | Server pagination; no fallback to demo records on API failure |
+| Patient full clinical record and mutations | Not connected end-to-end | Do not treat directory data as a complete patient chart |
+| Appointments | Adapter exists; screen is not yet connected | Demo/local UI only |
+| Doctors | Adapter exists; staff screen is not yet connected | Demo/local UI only |
+| Treatments, payments, insurance, accounting, staff, inventory, reports, workday | No complete screen-to-API integration yet | Preview only; changes are not persisted to Django |
+| Documents and desktop-only workflows | Partially local / desktop-specific | Preview or deferred |
+
+The application now displays a persistent mode notice while authenticated:
+- In API mode it identifies the connected areas and warns that all other modules are preview-only and are not saved to Django.
+- In Mock mode it identifies the entire environment as demo data.
+
+Do not enter real clinical or financial information into modules that are not connected end-to-end. A successful login or patient-directory request does not mean the rest of the clinic system is backed by Django.
+
+## Local API-mode smoke test
+
+1. Start the Django development server on `http://127.0.0.1:8000`.
+2. In `frontend/.env.local`, set:
+   `VITE_DATA_MODE=api`
+   `VITE_API_PROXY_TARGET=http://127.0.0.1:8000`
+3. Restart the Vite dev server after changing environment variables.
+4. Sign in with a local Django account. Do not send credentials in chat.
+5. Verify the patient directory loads, server-side search works, and page navigation requests the next server page.
+6. Verify that a failed API request displays an error instead of demo patient rows.
+7. Confirm that the mode notice remains visible on every authenticated module.
+
+This smoke test does not certify appointment, clinical, financial, insurance, or inventory workflows.
