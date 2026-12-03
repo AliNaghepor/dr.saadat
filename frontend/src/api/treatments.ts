@@ -21,7 +21,7 @@ export type ApiToothStatusUpdate = {
 };
 
 export type ApiToothStatusHistory = {
-  id: number;
+  id: string;
   fdi_code: string;
   old_status: string;
   new_status: string;
