@@ -69,6 +69,20 @@ export type AppointmentUpdateInput = {
   followup_note?: string;
 };
 
+export type AppointmentRescheduleInput = {
+  appointment_date: string;
+  start_time: string;
+  doctor_id?: string;
+  duration_minutes?: number;
+  reason?: string;
+  note?: string;
+};
+
+export type AppointmentRescheduleResult = {
+  appointment: ApiAppointment;
+  replacement: ApiAppointment;
+};
+
 export type AppointmentListQuery = {
   date?: string;
   doctor_id?: string;
@@ -106,5 +120,11 @@ export const appointmentsApi = {
   },
   cancel(appointmentId: string): Promise<ApiAppointment> {
     return apiRequest(`api/v1/appointments/${encodeURIComponent(appointmentId)}/cancel/`, { method: 'POST' });
+  },
+  reschedule(appointmentId: string, input: AppointmentRescheduleInput): Promise<AppointmentRescheduleResult> {
+    return apiRequest(`api/v1/appointments/${encodeURIComponent(appointmentId)}/reschedule/`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
   },
 };
