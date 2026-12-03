@@ -102,6 +102,10 @@ def record_shift(*, actor: Any, staff_id: UUID, work_date: date, start_time: tim
     staff = StaffMember.objects.select_for_update().filter(pk=staff_id).first()
     if staff is None or staff.status != StaffMember.Status.ACTIVE:
         raise ValueError("An active staff member is required.")
+    if staff.start_date is not None and work_date < staff.start_date:
+        raise ValueError("Shift date cannot precede the staff employment start date.")
+    if staff.end_date is not None and work_date > staff.end_date:
+        raise ValueError("Shift date cannot follow the staff employment end date.")
     if end_time == start_time:
         raise ValueError("Shift start and end times must differ.")
     if attendance_state not in StaffShift.AttendanceState.values:
@@ -112,12 +116,19 @@ def record_shift(*, actor: Any, staff_id: UUID, work_date: date, start_time: tim
         raise ValueError("Overtime can only be recorded for present or late attendance.")
     if len(notes) > 2000:
         raise ValueError("notes cannot exceed 2000 characters.")
-    shift = StaffShift.objects.create(
-        staff=staff, staff_name_snapshot=staff.full_name, work_date=work_date,
-        start_time=start_time, end_time=end_time, attendance_state=attendance_state,
-        overtime_minutes=int(overtime_minutes), notes=notes, created_by=actor,
-    )
     requested_ids = list(doctor_ids or [])
+    if requested_ids and attendance_state not in {
+        StaffShift.AttendanceState.PRESENT, StaffShift.AttendanceState.LATE,
+    }:
+        raise ValueError("Doctor assignments require present or late attendance.")
+    try:
+        shift = StaffShift.objects.create(
+            staff=staff, staff_name_snapshot=staff.full_name, work_date=work_date,
+            start_time=start_time, end_time=end_time, attendance_state=attendance_state,
+            overtime_minutes=int(overtime_minutes), notes=notes, created_by=actor,
+        )
+    except IntegrityError as exc:
+        raise Conflict("This shift overlaps another active shift for the staff member.") from exc
     ids = list(dict.fromkeys(requested_ids))
     if len(ids) != len(requested_ids):
         raise ValueError("A doctor can only be assigned once to a shift.")
@@ -314,6 +325,8 @@ def record_payment(*, actor: Any, statement_id: UUID, amount_rial: Any, payment_
     statement = PayrollStatement.objects.select_for_update().filter(pk=statement_id).first()
     if statement is None:
         raise ValueError("Payroll statement not found.")
+    if payment_date < statement.issued_at.date():
+        raise ValueError("Payment date cannot precede the payroll statement issue date.")
     paid = statement.payments.aggregate(total=Sum("amount_rial"))["total"] or 0
     outstanding = statement.net_amount_rial - paid
     if outstanding <= 0:
@@ -353,6 +366,8 @@ def repay_advance(*, actor: Any, advance_id: UUID, amount_rial: Any, period_key:
     period = PayrollPeriod.objects.select_for_update().filter(period_key=key).first()
     if period is None or period.status != PayrollPeriod.Status.DRAFT:
         raise Conflict("Advance repayment requires an existing draft payroll period.")
+    if repayment_date < advance.issued_date or not period.start_date <= repayment_date <= period.end_date:
+        raise ValueError("Repayment date must be within the payroll period and after the advance date.")
     paid = advance.repayments.aggregate(total=Sum("amount_rial"))["total"] or 0
     outstanding = advance.amount_rial - paid
     if amount > outstanding:
