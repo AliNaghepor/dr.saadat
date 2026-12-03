@@ -168,7 +168,16 @@ class ClinicExpenseCreateSerializer(StrictSerializer):
                 raise serializers.ValidationError(
                     {"payment_channel_id": "This payment method requires a payment channel."}
                 )
-        elif channel_id is not None:
+        if method == ClinicExpense.PaymentMethod.TRANSFER and not str(
+            attrs.get("payment_reference", "")
+        ).strip():
+            raise serializers.ValidationError(
+                {"payment_reference": "A bank transfer reference is required."}
+            )
+        elif method not in {
+            ClinicExpense.PaymentMethod.CARD,
+            ClinicExpense.PaymentMethod.TRANSFER,
+        } and channel_id is not None:
             raise serializers.ValidationError(
                 {
                     "payment_channel_id": (
