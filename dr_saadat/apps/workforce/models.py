@@ -81,9 +81,7 @@ class StaffMember(models.Model):
 
     class Meta:
         ordering = ("full_name", "pk")
-        indexes = [
-            models.Index(fields=("status", "full_name"), name="workforce_staff_status_idx")
-        ]
+        indexes = [models.Index(fields=("status", "full_name"), name="workforce_staff_status_idx")]
         constraints = [
             models.CheckConstraint(
                 condition=Q(end_date__isnull=True)
