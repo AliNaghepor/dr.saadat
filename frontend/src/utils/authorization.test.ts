@@ -4,6 +4,19 @@ import { canAccessPatientRecords, canViewInsuranceWorklist, canViewInsuranceRefe
 import type { InstallmentPlan, Permission, Patient, User } from '../types';
 type TestPermissionSubject = { role: User['role']; permissions: Permission[] };
 
+test('Django-backed users receive only explicitly mapped UI permissions', () => {
+  const apiUser: User = {
+    id: 'api-user', username: 'clinic-admin', fullName: 'Clinic Admin', role: 'tech_admin',
+    roleTitle: 'clinic_manager', permissions: [], isActive: true, authorizationSource: 'api',
+  };
+  assert.equal(hasPermission(apiUser, 'view_patients'), false);
+  assert.equal(canAccessClinicModule(apiUser, 'patients'), false);
+
+  const explicitlyGranted: User = { ...apiUser, permissions: ['view_patients', 'access_patients_page', 'view_patient_list'] };
+  assert.equal(hasPermission(explicitlyGranted, 'view_patients'), true);
+  assert.equal(canAccessClinicModule(explicitlyGranted, 'patients'), true);
+});
+
 test('installment payments and plan downpayments do not require ordinary payment creation', () => {
   const installmentPayer: TestPermissionSubject = {
     role: 'receptionist', permissions: ['pay_installments'],
