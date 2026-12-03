@@ -39,6 +39,19 @@ test('Django finance capabilities open only their corresponding module entries',
   assert.equal(user.permissions.includes('view_accounting'), false);
 });
 
+test('Django insurance claim and receipt grants open only the insurance module entry', () => {
+  const user = toClinicUser({
+    username: 'insurance-user',
+    is_superuser: false,
+    account_status: 'active',
+    roles: ['insurance_manager'],
+    permissions: ['insurance.claims.read', 'insurance.receipts.create'],
+  });
+  assert.equal(canAccessClinicModule(user, 'insurance'), true);
+  assert.equal(user.permissions.includes('access_insurance_page'), true);
+  assert.equal(user.permissions.includes('view_insurance'), false);
+});
+
 test('installment payments and plan downpayments do not require ordinary payment creation', () => {
   const installmentPayer: TestPermissionSubject = {
     role: 'receptionist', permissions: ['pay_installments'],
