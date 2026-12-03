@@ -15,6 +15,22 @@ export type ApiDoctor = {
   updated_at: string;
 };
 
+export type DoctorListQuery = {
+  q?: string;
+  page?: number;
+  page_size?: number;
+  include_inactive?: boolean;
+};
+
+function queryString(query: DoctorListQuery): string {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) {
+    if (value !== undefined && value !== '') params.set(key, String(value));
+  }
+  const value = params.toString();
+  return value ? '?' + value : '';
+}
+
 export type DoctorWriteInput = {
   first_name: string;
   last_name: string;
@@ -27,8 +43,8 @@ export type DoctorWriteInput = {
 };
 
 export const doctorsApi = {
-  list(): Promise<ApiPage<ApiDoctor>> {
-    return apiRequest('api/v1/doctors/');
+  list(query: DoctorListQuery = {}): Promise<ApiPage<ApiDoctor>> {
+    return apiRequest('api/v1/doctors/' + queryString(query));
   },
   get(doctorId: string): Promise<ApiDoctor> {
     return apiRequest(`api/v1/doctors/${encodeURIComponent(doctorId)}/`);
