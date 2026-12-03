@@ -283,7 +283,7 @@ const AppContent: React.FC = () => {
       {isApiMode ? (
         <div role="status" aria-live="polite" className="mx-5 mt-3 rounded-xl border border-amber-400/40 bg-amber-400/10 px-4 py-3 text-xs leading-6 text-amber-100">
           <strong className="font-bold">حالت اتصال آزمایشی به بک‌اند فعال است.</strong>
-          <span className="mr-2">ورود و فهرست بیماران از Django دریافت می‌شوند؛ سایر بخش‌ها تا زمان اتصال API مربوطه نمایشی هستند و تغییرات آن‌ها در سرور ذخیره نمی‌شود. در این مرحله اطلاعات واقعی درمانی و مالی را در بخش‌های متصل‌نشده ثبت نکنید.</span>
+          <span className="mr-2">ورود، فهرست بیماران، فهرست نوبت‌ها و فهرست پرسنل از Django دریافت می‌شوند؛ نوبت‌ها و پرسنل در این مرحله فقط‌خواندنی هستند. سایر بخش‌ها تا زمان اتصال API مربوطه نمایشی‌اند و تغییرات آن‌ها در سرور ذخیره نمی‌شود. اطلاعات واقعی درمانی و مالی را در بخش‌های متصل‌نشده ثبت نکنید.</span>
         </div>
       ) : (
         <div role="status" aria-live="polite" className="mx-5 mt-3 rounded-xl border border-sky-400/30 bg-sky-400/10 px-4 py-2.5 text-xs leading-6 text-sky-100">
