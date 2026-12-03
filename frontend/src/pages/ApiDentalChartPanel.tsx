@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Loader2, X } from 'lucide-react';
 import { treatmentsApi, type ApiToothChartItem, type ApiToothStatusHistory } from '../api/treatments';
 import { toPersianDigits } from '../utils/jalali';
@@ -24,15 +24,15 @@ export const ApiDentalChartPanel: React.FC<Props> = ({ patientId, patientName, c
   const [history, setHistory] = useState<ApiToothStatusHistory[]>([]);
   const [historyError, setHistoryError] = useState('');
 
-  const load = async () => {
+  const load = useCallback(async () => {
     setLoading(true);
     setError('');
     try { setTeeth(await treatmentsApi.getToothChart(patientId)); }
     catch (reason) { setError(reason instanceof Error ? reason.message : 'دریافت چارت دندان ناموفق بود.'); }
     finally { setLoading(false); }
-  };
+  }, [patientId]);
 
-  useEffect(() => { void load(); }, [patientId]);
+  useEffect(() => { void load(); }, [load]);
 
   const openTooth = async (tooth: ApiToothChartItem) => {
     setSelected(tooth);
