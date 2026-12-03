@@ -174,6 +174,32 @@ def test_new_term_supersedes_an_open_ended_term_without_mutating_history(
 
 
 @pytest.mark.django_db
+def test_bounded_term_cannot_supersede_an_open_ended_term(
+    staff_compensation_context: tuple[Any, StaffMember],
+) -> None:
+    user, staff = staff_compensation_context
+    StaffCompensationTerm.objects.create(
+        staff=staff,
+        effective_from=date(2026, 1, 1),
+        compensation_model=StaffCompensationTerm.CompensationModel.FIXED,
+        base_amount_rial=200_000_000,
+        reason="Open-ended original terms",
+        created_by=user,
+    )
+
+    with pytest.raises(IntegrityError), transaction.atomic():
+        StaffCompensationTerm.objects.create(
+            staff=staff,
+            effective_from=date(2026, 4, 1),
+            effective_to=date(2026, 6, 30),
+            compensation_model=StaffCompensationTerm.CompensationModel.FIXED,
+            base_amount_rial=220_000_000,
+            reason="Bounded replacement would cause old terms to resume",
+            created_by=user,
+        )
+
+
+@pytest.mark.django_db
 def test_fixed_overtime_term_records_an_independent_overtime_rate(
     staff_compensation_context: tuple[Any, StaffMember],
 ) -> None:
