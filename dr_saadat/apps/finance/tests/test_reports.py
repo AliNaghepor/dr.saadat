@@ -19,6 +19,7 @@ from dr_saadat.apps.finance.application.ledger import (
     issue_patient_zero_receipt,
     post_patient_entry,
 )
+from dr_saadat.apps.finance.application.reports import REPORT_SOURCE_PERMISSIONS
 from dr_saadat.apps.finance.models import (
     PatientAccount,
     PatientLedgerEntry,
@@ -404,13 +405,20 @@ def test_finance_report_does_not_double_count_tenders_or_insurer_allocations() -
 
 @pytest.mark.django_db
 def test_finance_report_requires_each_source_read_permission() -> None:
-    client = _client_with_permissions("finance.reports")
     today = timezone.localdate().isoformat()
-    response = client.get(
+    denied = _client_with_permissions("finance.reports")
+    denied_response = denied.get(
         "/api/v1/finance/reports/summary/",
         {"date_from": today, "date_to": today},
     )
-    assert response.status_code == 403
+    assert denied_response.status_code == 403
+
+    allowed = _client_with_permissions(*REPORT_SOURCE_PERMISSIONS)
+    allowed_response = allowed.get(
+        "/api/v1/finance/reports/summary/",
+        {"date_from": today, "date_to": today},
+    )
+    assert allowed_response.status_code == 200, allowed_response.data
 
 
 @pytest.mark.django_db
