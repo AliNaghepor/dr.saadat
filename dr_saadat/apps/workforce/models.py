@@ -142,8 +142,7 @@ class StaffCompensationTerm(models.Model):
         ]
         constraints = [
             models.CheckConstraint(
-                condition=Q(effective_to__isnull=True)
-                | Q(effective_to__gte=F("effective_from")),
+                condition=Q(effective_to__isnull=True) | Q(effective_to__gte=F("effective_from")),
                 name="workforce_comp_dates_valid",
             ),
             models.CheckConstraint(
@@ -158,8 +157,7 @@ class StaffCompensationTerm(models.Model):
                 name="workforce_comp_model_valid",
             ),
             models.CheckConstraint(
-                condition=Q(overtime_multiplier__gte=1)
-                & Q(overtime_multiplier__lte=5),
+                condition=Q(overtime_multiplier__gte=1) & Q(overtime_multiplier__lte=5),
                 name="workforce_comp_overtime_valid",
             ),
             models.CheckConstraint(
