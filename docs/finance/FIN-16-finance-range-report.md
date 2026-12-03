@@ -58,13 +58,13 @@ All fields ending in `_rial` are Rial amounts.
    `PatientPaymentTender`; they are not added a second time. Historical receipt
    entries without tender metadata appear in
    `unclassified_patient_receipts_rial`.
-5. `patient_receipt_tender_delta_rial` is classified tender total minus
-   receipt-ledger total. Zero means the classified tender amounts reconcile
-   exactly; a non-zero value must be investigated.
+5. `patient_receipt_tender_delta_rial` is classified tenders plus explicitly
+   unclassified legacy receipts minus receipt-ledger total. Zero means every
+   receipt is accounted for; a positive value flags tenders exceeding the ledger.
 6. Insurer received total comes from `InsuranceReceipt.amount_rial`.
    Allocations are shown separately and are not added to receipts. Unallocated
-   value is the positive remainder; `insurance_allocation_delta_rial` exposes
-   over-allocation instead of hiding it.
+   value is the positive remainder; `insurance_allocation_delta_rial` is
+   allocated plus unallocated minus received, and flags over-allocation.
 7. Expense totals use expenses dated in the range minus reversals dated in the
    range. A reversal of an older expense therefore appears as a negative expense
    in the period in which the reversal was recorded. Payment-method breakdowns
