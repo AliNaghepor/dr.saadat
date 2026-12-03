@@ -248,6 +248,10 @@ export const ApiTreatmentSessionsPanel: React.FC<Props> = ({
       setTariffError('برای تاریخ این جلسه، نسخه معتبر تعرفه را انتخاب کنید.');
       return;
     }
+    if (selectedReferralId && itemMode === 'manual' && !/^\\d{1,12}$/.test(normalizedPrice)) {
+      setError('برای خدمت دارای ارجاع بیمه، مبلغ دستی باید عدد صحیح ریال باشد.');
+      return;
+    }
     setSaving(true);
     setError('');
     setSuccess('');
@@ -364,7 +368,7 @@ export const ApiTreatmentSessionsPanel: React.FC<Props> = ({
             </div>
             {selected.status === 'in_progress' && !canApprove && <p className="text-[10px] text-[#85869A]">برای تکمیل جلسه، مجوز treatments.approve لازم است.</p>}
           </div>}
-          <div><div className="mb-2 flex flex-wrap items-center justify-between gap-2"><h5 className="text-xs font-bold text-[#F4F3F8]">خدمات ثبت‌شده ({toPersianDigits(selected.items.length)})</h5>{canCreateItem && ['open', 'in_progress'].includes(selected.status) && <button type="button" onClick={() => void openItemCreate()} className="rounded-lg bg-[#59A7F5] px-3 py-2 text-[11px] font-bold text-white">ثبت خدمت</button>}</div><p className="mb-2 text-[10px] text-[#85869A]">{canUseTariffs ? 'ثبت خدمت دستی و تعرفه‌ای متصل است؛ ثبت خدمت مبتنی بر ارجاع بیمه تا تکمیل گردش ارجاع غیرفعال است.' : 'ثبت خدمت دستی متصل است؛ برای ثبت خدمت تعرفه‌ای مجوزهای مشاهده تعرفه و نسخه تعرفه لازم است.'}</p>
+          <div><div className="mb-2 flex flex-wrap items-center justify-between gap-2"><h5 className="text-xs font-bold text-[#F4F3F8]">خدمات ثبت‌شده ({toPersianDigits(selected.items.length)})</h5>{canCreateItem && ['open', 'in_progress'].includes(selected.status) && <button type="button" onClick={() => void openItemCreate()} className="rounded-lg bg-[#59A7F5] px-3 py-2 text-[11px] font-bold text-white">ثبت خدمت</button>}</div><p className="mb-2 text-[10px] text-[#85869A]">ثبت خدمت دستی متصل است؛ با مجوزهای مربوطه، تعرفه فعال و ارجاع بیمه نیز قابل انتخاب‌اند. انتخاب تعرفه جایگزین بیمه و حالت بیمه‌محور هنوز در این فرم فعال نیست.</p>
             {selected.items.length ? <div className="space-y-2">{selected.items.map(item => <article key={item.id} className="rounded-lg border border-[#3D4050] bg-[#1D1F29] p-3">
               <div className="flex flex-wrap items-start justify-between gap-2"><strong className="text-xs text-[#F4F3F8]">{item.treatment_name_snapshot}</strong><span className="text-[11px] text-[#B9B8C8]">{itemStatusLabels[item.status] || item.status}</span></div>
               <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-[#A6A7B8]"><span>مبلغ: {money(item.treatment_price_snapshot)} ریال</span><span>سهم بیمار: {money(item.patient_share)} ریال</span><span>سهم بیمه: {money(item.insurance_share)} ریال</span>{item.tooth_links.length > 0 && <span>دندان: {item.tooth_links.map(link => link.fdi_code).join('، ')}</span>}</div>
