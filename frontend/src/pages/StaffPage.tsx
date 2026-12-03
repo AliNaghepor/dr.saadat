@@ -4,6 +4,8 @@
  */
 
 import React, { useState } from 'react';
+import { isApiMode } from '../api/config';
+import { ApiStaffDirectoryPage } from './ApiStaffDirectoryPage';
 import { printElement } from '../utils/printing';
 import {
   Users,
@@ -75,7 +77,7 @@ const STAFF_ROLE_LABELS: Record<Staff['role'], string> = {
   tech_admin: 'مسئول فنی',
 };
 
-export const StaffPage: React.FC = () => {
+const MockStaffPage: React.FC = () => {
   const {
     staffList,
     treatments,
@@ -1534,3 +1536,8 @@ export const StaffPage: React.FC = () => {
     </div>
   );
 };
+
+
+export const StaffPage: React.FC = () => (
+  isApiMode ? <ApiStaffDirectoryPage /> : <MockStaffPage />
+);
