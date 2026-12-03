@@ -1,27 +1,45 @@
 import { apiRequest } from './client';
 import type { ApiPage } from './patients';
 
-export type ApiAppointmentStatus = 'scheduled' | 'confirmed' | 'in_progress' | 'completed' | 'cancelled' | string;
+export type ApiAppointmentStatus =
+  | 'scheduled'
+  | 'confirmed'
+  | 'attended'
+  | 'no_show'
+  | 'cancelled'
+  | 'rescheduled';
+
+export type ApiAppointmentFollowupStatus =
+  | 'not_contacted'
+  | 'contacted'
+  | 'no_answer'
+  | 'waiting_patient'
+  | 'confirmed'
+  | 'needs_follow_up';
 
 export type ApiTemporaryPatientInfo = {
   first_name: string;
   last_name: string;
   mobile?: string;
+  landline?: string;
 };
 
 export type ApiAppointment = {
   id: string;
-  appointment_number: number;
+  /** The backend serializes this zero-padded sequence as a string. */
+  appointment_number: string;
   patient_id: string | null;
-  temporary_patient_info: ApiTemporaryPatientInfo | null;
+  /** Empty object is returned after a temporary patient is linked. */
+  temporary_patient_info: ApiTemporaryPatientInfo | Record<string, never>;
   doctor_id: string;
-  doctor: { id: string; full_name: string } | null;
+  doctor: { id: string; full_name: string; specialty: string } | null;
+  /** ISO-8601 Gregorian date (YYYY-MM-DD), not a Jalali date. */
   appointment_date: string;
   start_time: string;
   duration_minutes: number;
   reason: string;
   status: ApiAppointmentStatus;
-  followup_status: string;
+  followup_status: ApiAppointmentFollowupStatus;
   rescheduled_to_id: string | null;
   created_by_id: number;
   updated_by_id: number;
@@ -29,9 +47,7 @@ export type ApiAppointment = {
   updated_at: string;
 };
 
-export type AppointmentCreateInput = {
-  patient_id?: string | null;
-  temporary_patient_info?: ApiTemporaryPatientInfo;
+type AppointmentCreateBase = {
   doctor_id: string;
   appointment_date: string;
   start_time: string;
@@ -39,12 +55,26 @@ export type AppointmentCreateInput = {
   reason?: string;
 };
 
+/** The strict backend serializer requires exactly one patient source. */
+export type AppointmentCreateInput = AppointmentCreateBase & (
+  | { patient_id: string; temporary_patient_info?: never }
+  | { patient_id?: null; temporary_patient_info: ApiTemporaryPatientInfo }
+);
+
+/** PATCH supports status/reason/follow-up only; schedule changes use reschedule/. */
+export type AppointmentUpdateInput = {
+  reason?: string;
+  status?: ApiAppointmentStatus;
+  followup_status?: ApiAppointmentFollowupStatus;
+  followup_note?: string;
+};
+
 export type AppointmentListQuery = {
   date?: string;
   doctor_id?: string;
   patient_id?: string;
-  status?: string;
-  followup_status?: string;
+  status?: ApiAppointmentStatus;
+  followup_status?: ApiAppointmentFollowupStatus;
   page?: number;
   page_size?: number;
 };
@@ -68,7 +98,7 @@ export const appointmentsApi = {
   create(input: AppointmentCreateInput): Promise<ApiAppointment> {
     return apiRequest('api/v1/appointments/', { method: 'POST', body: JSON.stringify(input) });
   },
-  update(appointmentId: string, input: Partial<AppointmentCreateInput>): Promise<ApiAppointment> {
+  update(appointmentId: string, input: AppointmentUpdateInput): Promise<ApiAppointment> {
     return apiRequest(`api/v1/appointments/${encodeURIComponent(appointmentId)}/`, {
       method: 'PATCH',
       body: JSON.stringify(input),
