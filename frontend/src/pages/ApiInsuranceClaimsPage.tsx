@@ -8,6 +8,7 @@ import { useClinic } from '../context/ClinicContext';
 type Section = 'claims' | 'receipts';
 type AllocationLine = ApiInsuranceClaimLine & { batch_number: string; insurer_name: string };
 const money = (value: number) => `${formatRial(value)} ریال`;
+const todayIso = () => { const now = new Date(); return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`; };
 const dateLabel = (value: string) => {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? value : toPersianDigits(date.toLocaleDateString('fa-IR'));
@@ -72,7 +73,7 @@ export const ApiInsuranceClaimsPage: React.FC = () => {
   const [reviewSaving, setReviewSaving] = useState(false);
   const [receiptModal, setReceiptModal] = useState(false);
   const [receiptNumber, setReceiptNumber] = useState('');
-  const [receiptDate, setReceiptDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [receiptDate, setReceiptDate] = useState(todayIso);
   const [receiptAmount, setReceiptAmount] = useState('');
   const [receiptReference, setReceiptReference] = useState('');
   const [receiptNote, setReceiptNote] = useState('');
@@ -142,13 +143,11 @@ export const ApiInsuranceClaimsPage: React.FC = () => {
     else if (section === 'receipts') void loadReceipts();
   }, [section, loadBatches, loadReceipts]);
 
-  const selectedInsurer = insurers.find(item => item.id === selectedInsurerId);
   const selectedReferrals = referrals.filter(item => item.is_sent && item.insurer_id === selectedInsurerId);
   const canCreateClaimNow = claimsCreate && Boolean(selectedInsurerId) && Boolean(selectedPatient) && selectedReferralIds.length > 0;
   const pageCount = Math.max(1, Math.ceil(count / 20));
 
-  const searchPatients = async (event: React.FormEvent) => {
-    event.preventDefault();
+  const searchPatients = async () => {
     setFormError('');
     if (!patientsRead) { setFormError('برای جستجوی بیمار مجوز patients.read لازم است.'); return; }
     if (patientQuery.trim().length < 2) { setFormError('حداقل دو نویسه از نام یا شماره پرونده را وارد کنید.'); return; }
@@ -200,8 +199,9 @@ export const ApiInsuranceClaimsPage: React.FC = () => {
       setSelectedPatient(null);
       setReferrals([]);
       setPatientQuery('');
+      const reloadCurrentPage = page === 1;
       setPage(1);
-      await loadBatches();
+      if (reloadCurrentPage) await loadBatches();
     } catch (reason) {
       setFormError(reason instanceof Error ? reason.message : 'ایجاد صورت‌حساب بیمه ناموفق بود.');
     } finally { setClaimSaving(false); }
@@ -308,9 +308,9 @@ export const ApiInsuranceClaimsPage: React.FC = () => {
       setReceiptModal(false);
       setNotice('رسید بیمه ثبت و تخصیص‌ها در سرور اعمال شد.');
       setReceiptNumber(''); setReceiptAmount(''); setReceiptReference(''); setReceiptNote('');
+      const reloadCurrentPage = page === 1;
       setPage(1);
-      await loadReceipts();
-      await loadBatches();
+      if (reloadCurrentPage) await loadReceipts();
     } catch (reason) {
       setFormError(reason instanceof Error ? reason.message : 'ثبت رسید بیمه ناموفق بود.');
     } finally { setReceiptSaving(false); }
@@ -340,6 +340,7 @@ export const ApiInsuranceClaimsPage: React.FC = () => {
 
       {notice && <div role="status" className="flex items-center gap-2 rounded-lg border border-emerald-400/30 bg-emerald-400/10 p-3 text-xs text-emerald-200"><CheckCircle2 size={15}/>{notice}</div>}
       {error && <div role="alert" className="flex items-start gap-2 rounded-lg border border-rose-400/30 bg-rose-400/10 p-3 text-xs text-rose-200"><AlertCircle size={15}/>{error}</div>}
+      {insurersLoading && <p role="status" className="text-xs text-[#A6A7B8]">در حال دریافت فهرست بیمه‌گران...</p>}
       {insurersRead && insurers.length === 0 && !insurersLoading && <p className="rounded-lg border border-amber-400/30 bg-amber-400/10 p-3 text-xs text-amber-100">بیمه‌گر فعالی برای انتخاب دریافت نشد.</p>}
       {!insurersRead && <p className="rounded-lg border border-amber-400/30 bg-amber-400/10 p-3 text-xs text-amber-100">برای انتخاب بیمه‌گر و ایجاد اسناد جدید، مجوز insurance.insurers.read لازم است.</p>}
       {loading && <div role="status" className="flex items-center gap-2 rounded-lg border border-[#3D4050] bg-[#242631] p-4 text-xs text-[#B9B8C8]"><Loader2 size={15} className="animate-spin"/>در حال دریافت اطلاعات...</div>}
@@ -347,7 +348,7 @@ export const ApiInsuranceClaimsPage: React.FC = () => {
       {!loading && section === 'claims' && <div className="space-y-4">
         {claimsCreate && <form onSubmit={createClaimBatch} className="space-y-3 rounded-xl border border-[#3D4050] bg-[#242631] p-4">
           <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-sm font-bold text-[#F4F3F8]">ایجاد صورت‌حساب از ارجاع‌های ارسال‌شده</h3><span className="text-[10px] text-[#85869A]">بک‌اند فقط خدمات تکمیل‌شده با سهم بیمه مثبت را انتخاب می‌کند.</span></div>
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-[1fr_auto]"><input value={patientQuery} onChange={event => setPatientQuery(event.target.value)} placeholder="جستجوی بیمار با نام یا شماره پرونده" className={fieldClass}/><button type="button" onClick={event => void searchPatients(event as unknown as React.FormEvent)} disabled={patientSearchLoading} className="rounded-lg bg-[#343644] px-4 text-xs text-white">{patientSearchLoading ? 'در حال جستجو...' : 'جستجوی بیمار'}</button></div>
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-[1fr_auto]"><input value={patientQuery} onChange={event => setPatientQuery(event.target.value)} placeholder="جستجوی بیمار با نام یا شماره پرونده" className={fieldClass}/><button type="button" onClick={() => void searchPatients()} disabled={patientSearchLoading} className="rounded-lg bg-[#343644] px-4 text-xs text-white">{patientSearchLoading ? 'در حال جستجو...' : 'جستجوی بیمار'}</button></div>
           {patientResults.length > 0 && <div className="space-y-1 rounded-lg bg-[#1D1F29] p-2">{patientResults.map(patient => <button key={patient.id} type="button" onClick={() => void selectPatient(patient)} className="flex w-full items-center justify-between rounded-md px-3 py-2 text-right text-xs text-[#D4D3DF] hover:bg-[#343644]"><span>{patient.first_name} {patient.last_name}</span><span className="text-[#85869A]">پرونده {toPersianDigits(patient.file_number)}</span></button>)}</div>}
           {selectedPatient && <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#3D4050] bg-[#1D1F29] p-3 text-xs"><span>بیمار انتخاب‌شده: <strong>{selectedPatient.first_name} {selectedPatient.last_name}</strong> · پرونده {toPersianDigits(selectedPatient.file_number)}</span><button type="button" onClick={() => { setSelectedPatient(null); setReferrals([]); setSelectedReferralIds([]); }} className="text-[#A6A7B8]">تغییر بیمار</button></div>}
           {selectedPatient && referralsLoading && <p className="text-xs text-[#A6A7B8]">در حال دریافت ارجاع‌های بیمار...</p>}
