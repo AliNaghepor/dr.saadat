@@ -9,7 +9,6 @@ from django.db import migrations, models
 from django.db.models import Q
 from django.db.models.functions import Lower
 
-
 CASHBOX_GUARD_SQL = """
 CREATE OR REPLACE FUNCTION finance_validate_patient_payment_tender()
 RETURNS trigger
