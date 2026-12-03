@@ -25,6 +25,7 @@ const ApiPatientsPage = lazy(() => import('./pages/ApiPatientsPage').then((modul
 const AppointmentsPage = lazy(() => import('./pages/AppointmentsPage').then((module) => ({ default: module.AppointmentsPage })));
 const TreatmentsPage = lazy(() => import('./pages/TreatmentsPage').then((module) => ({ default: module.TreatmentsPage })));
 const PaymentsPage = lazy(() => import('./pages/PaymentsPage').then((module) => ({ default: module.PaymentsPage })));
+const ApiFinanceOperationsPage = lazy(() => import('./pages/ApiFinanceOperationsPage').then((module) => ({ default: module.ApiFinanceOperationsPage })));
 const InsurancePage = lazy(() => import('./pages/InsurancePage').then((module) => ({ default: module.InsurancePage })));
 const AccountingPage = lazy(() => import('./pages/AccountingPage').then((module) => ({ default: module.AccountingPage })));
 const StaffPage = lazy(() => import('./pages/StaffPage').then((module) => ({ default: module.StaffPage })));
@@ -252,11 +253,11 @@ const AppContent: React.FC = () => {
       case 'treatments':
         return <TreatmentsPage />;
       case 'payments':
-        return <PaymentsPage />;
+        return isApiMode ? <ApiFinanceOperationsPage initialSection="receipts" /> : <PaymentsPage />;
       case 'insurance':
         return <InsurancePage />;
       case 'accounting':
-        return <AccountingPage />;
+        return isApiMode ? <ApiFinanceOperationsPage initialSection="cashbox" /> : <AccountingPage />;
       case 'staff':
         return <StaffPage />;
       case 'inventory':
