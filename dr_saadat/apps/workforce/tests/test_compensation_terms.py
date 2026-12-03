@@ -135,7 +135,7 @@ def test_staff_compensation_terms_allow_zero_base_rates_when_explicitly_configur
     )
     shift = StaffCompensationTerm.objects.create(
         staff=staff,
-        effective_from=date(2026, 1, 1),
+        effective_from=date(2026, 2, 1),
         compensation_model=StaffCompensationTerm.CompensationModel.SHIFT,
         base_amount_rial=0,
         reason="Explicit zero shift rate",
