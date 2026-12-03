@@ -42,8 +42,17 @@ BEGIN
         SELECT 1
           FROM workforce_staffcompensationterm existing
          WHERE existing.staff_id = NEW.staff_id
-           AND existing.effective_from <= COALESCE(NEW.effective_to, 'infinity'::date)
-           AND COALESCE(existing.effective_to, 'infinity'::date) >= NEW.effective_from
+           AND (
+               (
+                   existing.effective_to IS NOT NULL
+                   AND existing.effective_from <= NEW.effective_from
+                   AND NEW.effective_from <= existing.effective_to
+               )
+               OR (
+                   NEW.effective_to IS NOT NULL
+                   AND existing.effective_from BETWEEN NEW.effective_from AND NEW.effective_to
+               )
+           )
     ) THEN
         RAISE EXCEPTION 'STAFF_COMPENSATION_TERM_OVERLAP'
             USING ERRCODE = '23P01';
@@ -105,21 +114,16 @@ class Migration(migrations.Migration):
                     "compensation_model",
                     models.CharField(
                         choices=[
-                            ("monthly", "Monthly"),
+                            ("fixed", "Fixed monthly"),
+                            ("fixed_overtime", "Fixed plus overtime"),
                             ("hourly", "Hourly"),
-                            ("per_shift", "Per shift"),
-                            ("fixed_plus_commission", "Fixed plus commission"),
+                            ("shift", "Per shift"),
                         ],
                         max_length=32,
                     ),
                 ),
                 ("base_amount_rial", models.PositiveBigIntegerField(default=0)),
-                ("hourly_amount_rial", models.PositiveBigIntegerField(default=0)),
-                ("per_shift_amount_rial", models.PositiveBigIntegerField(default=0)),
-                (
-                    "overtime_multiplier",
-                    models.DecimalField(decimal_places=3, default="1.400", max_digits=6),
-                ),
+                ("overtime_rate_rial", models.PositiveBigIntegerField(default=0)),
                 ("reason", models.CharField(max_length=500)),
                 ("created_at", models.DateTimeField(auto_now_add=True)),
                 (
@@ -162,38 +166,16 @@ class Migration(migrations.Migration):
             constraint=models.CheckConstraint(
                 condition=Q(
                     compensation_model__in=[
-                        "monthly",
+                        "fixed",
+                        "fixed_overtime",
                         "hourly",
-                        "per_shift",
-                        "fixed_plus_commission",
+                        "shift",
                     ]
                 ),
                 name="workforce_comp_model_valid",
             ),
         ),
-        migrations.AddConstraint(
-            model_name="staffcompensationterm",
-            constraint=models.CheckConstraint(
-                condition=Q(overtime_multiplier__gte=1) & Q(overtime_multiplier__lte=5),
-                name="workforce_comp_overtime_valid",
-            ),
-        ),
-        migrations.AddConstraint(
-            model_name="staffcompensationterm",
-            constraint=models.CheckConstraint(
-                condition=Q(compensation_model="hourly", hourly_amount_rial__gt=0)
-                | ~Q(compensation_model="hourly"),
-                name="workforce_comp_hourly_rate_valid",
-            ),
-        ),
-        migrations.AddConstraint(
-            model_name="staffcompensationterm",
-            constraint=models.CheckConstraint(
-                condition=Q(compensation_model="per_shift", per_shift_amount_rial__gt=0)
-                | ~Q(compensation_model="per_shift"),
-                name="workforce_comp_shift_rate_valid",
-            ),
-        ),
+
         migrations.RunPython(add_permissions, remove_permissions),
         migrations.RunSQL(GUARD_SQL, REVERSE_GUARD_SQL),
     ]
