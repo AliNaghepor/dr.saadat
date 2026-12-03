@@ -23,7 +23,6 @@ const STATUS_LABELS: Record<ApiAppointmentStatus, string> = {
   rescheduled: 'جابجا شده',
 };
 
-const STATUS_OPTIONS: ApiAppointmentStatus[] = ['scheduled', 'confirmed', 'attended', 'no_show'];
 const FOLLOW_UP_OPTIONS: ApiAppointmentFollowupStatus[] = [
   'not_contacted', 'contacted', 'no_answer', 'waiting_patient', 'confirmed', 'needs_follow_up',
 ];
@@ -234,8 +233,7 @@ export const ApiAppointmentsPage: React.FC = () => {
     setActionError('');
     try {
       await appointmentsApi.update(editing.id, {
-        reason: editReason,
-        status: editStatus,
+        ...(!isClosedAppointment(editing) ? { reason: editReason, status: editStatus } : {}),
         followup_status: editFollowup,
       });
       setEditing(null);
@@ -293,6 +291,15 @@ export const ApiAppointmentsPage: React.FC = () => {
     } finally {
       setSaving(false);
     }
+  };
+
+  const isClosedAppointment = (appointment: ApiAppointment) =>
+    ['cancelled', 'rescheduled', 'attended', 'no_show'].includes(appointment.status);
+
+  const allowedStatusOptions = (appointment: ApiAppointment): ApiAppointmentStatus[] => {
+    if (appointment.status === 'scheduled') return ['scheduled', 'confirmed', 'attended', 'no_show'];
+    if (appointment.status === 'confirmed') return ['confirmed', 'attended', 'no_show'];
+    return [appointment.status];
   };
 
   const openEdit = (appointment: ApiAppointment) => {
@@ -412,8 +419,10 @@ export const ApiAppointmentsPage: React.FC = () => {
       {editing && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
         <form onSubmit={saveAppointmentChanges} className="w-full max-w-xl space-y-4 rounded-2xl border border-[#3D4050] bg-[#242631] p-5">
           <h3 className="text-base font-bold text-[#F4F3F8]">ویرایش نوبت {toPersianDigits(editing.appointment_number)}</h3>
-          <label className={labelClass}>علت مراجعه<textarea rows={3} maxLength={2000} value={editReason} onChange={(event) => setEditReason(event.target.value)} className="w-full rounded-lg border border-[#3D4050] bg-[#343644] p-3 text-sm text-[#F4F3F8]" /></label>
-          <label className={labelClass}>وضعیت<select value={editStatus} onChange={(event) => setEditStatus(event.target.value as ApiAppointmentStatus)} className={fieldClass}>{STATUS_OPTIONS.map((status) => <option key={status} value={status}>{STATUS_LABELS[status]}</option>)}</select></label>
+          {!isClosedAppointment(editing) && <>
+            <label className={labelClass}>علت مراجعه<textarea rows={3} maxLength={2000} value={editReason} onChange={(event) => setEditReason(event.target.value)} className="w-full rounded-lg border border-[#3D4050] bg-[#343644] p-3 text-sm text-[#F4F3F8]" /></label>
+            <label className={labelClass}>وضعیت<select value={editStatus} onChange={(event) => setEditStatus(event.target.value as ApiAppointmentStatus)} className={fieldClass}>{allowedStatusOptions(editing).map((status) => <option key={status} value={status}>{STATUS_LABELS[status]}</option>)}</select></label>
+          </>}
           <label className={labelClass}>وضعیت پیگیری<select value={editFollowup} onChange={(event) => setEditFollowup(event.target.value as ApiAppointmentFollowupStatus)} className={fieldClass}>{FOLLOW_UP_OPTIONS.map((status) => <option key={status} value={status}>{FOLLOW_UP_LABELS[status]}</option>)}</select></label>
           {actionError && <p role="alert" className="text-xs text-[#EF8B96]">{actionError}</p>}
           <div className="flex justify-end gap-2"><button type="button" onClick={() => setEditing(null)} className="rounded-lg border border-[#3D4050] px-4 py-2 text-xs text-[#B9B8C8]">انصراف</button><button disabled={saving} type="submit" className="rounded-lg bg-[#59A7F5] px-4 py-2 text-xs font-bold text-white disabled:opacity-50">ذخیره تغییرات</button></div>
