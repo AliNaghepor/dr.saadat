@@ -49,6 +49,18 @@ def _positive_amount(value: Any) -> int:
     return amount
 
 
+def _non_negative_amount(value: Any) -> int:
+    if isinstance(value, bool):
+        raise ValueError("Amount must be a non-negative integer.")
+    try:
+        amount = int(value)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("Amount must be a non-negative integer.") from exc
+    if str(amount) != str(value).strip() or amount < 0 or amount > MAX_RIAL:
+        raise ValueError("Amount must be a non-negative integer within the supported range.")
+    return amount
+
+
 @transaction.atomic
 def create_compensation_term(*, actor: Any, staff_id: UUID, effective_from: date,
                               effective_to: date | None, compensation_model: str,
