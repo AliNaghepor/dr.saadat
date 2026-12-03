@@ -1,6 +1,8 @@
 """Enforce manager authorization and unique patient bank-transfer references."""
 
+from django.apps.registry import Apps
 from django.db import migrations, models
+from django.db.backends.base.schema import BaseDatabaseSchemaEditor
 
 
 ENFORCE_REVERSAL_AUTHORIZATION_SQL = """
@@ -118,12 +120,14 @@ $$;
 """
 
 
-def assert_no_duplicate_patient_transfer_references(apps: object, schema_editor: object) -> None:
+def assert_no_duplicate_patient_transfer_references(
+    apps: Apps, schema_editor: BaseDatabaseSchemaEditor
+) -> None:
     """Fail with a clear message before adding uniqueness over existing tender data."""
-    PatientPaymentTender = getattr(apps, "get_model")("finance", "PatientPaymentTender")
-    database_alias = getattr(schema_editor, "connection").alias
+    patient_payment_tender = apps.get_model("finance", "PatientPaymentTender")
+    database_alias = schema_editor.connection.alias
     duplicates = (
-        PatientPaymentTender.objects.using(database_alias)
+        patient_payment_tender._default_manager.using(database_alias)
         .filter(bank_account__isnull=False, payment_reference__gt="")
         .values("bank_account_id", "payment_reference")
         .annotate(reference_count=models.Count("pk"))
