@@ -1,4 +1,4 @@
-""""HTTP security, privacy logging, and direct API authorization regression tests."""
+"""HTTP security, privacy logging, and direct API authorization regression tests."""
 
 import json
 import logging
