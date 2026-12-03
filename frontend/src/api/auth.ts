@@ -20,8 +20,8 @@ type LoginResponse = {
  * Unknown server permissions are ignored rather than guessed.
  */
 const DJANGO_PERMISSION_MAP: Record<string, Permission[]> = {
-  // Only explicitly supported read-only UI capabilities are bridged here.
-  // Writes and other domains remain unmapped until their workflows use Django.
+  // Only explicitly supported UI capabilities are bridged here. Module-entry
+  // grants never authorize an operation; API screens still check raw Django grants.
   'patients.read': [
     'view_patients',
     'access_patients_page',
