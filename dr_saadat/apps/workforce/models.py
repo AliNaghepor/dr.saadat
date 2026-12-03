@@ -150,7 +150,6 @@ class StaffCompensationTerm(models.Model):
                 ),
                 name="workforce_comp_model_valid",
             ),
-
         ]
 
     def __str__(self) -> str:
