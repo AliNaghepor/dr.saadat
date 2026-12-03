@@ -3,6 +3,7 @@ import { AlertCircle, ChevronLeft, ChevronRight, Loader2, Pencil, Plus, RefreshC
 import { patientsApi, type ApiPatient, type PatientWriteInput } from '../api/patients';
 import { useClinic } from '../context/ClinicContext';
 import { toPersianDigits } from '../utils/jalali';
+import { ApiDentalChartPanel } from './ApiDentalChartPanel';
 
 type PatientDraft = {
   first_name: string;
@@ -53,6 +54,9 @@ export const ApiPatientsPage: React.FC = () => {
   const canRead = grants.includes('patients.read');
   const canCreate = grants.includes('patients.create');
   const canUpdate = grants.includes('patients.update') && canRead;
+  const canReadToothChart = canRead && grants.includes('treatments.tooth_chart.read');
+  const canManageToothChart = canReadToothChart && grants.includes('treatments.tooth_chart.manage');
+  const canReadTreatmentHistory = canRead && grants.includes('treatments.history.read');
   const [query, setQuery] = useState('');
   const [appliedQuery, setAppliedQuery] = useState('');
   const [page, setPage] = useState(1);
@@ -66,6 +70,7 @@ export const ApiPatientsPage: React.FC = () => {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [success, setSuccess] = useState('');
+  const [dentalPatient, setDentalPatient] = useState<ApiPatient | null>(null);
 
   const load = useCallback(async () => {
     if (!canRead) return;
@@ -191,13 +196,14 @@ export const ApiPatientsPage: React.FC = () => {
             <tbody className="divide-y divide-[#3D4050]">
               {loading ? <tr><td colSpan={5} className="p-8 text-center text-[#A6A7B8]"><Loader2 className="mx-auto animate-spin" size={18}/><span className="mt-2 block">در حال دریافت اطلاعات...</span></td></tr>
                 : rows.length === 0 ? <tr><td colSpan={5} className="p-8 text-center text-[#85869A]">بیماری برای نمایش وجود ندارد.</td></tr>
-                : rows.map(patient => <tr key={patient.id} className="hover:bg-[#2B2D39]"><td className="px-4 py-3 font-mono text-[#59A7F5]">{toPersianDigits(patient.file_number)}</td><td className="px-4 py-3 font-bold text-[#F4F3F8]"><span className="inline-flex items-center gap-2"><UserRound size={14}/>{patient.first_name} {patient.last_name}</span></td><td className="px-4 py-3 text-[#B9B8C8]">{patient.mobile || '—'}</td><td className="px-4 py-3 text-[#B9B8C8]">{patient.primary_doctor?.full_name || '—'}</td><td className="px-4 py-3">{canUpdate && <button onClick={() => void openEdit(patient)} className="inline-flex items-center gap-1 rounded-md border border-[#3D4050] px-2 py-1 text-[#B9B8C8]"><Pencil size={12}/> ویرایش</button>}</td></tr>)}
+                : rows.map(patient => <tr key={patient.id} className="hover:bg-[#2B2D39]"><td className="px-4 py-3 font-mono text-[#59A7F5]">{toPersianDigits(patient.file_number)}</td><td className="px-4 py-3 font-bold text-[#F4F3F8]"><span className="inline-flex items-center gap-2"><UserRound size={14}/>{patient.first_name} {patient.last_name}</span></td><td className="px-4 py-3 text-[#B9B8C8]">{patient.mobile || '—'}</td><td className="px-4 py-3 text-[#B9B8C8]">{patient.primary_doctor?.full_name || '—'}</td><td className="px-4 py-3"><div className="flex flex-wrap gap-2">{canUpdate && <button onClick={() => void openEdit(patient)} className="inline-flex items-center gap-1 rounded-md border border-[#3D4050] px-2 py-1 text-[#B9B8C8]"><Pencil size={12}/> ویرایش</button>}{canReadToothChart && <button onClick={() => setDentalPatient(patient)} className="inline-flex items-center gap-1 rounded-md border border-[#3D4050] px-2 py-1 text-[#B9B8C8]">چارت دندان</button>}</div></td></tr>)}
             </tbody>
           </table>
         </div>
         <footer className="flex items-center justify-between border-t border-[#3D4050] px-4 py-3 text-xs text-[#A6A7B8]"><span>صفحه {toPersianDigits(page)} از {toPersianDigits(totalPages)}</span><div className="flex gap-2"><button disabled={page <= 1 || loading} onClick={() => setPage(value => value - 1)} className="rounded-lg border border-[#3D4050] p-2 disabled:opacity-40"><ChevronRight size={15}/></button><button disabled={page >= totalPages || loading} onClick={() => setPage(value => value + 1)} className="rounded-lg border border-[#3D4050] p-2 disabled:opacity-40"><ChevronLeft size={15}/></button></div></footer>
       </div>
 
+      {dentalPatient && <ApiDentalChartPanel patientId={dentalPatient.id} patientName={dentalPatient.first_name + ' ' + dentalPatient.last_name} canManage={canManageToothChart} canReadHistory={canReadTreatmentHistory} onClose={() => setDentalPatient(null)} />}
       {editorOpen && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"><form onSubmit={save} className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-[#3D4050] bg-[#242631] p-5 shadow-2xl">
         <div className="mb-4 flex items-center justify-between"><h3 className="text-base font-bold text-[#F4F3F8]">{editingId ? 'ویرایش اطلاعات هویتی بیمار' : 'ثبت بیمار جدید'}</h3><button type="button" onClick={() => setEditorOpen(false)} className="rounded-lg p-2 text-[#A6A7B8]"><X size={17}/></button></div>
         {!editingId && <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2"><label className={labelClass}>کد ملی<input value={draft.national_id} onChange={event => change('national_id', event.target.value)} className={inputClass} inputMode="numeric" /></label><label className={labelClass}>شناسه جایگزین (در صورت نداشتن کد ملی)<input value={draft.alternate_identifier} onChange={event => change('alternate_identifier', event.target.value)} className={inputClass}/></label></div>}
