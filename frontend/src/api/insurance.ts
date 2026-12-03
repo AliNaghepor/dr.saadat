@@ -35,6 +35,25 @@ export type ApiInsuranceReferral = {
   notes: string;
 };
 
+export type ApiInsurerTariffItem = {
+  id: string;
+  code: string;
+  description: string;
+  price_rial: number;
+  created_at: string;
+};
+
+export type ApiInsurerTariffVersion = {
+  id: string;
+  insurer_id: string;
+  version_number: number;
+  is_active: boolean;
+  notes: string;
+  items: ApiInsurerTariffItem[];
+  created_by_id: number;
+  created_at: string;
+};
+
 export type ApiTariffVersion = {
   id: string;
   tariff_id: string;
@@ -50,6 +69,10 @@ export type ApiTariffVersion = {
 };
 
 export const insuranceApi = {
+  listInsurerTariffVersions(insurerId: string): Promise<ApiPage<ApiInsurerTariffVersion>> {
+    const query = new URLSearchParams({ is_active: 'true', page: '1', page_size: '20' });
+    return apiRequest(`api/v1/insurance/insurers/${encodeURIComponent(insurerId)}/tariff-versions/?${query.toString()}`);
+  },
   listPatientReferrals(patientId: string): Promise<ApiInsuranceReferral[]> {
     const query = new URLSearchParams({ patient_id: patientId });
     return apiRequest(`api/v1/insurance/referrals/?${query.toString()}`);
