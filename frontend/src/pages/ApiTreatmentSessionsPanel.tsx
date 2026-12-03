@@ -308,11 +308,12 @@ export const ApiTreatmentSessionsPanel: React.FC<Props> = ({
   };
 
   const selectedReferral = referrals.find(referral => referral.id === selectedReferralId);
+  const sessionItemsClosed = selected?.items.every(item => ['completed', 'cancelled', 'stopped'].includes(item.status)) ?? false;
 
   const nextStatuses = selected?.status === 'open'
-    ? (['in_progress', 'cancelled', ...(canApprove ? ['completed' as const] : [])] as ApiTreatmentSession['status'][])
+    ? (['in_progress', ...(sessionItemsClosed ? ['cancelled', ...(canApprove ? ['completed' as const] : [])] : [])] as ApiTreatmentSession['status'][])
     : selected?.status === 'in_progress'
-      ? (['cancelled', ...(canApprove ? ['completed' as const] : [])] as ApiTreatmentSession['status'][])
+      ? (sessionItemsClosed ? (['cancelled', ...(canApprove ? ['completed' as const] : [])] as ApiTreatmentSession['status'][]) : [])
       : [];
 
   if (!canRead) {
@@ -366,7 +367,8 @@ export const ApiTreatmentSessionsPanel: React.FC<Props> = ({
             <div className="flex flex-wrap justify-end gap-2"><button type="button" disabled={saving || editNote === selected.note} onClick={() => void update({ note: editNote })} className="rounded-lg border border-[#3D4050] px-3 py-2 text-xs text-[#D4D3DF] disabled:opacity-40">ذخیره یادداشت</button>
               {nextStatuses.map(status => <button key={status} type="button" disabled={saving} onClick={() => void update({ status })} className="rounded-lg bg-[#343644] px-3 py-2 text-xs text-[#F4F3F8] disabled:opacity-40">{status === 'in_progress' ? 'شروع جلسه' : status === 'completed' ? 'تکمیل جلسه' : 'لغو جلسه'}</button>)}
             </div>
-            {selected.status === 'in_progress' && !canApprove && <p className="text-[10px] text-[#85869A]">برای تکمیل جلسه، مجوز treatments.approve لازم است.</p>}
+            {!sessionItemsClosed && <p className="text-[10px] text-[#85869A]">برای بستن جلسه، ابتدا همه خدمات باید تکمیل، لغو یا متوقف شوند.</p>}
+            {sessionItemsClosed && !canApprove && <p className="text-[10px] text-[#85869A]">برای تکمیل جلسه، مجوز treatments.approve لازم است.</p>}
           </div>}
           <div><div className="mb-2 flex flex-wrap items-center justify-between gap-2"><h5 className="text-xs font-bold text-[#F4F3F8]">خدمات ثبت‌شده ({toPersianDigits(selected.items.length)})</h5>{canCreateItem && ['open', 'in_progress'].includes(selected.status) && <button type="button" onClick={() => void openItemCreate()} className="rounded-lg bg-[#59A7F5] px-3 py-2 text-[11px] font-bold text-white">ثبت خدمت</button>}</div><p className="mb-2 text-[10px] text-[#85869A]">ثبت خدمت دستی متصل است؛ با مجوزهای مربوطه، تعرفه فعال و ارجاع بیمه نیز قابل انتخاب‌اند. انتخاب تعرفه جایگزین بیمه و حالت بیمه‌محور هنوز در این فرم فعال نیست.</p>
             {selected.items.length ? <div className="space-y-2">{selected.items.map(item => <article key={item.id} className="rounded-lg border border-[#3D4050] bg-[#1D1F29] p-3">
