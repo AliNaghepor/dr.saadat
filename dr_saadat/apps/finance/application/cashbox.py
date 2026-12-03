@@ -90,9 +90,11 @@ def _source_key(value: Any, *, label: str = "Source key") -> str:
 
 
 def _require_manager(actor: Any) -> None:
+    if not getattr(actor, "is_authenticated", False) or not getattr(actor, "is_active", False):
+        raise PermissionDenied("An active, authenticated actor is required for expense reversals.")
     profile = IdentityProfile.objects.filter(user=actor).only("is_locked").first()
-    if not getattr(actor, "is_active", False) or (profile is not None and profile.is_locked):
-        raise PermissionDenied("An active, unlocked actor is required for expense reversals.")
+    if profile is not None and profile.is_locked:
+        raise PermissionDenied("An unlocked actor is required for expense reversals.")
     if getattr(actor, "is_superuser", False):
         return
     is_manager = IdentityProfile.objects.filter(
