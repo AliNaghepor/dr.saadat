@@ -142,6 +142,8 @@ class StaffShiftListCreateView(APIView):
         if unknown:
             raise ValidationError({"query": f"Unsupported parameters: {', '.join(sorted(unknown))}."})
         queryset = StaffShift.objects.select_related("staff", "created_by").prefetch_related("doctor_assignments").exclude(void_event__isnull=False)
+        if not request.user.has_perm("staff.shift.manage"):
+            queryset = queryset.filter(staff__linked_user=request.user)
         staff_id = request.query_params.get("staff_id")
         if staff_id:
             try:
@@ -195,7 +197,7 @@ class StaffShiftVoidView(APIView):
     permission_classes = [IsAuthenticated, HasWorkforcePermission]
     permission_code = "staff.shift.correct"
 
-    def post(self, request: Request, shift_id: UUID) -> Response:
+    @transaction.atomic\n    def post(self, request: Request, shift_id: UUID) -> Response:
         serializer = ShiftVoidSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:
@@ -253,7 +255,7 @@ class PayrollPeriodIssueView(APIView):
     permission_classes = [IsAuthenticated, HasWorkforcePermission]
     permission_code = "payroll.period.manage"
 
-    def post(self, request: Request, period_id: UUID) -> Response:
+    @transaction.atomic\n    def post(self, request: Request, period_id: UUID) -> Response:
         if request.data:
             raise ValidationError({"detail": "This endpoint does not accept a request body."})
         try:
@@ -277,6 +279,8 @@ class PayrollStatementListView(APIView):
         if unknown:
             raise ValidationError({"query": f"Unsupported parameters: {', '.join(sorted(unknown))}."})
         queryset = PayrollStatement.objects.select_related("period", "staff")
+        if not request.user.has_perm("payroll.period.manage"):
+            queryset = queryset.filter(staff__linked_user=request.user)
         period_key = request.query_params.get("period_key")
         staff_id = request.query_params.get("staff_id")
         if period_key:
@@ -298,7 +302,7 @@ class PayrollPaymentCreateView(APIView):
     permission_classes = [IsAuthenticated, HasWorkforcePermission]
     permission_code = "payroll.payment.record"
 
-    def post(self, request: Request, statement_id: UUID) -> Response:
+    @transaction.atomic\n    def post(self, request: Request, statement_id: UUID) -> Response:
         serializer = PaymentInputSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:
@@ -347,7 +351,7 @@ class StaffAdvanceRepaymentCreateView(APIView):
     permission_classes = [IsAuthenticated, HasWorkforcePermission]
     permission_code = "payroll.advance.manage"
 
-    def post(self, request: Request, advance_id: UUID) -> Response:
+    @transaction.atomic\n    def post(self, request: Request, advance_id: UUID) -> Response:
         serializer = AdvanceRepaymentInputSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:
