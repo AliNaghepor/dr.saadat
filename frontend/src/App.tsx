@@ -253,11 +253,11 @@ const AppContent: React.FC = () => {
       case 'treatments':
         return <TreatmentsPage />;
       case 'payments':
-        return isApiMode ? <ApiFinanceOperationsPage initialSection="receipts" /> : <PaymentsPage />;
+        return isApiMode ? <ApiFinanceOperationsPage initialSection="receipts" allowedSections={['receipts']} /> : <PaymentsPage />;
       case 'insurance':
         return <InsurancePage />;
       case 'accounting':
-        return isApiMode ? <ApiFinanceOperationsPage initialSection="cashbox" /> : <AccountingPage />;
+        return isApiMode ? <ApiFinanceOperationsPage initialSection="cashbox" allowedSections={['cashbox', 'expenses']} /> : <AccountingPage />;
       case 'staff':
         return <StaffPage />;
       case 'inventory':
