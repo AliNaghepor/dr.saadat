@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { appointmentsApi, type ApiAppointment } from '../api/appointments';
-import { gregorianToJalali, getCurrentJalaliDate, toEnglishDigits, toPersianDigits } from '../utils/jalali';
+import { gregorianToJalali, jalaliToGregorian, getCurrentJalaliDate, toEnglishDigits, toPersianDigits } from '../utils/jalali';
 
 const FOLLOW_UP_LABELS: Record<ApiAppointment['followup_status'], string> = {
   not_contacted: 'تماس گرفته نشده',
@@ -25,8 +25,6 @@ function currentGregorianDate(): string {
   const [gy, gm, gd] = jalaliToGregorian(year, month, day);
   return [gy, String(gm).padStart(2, '0'), String(gd).padStart(2, '0')].join('-');
 }
-
-import { jalaliToGregorian } from '../utils/jalali';
 
 function jalaliDateFromGregorian(value: string): string {
   const [year, month, day] = value.split('-').map(Number);
