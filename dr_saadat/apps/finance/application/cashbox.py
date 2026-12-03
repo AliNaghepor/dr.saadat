@@ -15,7 +15,6 @@ from dr_saadat.apps.finance.application.ledger import (
     LedgerDuplicateSource,
     post_patient_entry,
 )
-from dr_saadat.apps.identity.models import IdentityProfile
 from dr_saadat.apps.finance.models import (
     CashboxMovement,
     ClinicExpense,
@@ -24,6 +23,7 @@ from dr_saadat.apps.finance.models import (
     PatientPaymentTender,
     PaymentChannel,
 )
+from dr_saadat.apps.identity.models import IdentityProfile
 
 
 class CashboxInputInvalid(ValueError):
@@ -49,23 +49,13 @@ def _require_permission(actor: Any, permission: str) -> None:
 
 
 def _positive_rial(value: Any) -> int:
-    if (
-        isinstance(value, bool)
-        or not isinstance(value, int)
-        or value <= 0
-        or value > MAX_RIAL
-    ):
+    if isinstance(value, bool) or not isinstance(value, int) or value <= 0 or value > MAX_RIAL:
         raise CashboxInputInvalid("Amounts must be positive whole Rial integers.")
     return value
 
 
 def _nonnegative_rial(value: Any) -> int:
-    if (
-        isinstance(value, bool)
-        or not isinstance(value, int)
-        or value < 0
-        or value > MAX_RIAL
-    ):
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0 or value > MAX_RIAL:
         raise CashboxInputInvalid("Amounts must be non-negative whole Rial integers.")
     return value
 
@@ -466,18 +456,14 @@ def record_clinic_expense(
     """Record an immutable clinic expense and its cash outflow when paid in cash."""
     _require_permission(actor, "finance.expense.create")
     normalized_date = _business_date(expense_date, label="Expense date")
-    normalized_category = _required_text(
-        category, minimum=2, maximum=100, label="Expense category"
-    )
+    normalized_category = _required_text(category, minimum=2, maximum=100, label="Expense category")
     normalized_description = _required_text(
         description, minimum=2, maximum=500, label="Expense description"
     )
     normalized_payee = _optional_text(payee, maximum=160, label="Expense payee")
     amount = _positive_rial(amount_rial)
     normalized_source = _source_key(source_key)
-    normalized_reference = _optional_text(
-        payment_reference, maximum=120, label="Payment reference"
-    )
+    normalized_reference = _optional_text(payment_reference, maximum=120, label="Payment reference")
     try:
         method = ClinicExpense.PaymentMethod(payment_method)
     except ValueError as exc:
@@ -812,16 +798,15 @@ def list_clinic_expenses(
 
     total_count = queryset.count()
     rows = list(
-        queryset.select_related("payment_channel", "created_by")
-        .prefetch_related("reversals")[offset : offset + limit]
+        queryset.select_related("payment_channel", "created_by").prefetch_related("reversals")[
+            offset : offset + limit
+        ]
     )
     entries: list[dict[str, Any]] = []
     gross_total = 0
     reversed_total = 0
     for expense in rows:
-        reversed_amount = sum(
-            reversal.amount_rial for reversal in expense.reversals.all()
-        )
+        reversed_amount = sum(reversal.amount_rial for reversal in expense.reversals.all())
         gross_total += expense.amount_rial
         reversed_total += reversed_amount
         entries.append(
@@ -839,9 +824,7 @@ def list_clinic_expenses(
                     str(expense.payment_channel_id) if expense.payment_channel_id else None
                 ),
                 "payment_channel": (
-                    expense.payment_channel.name
-                    if expense.payment_channel is not None
-                    else None
+                    expense.payment_channel.name if expense.payment_channel is not None else None
                 ),
                 "payment_reference": expense.payment_reference,
                 "created_by": expense.created_by.get_username(),
