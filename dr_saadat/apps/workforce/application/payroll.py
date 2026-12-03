@@ -49,7 +49,7 @@ def _positive_amount(value: Any) -> int:
 
 @transaction.atomic
 def record_shift(*, actor, staff_id, work_date, start_time, end_time, attendance_state,
-                 overtime_minutes=0, notes="", doctor_staff_ids=None):
+                 overtime_minutes=0, notes="", doctor_ids=None):
     staff = StaffMember.objects.select_for_update().filter(pk=staff_id).first()
     if staff is None or staff.status != StaffMember.Status.ACTIVE:
         raise ValueError("An active staff member is required.")
@@ -68,7 +68,7 @@ def record_shift(*, actor, staff_id, work_date, start_time, end_time, attendance
         start_time=start_time, end_time=end_time, attendance_state=attendance_state,
         overtime_minutes=int(overtime_minutes), notes=notes, created_by=actor,
     )
-    ids = list(dict.fromkeys(doctor_staff_ids or []))
+    ids = list(dict.fromkeys(doctor_ids or []))
     if len(ids) > 2:
         raise ValueError("A staff shift can be assigned to at most two doctors.")
     if ids:
@@ -78,7 +78,7 @@ def record_shift(*, actor, staff_id, work_date, start_time, end_time, attendance
         for order, doctor in enumerate(doctors, start=1):
             ShiftDoctorAssignment.objects.create(
                 shift=shift, doctor=doctor, assignment_order=order,
-                doctor_name_snapshot=doctor.full_name,
+                doctor_name_snapshot=f"{doctor.first_name} {doctor.last_name}".strip(),
             )
     return shift
 
