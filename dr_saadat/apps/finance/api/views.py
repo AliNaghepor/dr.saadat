@@ -5,11 +5,12 @@ from datetime import date
 from typing import Any
 from uuid import UUID
 
+from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
 from django.http import Http404
 from django.utils.dateparse import parse_date
 from drf_spectacular.utils import OpenApiParameter, OpenApiTypes, extend_schema
 from rest_framework import status
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -614,6 +615,8 @@ class FinanceReportSummaryView(APIView):
                 date_from=date_from,
                 date_to=date_to,
             )
+        except DjangoPermissionDenied as exc:
+            raise PermissionDenied(str(exc)) from exc
         except ValueError as exc:
             raise ValidationError({"date_range": str(exc)}) from exc
 
