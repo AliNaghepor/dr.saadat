@@ -19,9 +19,10 @@ Scope: finance-domain persistence and application commands; no production databa
 4. Cashbox movements must match the cash component of the source receipt/expense/reversal. A direct ORM or SQL write cannot fabricate a mismatched movement.
 5. A reversal cannot exceed the remaining amount of its original expense. The original expense row is locked during reversal to serialize concurrent corrections.
 6. Financial records and cashbox movements are append-only at the model and database layers.
-7. Retryable commands require source keys. Duplicate source keys and duplicate expense payment references are rejected.
+7. Retryable commands require source keys. Duplicate source keys, duplicate expense payment references and duplicate patient bank-transfer references within one destination account are rejected.
 8. Channel deactivation preserves historical references; channel identity cannot be rewritten after use.
-9. Expense reversal requires both the active manager role (code manager) and finance.expense.reverse. The migration creates/reuses that role and grants the permission; an administrator must assign only authorized staff profiles to it.
+9. Expense reversal requires an active manager role (code manager) and finance.expense.reverse. The application service and PostgreSQL trigger both enforce this; active superusers retain the explicit administrative bypass. The migration creates/reuses the manager role and grants the permission; an administrator must assign only authorized staff profiles to it.
+10. Expense-register reads include each reversal's date, amount, reason, actor and timestamp, not only aggregate reversed/net amounts.
 
 ## Cashbox semantics
 
