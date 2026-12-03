@@ -32,15 +32,15 @@ The following paths and request/response fields were checked against the destina
 ## Patient directory integration boundary
 
 - In API mode, the patient directory list, quick filter, and search use Django's paginated `GET /api/v1/patients/` endpoint. Loading, empty, and request-error states are shown without falling back to local demo data.
-- The current patient read serializer does not provide the legacy screen's full clinical, insurance, and financial record. API-backed directory rows therefore cannot open the legacy patient detail view; that action remains hidden unless `open_patient_record` is explicitly granted.
+- The current patient read serializer does not provide the legacy screen's full clinical, insurance, and financial record. The API-mode patient workspace therefore limits editing to demographics and does not expose a fabricated full chart. Medical history remains a separate endpoint and permission boundary.
 - The directory mapper deliberately does not copy `national_id` into the legacy frontend patient model. However, the current backend serializer still includes `national_id` in the HTTP response, so the value remains visible in browser Network tools. This is a backend response-data exposure to address in a separate, explicitly approved backend change; masking it in the UI is not a security control.
 - The directory API does not provide last-visit date or account balance; those values are not fabricated or displayed as real data.
 
-The source application's `ClinicContext` still owns the legacy domain model. Patient create/update and other domain mutations are not wired to Django. Keep API mode limited to integration testing until each domain is migrated end-to-end (loading, writes, loading/error states, and server permission failures). Never silently fall back from a failed API request to local mock data in API mode.
+The source application's `ClinicContext` still owns the legacy domain model. Patient demographic create/update are wired to Django; medical-history and other domain mutations are not yet wired. Keep API mode limited to integration testing until each domain is migrated end-to-end (loading, writes, loading/error states, and server permission failures). Never silently fall back from a failed API request to local mock data in API mode.
 
 ## Not yet represented by a backend contract
 
-Inventory and workday operations, plus some desktop-only workflows, do not have matching registered API endpoints in the audited backend. The read-only finance payment-breakdown report is connected in API mode. Other financial workflows remain preview-only until their complete contracts and permissions are integrated. Screens without a connected, verified workflow remain mock/demo-only; do not invent URLs for them.
+Inventory and workday operations, plus some desktop-only workflows, do not have matching registered API endpoints in the audited backend. The read-only finance payment-breakdown report is surfaced in the Reports module in API mode. Other financial workflows remain preview-only until their complete contracts and permissions are integrated. Screens without a connected, verified workflow remain mock/demo-only; do not invent URLs for them.
 
 ## Current rollout status (2026-12-04)
 
@@ -50,11 +50,12 @@ The browser application is in a staged integration state, not yet a production-r
 |---|---|---|
 | Login, session bootstrap, logout | Django API | Server session cookie + in-memory CSRF token |
 | Patient directory and search | Django API | Server pagination; no fallback to demo records on API failure |
-| Patient full clinical record and mutations | Not connected end-to-end | Do not treat directory data as a complete patient chart |
+| Patient demographics list/create/update | Django API | Server-side pagination and demographic writes; no national ID is displayed in the directory UI |
+| Patient medical, insurance and financial chart | Not connected end-to-end | Do not treat directory data as a complete patient chart |
 | Appointments | Django API list/create/update/cancel/reschedule | Date-filtered server pagination; create supports exactly one existing or temporary patient source; update is limited to reason/status/follow-up; cancellation and rescheduling use dedicated endpoints |
 | Operational staff directory | Django API list/create/update | Server search, status filtering and pagination; create/update only with `staff.directory.manage`; no delete |
 | Doctors | Django API list/create/update in a separate section of the staff workspace | Server search and pagination; create/update only with `workforce.manage`; no delete |
-| Treatments, payments, insurance, accounting, shifts, payroll, user administration, inventory, reports, workday | Partial backend endpoints exist in several domains; no complete frontend workflow yet | Preview-only UI; do not treat local changes as persisted to Django. Finance payment-breakdown report API is available but not yet surfaced in the frontend |
+| Treatments, patient payments, insurance operations, accounting, shifts, payroll, user administration, inventory and workday | Partial backend endpoints exist in several domains; no complete frontend workflow yet | Preview-only UI; do not treat local changes as persisted to Django. The read-only payment-breakdown report is connected under Reports |
 | Documents and desktop-only workflows | Partially local / desktop-specific | Preview or deferred |
 
 The application now displays a persistent mode notice while authenticated:
