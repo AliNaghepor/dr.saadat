@@ -54,7 +54,7 @@ class StrictInputSerializer(serializers.Serializer):
 class CompensationTermInputSerializer(StrictInputSerializer):
     staff_id = serializers.UUIDField()
     effective_from = serializers.DateField()
-    effective_to = serializers.DateField(required=False, allow_null=True)
+    effective_to = serializers.DateField(required=False, allow_null=True, default=None)
     compensation_model = serializers.ChoiceField(choices=StaffCompensationTerm.CompensationModel.choices)
     base_amount_rial = serializers.IntegerField(min_value=0)
     overtime_rate_rial = serializers.IntegerField(min_value=0, required=False, default=0)
