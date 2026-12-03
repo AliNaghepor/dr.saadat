@@ -40,7 +40,7 @@ export default function App() {
  switch(activeModule){
   case "dashboard":page=<DashboardPage onNavigate={navigate}/>;break;
   case "patients":page=has("patients.read")?<PatientsPage canCreate={has("patients.create")}/>:<div className="panel module-content"><div className="empty-state">مجوز مشاهده پرونده بیماران برای حساب شما فعال نیست.</div></div>;break;
-  case "appointments":page=has("appointments.read")?<AppointmentsPage canCreate={has("appointments.create")}/>:<div className="panel module-content"><div className="empty-state">مجوز مشاهده نوبت‌ها برای حساب شما فعال نیست.</div></div>;break;
+  case "appointments":page=has("appointments.read")?<AppointmentsPage canCreate={has("appointments.create")&&has("patients.read")&&has("doctors.read")} canReadPatients={has("patients.read")} canReadDoctors={has("doctors.read")}/>:<div className="panel module-content"><div className="empty-state">مجوز مشاهده نوبت‌ها برای حساب شما فعال نیست.</div></div>;break;
   default:page=<ModulePage module={activeModule}/>;
  }
  return <AppShell activeModule={activeModule} onNavigate={navigate} user={user} onLogout={handleLogout} mockMode={mockMode}>{page}</AppShell>;

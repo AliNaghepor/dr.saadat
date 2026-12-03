@@ -6,7 +6,7 @@ import { displayName,fa,faDigits,shortDate,todayIso } from "../lib/format";
 import type { Appointment,AppointmentCreateInput,Doctor,Patient } from "../types/api";
 const mockMode=import.meta.env.VITE_DATA_MODE!=="api";
 const statusLabel:Record<string,string>={scheduled:"ثبت‌شده",confirmed:"تأییدشده",completed:"انجام‌شده",cancelled:"لغوشده",rescheduled:"جابجا‌شده"};
-export function AppointmentsPage({canCreate}:{canCreate:boolean}){
+export function AppointmentsPage({canCreate,canReadPatients,canReadDoctors}:{canCreate:boolean;canReadPatients:boolean;canReadDoctors:boolean}){
  const [items,setItems]=useState<Appointment[]>(mockMode?demoAppointments:[]);const [patients,setPatients]=useState<Patient[]>(mockMode?demoPatients:[]);
  const [doctors,setDoctors]=useState<Doctor[]>(mockMode?demoDoctors:[]);const [date,setDate]=useState(todayIso());const [query,setQuery]=useState("");
  const [loading,setLoading]=useState(!mockMode);const [error,setError]=useState("");const [modal,setModal]=useState(false);const [saving,setSaving]=useState(false);
@@ -14,12 +14,12 @@ export function AppointmentsPage({canCreate}:{canCreate:boolean}){
  const [form,setForm]=useState({patient_id:"",doctor_id:"",appointment_date:todayIso(),start_time:"09:00",duration_minutes:"30",reason:""});
  useEffect(()=>{
   if(mockMode)return;let active=true;setLoading(true);
-  Promise.all([api.appointments({date,page_size:50}),api.patients({page_size:50}),api.doctors({page_size:50})])
-   .then(([a,p,d])=>{if(active){setItems(a.results);setPatients(p.results);setDoctors(d.results);setError("");}})
+  Promise.all([api.appointments({date,page_size:50}),canReadPatients?api.patients({page_size:50}):Promise.resolve(null),canReadDoctors?api.doctors({page_size:50}):Promise.resolve(null)])
+   .then(([a,p,d])=>{if(active){setItems(a.results);setPatients(p?.results??[]);setDoctors(d?.results??[]);setError("");}})
    .catch(reason=>{if(active)setError(reason instanceof Error?reason.message:"دریافت برنامه نوبت‌ها ناموفق بود.");})
    .finally(()=>{if(active)setLoading(false);});
   return ()=>{active=false;};
- },[date]);
+ },[date,canReadPatients,canReadDoctors]);
  const visible=useMemo(()=>items.filter(item=>{
   if(item.appointment_date!==date)return false;
   const patient=patients.find(p=>p.id===item.patient_id);
