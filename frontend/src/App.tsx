@@ -21,6 +21,7 @@ import { isApiMode } from './api/config';
 // Load module pages on demand so the initial application bundle stays smaller.
 const DashboardPage = lazy(() => import('./pages/DashboardPage').then((module) => ({ default: module.DashboardPage })));
 const PatientsPage = lazy(() => import('./pages/PatientsPage').then((module) => ({ default: module.PatientsPage })));
+const ApiPatientsPage = lazy(() => import('./pages/ApiPatientsPage').then((module) => ({ default: module.ApiPatientsPage })));
 const AppointmentsPage = lazy(() => import('./pages/AppointmentsPage').then((module) => ({ default: module.AppointmentsPage })));
 const TreatmentsPage = lazy(() => import('./pages/TreatmentsPage').then((module) => ({ default: module.TreatmentsPage })));
 const PaymentsPage = lazy(() => import('./pages/PaymentsPage').then((module) => ({ default: module.PaymentsPage })));
@@ -245,7 +246,7 @@ const AppContent: React.FC = () => {
       case 'dashboard':
         return <DashboardPage />;
       case 'patients':
-        return <PatientsPage />;
+        return isApiMode ? <ApiPatientsPage /> : <PatientsPage />;
       case 'appointments':
         return <AppointmentsPage />;
       case 'treatments':
