@@ -273,7 +273,7 @@ export const ApiFinanceOperationsPage: React.FC<Props> = ({ initialSection = 'ca
       {loading && <div role="status" className="flex items-center gap-2 rounded-xl border border-[#3D4050] bg-[#242631] p-5 text-sm text-[#B9B8C8]"><Loader2 size={16} className="animate-spin"/>در حال دریافت اطلاعات از سرور...</div>}
 
       {!loading && section === 'cashbox' && <div className="space-y-4">
-        {canViewCashbox && balance && <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        {canViewCashbox && balance && <p className="text-[11px] text-[#85869A]">مانده و جمع‌های صندوق تجمعی هستند؛ فهرست گردش بر اساس بازه انتخاب‌شده فیلتر می‌شود.</p><div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <div className="rounded-xl border border-[#3D4050] bg-[#242631] p-4"><p className="text-xs text-[#A6A7B8]">مجموع ورودی صندوق</p><p className="mt-2 text-xl font-bold text-emerald-200">{money(balance.cash_in_rial)}</p></div>
           <div className="rounded-xl border border-[#3D4050] bg-[#242631] p-4"><p className="text-xs text-[#A6A7B8]">مجموع خروجی صندوق</p><p className="mt-2 text-xl font-bold text-rose-200">{money(balance.cash_out_rial)}</p></div>
           <div className="rounded-xl border border-[#3D4050] bg-[#242631] p-4"><p className="text-xs text-[#A6A7B8]">مانده صندوق</p><p className="mt-2 text-xl font-bold text-[#F4F3F8]">{money(balance.balance_rial)}</p></div>
