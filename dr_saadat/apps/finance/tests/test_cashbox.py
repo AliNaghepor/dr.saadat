@@ -664,6 +664,32 @@ def test_expense_reversal_requires_manager_role_even_if_permission_is_granted() 
 
 
 @pytest.mark.django_db
+def test_locked_superuser_cannot_reverse_clinic_expense() -> None:
+    actor = _actor()
+    expense, _ = record_clinic_expense(
+        expense_date=date(2026, 12, 1),
+        category="Office",
+        description="Office furniture",
+        amount_rial=5_000,
+        payment_method=ClinicExpense.PaymentMethod.CASH,
+        actor=actor,
+        source_key="fin15:expense:locked-superuser",
+    )
+    actor.identity_profile.lock_account()
+
+    with pytest.raises(PermissionDenied, match="active, unlocked"):
+        reverse_clinic_expense(
+            expense_id=expense.pk,
+            reversal_date=date(2026, 12, 2),
+            amount_rial=1_000,
+            reason="Locked superuser reversal",
+            actor=actor,
+            source_key="fin15:expense:locked-superuser:reversal",
+        )
+    assert ClinicExpenseReversal.objects.filter(expense=expense).count() == 0
+
+
+@pytest.mark.django_db
 def test_bank_transfer_patient_payment_targets_bank_account_without_cash_inflow() -> None:
     actor = _actor()
     patient = _patient(actor)
