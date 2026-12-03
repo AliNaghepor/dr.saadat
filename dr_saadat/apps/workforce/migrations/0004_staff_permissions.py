@@ -4,7 +4,6 @@ from typing import Any
 
 from django.db import migrations
 
-
 PERMISSIONS = [
     ("staff.directory.view", "Can view staff directory"),
     ("staff.directory.manage", "Can create and update staff directory profiles"),
