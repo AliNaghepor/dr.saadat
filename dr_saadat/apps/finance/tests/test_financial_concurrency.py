@@ -1,6 +1,7 @@
 """PostgreSQL concurrency regressions for patient discounts and payments."""
 
 from concurrent.futures import ThreadPoolExecutor
+from datetime import date
 from threading import Barrier
 from typing import Any
 
@@ -167,7 +168,7 @@ def test_concurrent_payment_allocations_cannot_settle_one_obligation_twice() -> 
 def test_concurrent_expense_reversals_cannot_exceed_original_cash_expense() -> None:
     actor = _actor()
     expense, _ = record_clinic_expense(
-        expense_date=__import__("datetime").date(2026, 12, 1),
+        expense_date=date(2026, 12, 1),
         category="Maintenance",
         description="Concurrent reversal fixture",
         amount_rial=1_000,
@@ -180,7 +181,7 @@ def test_concurrent_expense_reversals_cannot_exceed_original_cash_expense() -> N
     def reversal(source_key: str) -> Any:
         return lambda user: reverse_clinic_expense(
             expense_id=expense.pk,
-            reversal_date=__import__("datetime").date(2026, 12, 2),
+            reversal_date=date(2026, 12, 2),
             amount_rial=700,
             reason="Concurrent partial refund",
             actor=user,
