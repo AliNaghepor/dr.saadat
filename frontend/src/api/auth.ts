@@ -58,6 +58,11 @@ const DJANGO_PERMISSION_MAP: Record<string, Permission[]> = {
   'finance.cashbox.adjust': ['access_accounting_page'],
   'finance.expense.view': ['access_accounting_page'],
   'finance.expense.create': ['access_accounting_page'],
+  'insurance.claims.read': ['access_insurance_page'],
+  'insurance.claims.create': ['access_insurance_page'],
+  'insurance.claims.review': ['access_insurance_page'],
+  'insurance.receipts.read': ['access_insurance_page'],
+  'insurance.receipts.create': ['access_insurance_page'],
 };
 
 const FRONTEND_ROLES = new Set<UserRole>([
