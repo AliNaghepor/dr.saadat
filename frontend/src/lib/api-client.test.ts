@@ -24,7 +24,7 @@ test("apiRequest converts the documented error envelope to ApiError", async () =
   }), { status: 400, headers: { "content-type": "application/json" } });
   try {
     await assert.rejects(apiRequest("/api/v1/patients/"), (error: unknown) => {
-      assert.ok(error instanceof ApiError);
+      if (!(error instanceof ApiError)) return false;
       assert.equal(error.status, 400);
       assert.equal(error.code, "VALIDATION_ERROR");
       assert.equal(error.details[0].field, "mobile");
