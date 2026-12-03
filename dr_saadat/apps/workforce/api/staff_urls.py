@@ -1,11 +1,32 @@
 from django.urls import path
 
+from dr_saadat.apps.workforce.api.payroll_views import (
+    PayrollAdjustmentCreateView,
+    PayrollPaymentCreateView,
+    PayrollPeriodIssueView,
+    PayrollPeriodListCreateView,
+    PayrollStatementListView,
+    StaffAdvanceListCreateView,
+    StaffAdvanceRepaymentCreateView,
+    StaffShiftListCreateView,
+    StaffShiftVoidView,
+)
 from dr_saadat.apps.workforce.api.staff_views import (
     StaffMemberDetailView,
     StaffMemberListCreateView,
 )
 
 urlpatterns = [
+    path("shifts/", StaffShiftListCreateView.as_view(), name="staff-shift-list-create"),
+    path("shifts/<uuid:shift_id>/void/", StaffShiftVoidView.as_view(), name="staff-shift-void"),
+    path("payroll/adjustments/", PayrollAdjustmentCreateView.as_view(), name="payroll-adjustment-create"),
+    path("payroll/periods/", PayrollPeriodListCreateView.as_view(), name="payroll-period-list-create"),
+    path("payroll/periods/<uuid:period_id>/issue/", PayrollPeriodIssueView.as_view(), name="payroll-period-issue"),
+    path("payroll/statements/", PayrollStatementListView.as_view(), name="payroll-statement-list"),
+    path("payroll/statements/<uuid:statement_id>/payments/", PayrollPaymentCreateView.as_view(), name="payroll-payment-create"),
+    path("payroll/advances/", StaffAdvanceListCreateView.as_view(), name="staff-advance-list-create"),
+    path("payroll/advances/<uuid:advance_id>/repayments/", StaffAdvanceRepaymentCreateView.as_view(), name="staff-advance-repayment-create"),
+
     path("", StaffMemberListCreateView.as_view(), name="staff-list-create"),
     path("<uuid:staff_id>/", StaffMemberDetailView.as_view(), name="staff-detail"),
 ]
