@@ -4,17 +4,21 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "vite --host 127.0.0.1",
-    "build": "tsc -b && vite build",
-    "typecheck": "tsc -b --pretty",
-    "lint": "eslint --ext .ts,.tsx src vite.config.ts eslint.config.js",
-    "test": "tsx --test src/lib/api-client.test.ts src/lib/format.test.ts"
+    "dev": "vite --port=3000 --host=127.0.0.1",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "lint": "tsc --noEmit",
+    "test": "tsx --test src/context/ClinicContext.test.tsx src/utils/appointmentConflict.test.ts src/utils/authorization.test.ts src/utils/backup.test.ts src/utils/baseDataPackage.test.ts src/utils/financialCalculations.test.ts src/utils/financialValidation.test.ts src/utils/ids.test.ts src/utils/initialData.test.ts src/utils/insurancePrintReport.test.ts src/utils/inventoryManagement.test.ts src/utils/jalali.test.ts src/utils/nationalId.test.ts src/utils/passwordPolicy.test.ts src/utils/patientValidation.test.ts src/utils/toothNotation.test.ts src/utils/workDay.test.ts"
   },
   "dependencies": {
     "@fontsource-variable/vazirmatn": "5.3.0",
     "lucide-react": "0.546.0",
     "react": "^19.0.1",
-    "react-dom": "^19.0.1"
+    "react-dom": "^19.0.1",
+    "@google/genai": "^2.4.0",
+    "@tailwindcss/vite": "^4.3.3",
+    "motion": "^12.23.24"
   },
   "devDependencies": {
     "@eslint/js": "^9.19.0",
@@ -29,6 +33,8 @@
     "tsx": "^4.21.0",
     "typescript": "^6.0.0",
     "typescript-eslint": "^8.74.0",
-    "vite": "8.3.7"
+    "vite": "8.3.7",
+    "autoprefixer": "^10.4.21",
+    "tailwindcss": "^4.3.3"
   }
 }

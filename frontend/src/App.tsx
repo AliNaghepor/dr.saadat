@@ -1,52 +1,311 @@
-import { useEffect, useState, type ReactNode } from "react";
-import { AppShell } from "./components/AppShell";
-import { LoginPage } from "./pages/LoginPage";
-import { DashboardPage } from "./pages/DashboardPage";
-import { PatientsPage } from "./pages/PatientsPage";
-import { AppointmentsPage } from "./pages/AppointmentsPage";
-import { ModulePage } from "./pages/ModulePage";
-import { ThemeSettingsPage } from "./pages/ThemeSettingsPage";
-import { api } from "./lib/api-client";
-import { demoUser } from "./data/mock-data";
-import type { AuthenticatedUser } from "./types/api";
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
 
-export type ModuleKey = "dashboard"|"patients"|"appointments"|"treatments"|"payments"|"insurance"|"accounting"|"staff"|"inventory"|"reports"|"documents"|"settings";
-const modules: ModuleKey[] = ["dashboard","patients","appointments","treatments","payments","insurance","accounting","staff","inventory","reports","documents","settings"];
-const mockMode = import.meta.env.VITE_DATA_MODE !== "api";
-function readModule(): ModuleKey { const key=window.location.hash.replace(/^#\/?/,"") as ModuleKey; return modules.includes(key)?key:"dashboard"; }
+import React, { lazy, Suspense, useLayoutEffect, useState } from 'react';
+import { ClinicProvider, useClinic } from './context/ClinicContext';
+import { WindowFrame } from './components/layout/WindowFrame';
+import { Header } from './components/layout/Header';
+import { Sidebar } from './components/layout/Sidebar';
+import { BottomBar } from './components/layout/BottomBar';
+import { LoginScreen } from './components/auth/LoginScreen';
+import { FirstRunSetup } from './components/auth/FirstRunSetup';
+import { LicenseActivation } from './components/auth/LicenseActivation';
+import { StorageRecovery } from './components/auth/StorageRecovery';
+import { PasswordChangeScreen } from './components/auth/PasswordChangeScreen';
+import { WorkDayModal } from './components/workday/WorkDayModal';
+import { canAccessClinicModule } from './utils/authorization';
+
+// Load module pages on demand so the initial application bundle stays smaller.
+const DashboardPage = lazy(() => import('./pages/DashboardPage').then((module) => ({ default: module.DashboardPage })));
+const PatientsPage = lazy(() => import('./pages/PatientsPage').then((module) => ({ default: module.PatientsPage })));
+const AppointmentsPage = lazy(() => import('./pages/AppointmentsPage').then((module) => ({ default: module.AppointmentsPage })));
+const TreatmentsPage = lazy(() => import('./pages/TreatmentsPage').then((module) => ({ default: module.TreatmentsPage })));
+const PaymentsPage = lazy(() => import('./pages/PaymentsPage').then((module) => ({ default: module.PaymentsPage })));
+const InsurancePage = lazy(() => import('./pages/InsurancePage').then((module) => ({ default: module.InsurancePage })));
+const AccountingPage = lazy(() => import('./pages/AccountingPage').then((module) => ({ default: module.AccountingPage })));
+const StaffPage = lazy(() => import('./pages/StaffPage').then((module) => ({ default: module.StaffPage })));
+const InventoryPage = lazy(() => import('./pages/InventoryPage').then((module) => ({ default: module.InventoryPage })));
+const ReportsPage = lazy(() => import('./pages/ReportsPage').then((module) => ({ default: module.ReportsPage })));
+const DocumentsPage = lazy(() => import('./pages/DocumentsPage').then((module) => ({ default: module.DocumentsPage })));
+const SettingsPage = lazy(() => import('./pages/SettingsPage').then((module) => ({ default: module.SettingsPage })));
+import { ClinicSetupWizard } from './components/auth/ClinicSetupWizard';
+
+const AppContent: React.FC = () => {
+  useLayoutEffect(() => {
+    const applyTheme = () => {
+      const saved = localStorage.getItem('saadat_ui_theme');
+      const migratedTheme = saved === 'soft-slate' || saved === 'midnight-lavender' ? 'royal-navy' : saved;
+      const supportedThemes = ['royal-navy', 'graphite', 'dark', 'cream-silver', 'arctic-silver', 'sage', 'lavender', 'rose'];
+      if (saved === 'soft-slate') localStorage.setItem('saadat_ui_theme', 'midnight-lavender');
+      document.documentElement.dataset.theme = migratedTheme === 'light' ? 'cream-silver' : (supportedThemes.includes(migratedTheme || '') ? migratedTheme! : 'royal-navy');
+    };
+    applyTheme();
+    window.addEventListener('saadat-theme-change', applyTheme);
+    return () => window.removeEventListener('saadat-theme-change', applyTheme);
+  }, []);
+
+  const { currentUser, hasExistingUsers, authBootstrapStatus, activeModule, setActiveModule, setActivePatient, storageWarning, storageOperationError, dismissStorageWarning, isFeatureLocked, clinicIdentity } = useClinic();
+  const storageSectionLabels: Record<string, string> = {
+    users: 'حساب‌های کاربری',
+    identity: 'اطلاعات مطب',
+    patients: 'پرونده بیماران',
+    appointments: 'نوبت‌ها',
+    treatments: 'درمان‌ها',
+    payments: 'دریافت‌ها و پرداخت‌ها',
+    installment_plans: 'اقساط',
+    insurers: 'شرکت‌های بیمه',
+    tariffs: 'تعرفه‌ها',
+    claims: 'اسناد بیمه',
+    insurance_receipts: 'دریافت‌های بیمه',
+    expenses: 'هزینه‌ها',
+    staff: 'پرسنل',
+    shifts: 'شیفت‌ها',
+    inventory: 'انبار',
+    inventory_tx: 'گردش انبار',
+    audit: 'سوابق فعالیت',
+    workday: 'روز کاری',
+  };
+
+  // Keep the explicitly selected patient when opening Documents from an insurance referral.
+  // The patient context is still cleared on every other module transition.
+  useLayoutEffect(() => {
+    if (activeModule !== 'documents') setActivePatient(null);
+  }, [activeModule, setActivePatient]);
+  const [isWorkDayModalOpen, setIsWorkDayModalOpen] = useState(false);
+  const storageAlert = storageWarning ? (
+    <div role="alert" className="mx-5 mt-3 rounded-xl border border-[#EF5B6B]/60 bg-[#EF5B6B]/10 px-4 py-3 text-xs text-[#F4B3BA] flex items-center justify-between gap-3">
+      <span>هشدار ذخیره‌سازی: خواندن یا ذخیره اطلاعات «{storageWarning}» با خطا مواجه شد. ممکن است اطلاعات ناقص یا تغییرات ثبت‌نشده باشند؛ پیش از ادامه کار، وضعیت پشتیبان را بررسی کنید.</span>
+      <button onClick={dismissStorageWarning} className="shrink-0 rounded-lg px-3 py-1.5 bg-[#EF5B6B]/15 hover:bg-[#EF5B6B]/25 text-[#F4F3F8]">متوجه شدم</button>
+    </div>
+  ) : null;
+
+  // A rejected/temporary write must stop further edits until the renderer reloads
+  // from the last committed database snapshot, but it must not trigger backup recovery.
+  if (storageOperationError && !storageWarning) {
+    return (
+      <div className="app-shell w-screen h-screen flex flex-col bg-slate-100 text-slate-900 select-none overflow-hidden font-['Vazirmatn_Variable',system-ui,sans-serif]" dir="rtl">
+        <WindowFrame />
+        <div className="flex-1 overflow-auto flex items-center justify-center p-5 sm:p-8">
+          <section role="alert" aria-live="assertive" className="w-full max-w-3xl overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-xl">
+            <div className="border-b border-rose-100 bg-rose-50 px-6 py-5 sm:px-8">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex min-w-0 items-center gap-3">
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-rose-100 text-rose-700">
+                  <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                    <path d="M12 9v4m0 4h.01M10.3 3.9 2.7 17a2 2 0 0 0 1.7 3h15.2a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-rose-700">خطای ذخیره‌سازی</p>
+                  <h1 className="mt-1 text-xl font-black leading-8 text-slate-900">
+                    {storageOperationError.code === 'STORAGE_UNAVAILABLE' ? 'سرویس ذخیره‌سازی در دسترس نیست' : 'درخواست ذخیره اطلاعات رد شد'}
+                  </h1>
+                </div>
+                </div>
+                <button type="button" onClick={() => window.location.reload()} aria-label="بستن پیام خطا و ادامه کار" title="بستن پیام خطا و ادامه کار" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-rose-200 bg-white text-2xl font-bold leading-none text-rose-700 transition hover:bg-rose-100 focus:outline-none focus:ring-4 focus:ring-rose-200">×</button>
+              </div>
+            </div>
+
+            <div className="space-y-5 px-6 py-6 sm:px-8 sm:py-8">
+              <p className="text-base leading-8 text-slate-700">
+                تغییر اخیر در پایگاه داده ثبت نشده است. این پیام به‌تنهایی به معنی خراب شدن اطلاعات قبلی نیست. برای جلوگیری از ثبت ناقص اطلاعات، ادامهٔ کار موقتاً متوقف شده است.
+              </p>
+
+              <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:p-5">
+                <h2 className="text-sm font-extrabold text-slate-900">علت گزارش‌شده</h2>
+                <p dir="auto" className="mt-3 whitespace-pre-wrap break-words rounded-xl border border-rose-200 bg-white px-4 py-4 text-base font-semibold leading-8 text-slate-900 select-text">
+                  {storageOperationError.message || 'جزئیات خطا از سرویس ذخیره‌سازی دریافت نشد.'}
+                </p>
+                <div className="mt-4 flex flex-wrap items-center gap-2 text-sm">
+                  <span className="font-bold text-slate-700">بخش‌های درگیر:</span>
+                  <span className="rounded-lg bg-slate-200 px-3 py-1.5 font-semibold text-slate-800">
+                    {storageOperationError.keys.map((key) => storageSectionLabels[key] || key).join('، ') || 'ثبت اطلاعات'}
+                  </span>
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-4">
+                <p className="text-sm font-bold text-amber-950">چه کاری انجام بدهی؟</p>
+                <p className="mt-2 text-sm leading-7 text-amber-900">
+                  با دکمهٔ × یا دکمهٔ پایین، فقط صفحهٔ داخلی برنامه بازخوانی می‌شود و خود برنامه بسته نمی‌شود. اطلاعاتی که قبلاً با موفقیت ذخیره شده‌اند دوباره بارگذاری می‌شوند؛ تغییر ناموفق اخیر ثبت نشده است. فعلاً فایل پشتیبان را بازیابی نکن.
+                </p>
+              </div>
+
+              <button type="button" onClick={() => window.location.reload()} className="w-full rounded-xl bg-slate-900 px-5 py-4 text-base font-extrabold text-white shadow-sm transition hover:bg-slate-800 focus:outline-none focus:ring-4 focus:ring-slate-300">
+                بستن پیام و ادامه با آخرین اطلاعات ذخیره‌شده
+              </button>
+            </div>
+          </section>
+        </div>
+      </div>
+    );
+  }
+
+  // A storage integrity warning must block every authenticated workflow.
+  // Never allow financial or clinical edits while persisted data may be inconsistent.
+  if (storageWarning) {
+    return (
+      <div className="app-shell w-screen h-screen flex flex-col bg-[#171821] text-[#F4F3F8] select-none overflow-hidden font-['Vazirmatn_Variable',system-ui,sans-serif]" dir="rtl">
+        <WindowFrame />
+        <div className="flex-1 overflow-auto">
+          <StorageRecovery />
+        </div>
+      </div>
+    );
+  }
+
+  // Section 13.3: Every start begins with Login Screen!
+  if (!currentUser) {
+    return (
+      <div className="app-shell w-screen h-screen flex flex-col bg-[#171821] text-[#F4F3F8] select-none overflow-hidden font-['Vazirmatn_Variable',system-ui,sans-serif]" dir="rtl">
+        <WindowFrame />
+        {storageAlert}
+        <div className="flex-1 overflow-auto">
+          {authBootstrapStatus === 'checking'
+            ? <div role="status" aria-live="polite" className="min-h-full flex items-center justify-center p-6 text-sm text-[#B9B8C8]">در حال بررسی امن وضعیت اطلاعات مطب…</div>
+            : authBootstrapStatus === 'recovery'
+              ? <StorageRecovery />
+              : authBootstrapStatus === 'first-run' && !hasExistingUsers
+                ? <FirstRunSetup />
+                : <LoginScreen />}
+        </div>
+      </div>
+    );
+  }
+
+  if (currentUser.mustChangePassword) {
+    return (
+      <div className="app-shell w-screen h-screen flex flex-col bg-[#171821] text-[#F4F3F8] overflow-hidden font-['Vazirmatn_Variable',system-ui,sans-serif]" dir="rtl">
+        <WindowFrame />
+        {storageAlert}
+        <div className="flex-1 overflow-auto">
+          <PasswordChangeScreen />
+        </div>
+      </div>
+    );
+  }
+
+  if (currentUser.role === 'software_support') {
+    return (
+      <div className="app-shell w-screen h-screen flex flex-col bg-[#171821] text-[#F4F3F8] overflow-hidden font-['Vazirmatn_Variable',system-ui,sans-serif]" dir="rtl">
+        <WindowFrame />
+        <div className="flex-1 overflow-auto"><FirstRunSetup /></div>
+      </div>
+    );
+  }
+
+  // Fresh installations must finish clinic identity and staff setup before normal use.
+  // Existing installations without this explicit false marker are not interrupted.
+  if (currentUser.role === 'manager' && clinicIdentity.setupCompleted === false) {
+    return (
+      <div className="app-shell w-screen h-screen flex flex-col bg-[#171821] text-[#F4F3F8] overflow-hidden font-['Vazirmatn_Variable',system-ui,sans-serif]" dir="rtl">
+        <WindowFrame />
+        <div className="flex-1 overflow-auto"><ClinicSetupWizard /></div>
+      </div>
+    );
+  }
+
+  // Module entry is a dedicated page-level permission. Context and Electron IPC
+  // continue to enforce data visibility and each write operation independently.
+  const moduleFeatures: Record<string, string> = {
+    patients: 'module_patients',
+    appointments: 'module_appointments',
+    treatments: 'module_treatments',
+    payments: 'module_payments',
+    insurance: 'module_insurance',
+    accounting: 'module_accounting',
+    staff: 'module_staff',
+    inventory: 'module_inventory',
+    reports: 'module_reports',
+    documents: 'module_documents',
+  };
+  const hasModulePermission = canAccessClinicModule(currentUser, activeModule);
+  const lockedModule = Boolean(moduleFeatures[activeModule] && isFeatureLocked(moduleFeatures[activeModule]));
+
+  // Active module view routing
+  const renderModuleView = () => {
+    if (!hasModulePermission || lockedModule) {
+      return (
+        <div role="alert" className="rounded-2xl border border-[#EF5B6B]/40 bg-[#EF5B6B]/10 p-6 text-sm text-[#F4B3BA]">
+          دسترسی به این بخش برای حساب کاربری شما فعال نیست.
+        </div>
+      );
+    }
+    switch (activeModule) {
+      case 'change-password':
+        return <PasswordChangeScreen onCancel={() => setActiveModule('dashboard')} />;
+      case 'dashboard':
+        return <DashboardPage />;
+      case 'patients':
+        return <PatientsPage />;
+      case 'appointments':
+        return <AppointmentsPage />;
+      case 'treatments':
+        return <TreatmentsPage />;
+      case 'payments':
+        return <PaymentsPage />;
+      case 'insurance':
+        return <InsurancePage />;
+      case 'accounting':
+        return <AccountingPage />;
+      case 'staff':
+        return <StaffPage />;
+      case 'inventory':
+        return <InventoryPage />;
+      case 'reports':
+        return <ReportsPage />;
+      case 'documents':
+        return <DocumentsPage />;
+      case 'settings':
+        return <SettingsPage />;
+      default:
+        return <DashboardPage />;
+    }
+  };
+
+  return (
+    <div className="app-shell w-screen h-screen flex flex-col bg-[#171821] text-[#F4F3F8] select-none overflow-hidden font-['Vazirmatn_Variable',system-ui,sans-serif]" dir="rtl">
+      {/* Windows 11 Chrome Title Bar */}
+      <WindowFrame />
+
+      {/* 72px Clinic Header */}
+      <Header onOpenWorkDayModal={() => setIsWorkDayModalOpen(true)} />
+      {storageAlert}
+
+      {/* Main Workspace: Sidebar + Scrollable Viewport */}
+      <div className="flex-1 flex overflow-hidden">
+        {/* Right Sidebar 240px */}
+        <Sidebar />
+
+        {/* Content Viewport */}
+        <main className="app-content flex-1 overflow-y-auto p-5 bg-[#171821] text-[#F4F3F8]">
+          <div className="max-w-[1500px] mx-auto">
+            <Suspense fallback={<div className="rounded-2xl border border-white/10 bg-white/[0.03] p-6 text-sm text-white/60">در حال بارگذاری بخش...</div>}>
+              {renderModuleView()}
+            </Suspense>
+          </div>
+        </main>
+      </div>
+
+      {/* Bottom Status Bar */}
+      <BottomBar onOpenWorkDayModal={() => setIsWorkDayModalOpen(true)} />
+
+      {/* End of Day Modal */}
+      {isWorkDayModalOpen && (
+        <WorkDayModal onClose={() => setIsWorkDayModalOpen(false)} />
+      )}
+    </div>
+  );
+};
 
 export default function App() {
- const [user,setUser]=useState<AuthenticatedUser|null>(mockMode?demoUser:null);
- const [activeModule,setActiveModule]=useState<ModuleKey>(readModule());
- const [booting,setBooting]=useState(!mockMode);
- const [authError,setAuthError]=useState("");
- useEffect(()=>{
-  const savedTheme=window.localStorage.getItem("saadat_ui_theme");
-  const supportedThemes=["royal-navy","arctic-silver","dark"];
-  document.documentElement.dataset.theme=supportedThemes.includes(savedTheme??"")?savedTheme!:"royal-navy";
-  const onHashChange=()=>setActiveModule(readModule());
-  window.addEventListener("hashchange",onHashChange);
-  if(!mockMode)api.me().then(setUser).catch(()=>setUser(null)).finally(()=>setBooting(false));
-  return ()=>window.removeEventListener("hashchange",onHashChange);
- },[]);
- const navigate=(module:ModuleKey)=>{if(module===activeModule)return;window.location.hash=`/${module}`;setActiveModule(module);};
- const handleLogin=async(username:string,password:string)=>{
-  setAuthError("");
-  if(mockMode){setUser({...demoUser,username:username.trim()||demoUser.username});return;}
-  try{setUser((await api.login(username,password)).user);}
-  catch(error){setAuthError(error instanceof Error?error.message:"ورود انجام نشد.");}
- };
- const handleLogout=async()=>{if(!mockMode){try{await api.logout();}catch{/* session may already have expired */}}setUser(null);};
- if(booting)return <div className="boot-screen" role="status">در حال برقراری ارتباط امن با سامانه…</div>;
- if(!user)return <LoginPage onLogin={handleLogin} error={authError} mockMode={mockMode}/>;
- const has=(permission:string)=>user.is_superuser||user.permissions.includes(permission);
- let page:ReactNode;
- switch(activeModule){
-  case "dashboard":page=<DashboardPage onNavigate={navigate}/>;break;
-  case "patients":page=has("patients.read")?<PatientsPage canCreate={has("patients.create")}/>:<div className="panel module-content"><div className="empty-state">مجوز مشاهده پرونده بیماران برای حساب شما فعال نیست.</div></div>;break;
-  case "appointments":page=has("appointments.read")?<AppointmentsPage canCreate={has("appointments.create")&&has("patients.read")&&has("doctors.read")} canReadPatients={has("patients.read")} canReadDoctors={has("doctors.read")}/>:<div className="panel module-content"><div className="empty-state">مجوز مشاهده نوبت‌ها برای حساب شما فعال نیست.</div></div>;break;
-  case "settings":page=<ThemeSettingsPage/>;break;
-  default:page=<ModulePage module={activeModule}/>;
- }
- return <AppShell activeModule={activeModule} onNavigate={navigate} user={user} onLogout={handleLogout} mockMode={mockMode}>{page}</AppShell>;
+  return (
+    <LicenseActivation>
+      <ClinicProvider>
+        <AppContent />
+      </ClinicProvider>
+    </LicenseActivation>
+  );
 }

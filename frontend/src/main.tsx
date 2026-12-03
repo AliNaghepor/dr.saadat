@@ -1,13 +1,6 @@
-import React from "react";
-import ReactDOM from "react-dom/client";
-import "@fontsource-variable/vazirmatn";
-import App from "./App";
-import "./styles.css";
+import {createRoot} from 'react-dom/client';
+import App from './App.tsx';
+import './index.css';
+import '@fontsource-variable/vazirmatn';
 
-document.documentElement.dataset.theme = "royal-navy";
-
-ReactDOM.createRoot(document.getElementById("root")!).render(
-  <React.StrictMode>
-    <App />
-  </React.StrictMode>
-);
+createRoot(document.getElementById('root')!).render(<App />);
