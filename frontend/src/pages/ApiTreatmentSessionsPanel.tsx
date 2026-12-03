@@ -16,6 +16,7 @@ type Props = {
   canCreateItem: boolean;
   canUseTariffs: boolean;
   canUseReferrals: boolean;
+  canUseInsurerTariffItems: boolean;
 };
 
 const sessionStatusLabels: Record<ApiTreatmentSession['status'], string> = {
@@ -55,7 +56,7 @@ const todayIso = () => {
 };
 
 export const ApiTreatmentSessionsPanel: React.FC<Props> = ({
-  patientId, patientName, canRead, canCreate, canUpdate, canApprove, canReadHistory, canCreateItem, canUseTariffs, canUseReferrals,
+  patientId, patientName, canRead, canCreate, canUpdate, canApprove, canReadHistory, canCreateItem, canUseTariffs, canUseReferrals, canUseInsurerTariffItems,
 }) => {
   const [sessions, setSessions] = useState<ApiTreatmentSession[]>([]);
   const [count, setCount] = useState(0);
@@ -90,6 +91,11 @@ export const ApiTreatmentSessionsPanel: React.FC<Props> = ({
   const [selectedReferralId, setSelectedReferralId] = useState('');
   const [confirmReferralCapOverflow, setConfirmReferralCapOverflow] = useState(false);
   const [referralError, setReferralError] = useState('');
+  const [insurerTariffItems, setInsurerTariffItems] = useState<Array<{ id: string; code: string; description: string; price_rial: number }>>([]);
+  const [insurerTariffLoading, setInsurerTariffLoading] = useState(false);
+  const [selectedInsurerTariffItemId, setSelectedInsurerTariffItemId] = useState('');
+  const [insurerTariffError, setInsurerTariffError] = useState('');
+  const selectedReferral = referrals.find(referral => referral.id === selectedReferralId);
 
   const load = useCallback(async () => {
     if (!canRead) return;
@@ -131,6 +137,34 @@ export const ApiTreatmentSessionsPanel: React.FC<Props> = ({
       .finally(() => { if (active) setTariffVersionLoading(false); });
     return () => { active = false; };
   }, [itemCreateOpen, itemMode, selectedTariffId, selected?.session_date]);
+
+  useEffect(() => {
+    if (!itemCreateOpen || itemMode !== 'tariff' || !selectedReferralId || !canUseInsurerTariffItems || !selectedReferral) {
+      setInsurerTariffItems([]);
+      setSelectedInsurerTariffItemId('');
+      setInsurerTariffLoading(false);
+      return;
+    }
+    let active = true;
+    setInsurerTariffLoading(true);
+    setInsurerTariffError('');
+    insuranceApi.listInsurerTariffVersions(selectedReferral.insurer_id)
+      .then(result => {
+        if (active) {
+          const activeVersion = result.results.find(version => version.is_active);
+          setInsurerTariffItems(activeVersion?.items ?? []);
+          setSelectedInsurerTariffItemId('');
+        }
+      })
+      .catch(reason => {
+        if (active) {
+          setInsurerTariffItems([]);
+          setInsurerTariffError(reason instanceof Error ? reason.message : 'دریافت تعرفه جایگزین بیمه ناموفق بود.');
+        }
+      })
+      .finally(() => { if (active) setInsurerTariffLoading(false); });
+    return () => { active = false; };
+  }, [itemCreateOpen, itemMode, selectedReferralId, canUseInsurerTariffItems, selectedReferral?.insurer_id]);
 
   const create = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -196,6 +230,9 @@ export const ApiTreatmentSessionsPanel: React.FC<Props> = ({
     setSelectedReferralId('');
     setConfirmReferralCapOverflow(false);
     setReferralError('');
+    setInsurerTariffItems([]);
+    setSelectedInsurerTariffItemId('');
+    setInsurerTariffError('');
     setItemCreateOpen(true);
     setDoctorsLoading(true);
     setTariffsLoading(canUseTariffs);
@@ -262,6 +299,7 @@ export const ApiTreatmentSessionsPanel: React.FC<Props> = ({
         ...(selectedReferralId ? {
           insurance_referral_id: selectedReferralId,
           confirm_referral_cap_overflow: confirmReferralCapOverflow,
+          ...(itemMode === 'tariff' && selectedInsurerTariffItemId ? { insurance_alternative_tariff_item_id: selectedInsurerTariffItemId } : {}),
         } : {}),
       };
       const created = await treatmentsApi.createItem(selected.id, itemMode === 'tariff'
@@ -307,7 +345,6 @@ export const ApiTreatmentSessionsPanel: React.FC<Props> = ({
     }
   };
 
-  const selectedReferral = referrals.find(referral => referral.id === selectedReferralId);
   const sessionItemsClosed = selected?.items.every(item => ['completed', 'cancelled', 'stopped'].includes(item.status)) ?? false;
 
   const nextStatuses = selected?.status === 'open'
@@ -395,6 +432,7 @@ export const ApiTreatmentSessionsPanel: React.FC<Props> = ({
               </>}
               <label className="block text-xs text-[#B9B8C8]">پزشک مسئول *<select required value={itemDoctorId} onChange={event => setItemDoctorId(event.target.value)} disabled={doctorsLoading || doctors.length === 0} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#171821] px-3 text-sm text-white"><option value="">انتخاب پزشک</option>{doctors.map(doctor => <option key={doctor.id} value={doctor.id}>{doctor.first_name} {doctor.last_name}{doctor.specialty ? ' · ' + doctor.specialty : ''}</option>)}</select>{doctorsLoading && <span className="mt-1 block text-[10px]">در حال دریافت فهرست پزشکان...</span>}</label>
               {!doctorsLoading && doctors.length === 0 && <p role="alert" className="rounded-lg bg-rose-400/10 p-2 text-[11px] text-rose-200">فهرست پزشکان فعال دریافت نشد یا پزشک فعالی در دسترس نیست؛ ثبت خدمت ممکن نیست.</p>}
+              {canUseReferrals && selectedReferralId && itemMode === 'tariff' && canUseInsurerTariffItems && <label className="block rounded-lg border border-[#3D4050] bg-[#1D1F29] p-3 text-xs text-[#B9B8C8]">خدمت جایگزین از تعرفه بیمه (اختیاری)<select value={selectedInsurerTariffItemId} onChange={event => setSelectedInsurerTariffItemId(event.target.value)} disabled={insurerTariffLoading || insurerTariffItems.length === 0} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#171821] px-3 text-sm text-white"><option value="">استفاده از تعرفه کلینیک</option>{insurerTariffItems.map(item => <option key={item.id} value={item.id}>{item.code} · {item.description} · {money(String(item.price_rial))} ریال</option>)}</select>{insurerTariffLoading && <span className="mt-1 block text-[10px]">در حال دریافت تعرفه فعال بیمه...</span>}{insurerTariffError && <span role="alert" className="mt-1 block text-[10px] text-rose-200">{insurerTariffError}</span>}{!insurerTariffLoading && insurerTariffItems.length === 0 && !insurerTariffError && <span className="mt-1 block text-[10px] text-[#85869A]">نسخه فعال یا خدمت جایگزین بیمه‌ای موجود نیست؛ تعرفه کلینیک استفاده می‌شود.</span>}</label>}
               {canUseReferrals && <div className="space-y-2 rounded-lg border border-[#3D4050] bg-[#1D1F29] p-3">
                 <label className="block text-xs text-[#B9B8C8]">ارجاع بیمه (اختیاری)<select value={selectedReferralId} onChange={event => { setSelectedReferralId(event.target.value); setConfirmReferralCapOverflow(false); }} disabled={referralsLoading} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#171821] px-3 text-sm text-white"><option value="">بدون ارجاع بیمه</option>{referrals.map(referral => <option key={referral.id} value={referral.id}>{referral.insurer_name} · {referral.referral_number}{referral.policy_number ? ' · ' + referral.policy_number : ''}</option>)}</select>{referralsLoading && <span className="mt-1 block text-[10px]">در حال دریافت ارجاع‌های بیمار...</span>}</label>
                 {!referralsLoading && referrals.length === 0 && <p className="text-[10px] text-[#85869A]">ارجاع بیمه قابل استفاده‌ای برای این بیمار و تاریخ جلسه پیدا نشد.</p>}
@@ -402,7 +440,7 @@ export const ApiTreatmentSessionsPanel: React.FC<Props> = ({
                 {selectedReferral && <div className="space-y-1 text-[10px] text-[#B9B8C8]"><p>سقف اولیه: {money(String(selectedReferral.cap_amount_rial))} ریال · مانده اعلام‌شده سرور: {money(String(selectedReferral.remaining_cap_rial))} ریال</p><p>فرانشیز: {toPersianDigits(selectedReferral.franchise_percent)}٪ · انقضا: {selectedReferral.expires_at ? toPersianDigits(selectedReferral.expires_at) : 'طبق قرارداد'}</p><label className="flex items-start gap-2 pt-1"><input type="checkbox" checked={confirmReferralCapOverflow} onChange={event => setConfirmReferralCapOverflow(event.target.checked)} className="mt-0.5"/><span>در صورت کافی نبودن سقف ارجاع، ثبت خدمت با انتقال مازاد به سهم بیمار را تأیید می‌کنم.</span></label></div>}
               </div>}
               <label className="block text-xs text-[#B9B8C8]">یادداشت<textarea value={itemNote} onChange={event => setItemNote(event.target.value)} rows={2} maxLength={4000} className="mt-1 w-full rounded-lg border border-[#3D4050] bg-[#171821] p-2 text-sm text-white"/></label>
-              <div className="flex justify-end gap-2"><button type="button" onClick={() => setItemCreateOpen(false)} className="rounded-lg border border-[#3D4050] px-3 py-2 text-xs text-[#B9B8C8]">انصراف</button><button disabled={saving || doctorsLoading || !itemDoctorId || referralsLoading || (itemMode === 'tariff' && (tariffsLoading || tariffVersionLoading || !resolvedTariff || !selectedTariffId))} className="rounded-lg bg-[#59A7F5] px-4 py-2 text-xs font-bold text-white disabled:opacity-40">{saving ? 'در حال ثبت...' : 'ثبت خدمت در سرور'}</button></div>
+              <div className="flex justify-end gap-2"><button type="button" onClick={() => setItemCreateOpen(false)} className="rounded-lg border border-[#3D4050] px-3 py-2 text-xs text-[#B9B8C8]">انصراف</button><button disabled={saving || doctorsLoading || !itemDoctorId || referralsLoading || insurerTariffLoading || (itemMode === 'tariff' && (tariffsLoading || tariffVersionLoading || !resolvedTariff || !selectedTariffId))} className="rounded-lg bg-[#59A7F5] px-4 py-2 text-xs font-bold text-white disabled:opacity-40">{saving ? 'در حال ثبت...' : 'ثبت خدمت در سرور'}</button></div>
             </form>
           </div>}
           {canReadHistory && <div className="border-t border-[#3D4050] pt-3"><button type="button" onClick={() => void loadHistory()} className="text-xs text-[#59A7F5]">دریافت تاریخچه تغییرات جلسه</button>
