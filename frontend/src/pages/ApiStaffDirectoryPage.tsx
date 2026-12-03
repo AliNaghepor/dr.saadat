@@ -204,6 +204,7 @@ export const ApiStaffDirectoryPage: React.FC = () => {
             q: search.trim() || undefined,
             page,
             page_size: PAGE_SIZE,
+            include_inactive: canManageDoctors,
           }).then((data) => ({ data, error: '' })).catch((cause: unknown) => ({
             data: null,
             error: cause instanceof Error ? cause.message : 'دریافت فهرست پزشکان ناموفق بود.',
