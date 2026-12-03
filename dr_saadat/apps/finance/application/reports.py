@@ -53,11 +53,6 @@ def _integer_sum(queryset: QuerySet[Any], field_name: str) -> int:
     return int(value or 0)
 
 
-def _decimal_sum(queryset: QuerySet[Any], field_name: str) -> Decimal:
-    value = queryset.aggregate(total=Sum(field_name))["total"]
-    return Decimal(value) if value is not None else Decimal("0.00")
-
-
 def get_finance_report_summary(
     *,
     actor: Any,
