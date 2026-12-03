@@ -144,7 +144,7 @@ export const ApiInsuranceClaimsPage: React.FC = () => {
   }, [section, loadBatches, loadReceipts]);
 
   const selectedReferrals = referrals.filter(item => item.is_sent && item.insurer_id === selectedInsurerId);
-  const canCreateClaimNow = claimsCreate && Boolean(selectedInsurerId) && Boolean(selectedPatient) && selectedReferralIds.length > 0;
+  const canCreateClaimNow = claimsCreate && Boolean(selectedInsurerId) && Boolean(selectedPatient) && selectedReferralIds.length > 0 && selectedReferralIds.length <= 100;
   const pageCount = Math.max(1, Math.ceil(count / 20));
 
   const searchPatients = async () => {
@@ -179,7 +179,11 @@ export const ApiInsuranceClaimsPage: React.FC = () => {
   };
 
   const toggleReferral = (referralId: string, checked: boolean) => {
-    setSelectedReferralIds(previous => checked ? [...previous, referralId] : previous.filter(id => id !== referralId));
+    setSelectedReferralIds(previous => {
+      if (!checked) return previous.filter(id => id !== referralId);
+      if (previous.length >= 100) { setFormError('در هر صورت‌حساب حداکثر ۱۰۰ ارجاع قابل انتخاب است.'); return previous; }
+      return previous.includes(referralId) ? previous : [...previous, referralId];
+    });
   };
 
   const createClaimBatch = async (event: React.FormEvent) => {
@@ -274,9 +278,8 @@ export const ApiInsuranceClaimsPage: React.FC = () => {
     event.preventDefault();
     setFormError('');
     const amount = Number(receiptAmount);
-    const allocations = Object.entries(allocationValues)
-      .map(([claim_line_id, raw]) => ({ claim_line_id, amount_rial: Number(raw) }))
-      .filter(item => item.amount_rial > 0);
+    const enteredAllocations = Object.entries(allocationValues).filter(([, raw]) => raw.trim() !== '');
+    const allocations = enteredAllocations.map(([claim_line_id, raw]) => ({ claim_line_id, amount_rial: Number(raw) }));
     const allocationTotal = allocations.reduce((sum, item) => sum + item.amount_rial, 0);
     if (!selectedInsurerId || !receiptNumber.trim() || !receiptDate || !Number.isSafeInteger(amount) || amount <= 0) {
       setFormError('بیمه‌گر، شماره رسید، تاریخ و مبلغ صحیح و مثبت الزامی است.');
