@@ -161,7 +161,7 @@ export const ApiTreatmentSessionsPanel: React.FC<Props> = ({
     event.preventDefault();
     if (!selected || !canCreateItem || !itemName.trim() || !itemDoctorId) return;
     const normalizedPrice = itemPrice.trim();
-    if (!normalizedPrice || !Number.isFinite(Number(normalizedPrice)) || Number(normalizedPrice) < 0) {
+    if (!/^\\d{1,12}(\\.\\d{1,2})?$/.test(normalizedPrice) || !Number.isFinite(Number(normalizedPrice)) || Number(normalizedPrice) < 0) {
       setError('مبلغ خدمت باید یک عدد معتبر و غیرمنفی بر حسب ریال باشد.');
       return;
     }
