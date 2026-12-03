@@ -174,10 +174,7 @@ def create_payment_channel(
         object_id=str(channel.pk),
         request=request,
         after_data={
-            "name": channel.name,
             "channel_type": channel.channel_type,
-            "terminal_identifier": channel.terminal_identifier,
-            "bank_name": channel.bank_name,
             "is_active": channel.is_active,
         },
     )
@@ -620,7 +617,6 @@ def reverse_clinic_expense(
             "expense_id": str(expense.pk),
             "reversal_date": normalized_date.isoformat(),
             "amount_rial": amount,
-            "reason": normalized_reason,
         },
     )
     return reversal, movement
@@ -682,7 +678,6 @@ def record_cashbox_adjustment(
             "direction": normalized_direction,
             "movement_type": movement_type,
             "amount_rial": amount,
-            "reason": normalized_reason,
         },
     )
     return movement
