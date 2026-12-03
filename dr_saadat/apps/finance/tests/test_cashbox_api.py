@@ -92,7 +92,7 @@ def test_payment_channel_api_is_permissioned_audited_and_deactivation_is_non_des
             "terminal_identifier": "POS-API-001",
         },
         format="json",
-        HTTP_X_REQUEST_ID="fin15-channel-create-req",
+        HTTP_X_REQUEST_ID="550e8400-e29b-41d4-a716-446655440000",
     )
     assert created.status_code == 201, created.data
     channel_id = created.data["id"]
@@ -124,7 +124,7 @@ def test_payment_channel_api_is_permissioned_audited_and_deactivation_is_non_des
         action="payment_channel.created",
         object_id=channel_id,
     )
-    assert created_event.request_id == "fin15-channel-create-req"
+    assert created_event.request_id == "550e8400-e29b-41d4-a716-446655440000"
     assert AuditEvent.objects.filter(
         module="finance",
         action="payment_channel.deactivated",
