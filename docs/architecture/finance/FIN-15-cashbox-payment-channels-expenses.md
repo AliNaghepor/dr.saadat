@@ -54,4 +54,4 @@ Every endpoint uses explicit finance permission codes and strict serializers. AP
 
 ## Audit and privacy
 
-Successful channel, payment, expense, reversal and cashbox-adjustment commands write structured audit events in the same database transaction. Audit snapshots contain amounts, record IDs and operational classifications only. The schema has no dedicated fields for card PAN, PIN, CVV, merchant passwords or bank credentials. These secrets must never be entered into free-text notes, descriptions or references.
+Successful channel, payment, expense, reversal and cashbox-adjustment commands write structured audit events in the same database transaction. Audit snapshots contain amounts, record IDs and operational classifications only; free-text descriptions, reasons, notes and payment references remain on their source records and are not copied into audit metadata. The schema has no dedicated fields for card PAN, PIN, CVV, merchant passwords or bank credentials. These secrets must never be entered into free-text notes, descriptions or references.
