@@ -9,6 +9,7 @@ from django.core.exceptions import PermissionDenied
 from django.db import DatabaseError, transaction
 
 from dr_saadat.apps.finance.application.cashbox import (
+    CashboxDuplicateSource,
     CashboxInputInvalid,
     CashboxReferenceUnavailable,
     create_payment_channel,
@@ -648,6 +649,18 @@ def test_expense_reversal_requires_manager_role_even_if_permission_is_granted() 
         )
     assert ClinicExpenseReversal.objects.filter(expense=expense).count() == 0
 
+    with pytest.raises(DatabaseError):
+        with transaction.atomic():
+            ClinicExpenseReversal.objects.create(
+                expense=expense,
+                reversal_date=date(2026, 12, 2),
+                amount_rial=1_000,
+                reason="Direct SQL-style unauthorized reversal",
+                source_key="fin15:expense:manager-only:direct-db",
+                created_by=ordinary_actor,
+            )
+    assert ClinicExpenseReversal.objects.filter(expense=expense).count() == 0
+
 
 @pytest.mark.django_db
 def test_bank_transfer_patient_payment_targets_bank_account_without_cash_inflow() -> None:
@@ -693,6 +706,45 @@ def test_bank_transfer_patient_payment_targets_bank_account_without_cash_inflow(
             bank_account_channel_id=bank.pk,
             payment_reference="INACTIVE-BANK-REF",
         )
+
+
+@pytest.mark.django_db
+def test_bank_transfer_reference_is_unique_per_destination_account() -> None:
+    actor = _actor()
+    first_patient = _patient(actor)
+    second_patient = _patient(actor)
+    bank = create_payment_channel(
+        name="Unique transfer reference bank",
+        channel_type=PaymentChannel.ChannelType.BANK_ACCOUNT,
+        bank_name="Example Bank",
+        actor=actor,
+    )
+
+    record_patient_payment(
+        patient_id=first_patient.pk,
+        cash_amount_rial=0,
+        card_amount_rial=0,
+        transfer_amount_rial=5_000,
+        actor=actor,
+        source_key="fin15:patient-transfer:unique-reference:first",
+        bank_account_channel_id=bank.pk,
+        payment_reference="BANK-UNIQUE-REF-001",
+    )
+
+    with pytest.raises(CashboxDuplicateSource, match="reference"):
+        record_patient_payment(
+            patient_id=second_patient.pk,
+            cash_amount_rial=0,
+            card_amount_rial=0,
+            transfer_amount_rial=7_000,
+            actor=actor,
+            source_key="fin15:patient-transfer:unique-reference:second",
+            bank_account_channel_id=bank.pk,
+            payment_reference="BANK-UNIQUE-REF-001",
+        )
+
+    assert PatientLedgerEntry.objects.count() == 1
+    assert PatientPaymentTender.objects.count() == 1
 
 
 @pytest.mark.django_db
