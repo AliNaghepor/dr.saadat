@@ -175,6 +175,13 @@ class Migration(migrations.Migration):
                 name="workforce_comp_model_valid",
             ),
         ),
+        migrations.AddConstraint(
+            model_name="staffcompensationterm",
+            constraint=models.UniqueConstraint(
+                fields=("staff", "effective_from"),
+                name="workforce_comp_staff_eff_from_uniq",
+            ),
+        ),
         migrations.RunPython(add_permissions, remove_permissions),
         migrations.RunSQL(GUARD_SQL, REVERSE_GUARD_SQL),
     ]
