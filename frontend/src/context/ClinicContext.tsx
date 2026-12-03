@@ -5,6 +5,8 @@
 
 import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
 import permissionRegistry from '../../shared/permission-registry.json';
+import { bootstrapSession, loginWithPassword, logoutFromServer, toClinicUser } from '../api/auth';
+import { isApiMode } from '../api/config';
 import permissionPolicy from '../../shared/permission-policy.json';
 import {
   ClinicIdentity,
@@ -358,6 +360,8 @@ function isPackagedDesktopRuntime(): boolean {
 }
 
 function loadFromStorage<T>(key: string, fallback: T): T {
+  // API mode is server-backed: never inspect legacy browser storage or desktop IPC.
+  if (isApiMode) return fallback;
   if (isPackagedDesktopRuntime() && !window.clinicStorage) {
     hasStorageReadFailure = true;
     initialStorageReadError = initialStorageReadError || key;
@@ -399,6 +403,8 @@ function loadFromStorage<T>(key: string, fallback: T): T {
 }
 
 function saveManyToStorage(data: Record<string, unknown>): void {
+  // API mode must never persist clinic records to localStorage or Electron storage.
+  if (isApiMode) return;
   if (hasStorageReadFailure || hasStorageWriteFailure) return;
   const reportFailure = (error: unknown) => {
     console.error('Atomic clinic data save failed:', error);
@@ -454,7 +460,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     try { return isPackagedDesktopRuntime() ? (window.clinicAuth?.securityStatus?.() || null) : null; } catch { return null; }
   });
   const [authBootstrapStatus, setAuthBootstrapStatus] = useState<AuthBootstrapStatus>(
-    () => isPackagedDesktopRuntime() ? 'checking' : 'first-run'
+    () => isApiMode || isPackagedDesktopRuntime() ? 'checking' : 'first-run'
   );
   const [authBootstrapMessage, setAuthBootstrapMessage] = useState<string | null>(null);
   const [storageWarning, setStorageWarning] = useState<string | null>(null);
@@ -503,6 +509,22 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   // main process for a non-sensitive bootstrap status instead of interpreting null
   // as proof that this is a brand-new clinic database.
   useEffect(() => {
+    if (isApiMode) {
+      let active = true;
+      bootstrapSession().then((authenticatedUser) => {
+        if (!active) return;
+        setCurrentUser(authenticatedUser ? toClinicUser(authenticatedUser) : null);
+        setAuthBootstrapMessage(null);
+        setAuthBootstrapStatus('login');
+      }).catch((error) => {
+        if (!active) return;
+        console.error('Could not verify the Django session:', error);
+        const reason = error instanceof Error ? error.message : String(error || 'خطای نامشخص');
+        setAuthBootstrapMessage('ارتباط با سرویس احراز هویت برقرار نشد. جزئیات خطا: ' + reason);
+        setAuthBootstrapStatus('recovery');
+      });
+      return () => { active = false; };
+    }
     if (!isPackagedDesktopRuntime()) return;
     let active = true;
     const auth = window.clinicAuth;
@@ -624,6 +646,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Insurance & Tariffs
   const [insurers, setInsurers] = useState<InsuranceCompany[]>(() => {
+    if (isApiMode) return [];
     const stored = loadFromStorage<InsuranceCompany[]>('insurers', INITIAL_INSURERS);
     // Migrate older fresh installs that persisted an empty insurer list before defaults were seeded.
     return stored.length > 0 ? stored : INITIAL_INSURERS;
@@ -648,10 +671,10 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [inventoryTransactions, setInventoryTransactions] = useState<InventoryTransaction[]>(() => loadFromStorage<InventoryTransaction[]>('inventory_tx', []));
 
   // Configurable Dropdowns
-  const [configurableOptions, setConfigurableOptions] = useState<ConfigurableOption[]>(() => loadFromStorage('options', INITIAL_CONFIGURABLE_OPTIONS));
+  const [configurableOptions, setConfigurableOptions] = useState<ConfigurableOption[]>(() => isApiMode ? [] : loadFromStorage('options', INITIAL_CONFIGURABLE_OPTIONS));
 
   // Feature Flags (Section 13.4)
-  const [featureFlags, setFeatureFlags] = useState<FeatureFlag[]>(() => loadFromStorage('features', INITIAL_FEATURE_FLAGS));
+  const [featureFlags, setFeatureFlags] = useState<FeatureFlag[]>(() => isApiMode ? [] : loadFromStorage('features', INITIAL_FEATURE_FLAGS));
 
   // Audit Logs (Section 4.15)
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>(() => loadFromStorage<AuditLog[]>('audit', []));
@@ -869,6 +892,19 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   // Login handler
   const login = async (username: string, password: string): Promise<boolean> => {
     if (typeof username !== 'string' || !username.trim() || typeof password !== 'string' || password.length > 128) return false;
+    if (isApiMode) {
+      try {
+        const authenticatedUser = await loginWithPassword(username.trim(), password);
+        if (authenticatedUser.account_status !== 'active') return false;
+        setCurrentUser(toClinicUser(authenticatedUser));
+        setAuthBootstrapMessage(null);
+        setAuthBootstrapStatus('login');
+        return true;
+      } catch (error) {
+        console.error('Django sign-in failed:', error);
+        return false;
+      }
+    }
     if (isPackagedDesktopRuntime()) {
       try {
         const authenticatedUser = await (window as any).clinicAuth.login({ username, password });
@@ -907,6 +943,15 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Logout handler (Clears session & patient context - Section 13.3)
   const logout = () => {
+    if (isApiMode) {
+      void logoutFromServer().catch((error) => console.error('Django sign-out failed:', error));
+      setCurrentUser(null);
+      setActivePatient(null);
+      setActiveReferralLetterId(null);
+      setActiveModule('dashboard');
+      setAuthBootstrapStatus('login');
+      return;
+    }
     if (isPackagedDesktopRuntime()) {
       (window as any).clinicAuth?.logout?.();
       window.location.reload();
