@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { canAccessPatientRecords, canViewInsuranceWorklist, canViewInsuranceReferralPatients, canViewInsuranceReceipts, canAccessClinicModule, hasPermission, isKnownPermission, canAssignPermission, getPermissionAssignmentRestriction, normalizePermissionTreeSelection, togglePermissionTreeSelection, hasCompletePermissionTreeSelection, ACTIVE_PERMISSION_ORDER, canViewHiddenTreatments, canManageHiddenTreatments, canManageInstallments, canViewAllInstallments, canRecordInstallmentPayment, redactInstallmentPlanForRestrictedPayment, canAccessDocumentsModule, canPrintDocumentTemplate, canViewDocumentTemplate, filterClinicActivityForUser, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, sanitizeUserForClient, redactPatientForPermission, exposeRecordsToClient, redactTreatmentForPermission, redactStaffForPermission, canReadStaffCollection, filterStaffListForPermission, canReadPayrollShiftData, redactShiftForPayroll, filterPayrollDiscountPayments, projectPaymentRecordsForPermission, canViewPatientAccountBalances, filterTreatmentsForUser } from './authorization';
 import type { InstallmentPlan, Permission, Patient, User } from '../types';
+import { toClinicUser } from '../api/auth';
 type TestPermissionSubject = { role: User['role']; permissions: Permission[] };
 
 test('Django-backed users receive only explicitly mapped UI permissions', () => {
@@ -15,6 +16,27 @@ test('Django-backed users receive only explicitly mapped UI permissions', () => 
   const explicitlyGranted: User = { ...apiUser, permissions: ['view_patients', 'access_patients_page', 'view_patient_list'] };
   assert.equal(hasPermission(explicitlyGranted, 'view_patients'), true);
   assert.equal(canAccessClinicModule(explicitlyGranted, 'patients'), true);
+});
+
+test('Django finance capabilities open only their corresponding module entries', () => {
+  const user = toClinicUser({
+    username: 'finance-user',
+    is_superuser: false,
+    account_status: 'active',
+    roles: ['accountant'],
+    permissions: [
+      'finance.patient_payment.view',
+      'finance.patient_payment.record',
+      'finance.cashbox.view',
+      'finance.expense.create',
+    ],
+  });
+  assert.equal(canAccessClinicModule(user, 'payments'), true);
+  assert.equal(canAccessClinicModule(user, 'accounting'), true);
+  assert.equal(user.permissions.includes('access_payments_page'), true);
+  assert.equal(user.permissions.includes('access_accounting_page'), true);
+  assert.equal(user.permissions.includes('view_payments'), false);
+  assert.equal(user.permissions.includes('view_accounting'), false);
 });
 
 test('installment payments and plan downpayments do not require ordinary payment creation', () => {
