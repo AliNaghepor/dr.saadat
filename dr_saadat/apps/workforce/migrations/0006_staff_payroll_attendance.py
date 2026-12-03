@@ -99,6 +99,45 @@ BEFORE INSERT ON workforce_staffshift
 FOR EACH ROW EXECUTE FUNCTION workforce_staff_shift_insert_guard();
 """
 
+SHIFT_DOCTOR_ASSIGNMENT_GUARD_SQL = """
+CREATE FUNCTION workforce_shift_doctor_assignment_guard() RETURNS trigger
+LANGUAGE plpgsql AS $
+DECLARE
+    shift_state TEXT;
+    assignment_count INTEGER;
+BEGIN
+    SELECT attendance_state INTO shift_state
+      FROM workforce_staffshift
+     WHERE id = NEW.shift_id
+     FOR UPDATE;
+    IF shift_state NOT IN ('present', 'late') THEN
+        RAISE EXCEPTION 'SHIFT_DOCTOR_ASSIGNMENT_REQUIRES_ATTENDANCE' USING ERRCODE = '23514';
+    END IF;
+    SELECT count(*) INTO assignment_count
+      FROM workforce_shiftdoctorassignment
+     WHERE shift_id = NEW.shift_id;
+    IF assignment_count >= 2 THEN
+        RAISE EXCEPTION 'SHIFT_DOCTOR_ASSIGNMENT_LIMIT_EXCEEDED' USING ERRCODE = '23514';
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM workforce_doctor
+         WHERE id = NEW.doctor_id AND is_active = TRUE
+    ) THEN
+        RAISE EXCEPTION 'SHIFT_DOCTOR_MUST_BE_ACTIVE' USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END;
+$;
+CREATE TRIGGER workforce_shift_doctor_assignment_guard
+BEFORE INSERT ON workforce_shiftdoctorassignment
+FOR EACH ROW EXECUTE FUNCTION workforce_shift_doctor_assignment_guard();
+"""
+
+REVERSE_SHIFT_DOCTOR_ASSIGNMENT_GUARD_SQL = """
+DROP TRIGGER IF EXISTS workforce_shift_doctor_assignment_guard ON workforce_shiftdoctorassignment;
+DROP FUNCTION IF EXISTS workforce_shift_doctor_assignment_guard();
+"""
+
 PAYROLL_PERIOD_GUARD_SQL = """
 CREATE FUNCTION workforce_payroll_period_guard() RETURNS trigger
 LANGUAGE plpgsql AS $$
@@ -312,5 +351,6 @@ class Migration(migrations.Migration):
         migrations.RunPython(add_permissions, remove_permissions),
         migrations.RunSQL(APPEND_ONLY_SQL, REVERSE_APPEND_ONLY_SQL),
         migrations.RunSQL(SHIFT_GUARD_SQL, REVERSE_SHIFT_GUARD_SQL),
+        migrations.RunSQL(SHIFT_DOCTOR_ASSIGNMENT_GUARD_SQL, REVERSE_SHIFT_DOCTOR_ASSIGNMENT_GUARD_SQL),
         migrations.RunSQL(PAYROLL_PERIOD_GUARD_SQL, REVERSE_PAYROLL_PERIOD_GUARD_SQL),
     ]
