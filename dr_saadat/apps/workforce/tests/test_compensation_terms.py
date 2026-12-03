@@ -1,6 +1,7 @@
 """Effective-dated staff compensation agreement constraints."""
 
 from datetime import date
+from typing import Any
 
 import pytest
 from django.contrib.auth import get_user_model
@@ -12,7 +13,7 @@ User = get_user_model()
 
 
 @pytest.fixture
-def staff_compensation_context():
+def staff_compensation_context() -> tuple[Any, StaffMember]:
     user = User.objects.create_user(
         username="compensation-term-owner",
         password="Strong-test-password-123",
@@ -28,8 +29,8 @@ def staff_compensation_context():
 
 @pytest.mark.django_db
 def test_staff_compensation_term_records_effective_dated_fixed_terms(
-    staff_compensation_context,
-):
+    staff_compensation_context: tuple[Any, StaffMember],
+) -> None:
     user, staff = staff_compensation_context
 
     term = StaffCompensationTerm.objects.create(
@@ -192,7 +193,9 @@ def test_fixed_overtime_term_records_an_independent_overtime_rate(
 
 
 @pytest.mark.django_db
-def test_staff_compensation_terms_are_append_only(staff_compensation_context):
+def test_staff_compensation_terms_are_append_only(
+    staff_compensation_context: tuple[Any, StaffMember],
+) -> None:
     user, staff = staff_compensation_context
     term = StaffCompensationTerm.objects.create(
         staff=staff,
