@@ -227,6 +227,7 @@ def test_expense_api_lists_filters_and_tracks_cashbox_balance() -> None:
         "finance.expense.create",
         "finance.expense.view",
         "finance.cashbox.view",
+        "finance.expense.reverse",
     )
     created = client.post(
         "/api/v1/finance/expenses/",
@@ -243,6 +244,18 @@ def test_expense_api_lists_filters_and_tracks_cashbox_balance() -> None:
     assert created.status_code == 201, created.data
     assert created.data["cashbox_movement_id"] is not None
 
+    reversal = client.post(
+        f"/api/v1/finance/expenses/{created.data['id']}/reversals/",
+        {
+            "reversal_date": "2026-12-03",
+            "amount_rial": 2_000,
+            "reason": "Supplier returned part of the payment",
+            "source_key": "fin15:api:expense:utilities:reversal",
+        },
+        format="json",
+    )
+    assert reversal.status_code == 201, reversal.data
+
     listed = client.get(
         "/api/v1/finance/expenses/",
         {
@@ -254,14 +267,19 @@ def test_expense_api_lists_filters_and_tracks_cashbox_balance() -> None:
     )
     assert listed.status_code == 200, listed.data
     assert listed.data["count"] == 1
-    assert listed.data["results"][0]["net_amount_rial"] == 30_000
+    expense_row = listed.data["results"][0]
+    assert expense_row["reversed_amount_rial"] == 2_000
+    assert expense_row["net_amount_rial"] == 28_000
+    assert len(expense_row["reversals"]) == 1
+    assert expense_row["reversals"][0]["reason"] == "Supplier returned part of the payment"
+    assert expense_row["reversals"][0]["created_by"]
 
     summary = client.get("/api/v1/finance/cashbox/")
     assert summary.status_code == 200
     assert summary.data == {
-        "cash_in_rial": 0,
+        "cash_in_rial": 2_000,
         "cash_out_rial": 30_000,
-        "balance_rial": -30_000,
+        "balance_rial": -28_000,
     }
 
     movements = client.get(
@@ -439,6 +457,56 @@ def test_patient_transfer_api_records_bank_account_destination_without_cashbox_i
     assert register.status_code == 200, register.data
     assert register.data["count"] == 1
     assert register.data["results"][0]["payment_reference"] == "BANK-API-85000"
+
+
+@pytest.mark.django_db
+def test_patient_bank_transfer_api_rejects_duplicate_destination_reference() -> None:
+    client, actor = _client_with_permissions(
+        "finance.payment_channel.manage",
+        "finance.patient_payment.record",
+    )
+    first_patient = _patient(actor)
+    second_patient = _patient(actor)
+    bank = client.post(
+        "/api/v1/finance/payment-channels/",
+        {
+            "name": "Duplicate reference bank",
+            "channel_type": "bank_account",
+            "bank_name": "Example Bank",
+        },
+        format="json",
+    )
+    assert bank.status_code == 201, bank.data
+
+    payload = {
+        "cash_amount_rial": 0,
+        "card_amount_rial": 0,
+        "transfer_amount_rial": 8_500,
+        "bank_account_channel_id": bank.data["id"],
+        "payment_reference": "BANK-API-DUPLICATE-001",
+    }
+    first = client.post(
+        "/api/v1/finance/patient-payments/",
+        {
+            **payload,
+            "patient_id": str(first_patient.pk),
+            "source_key": "fin15:api:patient-transfer:duplicate:first",
+        },
+        format="json",
+    )
+    assert first.status_code == 201, first.data
+
+    duplicate = client.post(
+        "/api/v1/finance/patient-payments/",
+        {
+            **payload,
+            "patient_id": str(second_patient.pk),
+            "source_key": "fin15:api:patient-transfer:duplicate:second",
+        },
+        format="json",
+    )
+    assert duplicate.status_code == 409
+    assert PatientLedgerEntry.objects.count() == 1
 
 
 @pytest.mark.django_db
