@@ -21,6 +21,7 @@ from dr_saadat.apps.finance.application.cashbox import (
     record_patient_payment,
     reverse_clinic_expense,
 )
+from dr_saadat.apps.finance.application.ledger import post_patient_entry
 from dr_saadat.apps.finance.models import (
     CashboxMovement,
     ClinicExpense,
@@ -744,6 +745,26 @@ def test_bank_transfer_reference_is_unique_per_destination_account() -> None:
         )
 
     assert PatientLedgerEntry.objects.count() == 1
+    assert PatientPaymentTender.objects.count() == 1
+
+    second_receipt = post_patient_entry(
+        patient_id=second_patient.pk,
+        entry_type=PatientLedgerEntry.EntryType.RECEIPT,
+        amount_rial=7_000,
+        actor=actor,
+        source_key="fin15:patient-transfer:unique-reference:direct-ledger",
+    )
+    with pytest.raises(DatabaseError):
+        with transaction.atomic():
+            PatientPaymentTender.objects.create(
+                ledger_entry=second_receipt,
+                cash_amount_rial=0,
+                card_amount_rial=0,
+                transfer_amount_rial=7_000,
+                bank_account=bank,
+                payment_reference="BANK-UNIQUE-REF-001",
+                created_by=actor,
+            )
     assert PatientPaymentTender.objects.count() == 1
 
 
