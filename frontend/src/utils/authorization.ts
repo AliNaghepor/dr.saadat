@@ -86,6 +86,10 @@ export function getPermissionAssignmentRestriction(permission: string, targetRol
 
 export function hasPermission(user: PermissionSubject, permission: Permission): boolean {
   if (!isKnownPermission(permission)) return false;
+  // API identities receive only explicit UI capabilities mapped from Django's
+  // server-side permission catalog. In particular, the legacy manager shortcut
+  // must never grant client capabilities that the API did not return.
+  if (user?.authorizationSource === 'api') return Boolean(user.permissions?.includes(permission));
   if (user?.role === 'manager') return true;
   // Receptionist accounts must never open the dashboard, including when an
   // older stored account still carries the deprecated role-template grant.
