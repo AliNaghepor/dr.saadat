@@ -27,6 +27,7 @@ const TreatmentsPage = lazy(() => import('./pages/TreatmentsPage').then((module)
 const PaymentsPage = lazy(() => import('./pages/PaymentsPage').then((module) => ({ default: module.PaymentsPage })));
 const ApiFinanceOperationsPage = lazy(() => import('./pages/ApiFinanceOperationsPage').then((module) => ({ default: module.ApiFinanceOperationsPage })));
 const InsurancePage = lazy(() => import('./pages/InsurancePage').then((module) => ({ default: module.InsurancePage })));
+const ApiInsuranceClaimsPage = lazy(() => import('./pages/ApiInsuranceClaimsPage').then((module) => ({ default: module.ApiInsuranceClaimsPage })));
 const AccountingPage = lazy(() => import('./pages/AccountingPage').then((module) => ({ default: module.AccountingPage })));
 const StaffPage = lazy(() => import('./pages/StaffPage').then((module) => ({ default: module.StaffPage })));
 const InventoryPage = lazy(() => import('./pages/InventoryPage').then((module) => ({ default: module.InventoryPage })));
@@ -255,7 +256,7 @@ const AppContent: React.FC = () => {
       case 'payments':
         return isApiMode ? <ApiFinanceOperationsPage initialSection="receipts" allowedSections={['receipts']} /> : <PaymentsPage />;
       case 'insurance':
-        return <InsurancePage />;
+        return isApiMode ? <ApiInsuranceClaimsPage /> : <InsurancePage />;
       case 'accounting':
         return isApiMode ? <ApiFinanceOperationsPage initialSection="cashbox" allowedSections={['cashbox', 'expenses']} /> : <AccountingPage />;
       case 'staff':
@@ -285,7 +286,7 @@ const AppContent: React.FC = () => {
       {isApiMode ? (
         <div role="status" aria-live="polite" className="mx-5 mt-3 rounded-xl border border-amber-400/40 bg-amber-400/10 px-4 py-3 text-xs leading-6 text-amber-100">
           <strong className="font-bold">حالت اتصال آزمایشی به بک‌اند فعال است.</strong>
-          <span className="mr-2">ورود، فهرست و اطلاعات هویتی بیماران، چارت دندان، جلسات درمان، ثبت خدمات دستی و تعرفه‌ای و اتصال ارجاع بیمه به خدمت، نوبت‌ها، پزشکان و پرسنل و ثبت و تاریخچه دریافت وجه، صندوق و گردش آن، ثبت هزینه و برگشت هزینه و گزارش تفکیک پرداخت‌ها از Django دریافت می‌شوند؛ عملیات نوشتن فقط با مجوزهای اختصاصی فعال است. سایر بخش‌ها تا زمان اتصال API مربوطه نمایشی‌اند و تغییرات آن‌ها در سرور ذخیره نمی‌شود. اطلاعات واقعی درمانی و مالی را در بخش‌های متصل‌نشده ثبت نکنید.</span>
+          <span className="mr-2">ورود، فهرست و اطلاعات هویتی بیماران، چارت دندان، جلسات درمان، ثبت خدمات دستی و تعرفه‌ای و اتصال ارجاع بیمه به خدمت، نوبت‌ها، پزشکان و پرسنل و ثبت و تاریخچه دریافت وجه، صندوق و گردش آن، ثبت هزینه و برگشت هزینه، صورت‌حساب‌های بیمه و تخصیص رسیدهای بیمه و گزارش تفکیک پرداخت‌ها از Django دریافت می‌شوند؛ عملیات نوشتن فقط با مجوزهای اختصاصی فعال است. سایر بخش‌ها تا زمان اتصال API مربوطه نمایشی‌اند و تغییرات آن‌ها در سرور ذخیره نمی‌شود. اطلاعات واقعی درمانی و مالی را در بخش‌های متصل‌نشده ثبت نکنید.</span>
         </div>
       ) : (
         <div role="status" aria-live="polite" className="mx-5 mt-3 rounded-xl border border-sky-400/30 bg-sky-400/10 px-4 py-2.5 text-xs leading-6 text-sky-100">
