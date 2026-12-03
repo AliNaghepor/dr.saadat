@@ -248,7 +248,7 @@ export const ApiTreatmentSessionsPanel: React.FC<Props> = ({
       setTariffError('برای تاریخ این جلسه، نسخه معتبر تعرفه را انتخاب کنید.');
       return;
     }
-    if (selectedReferralId && itemMode === 'manual' && !/^\\d{1,12}$/.test(normalizedPrice)) {
+    if (selectedReferralId && itemMode === 'manual' && !/^\d{1,12}$/.test(normalizedPrice)) {
       setError('برای خدمت دارای ارجاع بیمه، مبلغ دستی باید عدد صحیح ریال باشد.');
       return;
     }
