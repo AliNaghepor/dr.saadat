@@ -150,6 +150,10 @@ class StaffCompensationTerm(models.Model):
                 ),
                 name="workforce_comp_model_valid",
             ),
+            models.UniqueConstraint(
+                fields=("staff", "effective_from"),
+                name="workforce_comp_staff_eff_from_uniq",
+            ),
         ]
 
     def __str__(self) -> str:
