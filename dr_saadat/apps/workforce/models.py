@@ -200,13 +200,6 @@ class StaffShift(models.Model):
             ),
         ]
 
-    def save(self, *args, **kwargs):
-        if not self._state.adding:
-            raise ValueError("Staff shifts are immutable; record a correction event.")
-        super().save(*args, **kwargs)
-
-    def delete(self, *args, **kwargs):
-        raise ValueError("Staff shifts are immutable; record a correction event.")
 
 
 class ShiftDoctorAssignment(models.Model):
@@ -223,13 +216,6 @@ class ShiftDoctorAssignment(models.Model):
             models.CheckConstraint(condition=Q(assignment_order__gt=0), name="workforce_shift_doctor_order_positive"),
         ]
 
-    def save(self, *args, **kwargs):
-        if not self._state.adding:
-            raise ValueError("Shift assignments are immutable.")
-        super().save(*args, **kwargs)
-
-    def delete(self, *args, **kwargs):
-        raise ValueError("Shift assignments are immutable.")
 
 
 class StaffShiftVoidEvent(models.Model):
@@ -238,13 +224,6 @@ class StaffShiftVoidEvent(models.Model):
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="voided_staff_shifts")
     created_at = models.DateTimeField(auto_now_add=True)
 
-    def save(self, *args, **kwargs):
-        if not self._state.adding:
-            raise ValueError("Shift correction events are immutable.")
-        super().save(*args, **kwargs)
-
-    def delete(self, *args, **kwargs):
-        raise ValueError("Shift correction events are immutable.")
 
 
 class PayrollAdjustment(models.Model):
@@ -270,13 +249,6 @@ class PayrollAdjustment(models.Model):
             models.CheckConstraint(condition=Q(period_key__regex=r"^\d{4}-(0[1-9]|1[0-2])$"), name="workforce_adj_period_valid"),
         ]
 
-    def save(self, *args, **kwargs):
-        if not self._state.adding:
-            raise ValueError("Payroll adjustments are immutable.")
-        super().save(*args, **kwargs)
-
-    def delete(self, *args, **kwargs):
-        raise ValueError("Payroll adjustments are immutable.")
 
 
 class PayrollPeriod(models.Model):
@@ -333,13 +305,6 @@ class PayrollStatement(models.Model):
             models.CheckConstraint(condition=Q(net_amount_rial=F("gross_amount_rial") - F("deduction_amount_rial")), name="workforce_statement_net_valid"),
         ]
 
-    def save(self, *args, **kwargs):
-        if not self._state.adding:
-            raise ValueError("Payroll statements are immutable; issue a new revision.")
-        super().save(*args, **kwargs)
-
-    def delete(self, *args, **kwargs):
-        raise ValueError("Payroll statements are immutable.")
 
 
 class PayrollPayment(models.Model):
@@ -362,13 +327,6 @@ class PayrollPayment(models.Model):
         ordering = ("payment_date", "created_at")
         constraints = [models.CheckConstraint(condition=Q(amount_rial__gt=0), name="workforce_payroll_payment_positive")]
 
-    def save(self, *args, **kwargs):
-        if not self._state.adding:
-            raise ValueError("Payroll payments are immutable.")
-        super().save(*args, **kwargs)
-
-    def delete(self, *args, **kwargs):
-        raise ValueError("Payroll payments are immutable.")
 
 
 class StaffAdvance(models.Model):
@@ -384,13 +342,6 @@ class StaffAdvance(models.Model):
         ordering = ("-issued_date",)
         constraints = [models.CheckConstraint(condition=Q(amount_rial__gt=0), name="workforce_advance_amount_positive")]
 
-    def save(self, *args, **kwargs):
-        if not self._state.adding:
-            raise ValueError("Staff advances are immutable; record repayments.")
-        super().save(*args, **kwargs)
-
-    def delete(self, *args, **kwargs):
-        raise ValueError("Staff advances are immutable.")
 
 
 class StaffAdvanceRepayment(models.Model):
@@ -407,10 +358,3 @@ class StaffAdvanceRepayment(models.Model):
             models.CheckConstraint(condition=Q(period_key__regex=r"^\d{4}-(0[1-9]|1[0-2])$"), name="workforce_advance_repayment_period_valid"),
         ]
 
-    def save(self, *args, **kwargs):
-        if not self._state.adding:
-            raise ValueError("Advance repayments are immutable.")
-        super().save(*args, **kwargs)
-
-    def delete(self, *args, **kwargs):
-        raise ValueError("Advance repayments are immutable.")
