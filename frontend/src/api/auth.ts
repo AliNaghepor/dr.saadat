@@ -45,6 +45,9 @@ const DJANGO_PERMISSION_MAP: Record<string, Permission[]> = {
     'access_staff_page',
     'view_staff',
   ],
+  // Doctor profiles are a separate workforce resource from operational staff.
+  'doctors.read': ['access_staff_page'],
+  'workforce.manage': ['access_staff_page'],
 };
 
 const FRONTEND_ROLES = new Set<UserRole>([
@@ -77,6 +80,7 @@ export function toClinicUser(user: AuthenticatedUser): User {
     isActive: user.account_status === 'active',
     mustChangePassword: false,
     authorizationSource: 'api',
+    apiPermissionCodes: [...user.permissions],
   };
 }
 
