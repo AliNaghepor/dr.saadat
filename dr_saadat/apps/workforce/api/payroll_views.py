@@ -199,7 +199,9 @@ class StaffCompensationTermListCreateView(APIView):
             raise ValidationError({"detail": str(exc)}) from exc
         _audit(request, action="workforce.compensation.created", object_type="staff_compensation_term",
                object_id=str(term.pk), after={"staff_id": str(term.staff_id),
-               "effective_from": term.effective_from.isoformat(), "compensation_model": term.compensation_model})
+               "effective_from": term.effective_from.isoformat(), "effective_to": term.effective_to.isoformat() if term.effective_to else None,
+               "compensation_model": term.compensation_model, "base_amount_rial": term.base_amount_rial,
+               "overtime_rate_rial": term.overtime_rate_rial, "reason": term.reason})
         return Response({"id": str(term.pk), "staff_id": str(term.staff_id),
                          "effective_from": term.effective_from, "compensation_model": term.compensation_model},
                         status=status.HTTP_201_CREATED)
@@ -267,7 +269,9 @@ class StaffShiftListCreateView(APIView):
             raise ValidationError({"detail": str(exc)}) from exc
         _audit(request, action="workforce.shift.created", object_type="staff_shift",
                object_id=str(shift.pk), after={"staff_id": str(shift.staff_id),
-               "work_date": shift.work_date.isoformat(), "attendance_state": shift.attendance_state})
+               "work_date": shift.work_date.isoformat(), "attendance_state": shift.attendance_state,
+               "overtime_minutes": shift.overtime_minutes, "notes": shift.notes,
+               "doctor_ids": [str(item.doctor_id) for item in shift.doctor_assignments.all()]})
         return Response({"id": str(shift.pk), "status": shift.status}, status=status.HTTP_201_CREATED)
 
 
@@ -306,7 +310,8 @@ class PayrollAdjustmentCreateView(APIView):
             raise ValidationError({"detail": str(exc)}) from exc
         _audit(request, action="workforce.payroll.adjustment.created", object_type="payroll_adjustment",
                object_id=str(item.pk), after={"staff_id": str(item.staff_id), "period_key": item.period_key,
-               "direction": item.direction, "amount_rial": item.amount_rial, "category_code": item.category_code})
+               "direction": item.direction, "amount_rial": item.amount_rial,
+               "category_code": item.category_code, "reason": item.reason})
         return Response({"id": str(item.pk), "period_key": item.period_key}, status=status.HTTP_201_CREATED)
 
 
@@ -330,7 +335,8 @@ class PayrollPeriodListCreateView(APIView):
         except ValueError as exc:
             raise ValidationError({"detail": str(exc)}) from exc
         _audit(request, action="workforce.payroll.period.created", object_type="payroll_period",
-               object_id=str(period.pk), after={"period_key": period.period_key})
+               object_id=str(period.pk), after={"period_key": period.period_key,
+               "start_date": period.start_date.isoformat(), "end_date": period.end_date.isoformat()})
         return Response({"id": str(period.pk), "period_key": period.period_key, "status": period.status},
                         status=status.HTTP_201_CREATED)
 
@@ -400,7 +406,9 @@ class PayrollPaymentCreateView(APIView):
             raise ValidationError({"detail": str(exc)}) from exc
         _audit(request, action="workforce.payroll.payment.recorded", object_type="payroll_payment",
                object_id=str(payment.pk), after={"statement_id": str(statement_id),
-               "amount_rial": payment.amount_rial, "outstanding_amount_rial": outstanding})
+               "amount_rial": payment.amount_rial, "outstanding_amount_rial": outstanding,
+               "payment_method": payment.payment_method, "payment_date": payment.payment_date.isoformat(),
+               "tracking_reference": payment.tracking_reference})
         return Response({"id": str(payment.pk), "amount_rial": payment.amount_rial,
                          "outstanding_amount_rial": outstanding}, status=status.HTTP_201_CREATED)
 
@@ -435,7 +443,8 @@ class StaffAdvanceListCreateView(APIView):
             raise ValidationError({"detail": str(exc)}) from exc
         _audit(request, action="workforce.payroll.advance.issued", object_type="staff_advance",
                object_id=str(advance.pk), after={"staff_id": str(advance.staff_id),
-               "amount_rial": advance.amount_rial})
+               "amount_rial": advance.amount_rial, "reason": advance.reason,
+               "issued_date": advance.issued_date.isoformat()})
         return Response({"id": str(advance.pk), "amount_rial": advance.amount_rial},
                         status=status.HTTP_201_CREATED)
 
@@ -458,6 +467,6 @@ class StaffAdvanceRepaymentCreateView(APIView):
         _audit(request, action="workforce.payroll.advance.repayment", object_type="staff_advance_repayment",
                object_id=str(repayment.pk), after={"advance_id": str(advance_id),
                "amount_rial": repayment.amount_rial, "outstanding_amount_rial": outstanding,
-               "period_key": repayment.period_key})
+               "period_key": repayment.period_key, "repayment_date": repayment.repayment_date.isoformat()})
         return Response({"id": repayment.pk, "amount_rial": repayment.amount_rial,
                          "outstanding_amount_rial": outstanding}, status=status.HTTP_201_CREATED)
