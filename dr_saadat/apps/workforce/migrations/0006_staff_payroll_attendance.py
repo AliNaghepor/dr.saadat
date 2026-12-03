@@ -1,0 +1,231 @@
+"""Add immutable staff attendance, payroll, adjustments and staged payments."""
+
+import uuid
+
+from django.conf import settings
+from django.db import migrations, models
+from django.db.models import F, Q
+import django.db.models.deletion
+
+PERMISSIONS = [
+    ("staff.shift.view", "Can view staff shifts and attendance"),
+    ("staff.shift.manage", "Can record staff shifts and attendance"),
+    ("staff.shift.correct", "Can void and correct staff shifts"),
+    ("payroll.adjustment.manage", "Can record payroll additions and deductions"),
+    ("payroll.period.manage", "Can create and issue payroll periods"),
+    ("payroll.statement.view", "Can view payroll statements"),
+    ("payroll.payment.record", "Can record staged payroll payments"),
+    ("payroll.advance.manage", "Can issue staff advances and record repayments"),
+]
+
+
+def add_permissions(apps, schema_editor):
+    permission_model = apps.get_model("identity", "PermissionCode")
+    database = schema_editor.connection.alias
+    for code, description in PERMISSIONS:
+        permission_model.objects.using(database).get_or_create(
+            code=code, defaults={"description": description}
+        )
+
+
+def remove_permissions(apps, schema_editor):
+    permission_model = apps.get_model("identity", "PermissionCode")
+    permission_model.objects.using(schema_editor.connection.alias).filter(
+        code__in=[code for code, _ in PERMISSIONS]
+    ).delete()
+
+
+APPEND_ONLY_SQL = """
+CREATE OR REPLACE FUNCTION workforce_prevent_payroll_mutation() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+    RAISE EXCEPTION 'WORKFORCE_PAYROLL_HISTORY_IS_APPEND_ONLY' USING ERRCODE = '23514';
+END;
+$$;
+CREATE TRIGGER workforce_shift_append_only BEFORE UPDATE OR DELETE ON workforce_staffshift
+FOR EACH ROW EXECUTE FUNCTION workforce_prevent_payroll_mutation();
+CREATE TRIGGER workforce_shift_assignment_append_only BEFORE UPDATE OR DELETE ON workforce_shiftdoctorassignment
+FOR EACH ROW EXECUTE FUNCTION workforce_prevent_payroll_mutation();
+CREATE TRIGGER workforce_shift_void_append_only BEFORE UPDATE OR DELETE ON workforce_staffshiftvoidevent
+FOR EACH ROW EXECUTE FUNCTION workforce_prevent_payroll_mutation();
+CREATE TRIGGER workforce_adjustment_append_only BEFORE UPDATE OR DELETE ON workforce_payrolladjustment
+FOR EACH ROW EXECUTE FUNCTION workforce_prevent_payroll_mutation();
+CREATE TRIGGER workforce_statement_append_only BEFORE UPDATE OR DELETE ON workforce_payrollstatement
+FOR EACH ROW EXECUTE FUNCTION workforce_prevent_payroll_mutation();
+CREATE TRIGGER workforce_payment_append_only BEFORE UPDATE OR DELETE ON workforce_payrollpayment
+FOR EACH ROW EXECUTE FUNCTION workforce_prevent_payroll_mutation();
+CREATE TRIGGER workforce_advance_append_only BEFORE UPDATE OR DELETE ON workforce_staffadvance
+FOR EACH ROW EXECUTE FUNCTION workforce_prevent_payroll_mutation();
+CREATE TRIGGER workforce_advance_repayment_append_only BEFORE UPDATE OR DELETE ON workforce_staffadvancerepayment
+FOR EACH ROW EXECUTE FUNCTION workforce_prevent_payroll_mutation();
+"""
+
+REVERSE_APPEND_ONLY_SQL = """
+DROP TRIGGER IF EXISTS workforce_advance_repayment_append_only ON workforce_staffadvancerepayment;
+DROP TRIGGER IF EXISTS workforce_advance_append_only ON workforce_staffadvance;
+DROP TRIGGER IF EXISTS workforce_payment_append_only ON workforce_payrollpayment;
+DROP TRIGGER IF EXISTS workforce_statement_append_only ON workforce_payrollstatement;
+DROP TRIGGER IF EXISTS workforce_adjustment_append_only ON workforce_payrolladjustment;
+DROP TRIGGER IF EXISTS workforce_shift_void_append_only ON workforce_staffshiftvoidevent;
+DROP TRIGGER IF EXISTS workforce_shift_assignment_append_only ON workforce_shiftdoctorassignment;
+DROP TRIGGER IF EXISTS workforce_shift_append_only ON workforce_staffshift;
+DROP FUNCTION IF EXISTS workforce_prevent_payroll_mutation();
+"""
+
+
+class Migration(migrations.Migration):
+    dependencies = [
+        ("identity", "0003_organization_permissions"),
+        ("workforce", "0005_staff_compensation_terms"),
+    ]
+
+    operations = [
+        migrations.CreateModel(
+            name="StaffShift",
+            fields=[
+                ("id", models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False, serialize=False)),
+                ("staff_name_snapshot", models.CharField(max_length=160)),
+                ("work_date", models.DateField()),
+                ("start_time", models.TimeField()),
+                ("end_time", models.TimeField()),
+                ("attendance_state", models.CharField(max_length=12, choices=[("present", "Present"), ("absent", "Absent"), ("late", "Late"), ("leave", "Leave"), ("holiday", "Holiday")])),
+                ("overtime_minutes", models.PositiveSmallIntegerField(default=0)),
+                ("status", models.CharField(max_length=12, default="approved", choices=[("pending", "Pending"), ("approved", "Approved"), ("rejected", "Rejected")])),
+                ("notes", models.CharField(max_length=2000, blank=True)),
+                ("created_at", models.DateTimeField(auto_now_add=True)),
+                ("created_by", models.ForeignKey(to=settings.AUTH_USER_MODEL, on_delete=django.db.models.deletion.PROTECT, related_name="created_staff_shifts")),
+                ("staff", models.ForeignKey(to="workforce.staffmember", on_delete=django.db.models.deletion.PROTECT, related_name="shifts")),
+            ],
+            options={"ordering": ("-work_date", "-created_at")},
+        ),
+        migrations.AddIndex(model_name="staffshift", index=models.Index(fields=["staff", "-work_date"], name="workforce_shift_staff_date_idx")),
+        migrations.AddConstraint(model_name="staffshift", constraint=models.CheckConstraint(condition=~Q(start_time=F("end_time")), name="workforce_shift_time_diff")),
+        migrations.AddConstraint(model_name="staffshift", constraint=models.CheckConstraint(condition=Q(overtime_minutes__lte=1440), name="workforce_shift_overtime_max")),
+        migrations.CreateModel(
+            name="ShiftDoctorAssignment",
+            fields=[
+                ("id", models.BigAutoField(primary_key=True, serialize=False, auto_created=True, verbose_name="ID")),
+                ("assignment_order", models.PositiveSmallIntegerField()),
+                ("doctor_name_snapshot", models.CharField(max_length=160)),
+                ("doctor", models.ForeignKey(to="workforce.staffmember", on_delete=django.db.models.deletion.PROTECT, related_name="assigned_doctor_shifts")),
+                ("shift", models.ForeignKey(to="workforce.staffshift", on_delete=django.db.models.deletion.PROTECT, related_name="doctor_assignments")),
+            ],
+            options={"ordering": ("assignment_order",)},
+        ),
+        migrations.AddConstraint(model_name="shiftdoctorassignment", constraint=models.UniqueConstraint(fields=("shift", "doctor"), name="workforce_shift_doctor_uniq")),
+        migrations.AddConstraint(model_name="shiftdoctorassignment", constraint=models.UniqueConstraint(fields=("shift", "assignment_order"), name="workforce_shift_doctor_order_uniq")),
+        migrations.AddConstraint(model_name="shiftdoctorassignment", constraint=models.CheckConstraint(condition=Q(assignment_order__gt=0), name="workforce_shift_doctor_order_positive")),
+        migrations.CreateModel(
+            name="StaffShiftVoidEvent",
+            fields=[
+                ("id", models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False, serialize=False)),
+                ("reason", models.CharField(max_length=1000)),
+                ("created_at", models.DateTimeField(auto_now_add=True)),
+                ("created_by", models.ForeignKey(to=settings.AUTH_USER_MODEL, on_delete=django.db.models.deletion.PROTECT, related_name="voided_staff_shifts")),
+                ("shift", models.OneToOneField(to="workforce.staffshift", on_delete=django.db.models.deletion.PROTECT, related_name="void_event")),
+            ],
+        ),
+        migrations.CreateModel(
+            name="PayrollAdjustment",
+            fields=[
+                ("id", models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False, serialize=False)),
+                ("period_key", models.CharField(max_length=7)),
+                ("direction", models.CharField(max_length=10, choices=[("addition", "Addition"), ("deduction", "Deduction")])),
+                ("category_code", models.CharField(max_length=80)),
+                ("amount_rial", models.PositiveBigIntegerField()),
+                ("reason", models.CharField(max_length=1000)),
+                ("created_at", models.DateTimeField(auto_now_add=True)),
+                ("created_by", models.ForeignKey(to=settings.AUTH_USER_MODEL, on_delete=django.db.models.deletion.PROTECT, related_name="created_payroll_adjustments")),
+                ("staff", models.ForeignKey(to="workforce.staffmember", on_delete=django.db.models.deletion.PROTECT, related_name="payroll_adjustments")),
+            ],
+            options={"ordering": ("created_at",)},
+        ),
+        migrations.AddIndex(model_name="payrolladjustment", index=models.Index(fields=["staff", "period_key"], name="workforce_adj_staff_period_idx")),
+        migrations.AddConstraint(model_name="payrolladjustment", constraint=models.CheckConstraint(condition=Q(amount_rial__gt=0), name="workforce_adj_amount_positive")),
+        migrations.AddConstraint(model_name="payrolladjustment", constraint=models.CheckConstraint(condition=Q(period_key__regex=r"^\d{4}-(0[1-9]|1[0-2])$"), name="workforce_adj_period_valid")),
+        migrations.CreateModel(
+            name="PayrollPeriod",
+            fields=[
+                ("id", models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False, serialize=False)),
+                ("period_key", models.CharField(max_length=7, unique=True)),
+                ("start_date", models.DateField()),
+                ("end_date", models.DateField()),
+                ("status", models.CharField(max_length=10, default="draft", choices=[("draft", "Draft"), ("issued", "Issued"), ("closed", "Closed")])),
+                ("created_at", models.DateTimeField(auto_now_add=True)),
+                ("created_by", models.ForeignKey(to=settings.AUTH_USER_MODEL, on_delete=django.db.models.deletion.PROTECT, related_name="created_payroll_periods")),
+                ("issued_by", models.ForeignKey(to=settings.AUTH_USER_MODEL, on_delete=django.db.models.deletion.PROTECT, null=True, blank=True, related_name="issued_payroll_periods")),
+                ("issued_at", models.DateTimeField(null=True, blank=True)),
+            ],
+            options={"ordering": ("-start_date",)},
+        ),
+        migrations.AddConstraint(model_name="payrollperiod", constraint=models.CheckConstraint(condition=Q(end_date__gte=F("start_date")), name="workforce_payroll_period_dates_valid")),
+        migrations.AddConstraint(model_name="payrollperiod", constraint=models.CheckConstraint(condition=Q(period_key__regex=r"^\d{4}-(0[1-9]|1[0-2])$"), name="workforce_payroll_period_key_valid")),
+        migrations.CreateModel(
+            name="PayrollStatement",
+            fields=[
+                ("id", models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False, serialize=False)),
+                ("revision", models.PositiveSmallIntegerField(default=1)),
+                ("staff_name_snapshot", models.CharField(max_length=160)),
+                ("position_snapshot", models.CharField(max_length=80)),
+                ("compensation_snapshot", models.JSONField()),
+                ("attendance_snapshot", models.JSONField()),
+                ("lines_snapshot", models.JSONField()),
+                ("gross_amount_rial", models.PositiveBigIntegerField()),
+                ("deduction_amount_rial", models.PositiveBigIntegerField()),
+                ("net_amount_rial", models.PositiveBigIntegerField()),
+                ("issued_at", models.DateTimeField(auto_now_add=True)),
+                ("issued_by", models.ForeignKey(to=settings.AUTH_USER_MODEL, on_delete=django.db.models.deletion.PROTECT, related_name="issued_payroll_statements")),
+                ("period", models.ForeignKey(to="workforce.payrollperiod", on_delete=django.db.models.deletion.PROTECT, related_name="statements")),
+                ("staff", models.ForeignKey(to="workforce.staffmember", on_delete=django.db.models.deletion.PROTECT, related_name="payroll_statements")),
+            ],
+            options={"ordering": ("staff_name_snapshot",)},
+        ),
+        migrations.AddConstraint(model_name="payrollstatement", constraint=models.UniqueConstraint(fields=("period", "staff", "revision"), name="workforce_statement_revision_uniq")),
+        migrations.AddConstraint(model_name="payrollstatement", constraint=models.CheckConstraint(condition=Q(revision__gt=0), name="workforce_statement_revision_positive")),
+        migrations.AddConstraint(model_name="payrollstatement", constraint=models.CheckConstraint(condition=Q(net_amount_rial=F("gross_amount_rial") - F("deduction_amount_rial")), name="workforce_statement_net_valid")),
+        migrations.CreateModel(
+            name="PayrollPayment",
+            fields=[
+                ("id", models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False, serialize=False)),
+                ("amount_rial", models.PositiveBigIntegerField()),
+                ("payment_method", models.CharField(max_length=10, choices=[("cash", "Cash"), ("card", "Card"), ("transfer", "Transfer"), ("other", "Other")])),
+                ("tracking_reference", models.CharField(max_length=120, blank=True)),
+                ("payment_date", models.DateField()),
+                ("created_at", models.DateTimeField(auto_now_add=True)),
+                ("created_by", models.ForeignKey(to=settings.AUTH_USER_MODEL, on_delete=django.db.models.deletion.PROTECT, related_name="recorded_payroll_payments")),
+                ("statement", models.ForeignKey(to="workforce.payrollstatement", on_delete=django.db.models.deletion.PROTECT, related_name="payments")),
+            ],
+            options={"ordering": ("payment_date", "created_at")},
+        ),
+        migrations.AddConstraint(model_name="payrollpayment", constraint=models.CheckConstraint(condition=Q(amount_rial__gt=0), name="workforce_payroll_payment_positive")),
+        migrations.CreateModel(
+            name="StaffAdvance",
+            fields=[
+                ("id", models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False, serialize=False)),
+                ("amount_rial", models.PositiveBigIntegerField()),
+                ("reason", models.CharField(max_length=500)),
+                ("issued_date", models.DateField()),
+                ("status", models.CharField(max_length=10, default="open", choices=[("open", "Open"), ("settled", "Settled")])),
+                ("created_at", models.DateTimeField(auto_now_add=True)),
+                ("created_by", models.ForeignKey(to=settings.AUTH_USER_MODEL, on_delete=django.db.models.deletion.PROTECT, related_name="issued_staff_advances")),
+                ("staff", models.ForeignKey(to="workforce.staffmember", on_delete=django.db.models.deletion.PROTECT, related_name="advances")),
+            ],
+            options={"ordering": ("-issued_date",)},
+        ),
+        migrations.AddConstraint(model_name="staffadvance", constraint=models.CheckConstraint(condition=Q(amount_rial__gt=0), name="workforce_advance_amount_positive")),
+        migrations.CreateModel(
+            name="StaffAdvanceRepayment",
+            fields=[
+                ("id", models.BigAutoField(primary_key=True, serialize=False, auto_created=True, verbose_name="ID")),
+                ("amount_rial", models.PositiveBigIntegerField()),
+                ("repayment_date", models.DateField()),
+                ("created_at", models.DateTimeField(auto_now_add=True)),
+                ("advance", models.ForeignKey(to="workforce.staffadvance", on_delete=django.db.models.deletion.PROTECT, related_name="repayments")),
+                ("created_by", models.ForeignKey(to=settings.AUTH_USER_MODEL, on_delete=django.db.models.deletion.PROTECT, related_name="recorded_advance_repayments")),
+                ("payroll_statement", models.ForeignKey(to="workforce.payrollstatement", on_delete=django.db.models.deletion.PROTECT, null=True, blank=True, related_name="advance_repayments")),
+            ],
+        ),
+        migrations.AddConstraint(model_name="staffadvancerepayment", constraint=models.CheckConstraint(condition=Q(amount_rial__gt=0), name="workforce_advance_repayment_positive")),
+        migrations.RunPython(add_permissions, remove_permissions),
+        migrations.RunSQL(APPEND_ONLY_SQL, REVERSE_APPEND_ONLY_SQL),
+    ]
