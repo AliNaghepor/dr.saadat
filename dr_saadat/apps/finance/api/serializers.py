@@ -300,6 +300,15 @@ class CashboxMovementListResponseSerializer(serializers.Serializer):
     results = CashboxMovementReadSerializer(many=True)
 
 
+class ClinicExpenseReversalListEntrySerializer(serializers.Serializer):
+    id = serializers.UUIDField()
+    reversal_date = serializers.DateField()
+    amount_rial = serializers.IntegerField()
+    reason = serializers.CharField()
+    created_by = serializers.CharField()
+    created_at = serializers.DateTimeField()
+
+
 class ClinicExpenseListEntrySerializer(serializers.Serializer):
     expense_id = serializers.UUIDField()
     expense_date = serializers.DateField()
@@ -313,6 +322,7 @@ class ClinicExpenseListEntrySerializer(serializers.Serializer):
     payment_channel_id = serializers.UUIDField(allow_null=True)
     payment_channel = serializers.CharField(allow_null=True)
     payment_reference = serializers.CharField(allow_blank=True)
+    reversals = ClinicExpenseReversalListEntrySerializer(many=True)
     created_by = serializers.CharField()
     created_at = serializers.DateTimeField()
 
