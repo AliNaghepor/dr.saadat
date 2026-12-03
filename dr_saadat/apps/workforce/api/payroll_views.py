@@ -177,14 +177,14 @@ class StaffCompensationTermListCreateView(APIView):
             raise ValidationError({"query": f"Unsupported parameters: {', '.join(sorted(unknown))}."})
         queryset = StaffCompensationTerm.objects.select_related("staff", "created_by")
         if not request.user.has_perm("payroll.compensation.manage"):
-            queryset = queryset.filter(staff__linked_user=request.user)
+            queryset = queryset.filter(staff__linked_user_id=request.user.pk)
         staff_id = request.query_params.get("staff_id")
         if staff_id:
             try:
-                UUID(staff_id)
+                staff_uuid = UUID(staff_id)
             except ValueError as exc:
                 raise ValidationError({"staff_id": "Invalid UUID."}) from exc
-            queryset = queryset.filter(staff_id=staff_id)
+            queryset = queryset.filter(staff_id=staff_uuid)
         paginator = BoundedPageNumberPagination()
         page = paginator.paginate_queryset(queryset, request, view=self)
         data = [{
@@ -193,7 +193,7 @@ class StaffCompensationTermListCreateView(APIView):
             "compensation_model": item.compensation_model, "base_amount_rial": item.base_amount_rial,
             "overtime_rate_rial": item.overtime_rate_rial, "reason": item.reason,
             "created_at": item.created_at,
-        } for item in page]
+        } for item in (page or [])]
         return paginator.get_paginated_response(data)
 
     @transaction.atomic
@@ -229,14 +229,14 @@ class StaffShiftListCreateView(APIView):
             raise ValidationError({"query": f"Unsupported parameters: {', '.join(sorted(unknown))}."})
         queryset = StaffShift.objects.select_related("staff", "created_by").prefetch_related("doctor_assignments").exclude(void_event__isnull=False)
         if not request.user.has_perm("staff.shift.manage"):
-            queryset = queryset.filter(staff__linked_user=request.user)
+            queryset = queryset.filter(staff__linked_user_id=request.user.pk)
         staff_id = request.query_params.get("staff_id")
         if staff_id:
             try:
-                UUID(staff_id)
+                staff_uuid = UUID(staff_id)
             except ValueError as exc:
                 raise ValidationError({"staff_id": "Invalid UUID."}) from exc
-            queryset = queryset.filter(staff_id=staff_id)
+            queryset = queryset.filter(staff_id=staff_uuid)
         start = request.query_params.get("start_date")
         end = request.query_params.get("end_date")
         if bool(start) != bool(end):
@@ -263,7 +263,7 @@ class StaffShiftListCreateView(APIView):
             "status": x.status, "notes": x.notes,
             "doctors": [{"doctor_id": str(a.doctor_id), "name": a.doctor_name_snapshot}
                         for a in x.doctor_assignments.all()],
-        } for x in page]
+        } for x in (page or [])]
         return paginator.get_paginated_response(items)
 
     @transaction.atomic
@@ -323,10 +323,10 @@ class PayrollAdjustmentCreateView(APIView):
             queryset = queryset.filter(period_key=period_key)
         if staff_id:
             try:
-                UUID(staff_id)
+                staff_uuid = UUID(staff_id)
             except ValueError as exc:
                 raise ValidationError({"staff_id": "Invalid UUID."}) from exc
-            queryset = queryset.filter(staff_id=staff_id)
+            queryset = queryset.filter(staff_id=staff_uuid)
         paginator = BoundedPageNumberPagination()
         page = paginator.paginate_queryset(queryset, request, view=self)
         data = [{
@@ -334,7 +334,7 @@ class PayrollAdjustmentCreateView(APIView):
             "period_key": item.period_key, "direction": item.direction,
             "category_code": item.category_code, "amount_rial": item.amount_rial,
             "reason": item.reason, "created_at": item.created_at,
-        } for item in page]
+        } for item in (page or [])]
         return paginator.get_paginated_response(data)
 
     @transaction.atomic
@@ -408,7 +408,7 @@ class PayrollStatementListView(APIView):
             raise ValidationError({"query": f"Unsupported parameters: {', '.join(sorted(unknown))}."})
         queryset = PayrollStatement.objects.select_related("period", "staff").prefetch_related("payments")
         if not request.user.has_perm("payroll.period.manage"):
-            queryset = queryset.filter(staff__linked_user=request.user)
+            queryset = queryset.filter(staff__linked_user_id=request.user.pk)
         period_key = request.query_params.get("period_key")
         staff_id = request.query_params.get("staff_id")
         if period_key:
@@ -417,13 +417,13 @@ class PayrollStatementListView(APIView):
             queryset = queryset.filter(period__period_key=period_key)
         if staff_id:
             try:
-                UUID(staff_id)
+                staff_uuid = UUID(staff_id)
             except ValueError as exc:
                 raise ValidationError({"staff_id": "Invalid UUID."}) from exc
-            queryset = queryset.filter(staff_id=staff_id)
+            queryset = queryset.filter(staff_id=staff_uuid)
         paginator = BoundedPageNumberPagination()
         page = paginator.paginate_queryset(queryset, request, view=self)
-        return paginator.get_paginated_response([_statement_data(x) for x in page])
+        return paginator.get_paginated_response([_statement_data(x) for x in (page or [])])
 
 
 class PayrollPaymentCreateView(APIView):
