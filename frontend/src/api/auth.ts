@@ -35,6 +35,16 @@ const DJANGO_PERMISSION_MAP: Record<string, Permission[]> = {
     'access_appointments_page',
     'view_appointments',
   ],
+  // The operational staff directory has its own read grant. Manage also
+  // permits reading, but the API-mode screen remains read-only for now.
+  'staff.directory.view': [
+    'access_staff_page',
+    'view_staff',
+  ],
+  'staff.directory.manage': [
+    'access_staff_page',
+    'view_staff',
+  ],
 };
 
 const FRONTEND_ROLES = new Set<UserRole>([
