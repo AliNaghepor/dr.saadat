@@ -266,6 +266,7 @@ class StaffShiftListCreateView(APIView):
 
 
 class StaffShiftVoidView(APIView):
+    serializer_class = ShiftVoidSerializer
     permission_classes = [IsAuthenticated, HasWorkforcePermission]
     permission_code = "staff.shift.correct"
 
@@ -285,6 +286,7 @@ class StaffShiftVoidView(APIView):
 
 
 class PayrollAdjustmentCreateView(APIView):
+    serializer_class = AdjustmentInputSerializer
     permission_classes = [IsAuthenticated, HasWorkforcePermission]
     permission_code = "payroll.adjustment.manage"
 
@@ -303,6 +305,7 @@ class PayrollAdjustmentCreateView(APIView):
 
 
 class PayrollPeriodListCreateView(APIView):
+    serializer_class = PeriodInputSerializer
     permission_classes = [IsAuthenticated, HasWorkforcePermission]
     permission_code = "payroll.period.manage"
 
@@ -375,6 +378,7 @@ class PayrollStatementListView(APIView):
 
 
 class PayrollPaymentCreateView(APIView):
+    serializer_class = PaymentInputSerializer
     permission_classes = [IsAuthenticated, HasWorkforcePermission]
     permission_code = "payroll.payment.record"
 
@@ -396,6 +400,7 @@ class PayrollPaymentCreateView(APIView):
 
 
 class StaffAdvanceListCreateView(APIView):
+    serializer_class = AdvanceInputSerializer
     permission_classes = [IsAuthenticated, HasWorkforcePermission]
     permission_code = "payroll.advance.manage"
 
@@ -426,6 +431,7 @@ class StaffAdvanceListCreateView(APIView):
 
 
 class StaffAdvanceRepaymentCreateView(APIView):
+    serializer_class = AdvanceRepaymentInputSerializer
     permission_classes = [IsAuthenticated, HasWorkforcePermission]
     permission_code = "payroll.advance.manage"
 
