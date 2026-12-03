@@ -439,3 +439,56 @@ def test_patient_transfer_api_records_bank_account_destination_without_cashbox_i
     assert register.status_code == 200, register.data
     assert register.data["count"] == 1
     assert register.data["results"][0]["payment_reference"] == "BANK-API-85000"
+
+
+@pytest.mark.django_db
+def test_bank_transfer_expense_requires_payment_reference() -> None:
+    client, _ = _client_with_permissions(
+        "finance.payment_channel.manage",
+        "finance.expense.create",
+    )
+    bank = client.post(
+        "/api/v1/finance/payment-channels/",
+        {
+            "name": "Expense transfer bank",
+            "channel_type": "bank_account",
+            "bank_name": "Example Bank",
+        },
+        format="json",
+    )
+    assert bank.status_code == 201, bank.data
+
+    missing_reference = client.post(
+        "/api/v1/finance/expenses/",
+        {
+            "expense_date": "2026-12-03",
+            "category": "Supplier",
+            "description": "Bank transfer without reference",
+            "amount_rial": 12_000,
+            "payment_method": "transfer",
+            "payment_channel_id": bank.data["id"],
+            "source_key": "fin15:api:expense:transfer:missing-reference",
+        },
+        format="json",
+    )
+    assert missing_reference.status_code == 400
+    assert ClinicExpense.objects.count() == 0
+
+    recorded = client.post(
+        "/api/v1/finance/expenses/",
+        {
+            "expense_date": "2026-12-03",
+            "category": "Supplier",
+            "description": "Bank transfer with reference",
+            "amount_rial": 12_000,
+            "payment_method": "transfer",
+            "payment_channel_id": bank.data["id"],
+            "payment_reference": "BANK-EXPENSE-12000",
+            "source_key": "fin15:api:expense:transfer:with-reference",
+        },
+        format="json",
+    )
+    assert recorded.status_code == 201, recorded.data
+    assert recorded.data["payment_reference"] == "BANK-EXPENSE-12000"
+    assert recorded.data["cashbox_movement_id"] is None
+
