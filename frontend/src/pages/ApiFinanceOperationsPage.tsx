@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, ArrowDownLeft, ArrowUpRight, CheckCircle2, Loader2, Plus, RefreshCw, ShieldCheck, Wallet } from 'lucide-react';
 import {
   financeApi,
@@ -65,11 +65,16 @@ export const ApiFinanceOperationsPage: React.FC<Props> = ({ initialSection = 'ca
   const [movements, setMovements] = useState<ApiCashboxMovement[]>([]);
   const [payments, setPayments] = useState<ApiPatientPaymentListEntry[]>([]);
   const [expenses, setExpenses] = useState<ApiClinicExpense[]>([]);
-  const [expenseTotals, setExpenseTotals] = useState({ gross: 0, reversed: 0, net: 0 });
+  const expenseTotals = useMemo(() => expenses.reduce((totals, item) => ({
+    gross: totals.gross + item.amount_rial,
+    reversed: totals.reversed + item.reversed_amount_rial,
+    net: totals.net + item.net_amount_rial,
+  }), { gross: 0, reversed: 0, net: 0 }), [expenses]);
   const [channels, setChannels] = useState<ApiPaymentChannel[]>([]);
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [nextOffset, setNextOffset] = useState<number | null>(null);
+  const nextOffsetRef = useRef(0);
   const [count, setCount] = useState(0);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -113,13 +118,15 @@ export const ApiFinanceOperationsPage: React.FC<Props> = ({ initialSection = 'ca
       if (section === 'cashbox') {
         const [summary, page] = await Promise.all([
           canViewCashbox ? financeOperationsApi.cashboxSummary() : Promise.resolve(null),
-          canViewCashbox ? financeOperationsApi.listCashboxMovements({ date_from: dateFrom || undefined, date_to: dateTo || undefined, limit: 50, offset: append ? (nextOffset ?? 0) : 0 }) : Promise.resolve(null),
+          canViewCashbox ? financeOperationsApi.listCashboxMovements({ date_from: dateFrom || undefined, date_to: dateTo || undefined, limit: 50, offset: append ? nextOffsetRef.current : 0 }) : Promise.resolve(null),
         ]);
         if (summary) setBalance(summary);
         if (page) {
           setMovements(previous => append ? [...previous, ...page.results] : page.results);
           setCount(page.count);
           setNextOffset(page.next_offset);
+        nextOffsetRef.current = page.next_offset ?? 0;
+          nextOffsetRef.current = page.next_offset ?? 0;
         }
       } else if (section === 'receipts' && canViewPayments) {
         const page = await financeOperationsApi.listPatientPayments({ date_from: dateFrom || undefined, date_to: dateTo || undefined, limit: 50, offset: append ? (nextOffset ?? 0) : 0 });
@@ -131,7 +138,6 @@ export const ApiFinanceOperationsPage: React.FC<Props> = ({ initialSection = 'ca
         setExpenses(previous => append ? [...previous, ...page.results] : page.results);
         setCount(page.count);
         setNextOffset(page.next_offset);
-        setExpenseTotals({ gross: page.page_gross_amount_rial, reversed: page.page_reversed_amount_rial, net: page.page_net_amount_rial });
       }
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'دریافت اطلاعات مالی ناموفق بود.');
@@ -144,7 +150,7 @@ export const ApiFinanceOperationsPage: React.FC<Props> = ({ initialSection = 'ca
       setLoading(false);
       setLoadingMore(false);
     }
-  }, [section, canViewCashbox, canViewPayments, canViewExpenses, dateFrom, dateTo, nextOffset]);
+  }, [section, canViewCashbox, canViewPayments, canViewExpenses, dateFrom, dateTo]);
 
   useEffect(() => { void loadChannels(); }, [loadChannels]);
   useEffect(() => { void load(false); }, [load]);
@@ -281,7 +287,7 @@ export const ApiFinanceOperationsPage: React.FC<Props> = ({ initialSection = 'ca
 
       {!loading && section === 'expenses' && <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-sm font-bold text-[#F4F3F8]">هزینه‌های مطب ({toPersianDigits(count)} مورد)</h3>{canCreateExpenses && <button type="button" onClick={() => { startForm('expense'); setExpenseModal(true); }} className="inline-flex items-center gap-2 rounded-lg bg-[#59A7F5] px-3 py-2 text-xs font-bold text-white"><Plus size={14}/> ثبت هزینه</button>}</div>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3"><div className="rounded-lg border border-[#3D4050] bg-[#242631] p-3 text-xs"><span className="text-[#A6A7B8]">ناخالص صفحه</span><strong className="mt-1 block">{money(expenseTotals.gross)}</strong></div><div className="rounded-lg border border-[#3D4050] bg-[#242631] p-3 text-xs"><span className="text-[#A6A7B8]">برگشت صفحه</span><strong className="mt-1 block">{money(expenseTotals.reversed)}</strong></div><div className="rounded-lg border border-[#3D4050] bg-[#242631] p-3 text-xs"><span className="text-[#A6A7B8]">خالص صفحه</span><strong className="mt-1 block">{money(expenseTotals.net)}</strong></div></div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3"><div className="rounded-lg border border-[#3D4050] bg-[#242631] p-3 text-xs"><span className="text-[#A6A7B8]">ناخالص موارد بارگذاری‌شده</span><strong className="mt-1 block">{money(expenseTotals.gross)}</strong></div><div className="rounded-lg border border-[#3D4050] bg-[#242631] p-3 text-xs"><span className="text-[#A6A7B8]">برگشت موارد بارگذاری‌شده</span><strong className="mt-1 block">{money(expenseTotals.reversed)}</strong></div><div className="rounded-lg border border-[#3D4050] bg-[#242631] p-3 text-xs"><span className="text-[#A6A7B8]">خالص موارد بارگذاری‌شده</span><strong className="mt-1 block">{money(expenseTotals.net)}</strong></div></div>
         <div className="space-y-3">{expenses.map(item => <article key={item.expense_id} className="rounded-xl border border-[#3D4050] bg-[#242631] p-4"><div className="flex flex-wrap items-start justify-between gap-3"><div><h4 className="text-sm font-bold text-[#F4F3F8]">{item.category} · {item.description}</h4><p className="mt-1 text-[11px] text-[#A6A7B8]">{dateLabel(item.expense_date)} · {item.payee || 'بدون پرداخت‌گیرنده'} · {paymentMethodLabel[item.payment_method] || item.payment_method}</p></div><div className="text-left"><strong className="text-sm">{money(item.net_amount_rial)}</strong><p className="text-[10px] text-[#85869A]">خالص از {money(item.amount_rial)}</p></div></div><div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#A6A7B8]"><span>{item.payment_channel || 'بدون کانال پرداخت'}{item.payment_reference ? ' · '+item.payment_reference : ''}</span>{canReverseExpenses && item.net_amount_rial > 0 && <button type="button" onClick={() => { setReversalTarget(item); setReversalAmount(String(item.net_amount_rial)); setReversalDate(todayIso()); startForm('reversal'); }} className="rounded-lg border border-amber-400/30 px-3 py-1.5 text-amber-200">ثبت برگشت</button>}</div>{item.reversals.length > 0 && <details className="mt-3 rounded-lg bg-[#1D1F29] p-3"><summary className="cursor-pointer text-xs text-[#B9B8C8]">سوابق برگشت ({toPersianDigits(item.reversals.length)})</summary><ul className="mt-2 space-y-2">{item.reversals.map(reversal => <li key={reversal.id} className="text-[11px] text-[#A6A7B8]">{dateLabel(reversal.reversal_date)} · {money(reversal.amount_rial)} · {reversal.reason} · {reversal.created_by}</li>)}</ul></details>}</article>)}{expenses.length === 0 && <div className="rounded-xl border border-[#3D4050] bg-[#242631] p-8 text-center text-sm text-[#85869A]">هزینه‌ای در این بازه ثبت نشده است.</div>}</div>
         {nextOffset !== null && <div className="text-center"><button type="button" disabled={loadingMore} onClick={() => void load(true)} className="rounded-lg border border-[#3D4050] px-4 py-2 text-xs text-[#B9B8C8] disabled:opacity-40">{loadingMore ? 'در حال دریافت...' : 'دریافت موارد بیشتر'}</button></div>}
       </div>}
