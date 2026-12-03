@@ -4,6 +4,8 @@
  */
 
 import React, { useEffect, useState } from 'react';
+import { isApiMode } from '../api/config';
+import { ApiAppointmentsPage } from './ApiAppointmentsPage';
 import { printElement } from '../utils/printing';
 import {
   Calendar as CalendarIcon,
@@ -36,7 +38,7 @@ import {
   parseRialInput,
 } from '../utils/jalali';
 
-export const AppointmentsPage: React.FC = () => {
+const MockAppointmentsPage: React.FC = () => {
   const {
     appointments,
     addAppointment,
@@ -873,3 +875,7 @@ export const AppointmentsPage: React.FC = () => {
     </div>
   );
 };
+
+export const AppointmentsPage: React.FC = () => (
+  isApiMode ? <ApiAppointmentsPage /> : <MockAppointmentsPage />
+);
