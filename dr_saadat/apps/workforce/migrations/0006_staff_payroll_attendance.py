@@ -194,6 +194,7 @@ DROP FUNCTION IF EXISTS workforce_prevent_payroll_mutation();
 
 class Migration(migrations.Migration):
     dependencies = [
+        ("finance", "0006_fin15_reversal_authorization_and_transfer_reference"),
         ("identity", "0003_organization_permissions"),
         ("workforce", "0005_staff_compensation_terms"),
     ]
@@ -598,6 +599,14 @@ class Migration(migrations.Migration):
                         to=settings.AUTH_USER_MODEL,
                         on_delete=django.db.models.deletion.PROTECT,
                         related_name="recorded_payroll_payments",
+                    ),
+                ),
+                (
+                    "expense",
+                    models.OneToOneField(
+                        to="finance.clinicexpense",
+                        on_delete=django.db.models.deletion.PROTECT,
+                        related_name="staff_payroll_payment",
                     ),
                 ),
                 (
