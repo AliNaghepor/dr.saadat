@@ -59,7 +59,7 @@ const FRONTEND_ROLES = new Set<UserRole>([
   'doctor',
   'accountant',
   'tech_admin',
-  'software_support',
+  // manager and software_support are intentionally excluded: both have legacy UI shortcuts.
 ]);
 
 export function toClinicUser(user: AuthenticatedUser): User {
