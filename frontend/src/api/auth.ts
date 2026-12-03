@@ -34,7 +34,6 @@ const DJANGO_PERMISSION_MAP: Record<string, Permission[]> = {
 };
 
 const FRONTEND_ROLES = new Set<UserRole>([
-  'manager',
   'receptionist',
   'insurance_manager',
   'assistant',
