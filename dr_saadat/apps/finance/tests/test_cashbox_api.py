@@ -491,4 +491,3 @@ def test_bank_transfer_expense_requires_payment_reference() -> None:
     assert recorded.status_code == 201, recorded.data
     assert recorded.data["payment_reference"] == "BANK-EXPENSE-12000"
     assert recorded.data["cashbox_movement_id"] is None
-
