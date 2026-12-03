@@ -179,11 +179,13 @@ export const ApiInsuranceClaimsPage: React.FC = () => {
   };
 
   const toggleReferral = (referralId: string, checked: boolean) => {
-    setSelectedReferralIds(previous => {
-      if (!checked) return previous.filter(id => id !== referralId);
-      if (previous.length >= 100) { setFormError('در هر صورت‌حساب حداکثر ۱۰۰ ارجاع قابل انتخاب است.'); return previous; }
-      return previous.includes(referralId) ? previous : [...previous, referralId];
-    });
+    if (checked && !selectedReferralIds.includes(referralId) && selectedReferralIds.length >= 100) {
+      setFormError('در هر صورت‌حساب حداکثر ۱۰۰ ارجاع قابل انتخاب است.');
+      return;
+    }
+    setSelectedReferralIds(previous => checked
+      ? (previous.includes(referralId) ? previous : [...previous, referralId])
+      : previous.filter(id => id !== referralId));
   };
 
   const createClaimBatch = async (event: React.FormEvent) => {
