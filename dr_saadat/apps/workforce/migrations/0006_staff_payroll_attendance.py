@@ -101,6 +101,7 @@ class Migration(migrations.Migration):
         migrations.AddIndex(model_name="staffshift", index=models.Index(fields=["staff", "-work_date"], name="workforce_shift_staff_date_idx")),
         migrations.AddConstraint(model_name="staffshift", constraint=models.CheckConstraint(condition=~Q(start_time=F("end_time")), name="workforce_shift_time_diff")),
         migrations.AddConstraint(model_name="staffshift", constraint=models.CheckConstraint(condition=Q(overtime_minutes__lte=1440), name="workforce_shift_overtime_max")),
+        migrations.AddConstraint(model_name="staffshift", constraint=models.CheckConstraint(condition=Q(attendance_state__in=["present", "absent", "late", "leave", "holiday"]), name="workforce_shift_attendance_valid")),
         migrations.CreateModel(
             name="ShiftDoctorAssignment",
             fields=[
@@ -159,6 +160,8 @@ class Migration(migrations.Migration):
             options={"ordering": ("-start_date",)},
         ),
         migrations.AddConstraint(model_name="payrollperiod", constraint=models.CheckConstraint(condition=Q(end_date__gte=F("start_date")), name="workforce_payroll_period_dates_valid")),
+        migrations.AddConstraint(model_name="payrollperiod", constraint=models.CheckConstraint(condition=Q(status__in=["draft", "issued", "closed"]), name="workforce_payroll_period_status_valid")),
+        migrations.AddConstraint(model_name="payrollperiod", constraint=models.CheckConstraint(condition=(Q(status="draft", issued_at__isnull=True, issued_by__isnull=True) | Q(status__in=["issued", "closed"], issued_at__isnull=False, issued_by__isnull=False)), name="workforce_payroll_period_issue_state_valid")),
         migrations.AddConstraint(model_name="payrollperiod", constraint=models.CheckConstraint(condition=Q(period_key__regex=r"^\d{4}-(0[1-9]|1[0-2])$"), name="workforce_payroll_period_key_valid")),
         migrations.CreateModel(
             name="PayrollStatement",
@@ -226,6 +229,7 @@ class Migration(migrations.Migration):
             ],
         ),
         migrations.AddConstraint(model_name="staffadvancerepayment", constraint=models.CheckConstraint(condition=Q(amount_rial__gt=0), name="workforce_advance_repayment_positive")),
+        migrations.AddConstraint(model_name="staffadvancerepayment", constraint=models.CheckConstraint(condition=Q(period_key__regex=r"^\\d{4}-(0[1-9]|1[0-2])$"), name="workforce_advance_repayment_period_valid")),
         migrations.RunPython(add_permissions, remove_permissions),
         migrations.RunSQL(APPEND_ONLY_SQL, REVERSE_APPEND_ONLY_SQL),
     ]
