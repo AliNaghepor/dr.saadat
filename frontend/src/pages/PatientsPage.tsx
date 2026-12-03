@@ -809,10 +809,10 @@ export const PatientsPage: React.FC = () => {
                   <tr key={p.id} className="hover:bg-[#2B2D39]/60 transition-colors">
                     <td className="py-3 font-bold text-[#59A7F5] tabular-nums">{toPersianDigits(p.fileNumber)}</td>
                     <td className="py-3 font-semibold text-[#F4F3F8]">{p.firstName} {p.lastName}</td>
-                    <td className="py-3 tabular-nums text-[#B9B8C8]">{maskNationalId(p.nationalId)}</td>
+                    <td className="py-3 tabular-nums text-[#B9B8C8]">{p.nationalId ? maskNationalId(p.nationalId) : '—'}</td>
                     <td className="py-3 tabular-nums text-[#B9B8C8]">{toPersianDigits(p.mobile)}</td>
                     <td className="py-3 text-[#B9B8C8]">{p.primaryDoctorName}</td>
-                    <td className="py-3 tabular-nums text-[#85869A]">{toPersianDigits(p.lastVisitJalali)}</td>
+                    <td className="py-3 tabular-nums text-[#85869A]">{p.lastVisitJalali ? toPersianDigits(p.lastVisitJalali) : '—'}</td>
                     {canViewPatientBalances && (
                       <td className="py-3 tabular-nums font-bold">
                         {p.balance > 0 ? (
@@ -923,14 +923,20 @@ export const PatientsPage: React.FC = () => {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#30323E]/50">
-                      {pageItems.map((p) => (
+                      {pageItems.length === 0 ? (
+                        <tr>
+                          <td colSpan={canViewPatientBalances ? 9 : 8} className="py-8 text-center text-[#85869A]">
+                            پرونده‌ای مطابق فیلتر واردشده پیدا نشد.
+                          </td>
+                        </tr>
+                      ) : pageItems.map((p) => (
                         <tr key={p.id} className="hover:bg-[#2B2D39]/60 transition-colors">
                           <td className="py-3 font-bold text-[#59A7F5] tabular-nums">{toPersianDigits(p.fileNumber)}</td>
                           <td className="py-3 font-semibold text-[#F4F3F8]">{p.firstName} {p.lastName}</td>
-                          <td className="py-3 tabular-nums text-[#B9B8C8]">{maskNationalId(p.nationalId)}</td>
+                          <td className="py-3 tabular-nums text-[#B9B8C8]">{p.nationalId ? maskNationalId(p.nationalId) : '—'}</td>
                           <td className="py-3 tabular-nums text-[#B9B8C8]">{toPersianDigits(p.mobile)}</td>
                           <td className="py-3 text-[#B9B8C8]">{p.primaryDoctorName}</td>
-                          <td className="py-3 tabular-nums text-[#85869A]">{toPersianDigits(p.lastVisitJalali)}</td>
+                          <td className="py-3 tabular-nums text-[#85869A]">{p.lastVisitJalali ? toPersianDigits(p.lastVisitJalali) : '—'}</td>
                           <td className="py-3">
                             <span className={p.isActive ? 'text-[#2EC4A6]' : 'text-[#85869A]'}>
                               {p.isActive ? 'فعال' : 'غیرفعال'}
