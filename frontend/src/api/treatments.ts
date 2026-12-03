@@ -110,12 +110,13 @@ export type ApiTreatmentSessionUpdateInput = {
   note?: string;
 };
 
-export type ApiManualTreatmentItemCreateInput = {
-  treatment_name_snapshot: string;
-  treatment_price_snapshot: string;
+export type ApiTreatmentItemCreateInput = {
   doctor_id: string;
   note?: string;
-};
+} & (
+  | { tariff_reference_id: string }
+  | { treatment_name_snapshot: string; treatment_price_snapshot: string }
+);
 
 export type ApiTreatmentItemUpdateInput = {
   status?: ApiTreatmentItem['status'];
@@ -144,7 +145,7 @@ export const treatmentsApi = {
   listItems(sessionId: string): Promise<ApiTreatmentItem[]> {
     return apiRequest(`api/v1/treatments/sessions/${encodeURIComponent(sessionId)}/items/`);
   },
-  createItem(sessionId: string, input: ApiManualTreatmentItemCreateInput): Promise<ApiTreatmentItem> {
+  createItem(sessionId: string, input: ApiTreatmentItemCreateInput): Promise<ApiTreatmentItem> {
     return apiRequest(`api/v1/treatments/sessions/${encodeURIComponent(sessionId)}/items/`, { method: 'POST', body: JSON.stringify(input) });
   },
   updateItem(itemId: string, input: ApiTreatmentItemUpdateInput): Promise<ApiTreatmentItem> {
