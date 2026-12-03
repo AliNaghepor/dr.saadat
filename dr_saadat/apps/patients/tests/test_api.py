@@ -1,0 +1,623 @@
+"""Patient identity, search, pagination, audit and medical privacy tests."""
+
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+
+import pytest
+from django.contrib.auth import get_user_model
+from django.db import close_old_connections, connection, connections
+from rest_framework.test import APIClient
+
+from dr_saadat.apps.identity.models import IdentityProfile, PermissionCode, Role
+from dr_saadat.apps.patients.application.patient_numbers import create_patient
+from dr_saadat.apps.patients.models import Patient, PatientAllergy, PatientNumberSequence
+from dr_saadat.apps.workforce.models import Doctor
+
+User = get_user_model()
+
+
+def _client_with_permissions(*codes: str) -> APIClient:
+    user = User.objects.create_user(
+        username=f"user-{User.objects.count()}",
+        password="Strong-test-password-123",
+    )
+    profile = IdentityProfile.objects.create(user=user)
+    role = Role.objects.create(code=f"test_role_{User.objects.count()}", name="Test role")
+    permissions = PermissionCode.objects.filter(code__in=codes)
+    role.permissions.set(permissions)
+    profile.roles.add(role)
+    client = APIClient()
+    client.force_authenticate(user=user)
+    return client
+
+
+@pytest.mark.django_db
+def test_patient_create_generates_separate_uuid_and_file_number() -> None:
+    client = APIClient()
+    user = User.objects.create_superuser(
+        username="patient-admin", password="Strong-test-password-123"
+    )
+    client.force_authenticate(user=user)
+
+    response = client.post(
+        "/api/v1/patients/",
+        {
+            "national_id": "۰۰۱۲۳۴۵۶۷۹",
+            "first_name": "علی",
+            "last_name": "رضایی",
+            "mobile": "۰۹۱۲۰۰۰۰۰۰۰",
+            "birth_date_jalali": "۱۴۰۲/۰۱/۰۱",
+        },
+        format="json",
+    )
+
+    assert response.status_code == 201
+    patient = Patient.objects.get(pk=response.data["id"])
+    assert patient.file_number == "00000001"
+    assert str(patient.pk) != patient.file_number
+    assert patient.national_id == "0012345679"
+    assert patient.mobile == "09120000000"
+    assert patient.birth_date is not None
+    assert patient.birth_date.isoformat() == "2023-03-21"
+    assert patient.birth_date_jalali == "1402/01/01"
+    assert "has_opg" not in response.data
+    detail = client.get(f"/api/v1/patients/{patient.pk}/")
+    assert detail.status_code == 200
+    assert "has_opg" not in detail.data
+
+    second = client.post(
+        "/api/v1/patients/",
+        {
+            "alternate_identifier": "ALT-0002",
+            "first_name": "سارا",
+            "last_name": "احمدی",
+        },
+        format="json",
+    )
+    assert second.status_code == 201
+    assert second.data["file_number"] == "00000002"
+
+
+@pytest.mark.django_db
+def test_patient_requires_exactly_one_national_or_alternate_identifier() -> None:
+    client = APIClient()
+    user = User.objects.create_superuser(
+        username="patient-admin-2", password="Strong-test-password-123"
+    )
+    client.force_authenticate(user=user)
+
+    response = client.post(
+        "/api/v1/patients/",
+        {"first_name": "مریم", "last_name": "محمدی"},
+        format="json",
+    )
+
+    assert response.status_code == 400
+    assert "alternate_identifier" in response.data["error"]["details"][0]["field"]
+
+
+@pytest.mark.django_db
+def test_invalid_national_id_checksum_is_rejected() -> None:
+    client = APIClient()
+    user = User.objects.create_superuser(
+        username="patient-invalid-id-admin", password="Strong-test-password-123"
+    )
+    client.force_authenticate(user=user)
+
+    response = client.post(
+        "/api/v1/patients/",
+        {
+            "national_id": "0012345678",
+            "first_name": "Test",
+            "last_name": "Patient",
+        },
+        format="json",
+    )
+
+    assert response.status_code == 400
+    assert response.data["error"]["details"][0]["field"] == "national_id"
+
+
+@pytest.mark.django_db
+def test_patient_without_national_id_can_use_unique_alternate_identifier() -> None:
+    client = APIClient()
+    user = User.objects.create_superuser(
+        username="patient-admin-3", password="Strong-test-password-123"
+    )
+    client.force_authenticate(user=user)
+
+    response = client.post(
+        "/api/v1/patients/",
+        {
+            "alternate_identifier": "FOREIGN-123",
+            "first_name": "Sara",
+            "last_name": "Smith",
+        },
+        format="json",
+    )
+
+    assert response.status_code == 201
+    patient = Patient.objects.get(pk=response.data["id"])
+    assert patient.alternate_identifier == "FOREIGN-123"
+
+
+@pytest.mark.django_db
+def test_duplicate_national_id_is_rejected() -> None:
+    client = APIClient()
+    user = User.objects.create_superuser(
+        username="patient-admin-4", password="Strong-test-password-123"
+    )
+    client.force_authenticate(user=user)
+    payload = {
+        "national_id": "0012345679",
+        "first_name": "Ali",
+        "last_name": "Rezaei",
+    }
+    assert client.post("/api/v1/patients/", payload, format="json").status_code == 201
+    duplicate = client.post(
+        "/api/v1/patients/",
+        {**payload, "first_name": "Another"},
+        format="json",
+    )
+    assert duplicate.status_code == 400
+
+
+@pytest.mark.django_db
+def test_patient_search_normalizes_persian_letters_and_digits() -> None:
+    admin = User.objects.create_superuser(
+        username="patient-search-admin", password="Strong-test-password-123"
+    )
+    patient = Patient.objects.create(
+        file_number="00000001",
+        national_id="0012345671",
+        first_name="کیان",
+        last_name="محمدی",
+        created_by=admin,
+        updated_by=admin,
+    )
+    client = APIClient()
+    client.force_authenticate(user=admin)
+
+    response = client.get("/api/v1/patients/", {"q": "كيان ۰۰۱۲۳۴۵۶۷۱"})
+
+    assert response.status_code == 200
+    assert [item["id"] for item in response.data["results"]] == [str(patient.pk)]
+
+
+@pytest.mark.django_db
+def test_patient_list_caps_page_size_at_fifty() -> None:
+    admin = User.objects.create_superuser(
+        username="patient-page-admin", password="Strong-test-password-123"
+    )
+    for index in range(55):
+        Patient.objects.create(
+            file_number=f"{index + 1:08d}",
+            national_id=f"{index + 1000000000:010d}",
+            first_name="Test",
+            last_name=f"Patient {index}",
+            created_by=admin,
+            updated_by=admin,
+        )
+    client = APIClient()
+    client.force_authenticate(user=admin)
+
+    response = client.get("/api/v1/patients/", {"page_size": 500})
+
+    assert response.status_code == 200
+    assert len(response.data["results"]) == 50
+    assert response.data["count"] == 55
+
+
+@pytest.mark.django_db
+def test_medical_records_are_not_available_without_confidential_permission() -> None:
+    admin = User.objects.create_superuser(
+        username="patient-medical-admin", password="Strong-test-password-123"
+    )
+    patient = Patient.objects.create(
+        file_number="00000001",
+        national_id="0012345671",
+        first_name="Test",
+        last_name="Patient",
+        created_by=admin,
+        updated_by=admin,
+    )
+    PatientAllergy.objects.create(
+        patient=patient,
+        created_by=admin,
+        substance="Penicillin",
+        reaction="Rash",
+        severity="moderate",
+    )
+    client = _client_with_permissions("patients.read")
+
+    response = client.get(f"/api/v1/patients/{patient.pk}/medical/")
+
+    assert response.status_code == 403
+
+
+@pytest.mark.django_db
+def test_medical_update_preserves_history_and_requires_confidential_permission() -> None:
+    admin = User.objects.create_superuser(
+        username="patient-medical-admin-2", password="Strong-test-password-123"
+    )
+    patient = Patient.objects.create(
+        file_number="00000001",
+        national_id="0012345671",
+        first_name="Test",
+        last_name="Patient",
+        created_by=admin,
+        updated_by=admin,
+    )
+    client = APIClient()
+    client.force_authenticate(user=admin)
+
+    response = client.put(
+        f"/api/v1/patients/{patient.pk}/medical/",
+        {
+            "has_opg": True,
+            "allergies": [{"substance": "Penicillin", "reaction": "Rash", "severity": "moderate"}],
+            "conditions": [{"name": "Hypertension"}],
+            "medications": [{"name": "Drug A", "dose": "10 mg", "frequency": "Daily"}],
+        },
+        format="json",
+    )
+
+    assert response.status_code == 200
+    assert response.data["has_opg"] is True
+    assert len(response.data["allergies"]) == 1
+    assert PatientAllergy.objects.filter(patient=patient, is_active=True).count() == 1
+
+    second = client.put(
+        f"/api/v1/patients/{patient.pk}/medical/",
+        {"allergies": [{"substance": "Latex", "severity": "mild"}]},
+        format="json",
+    )
+
+    assert second.status_code == 200
+    assert PatientAllergy.objects.filter(patient=patient).count() == 2
+    assert PatientAllergy.objects.filter(patient=patient, is_active=True).count() == 1
+
+
+@pytest.mark.django_db
+def test_patient_medical_write_requires_confidential_permission() -> None:
+    admin = User.objects.create_superuser(
+        username="patient-medical-write-admin", password="Strong-test-password-123"
+    )
+    patient = Patient.objects.create(
+        file_number="00000001",
+        national_id="0012345671",
+        first_name="Test",
+        last_name="Patient",
+        created_by=admin,
+        updated_by=admin,
+    )
+    client = _client_with_permissions("patients.update")
+
+    response = client.put(
+        f"/api/v1/patients/{patient.pk}/medical/",
+        {"allergies": [{"substance": "Penicillin"}]},
+        format="json",
+    )
+
+    assert response.status_code == 403
+    assert PatientAllergy.objects.filter(patient=patient).count() == 0
+
+
+@pytest.mark.django_db
+def test_patient_options_can_be_created_updated_and_deactivated() -> None:
+    admin = User.objects.create_superuser(
+        username="patient-options-admin", password="Strong-test-password-123"
+    )
+    client = APIClient()
+    client.force_authenticate(user=admin)
+
+    created = client.post(
+        "/api/v1/patients/options/",
+        {"category": "occupation", "value": "dentist", "label": "دندان‌پزشک"},
+        format="json",
+    )
+    assert created.status_code == 201
+
+    updated = client.patch(
+        f"/api/v1/patients/options/{created.data['id']}/",
+        {"label": "دندان‌پزشک متخصص", "is_active": False},
+        format="json",
+    )
+    assert updated.status_code == 200
+    assert updated.data["is_active"] is False
+    assert client.get("/api/v1/patients/options/").data == []
+
+
+@pytest.mark.django_db
+def test_anonymous_patient_api_request_is_rejected() -> None:
+    assert APIClient().get("/api/v1/patients/").status_code == 401
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "birth_date",
+    ["1402/13/01", "1402/01/32", "1402/12/30", "1402-1-01"],
+)
+def test_invalid_jalali_birth_date_is_rejected(birth_date: str) -> None:
+    admin = User.objects.create_superuser(
+        username="patient-invalid-date-admin",
+        password="Strong-test-password-123",
+    )
+    client = APIClient()
+    client.force_authenticate(user=admin)
+
+    response = client.post(
+        "/api/v1/patients/",
+        {
+            "alternate_identifier": "INVALID-DATE-1",
+            "first_name": "Test",
+            "last_name": "Patient",
+            "birth_date_jalali": birth_date,
+        },
+        format="json",
+    )
+
+    assert response.status_code == 400
+    assert "birth_date_jalali" in response.data["error"]["details"][0]["field"]
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.skipif(
+    connection.vendor != "postgresql",
+    reason="Row-lock concurrency guarantees are verified on PostgreSQL.",
+)
+def test_concurrent_patient_creation_allocates_unique_file_numbers() -> None:
+    admin = User.objects.create_user(
+        username="patient-concurrency-admin",
+        password="Strong-test-password-123",
+    )
+    barrier = Barrier(2)
+
+    def create_one(index: int) -> str:
+        close_old_connections()
+        try:
+            actor = User.objects.get(pk=admin.pk)
+            barrier.wait(timeout=10)
+            patient = create_patient(
+                actor=actor,
+                values={
+                    "alternate_identifier": f"CONCURRENT-{index}",
+                    "first_name": "Concurrent",
+                    "last_name": "Patient",
+                },
+            )
+            return patient.file_number
+        finally:
+            connections.close_all()
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        file_numbers = list(executor.map(create_one, (1, 2)))
+
+    assert sorted(file_numbers) == ["00000001", "00000002"]
+    assert Patient.objects.filter(file_number__in=file_numbers).count() == 2
+
+
+@pytest.mark.django_db
+def test_patient_write_rejects_server_managed_and_unknown_fields() -> None:
+    admin = User.objects.create_superuser(
+        username="patient-overpost-admin", password="Strong-test-password-123"
+    )
+    client = APIClient()
+    client.force_authenticate(user=admin)
+
+    created = client.post(
+        "/api/v1/patients/",
+        {
+            "alternate_identifier": "OVERPOST-PAT-1",
+            "first_name": "Test",
+            "last_name": "Patient",
+            "file_number": "99999999",
+            "is_archived": True,
+            "created_by": admin.pk,
+        },
+        format="json",
+    )
+    assert created.status_code == 400
+    assert not Patient.objects.filter(alternate_identifier="OVERPOST-PAT-1").exists()
+
+    patient = Patient.objects.create(
+        file_number="00000001",
+        alternate_identifier="OVERPOST-PAT-2",
+        first_name="Existing",
+        last_name="Patient",
+        created_by=admin,
+        updated_by=admin,
+    )
+    updated = client.patch(
+        f"/api/v1/patients/{patient.pk}/",
+        {"is_archived": True, "updated_by": admin.pk},
+        format="json",
+    )
+    assert updated.status_code == 400
+    patient.refresh_from_db()
+    assert not hasattr(patient, "is_archived")
+
+
+@pytest.mark.django_db
+def test_medical_write_rejects_unknown_top_level_and_nested_fields() -> None:
+    admin = User.objects.create_superuser(
+        username="patient-medical-overpost-admin", password="Strong-test-password-123"
+    )
+    patient = Patient.objects.create(
+        file_number="00000001",
+        alternate_identifier="MED-OVERPOST-1",
+        first_name="Test",
+        last_name="Patient",
+        created_by=admin,
+        updated_by=admin,
+    )
+    client = APIClient()
+    client.force_authenticate(user=admin)
+
+    top_level = client.put(
+        f"/api/v1/patients/{patient.pk}/medical/",
+        {"is_archived": True},
+        format="json",
+    )
+    nested = client.put(
+        f"/api/v1/patients/{patient.pk}/medical/",
+        {"allergies": [{"substance": "Penicillin", "is_active": False}]},
+        format="json",
+    )
+
+    assert top_level.status_code == 400
+    assert nested.status_code == 400
+    assert PatientAllergy.objects.filter(patient=patient).count() == 0
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("method", "suffix", "payload"),
+    [
+        ("get", "", None),
+        ("patch", "", {"first_name": "Updated patient"}),
+        ("get", "medical/", None),
+        ("put", "medical/", {"has_opg": True}),
+        ("get", "organization-history/", None),
+        ("get", "primary-doctor-history/", None),
+    ],
+)
+def test_patient_records_are_not_hidden_by_archive_state(
+    method: str, suffix: str, payload: dict[str, object] | None
+) -> None:
+    admin = User.objects.create_superuser(
+        username="patient-visibility-owner", password="Strong-test-password-123"
+    )
+    patient = Patient.objects.create(
+        file_number="00000001",
+        alternate_identifier="PATIENT-VISIBILITY-1",
+        first_name="Visible",
+        last_name="Patient",
+        created_by=admin,
+        updated_by=admin,
+    )
+    client = _client_with_permissions(
+        "patients.read",
+        "patients.update",
+        "clinical.confidential.read",
+        "doctors.read",
+        "organizations.read",
+    )
+
+    url = f"/api/v1/patients/{patient.pk}/{suffix}"
+    if method == "get":
+        response = client.get(url)
+    else:
+        response = getattr(client, method)(url, payload, format="json")
+
+    assert response.status_code == 200
+
+
+@pytest.mark.django_db
+def test_patient_archive_capability_and_include_archived_filter_do_not_exist() -> None:
+    admin = User.objects.create_superuser(
+        username="patient-no-archive-owner", password="Strong-test-password-123"
+    )
+    patient = Patient.objects.create(
+        file_number="00000001",
+        alternate_identifier="NO-ARCHIVE-1",
+        first_name="Always",
+        last_name="Visible",
+        created_by=admin,
+        updated_by=admin,
+    )
+    client = _client_with_permissions("patients.read")
+
+    archive_response = client.post(f"/api/v1/patients/{patient.pk}/archive/")
+    archived_filter_response = client.get("/api/v1/patients/", {"include_archived": "true"})
+    patient_list = client.get("/api/v1/patients/")
+
+    assert archive_response.status_code == 404
+    assert not PermissionCode.objects.filter(code="patients.archive").exists()
+    assert archived_filter_response.status_code == 400
+    assert patient_list.status_code == 200
+    assert patient_list.data["count"] == 1
+    assert patient_list.data["results"][0]["id"] == str(patient.pk)
+
+
+@pytest.mark.django_db
+def test_patient_create_cannot_assign_primary_doctor_without_assignment_permission() -> None:
+    admin = User.objects.create_superuser(
+        username="patient-doctor-assignment-admin",
+        password="Strong-test-password-123",
+    )
+    doctor = Doctor.objects.create(
+        first_name="Sara",
+        last_name="Doctor",
+        created_by=admin,
+        updated_by=admin,
+    )
+    client = _client_with_permissions("patients.create")
+
+    response = client.post(
+        "/api/v1/patients/",
+        {
+            "alternate_identifier": "DOCTOR-ASSIGN-CREATE-1",
+            "first_name": "Test",
+            "last_name": "Patient",
+            "primary_doctor_id": str(doctor.pk),
+        },
+        format="json",
+    )
+
+    assert response.status_code == 403
+    assert not Patient.objects.filter(alternate_identifier="DOCTOR-ASSIGN-CREATE-1").exists()
+
+
+@pytest.mark.django_db
+def test_patient_update_cannot_reassign_primary_doctor_without_assignment_permission() -> None:
+    admin = User.objects.create_superuser(
+        username="patient-doctor-reassignment-admin",
+        password="Strong-test-password-123",
+    )
+    doctor = Doctor.objects.create(
+        first_name="Sara",
+        last_name="Doctor",
+        created_by=admin,
+        updated_by=admin,
+    )
+    patient = Patient.objects.create(
+        file_number="00000001",
+        alternate_identifier="DOCTOR-ASSIGN-PATCH-1",
+        first_name="Test",
+        last_name="Patient",
+        created_by=admin,
+        updated_by=admin,
+    )
+    client = _client_with_permissions("patients.read", "patients.update")
+
+    response = client.patch(
+        f"/api/v1/patients/{patient.pk}/",
+        {"primary_doctor_id": str(doctor.pk)},
+        format="json",
+    )
+
+    assert response.status_code == 403
+    patient.refresh_from_db()
+    assert patient.primary_doctor_id is None
+    assert not patient.primary_doctor_history.exists()
+
+
+@pytest.mark.django_db
+def test_patient_number_sequence_is_recreated_when_missing() -> None:
+    admin = User.objects.create_user(
+        username="patient-sequence-recovery-admin",
+        password="Strong-test-password-123",
+    )
+    PatientNumberSequence.objects.filter(pk=1).delete()
+
+    patient = create_patient(
+        actor=admin,
+        values={
+            "alternate_identifier": "SEQUENCE-RECOVERY",
+            "first_name": "Sequence",
+            "last_name": "Recovery",
+        },
+    )
+
+    assert patient.file_number == "00000001"
