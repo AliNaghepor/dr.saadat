@@ -3,8 +3,8 @@
 import uuid
 from typing import Any
 
-import django.db.models.deletion
 from django.conf import settings
+import django.db.models.deletion
 from django.db import migrations, models
 from django.db.models import F, Q
 
@@ -62,7 +62,7 @@ CREATE FUNCTION workforce_staff_compensation_immutable() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
     RAISE EXCEPTION 'STAFF_COMPENSATION_TERM_IS_APPEND_ONLY'
-        USING ERRCODE = '55000';
+        USING ERRCODE = '23514';
 END;
 $$;
 
