@@ -677,7 +677,7 @@ def test_locked_superuser_cannot_reverse_clinic_expense() -> None:
     )
     actor.identity_profile.lock_account()
 
-    with pytest.raises(PermissionDenied, match="active, unlocked"):
+    with pytest.raises(PermissionDenied, match="unlocked actor"):
         reverse_clinic_expense(
             expense_id=expense.pk,
             reversal_date=date(2026, 12, 2),
