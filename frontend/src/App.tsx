@@ -16,6 +16,7 @@ import { StorageRecovery } from './components/auth/StorageRecovery';
 import { PasswordChangeScreen } from './components/auth/PasswordChangeScreen';
 import { WorkDayModal } from './components/workday/WorkDayModal';
 import { canAccessClinicModule } from './utils/authorization';
+import { isApiMode } from './api/config';
 
 // Load module pages on demand so the initial application bundle stays smaller.
 const DashboardPage = lazy(() => import('./pages/DashboardPage').then((module) => ({ default: module.DashboardPage })));
@@ -166,7 +167,12 @@ const AppContent: React.FC = () => {
           {authBootstrapStatus === 'checking'
             ? <div role="status" aria-live="polite" className="min-h-full flex items-center justify-center p-6 text-sm text-[#B9B8C8]">در حال بررسی امن وضعیت اطلاعات مطب…</div>
             : authBootstrapStatus === 'recovery'
-              ? <StorageRecovery />
+              ? isApiMode
+                ? <div role="alert" className="min-h-full flex flex-col items-center justify-center gap-4 p-6 text-center text-sm text-[#F4B3BA]">
+                    <p>ارتباط با سرویس احراز هویت برقرار نشد. صفحه را دوباره بارگذاری کنید.</p>
+                    <button type="button" onClick={() => window.location.reload()} className="rounded-xl bg-[#8B5CF6] px-5 py-3 font-semibold text-white">تلاش دوباره</button>
+                  </div>
+                : <StorageRecovery />
               : authBootstrapStatus === 'first-run' && !hasExistingUsers
                 ? <FirstRunSetup />
                 : <LoginScreen />}
