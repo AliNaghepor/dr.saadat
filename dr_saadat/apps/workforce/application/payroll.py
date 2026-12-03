@@ -50,6 +50,35 @@ def _positive_amount(value: Any) -> int:
 
 
 @transaction.atomic
+def create_compensation_term(*, actor: Any, staff_id: UUID, effective_from: date,
+                              effective_to: date | None, compensation_model: str,
+                              base_amount_rial: Any, overtime_rate_rial: Any,
+                              reason: str) -> StaffCompensationTerm:
+    base = _positive_amount(base_amount_rial) if int(base_amount_rial) > 0 else 0
+    overtime = _positive_amount(overtime_rate_rial) if int(overtime_rate_rial) > 0 else 0
+    if effective_to is not None and effective_to < effective_from:
+        raise ValueError("effective_to cannot be earlier than effective_from.")
+    if compensation_model not in StaffCompensationTerm.CompensationModel.values:
+        raise ValueError("Unsupported compensation model.")
+    reason = reason.strip()
+    if not 3 <= len(reason) <= 500:
+        raise ValueError("A reason between 3 and 500 characters is required.")
+    staff = StaffMember.objects.select_for_update().filter(
+        pk=staff_id, status=StaffMember.Status.ACTIVE,
+    ).first()
+    if staff is None:
+        raise ValueError("An active staff member is required.")
+    try:
+        return StaffCompensationTerm.objects.create(
+            staff=staff, effective_from=effective_from, effective_to=effective_to,
+            compensation_model=compensation_model, base_amount_rial=base,
+            overtime_rate_rial=overtime, reason=reason, created_by=actor,
+        )
+    except IntegrityError as exc:
+        raise Conflict("The compensation term overlaps an existing agreement.") from exc
+
+
+@transaction.atomic
 def record_shift(*, actor: Any, staff_id: UUID, work_date: date, start_time: time, end_time: time,
                  attendance_state: str, overtime_minutes: int = 0, notes: str = "",
                  doctor_ids: list[UUID] | None = None) -> StaffShift:
