@@ -124,9 +124,13 @@ def record_shift(*, actor: Any, staff_id: UUID, work_date: date, start_time: tim
     if len(ids) > 2:
         raise ValueError("A staff shift can be assigned to at most two doctors.")
     if ids:
-        doctors = list(StaffMember.objects.filter(pk__in=ids, status=StaffMember.Status.ACTIVE).order_by("pk"))
-        if len(doctors) != len(ids):
-            raise ValueError("Every assigned doctor must be an active staff profile.")
+        doctors_by_id = {
+            doctor.pk: doctor
+            for doctor in Doctor.objects.select_for_update().filter(pk__in=ids, is_active=True)
+        }
+        if len(doctors_by_id) != len(ids):
+            raise ValueError("Every assigned doctor must be an active doctor profile.")
+        doctors = [doctors_by_id[doctor_id] for doctor_id in ids]
         for order, doctor in enumerate(doctors, start=1):
             ShiftDoctorAssignment.objects.create(
                 shift=shift, doctor=doctor, assignment_order=order,
