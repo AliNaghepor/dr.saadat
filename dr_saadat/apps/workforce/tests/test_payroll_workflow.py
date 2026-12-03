@@ -259,7 +259,7 @@ def test_payroll_statements_are_database_append_only(
     statement = issue_period(actor=user, period_id=period.pk)[0]
 
     with pytest.raises(IntegrityError), transaction.atomic():
-        PayrollStatement.objects.filter(pk=statement.pk).update(net_amount_rial=1)
+        PayrollStatement.objects.filter(pk=statement.pk).update(staff_name_snapshot="Tampered")
 
 
 @pytest.mark.django_db
