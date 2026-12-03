@@ -377,21 +377,35 @@ class PatientPaymentListResponseSerializer(serializers.Serializer):
 class FinanceReportSummaryResponseSerializer(serializers.Serializer):
     """Bounded date-range summary with independent source totals and reconciliation deltas."""
 
-    date_from = serializers.DateField()
-    date_to = serializers.DateField()
+    date_from = serializers.DateField(help_text="Inclusive start date in the clinic timezone.")
+    date_to = serializers.DateField(help_text="Inclusive end date in the clinic timezone.")
     treatment_count = serializers.IntegerField()
-    treatment_gross_rial = serializers.DecimalField(max_digits=18, decimal_places=2)
+    treatment_gross_rial = serializers.DecimalField(
+        max_digits=18,
+        decimal_places=2,
+        help_text="Gross clinical service value; this is not recognized revenue.",
+    )
     treatment_patient_share_rial = serializers.DecimalField(max_digits=18, decimal_places=2)
     treatment_insurance_share_rial = serializers.DecimalField(max_digits=18, decimal_places=2)
     treatment_discount_rial = serializers.DecimalField(max_digits=18, decimal_places=2)
-    insurance_only_waiver_rial = serializers.DecimalField(max_digits=18, decimal_places=2)
+    insurance_only_waiver_rial = serializers.DecimalField(
+        max_digits=18,
+        decimal_places=2,
+        help_text="Non-posting Mode D calculation amount; not a discount or patient liability.",
+    )
     patient_receipt_count = serializers.IntegerField()
-    patient_receipts_total_rial = serializers.IntegerField()
+    patient_receipts_total_rial = serializers.IntegerField(
+        help_text="Authoritative patient receipt-ledger total; tender fields are its breakdown.",
+    )
     payment_cash_rial = serializers.IntegerField()
     payment_card_rial = serializers.IntegerField()
     payment_transfer_rial = serializers.IntegerField()
-    unclassified_patient_receipts_rial = serializers.IntegerField()
-    patient_receipt_tender_delta_rial = serializers.IntegerField()
+    unclassified_patient_receipts_rial = serializers.IntegerField(
+        help_text="Historical patient receipts without a saved cash/card/transfer tender split.",
+    )
+    patient_receipt_tender_delta_rial = serializers.IntegerField(
+        help_text="Classified tender total minus patient receipt-ledger total; zero means reconciled.",
+    )
     patient_ledger_discount_count = serializers.IntegerField()
     patient_ledger_discount_rial = serializers.IntegerField()
     zero_receipt_count = serializers.IntegerField()
@@ -399,10 +413,16 @@ class FinanceReportSummaryResponseSerializer(serializers.Serializer):
     real_payment_count = serializers.IntegerField()
     discount_payment_count = serializers.IntegerField()
     insurance_receipt_count = serializers.IntegerField()
-    insurance_received_rial = serializers.IntegerField()
-    insurance_allocated_rial = serializers.IntegerField()
+    insurance_received_rial = serializers.IntegerField(
+        help_text="Actual insurer receipt amount; allocations are not added to this value.",
+    )
+    insurance_allocated_rial = serializers.IntegerField(
+        help_text="Portion of insurer receipts allocated to approved claim lines.",
+    )
     insurance_unallocated_rial = serializers.IntegerField()
-    insurance_allocation_delta_rial = serializers.IntegerField()
+    insurance_allocation_delta_rial = serializers.IntegerField(
+        help_text="Allocated amount minus actual insurer receipts; positive values flag over-allocation.",
+    )
     expense_count = serializers.IntegerField()
     expense_reversal_count = serializers.IntegerField()
     expenses_total_rial = serializers.IntegerField()
