@@ -5,11 +5,17 @@ from __future__ import annotations
 import re
 from datetime import date, datetime, time, timedelta
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from django.db import IntegrityError, connection, transaction
 from django.db.models import Q, Sum
 from django.utils import timezone
+from dr_saadat.apps.finance.application.cashbox import (
+    CashboxDuplicateSource,
+    CashboxInputInvalid,
+    CashboxReferenceUnavailable,
+    record_staff_payroll_expense,
+)
 
 from dr_saadat.apps.core.api.exceptions import Conflict
 from dr_saadat.apps.workforce.models import (
@@ -443,6 +449,7 @@ def record_payment(
     payment_method: str,
     payment_date: date,
     tracking_reference: str = "",
+    payment_channel_id: UUID | None = None,
 ) -> tuple[PayrollPayment, int]:
     amount = _positive_amount(amount_rial)
     if payment_method not in PayrollPayment.Method.values:
@@ -461,8 +468,27 @@ def record_payment(
         raise Conflict("This payroll statement is already fully paid.")
     if amount > outstanding:
         raise Conflict("Payment exceeds the outstanding payroll balance.")
+    payment_id = uuid4()
+    try:
+        expense, _movement = record_staff_payroll_expense(
+            expense_date=payment_date,
+            amount_rial=amount,
+            payment_method=payment_method,
+            actor=actor,
+            source_key=f"staff-payroll-payment:{payment_id}",
+            payee=statement.staff_name_snapshot,
+            payment_channel_id=payment_channel_id,
+            payment_reference=reference,
+        )
+    except CashboxDuplicateSource as exc:
+        raise Conflict(str(exc)) from exc
+    except (CashboxInputInvalid, CashboxReferenceUnavailable) as exc:
+        raise ValueError(str(exc)) from exc
+
     payment = PayrollPayment.objects.create(
+        pk=payment_id,
         statement=statement,
+        expense=expense,
         amount_rial=amount,
         payment_method=payment_method,
         payment_date=payment_date,
