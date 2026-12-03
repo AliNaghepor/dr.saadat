@@ -337,3 +337,29 @@ def test_staff_shift_insert_rejects_overlapping_intervals(
             start_time=time(11, 30), end_time=time(15, 0),
             attendance_state=StaffShift.AttendanceState.PRESENT,
         )
+
+
+@pytest.mark.django_db
+def test_compensation_cannot_be_changed_retroactively_after_payroll_issue(
+    payroll_context: tuple[Any, StaffMember],
+) -> None:
+    from dr_saadat.apps.workforce.application.payroll import create_compensation_term
+
+    user, staff = payroll_context
+    create_compensation_term(
+        actor=user, staff_id=staff.pk, effective_from=date(2026, 1, 1),
+        effective_to=None, compensation_model=StaffCompensationTerm.CompensationModel.FIXED,
+        base_amount_rial=20_000, overtime_rate_rial=0, reason="Initial terms",
+    )
+    period = create_period(
+        actor=user, period_key="2026-12",
+        start_date=date(2026, 12, 1), end_date=date(2026, 12, 31),
+    )
+    issue_period(actor=user, period_id=period.pk)
+
+    with pytest.raises(Conflict):
+        create_compensation_term(
+            actor=user, staff_id=staff.pk, effective_from=date(2026, 12, 15),
+            effective_to=None, compensation_model=StaffCompensationTerm.CompensationModel.FIXED,
+            base_amount_rial=25_000, overtime_rate_rial=0, reason="Retroactive terms",
+        )
