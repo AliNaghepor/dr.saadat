@@ -372,3 +372,31 @@ class PatientPaymentListResponseSerializer(serializers.Serializer):
     offset = serializers.IntegerField()
     next_offset = serializers.IntegerField(allow_null=True)
     results = PatientPaymentListEntrySerializer(many=True)
+
+
+class PaymentBreakdownPatientReceiptsSerializer(serializers.Serializer):
+    count = serializers.IntegerField()
+    cash_amount_rial = serializers.IntegerField()
+    card_amount_rial = serializers.IntegerField()
+    bank_transfer_amount_rial = serializers.IntegerField()
+    total_amount_rial = serializers.IntegerField()
+
+
+class PaymentBreakdownDiscountsSerializer(serializers.Serializer):
+    count = serializers.IntegerField()
+    amount_rial = serializers.IntegerField()
+
+
+class PaymentBreakdownInsuranceReceiptsSerializer(serializers.Serializer):
+    count = serializers.IntegerField()
+    amount_rial = serializers.IntegerField()
+    allocated_amount_rial = serializers.IntegerField()
+    unallocated_amount_rial = serializers.IntegerField()
+
+
+class PaymentBreakdownReportSerializer(serializers.Serializer):
+    date_from = serializers.DateField(allow_null=True)
+    date_to = serializers.DateField(allow_null=True)
+    patient_receipts = PaymentBreakdownPatientReceiptsSerializer()
+    discounts = PaymentBreakdownDiscountsSerializer()
+    insurance_receipts = PaymentBreakdownInsuranceReceiptsSerializer()
