@@ -114,7 +114,9 @@ def get_finance_report_summary(
     payment_transfer = int(tender_totals["transfer"] or 0)
     classified_tenders_total = payment_cash + payment_card + payment_transfer
     unclassified_receipts = max(patient_receipts_total - classified_tenders_total, 0)
-    tender_reconciliation_delta = classified_tenders_total - patient_receipts_total
+    tender_reconciliation_delta = (
+        classified_tenders_total + unclassified_receipts - patient_receipts_total
+    )
 
     insurer_receipts = InsuranceReceipt.objects.filter(received_date__range=(date_from, date_to))
     insurer_allocations = InsuranceReceiptAllocation.objects.filter(
@@ -123,7 +125,7 @@ def get_finance_report_summary(
     insurance_received = _integer_sum(insurer_receipts, "amount_rial")
     insurance_allocated = _integer_sum(insurer_allocations, "amount_rial")
     insurance_unallocated = max(insurance_received - insurance_allocated, 0)
-    insurance_allocation_delta = insurance_allocated - insurance_received
+    insurance_allocation_delta = insurance_allocated + insurance_unallocated - insurance_received
 
     expenses = ClinicExpense.objects.filter(expense_date__range=(date_from, date_to))
     reversals = ClinicExpenseReversal.objects.filter(
