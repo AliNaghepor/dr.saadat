@@ -50,8 +50,8 @@ def test_staff_compensation_term_records_effective_dated_fixed_terms(
 
 @pytest.mark.django_db
 def test_staff_compensation_terms_allow_adjacent_non_overlapping_periods(
-    staff_compensation_context,
-):
+    staff_compensation_context: tuple[Any, StaffMember],
+) -> None:
     user, staff = staff_compensation_context
 
     first = StaffCompensationTerm.objects.create(
@@ -77,8 +77,8 @@ def test_staff_compensation_terms_allow_adjacent_non_overlapping_periods(
 
 @pytest.mark.django_db
 def test_staff_compensation_terms_reject_overlapping_periods(
-    staff_compensation_context,
-):
+    staff_compensation_context: tuple[Any, StaffMember],
+) -> None:
     user, staff = staff_compensation_context
     StaffCompensationTerm.objects.create(
         staff=staff,
@@ -104,8 +104,8 @@ def test_staff_compensation_terms_reject_overlapping_periods(
 
 @pytest.mark.django_db
 def test_staff_compensation_terms_reject_invalid_effective_date_range(
-    staff_compensation_context,
-):
+    staff_compensation_context: tuple[Any, StaffMember],
+) -> None:
     user, staff = staff_compensation_context
 
     with pytest.raises(IntegrityError), transaction.atomic():
@@ -122,8 +122,8 @@ def test_staff_compensation_terms_reject_invalid_effective_date_range(
 
 @pytest.mark.django_db
 def test_staff_compensation_terms_allow_zero_base_rates_when_explicitly_configured(
-    staff_compensation_context,
-):
+    staff_compensation_context: tuple[Any, StaffMember],
+) -> None:
     user, staff = staff_compensation_context
 
     hourly = StaffCompensationTerm.objects.create(
@@ -148,8 +148,8 @@ def test_staff_compensation_terms_allow_zero_base_rates_when_explicitly_configur
 
 @pytest.mark.django_db
 def test_new_term_supersedes_an_open_ended_term_without_mutating_history(
-    staff_compensation_context,
-):
+    staff_compensation_context: tuple[Any, StaffMember],
+) -> None:
     user, staff = staff_compensation_context
     first = StaffCompensationTerm.objects.create(
         staff=staff,
@@ -175,8 +175,8 @@ def test_new_term_supersedes_an_open_ended_term_without_mutating_history(
 
 @pytest.mark.django_db
 def test_fixed_overtime_term_records_an_independent_overtime_rate(
-    staff_compensation_context,
-):
+    staff_compensation_context: tuple[Any, StaffMember],
+) -> None:
     user, staff = staff_compensation_context
     term = StaffCompensationTerm.objects.create(
         staff=staff,
