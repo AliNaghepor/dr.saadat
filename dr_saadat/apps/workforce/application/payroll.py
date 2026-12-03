@@ -13,6 +13,7 @@ from django.utils import timezone
 
 from dr_saadat.apps.core.api.exceptions import Conflict
 from dr_saadat.apps.workforce.models import (
+    Doctor,
     PayrollAdjustment,
     PayrollPayment,
     PayrollPeriod,
