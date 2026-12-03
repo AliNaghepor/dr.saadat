@@ -1,7 +1,6 @@
 """Permission-checked API for clinic payment channels, patient tenders and expenses."""
 
 from collections.abc import Sequence
-from django.core.paginator import Page
 from datetime import date
 from typing import Any
 from uuid import UUID
@@ -130,7 +129,7 @@ class PaymentChannelListCreateView(APIView):
             active_only=active_only == "true",
         )
         paginator = BoundedPageNumberPagination()
-        page: Page[Any] | None = paginator.paginate_queryset(queryset, request, view=self)
+        page: list[Any] | None = paginator.paginate_queryset(queryset, request, view=self)
         return paginator.get_paginated_response(PaymentChannelReadSerializer(page, many=True).data)
 
     @extend_schema(
@@ -162,6 +161,7 @@ class PaymentChannelListCreateView(APIView):
 
 class PaymentChannelDeactivateView(APIView):
     permission_classes = [IsAuthenticated, HasFinancePermissions]
+    serializer_class = PaymentChannelReadSerializer
     required_permission = "finance.payment_channel.manage"
 
     @extend_schema(
