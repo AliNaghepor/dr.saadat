@@ -147,6 +147,17 @@ class StaffCompensationTerm(models.Model):
                 name="workforce_comp_dates_valid",
             ),
             models.CheckConstraint(
+                condition=Q(
+                    compensation_model__in=[
+                        "monthly",
+                        "hourly",
+                        "per_shift",
+                        "fixed_plus_commission",
+                    ]
+                ),
+                name="workforce_comp_model_valid",
+            ),
+            models.CheckConstraint(
                 condition=Q(overtime_multiplier__gte=1)
                 & Q(overtime_multiplier__lte=5),
                 name="workforce_comp_overtime_valid",
