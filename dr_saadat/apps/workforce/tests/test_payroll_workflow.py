@@ -214,7 +214,6 @@ def test_advance_repayment_creates_period_deduction_and_preserves_outstanding_ba
 
     assert remaining == 30_000
     assert first.period_key == period.period_key
-    assert advance.repayments.aggregate_total if False else True
     assert StaffAdvanceRepayment.objects.filter(advance=advance).count() == 1
     assert advance.staff.payroll_adjustments.get().category_code == "advance_repayment"
     with pytest.raises(Conflict):
