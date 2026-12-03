@@ -17,3 +17,13 @@ The workforce bounded context owns doctor and operational staff profiles.
 - `PATCH /api/v1/staff/{staff_id}/` — update a profile.
 
 Employment dates use ISO Gregorian dates in the API. An end date cannot precede a start date. National identifiers, compensation terms, shifts, and payroll are intentionally outside this directory contract.
+
+## Staff compensation terms
+
+- `StaffCompensationTerm` stores effective-dated compensation agreements separately from the staff directory profile; OPS-03 defines the contract only and does not calculate payroll.
+- Supported staff pay models are fixed monthly, fixed plus overtime, hourly, and per shift. Doctor percentage commission is a separate doctor-compensation concern and is not a staff-member pay model.
+- `base_amount_rial` stores the model's base amount/rate in integer IRR; zero is valid when explicitly agreed. `overtime_rate_rial` stores the independent hourly overtime amount for fixed-plus-overtime terms.
+- Effective dates are inclusive. An explicit `effective_to` closes a term on that date. A null `effective_to` means the term remains effective until a later term for the same staff member starts; the later insert supersedes it without modifying historical rows. If no later term exists, it remains current.
+- The database trigger serializes inserts by locking the staff row and rejects overlapping effective periods. A later open-ended term may supersede an earlier open-ended term while preserving append-only history; a bounded term cannot supersede an open-ended term because that would make the older agreement ambiguously resume after the bounded term ends.
+- Terms are append-only: existing rows cannot be updated or deleted. Corrections and renewals are represented by new records.
+- The permission codes `payroll.compensation.view` and `payroll.compensation.manage` are registered for the compensation read/create contract. API endpoints and payroll calculations remain separate follow-up work.

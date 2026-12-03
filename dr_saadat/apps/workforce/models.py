@@ -93,3 +93,68 @@ class StaffMember(models.Model):
 
     def __str__(self) -> str:
         return self.full_name
+
+
+class StaffCompensationTerm(models.Model):
+    """Effective-dated compensation agreement; revisions are new records."""
+
+    class CompensationModel(models.TextChoices):
+        FIXED = "fixed", "Fixed monthly"
+        FIXED_OVERTIME = "fixed_overtime", "Fixed plus overtime"
+        HOURLY = "hourly", "Hourly"
+        SHIFT = "shift", "Per shift"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    staff = models.ForeignKey(
+        StaffMember,
+        on_delete=models.PROTECT,
+        related_name="compensation_terms",
+    )
+    effective_from = models.DateField()
+    effective_to = models.DateField(null=True, blank=True)
+    compensation_model = models.CharField(
+        max_length=32,
+        choices=CompensationModel.choices,
+    )
+    base_amount_rial = models.PositiveBigIntegerField(default=0)
+    overtime_rate_rial = models.PositiveBigIntegerField(default=0)
+    reason = models.CharField(max_length=500)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="created_staff_compensation_terms",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("staff_id", "-effective_from", "pk")
+        indexes = [
+            models.Index(
+                fields=("staff", "-effective_from"),
+                name="workforce_comp_staff_eff_idx",
+            )
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(effective_to__isnull=True) | Q(effective_to__gte=F("effective_from")),
+                name="workforce_comp_dates_valid",
+            ),
+            models.CheckConstraint(
+                condition=Q(
+                    compensation_model__in=[
+                        "fixed",
+                        "fixed_overtime",
+                        "hourly",
+                        "shift",
+                    ]
+                ),
+                name="workforce_comp_model_valid",
+            ),
+            models.UniqueConstraint(
+                fields=("staff", "effective_from"),
+                name="workforce_comp_staff_eff_from_uniq",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.staff.full_name}: {self.compensation_model} from {self.effective_from}"
