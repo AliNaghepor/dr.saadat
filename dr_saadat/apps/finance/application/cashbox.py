@@ -476,6 +476,12 @@ def record_clinic_expense(
             channel_type=PaymentChannel.ChannelType.CARD_TERMINAL,
         )
     elif method == ClinicExpense.PaymentMethod.TRANSFER:
+        normalized_reference = _required_text(
+            payment_reference,
+            minimum=1,
+            maximum=120,
+            label="Bank transfer reference",
+        )
         channel = _active_channel(
             channel_id=payment_channel_id,
             channel_type=PaymentChannel.ChannelType.BANK_ACCOUNT,
