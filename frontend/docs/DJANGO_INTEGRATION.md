@@ -86,4 +86,4 @@ Do not enter real clinical or financial information into modules that are not co
 13. Verify staff and doctor create/update controls remain separately gated by `staff.directory.manage` and `workforce.manage`.
 14. Confirm that the mode notice remains visible on every authenticated module.
 
-This smoke test does not certify patient clinical-record mutations, treatments, patient payment workflows, insurance operations, accounting, inventory, payroll, or other reporting workflows beyond the payment-breakdown summary. Appointment scheduling still depends on the backend's doctor schedule and conflict rules; a visible form does not guarantee a requested slot is available.
+This smoke test does not certify the complete treatment workflow (including tariff pricing and insurance referrals), patient clinical-record mutations, patient payment workflows, insurance operations, accounting, inventory, payroll, or other reporting workflows beyond the payment-breakdown summary. Appointment scheduling still depends on the backend's doctor schedule and conflict rules; a visible form does not guarantee a requested slot is available.
