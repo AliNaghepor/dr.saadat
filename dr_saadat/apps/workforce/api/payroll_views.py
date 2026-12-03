@@ -20,6 +20,7 @@ from dr_saadat.apps.core.api.exceptions import Conflict
 from dr_saadat.apps.core.api.pagination import BoundedPageNumberPagination
 from dr_saadat.apps.workforce.application.payroll import (
     add_adjustment,
+    create_compensation_term,
     create_period,
     issue_advance,
     issue_period,
@@ -34,6 +35,7 @@ from dr_saadat.apps.workforce.models import (
     PayrollPeriod,
     PayrollStatement,
     StaffAdvance,
+    StaffCompensationTerm,
     StaffShift,
 )
 
@@ -47,6 +49,22 @@ class StrictInputSerializer(serializers.Serializer):
                     {"unknown_fields": sorted(unknown)}
                 )
         return super().to_internal_value(data)
+
+
+class CompensationTermInputSerializer(StrictInputSerializer):
+    staff_id = serializers.UUIDField()
+    effective_from = serializers.DateField()
+    effective_to = serializers.DateField(required=False, allow_null=True)
+    compensation_model = serializers.ChoiceField(choices=StaffCompensationTerm.CompensationModel.choices)
+    base_amount_rial = serializers.IntegerField(min_value=0)
+    overtime_rate_rial = serializers.IntegerField(min_value=0, required=False, default=0)
+    reason = serializers.CharField(min_length=3, max_length=500)
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        effective_to = attrs.get("effective_to")
+        if effective_to is not None and effective_to < attrs["effective_from"]:
+            raise serializers.ValidationError({"effective_to": "End date cannot precede start date."})
+        return attrs
 
 
 class ShiftInputSerializer(StrictInputSerializer):
@@ -126,6 +144,59 @@ def _statement_data(statement: PayrollStatement) -> dict:
         "outstanding_amount_rial": statement.net_amount_rial - paid,
         "issued_at": statement.issued_at,
     }
+
+
+class StaffCompensationTermListCreateView(APIView):
+    permission_classes = [IsAuthenticated]
+    serializer_class = CompensationTermInputSerializer
+
+    def get_permissions(self) -> list[BasePermission]:
+        self.permission_code = (
+            "payroll.compensation.view" if self.request.method in {"GET", "HEAD"}
+            else "payroll.compensation.manage"
+        )
+        return [IsAuthenticated(), HasWorkforcePermission()]
+
+    def get(self, request: Request) -> Response:
+        allowed = {"staff_id", "page", "page_size"}
+        unknown = set(request.query_params) - allowed
+        if unknown:
+            raise ValidationError({"query": f"Unsupported parameters: {', '.join(sorted(unknown))}."})
+        queryset = StaffCompensationTerm.objects.select_related("staff", "created_by")
+        if not request.user.has_perm("payroll.compensation.manage"):
+            queryset = queryset.filter(staff__linked_user=request.user)
+        staff_id = request.query_params.get("staff_id")
+        if staff_id:
+            try:
+                UUID(staff_id)
+            except ValueError as exc:
+                raise ValidationError({"staff_id": "Invalid UUID."}) from exc
+            queryset = queryset.filter(staff_id=staff_id)
+        paginator = BoundedPageNumberPagination()
+        page = paginator.paginate_queryset(queryset, request, view=self)
+        data = [{
+            "id": str(item.pk), "staff_id": str(item.staff_id), "staff_name": item.staff.full_name,
+            "effective_from": item.effective_from, "effective_to": item.effective_to,
+            "compensation_model": item.compensation_model, "base_amount_rial": item.base_amount_rial,
+            "overtime_rate_rial": item.overtime_rate_rial, "reason": item.reason,
+            "created_at": item.created_at,
+        } for item in page]
+        return paginator.get_paginated_response(data)
+
+    @transaction.atomic
+    def post(self, request: Request) -> Response:
+        serializer = self.serializer_class(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            term = create_compensation_term(actor=request.user, **serializer.validated_data)
+        except ValueError as exc:
+            raise ValidationError({"detail": str(exc)}) from exc
+        _audit(request, action="workforce.compensation.created", object_type="staff_compensation_term",
+               object_id=str(term.pk), after={"staff_id": str(term.staff_id),
+               "effective_from": term.effective_from.isoformat(), "compensation_model": term.compensation_model})
+        return Response({"id": str(term.pk), "staff_id": str(term.staff_id),
+                         "effective_from": term.effective_from, "compensation_model": term.compensation_model},
+                        status=status.HTTP_201_CREATED)
 
 
 class StaffShiftListCreateView(APIView):
