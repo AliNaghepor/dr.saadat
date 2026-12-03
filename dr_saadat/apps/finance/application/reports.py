@@ -34,7 +34,7 @@ REPORT_SOURCE_PERMISSIONS = (
 
 
 def _date_bounds(date_from: date, date_to: date) -> tuple[datetime, datetime]:
-    """Build an inclusive local-date range as an index-friendly UTC-aware interval."""
+    """Build an inclusive clinic-local date range as an index-friendly aware interval."""
     if isinstance(date_from, datetime) or isinstance(date_to, datetime):
         raise ValueError("Report dates must be calendar dates.")
     if date_from > date_to:
@@ -104,7 +104,6 @@ def get_finance_report_summary(
 
     tenders = PatientPaymentTender.objects.filter(created_at__gte=start, created_at__lt=end)
     tender_totals = tenders.aggregate(
-        count=Count("pk"),
         cash=Sum("cash_amount_rial"),
         card=Sum("card_amount_rial"),
         transfer=Sum("transfer_amount_rial"),
