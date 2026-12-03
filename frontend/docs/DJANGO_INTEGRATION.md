@@ -14,7 +14,7 @@ The following paths and request/response fields were checked against the destina
 | Adapter | Endpoints | Status |
 |---|---|---|
 | `auth.ts` | `/api/v1/auth/csrf/`, `login/`, `logout/`, `me/` | Connected to App/ClinicContext; HttpOnly session cookie + in-memory CSRF token |
-| `patients.ts` | `/api/v1/patients/`, `{uuid}/` | Directory list, server-side search and page-number pagination are connected in `PatientsPage`; detail/create/update adapters exist but are not wired to the legacy record form |
+| `patients.ts` | `/api/v1/patients/`, `{uuid}/` | Directory list, server-side search and pagination plus demographic create/update are connected in `ApiPatientsPage`; medical, insurance and financial chart sections remain deferred |
 | `appointments.ts` | `/api/v1/appointments/`, `{uuid}/`, `{uuid}/cancel/`, `{uuid}/reschedule/` | Typed list, detail, create, update, cancel and reschedule adapter; strict patient-source union for create |
 | `doctors.ts` | `/api/v1/doctors/`, `{uuid}/` | Typed list, detail, create and update adapter; API-mode workspace supports doctor list/create/update with `doctors.read` and `workforce.manage` respectively |
 | `finance.ts` | `/api/v1/finance/reports/payment-breakdown/` | Read-only payment breakdown report; requires raw `finance.reports` grant; date filters are converted from Jalali UI input to ISO Gregorian query values; all amounts are displayed in Rial |
@@ -25,7 +25,7 @@ The following paths and request/response fields were checked against the destina
 - API-mode session bootstrap checks `/api/v1/auth/me/`; login obtains CSRF first and posts credentials; logout invalidates the server session.
 - API mode bypasses the legacy browser/Electron clinic-data storage helpers. It does not read or write clinic records through `localStorage`.
 - Django roles `manager` and `software_support` are deliberately represented by a neutral frontend role so legacy role shortcuts cannot grant broad client access.
-- `patients.read` maps to patient-directory navigation, list, and search presentation. It does not grant the frontend's `open_patient_record` capability: the current patient read serializer exposes demographics only, not the full clinical, financial, and insurance record required by the legacy patient detail screen. Unknown backend permissions are ignored. Patient create/update and all other domain write permission bridges remain disabled until their UI actions use the matching API endpoints.
+- `patients.read` maps to patient-directory navigation, list, and search presentation. It does not grant the frontend's `open_patient_record` capability: the current patient read serializer exposes demographics only, not the full clinical, financial, and insurance record required by the legacy patient detail screen. Unknown backend permissions are ignored. Patient demographic create requires `patients.create`; demographic update requires both `patients.update` and `patients.read`. Primary-doctor assignment is intentionally not exposed in this form because it has a separate grant.
 - `appointments.read` maps to appointment-page entry and list access. The API appointments screen checks raw `appointments.create`, `appointments.update`, `appointments.cancel`, and `appointments.reschedule` grants independently before showing each action. Existing-patient booking additionally requires `patients.read`; temporary-patient booking does not. Doctor selection requires `doctors.read` or `workforce.manage`. Appointment updates respect the backend's closed-state and forward-only status transitions. `staff.directory.view` maps to staff-page entry and operational-staff read access; `staff.directory.manage` additionally exposes staff create/update controls. `doctors.read` maps to workspace entry and doctor-profile read access; `workforce.manage` additionally exposes doctor create/update controls. The raw Django grant codes are retained for these API-specific section and action checks; doctor-profile permissions are not conflated with operational staff-directory permissions. Neither workforce resource exposes delete actions.
 - The backend remains the authorization authority. The frontend permission bridge controls presentation only and does not replace Django permission checks.
 
@@ -72,7 +72,7 @@ Do not enter real clinical or financial information into modules that are not co
    `VITE_API_PROXY_TARGET=http://127.0.0.1:8000`
 3. Restart the Vite dev server after changing environment variables.
 4. Sign in with a local Django account. Do not send credentials in chat.
-5. Verify the patient directory loads, server-side search works, and page navigation requests the next server page.
+5. Verify the patient directory loads, server-side search works, and page navigation requests the next server page. With `patients.create`, create a test patient using either a valid national ID or an alternate identifier; with `patients.update` plus `patients.read`, edit demographic fields and confirm the server response is reflected.
 6. Verify that a failed API request displays an error instead of demo patient rows.
 7. Open the appointment page and verify the date-filtered list and server pagination.
 8. With `appointments.create`, `doctors.read` (or `workforce.manage`), and optionally `patients.read`, verify temporary-patient and existing-patient booking respectively. Confirm the UI never submits both patient sources.
@@ -81,4 +81,4 @@ Do not enter real clinical or financial information into modules that are not co
 11. Verify staff and doctor create/update controls remain separately gated by `staff.directory.manage` and `workforce.manage`.
 12. Confirm that the mode notice remains visible on every authenticated module.
 
-This smoke test does not certify patient clinical-record mutations, treatments, financial, insurance, inventory, payroll, or reporting workflows. Appointment scheduling still depends on the backend's doctor schedule and conflict rules; a visible form does not guarantee a requested slot is available.
+This smoke test does not certify patient clinical-record mutations, treatments, patient payment workflows, insurance operations, accounting, inventory, payroll, or other reporting workflows beyond the payment-breakdown summary. Appointment scheduling still depends on the backend's doctor schedule and conflict rules; a visible form does not guarantee a requested slot is available.
