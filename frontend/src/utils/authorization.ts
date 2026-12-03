@@ -2,7 +2,7 @@ import type { Appointment, InstallmentPlan, PaymentRecord, Permission, Patient, 
 import permissionRegistry from '../../shared/permission-registry.json';
 import permissionPolicy from '../../shared/permission-policy.json';
 
-type PermissionSubject = ({ role: string; permissions: readonly string[] }) | null | undefined;
+type PermissionSubject = ({ role: string; permissions: readonly string[]; authorizationSource?: 'api' }) | null | undefined;
 
 export function isKnownPermission(permission: string): permission is Permission {
   return Object.prototype.hasOwnProperty.call(permissionRegistry.permissions, permission);
