@@ -2,6 +2,7 @@
 
 from typing import Any
 
+from django.contrib.auth import get_user_model
 from rest_framework import serializers
 
 from dr_saadat.apps.core.api.serializers import StrictModelSerializer
@@ -9,6 +10,13 @@ from dr_saadat.apps.workforce.models import StaffMember
 
 
 class StaffMemberSerializer(StrictModelSerializer):
+    linked_user = serializers.PrimaryKeyRelatedField(
+        queryset=get_user_model().objects.all(),
+        required=False,
+        allow_null=True,
+        validators=[],
+    )
+
     class Meta:
         model = StaffMember
         fields = [
