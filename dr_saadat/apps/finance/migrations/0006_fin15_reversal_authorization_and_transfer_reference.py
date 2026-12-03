@@ -120,8 +120,7 @@ $$;
 
 
 def assert_no_duplicate_patient_transfer_references(
-    apps: registry.Apps,
-    schema_editor: schema.BaseDatabaseSchemaEditor
+    apps: registry.Apps, schema_editor: schema.BaseDatabaseSchemaEditor
 ) -> None:
     """Fail with a clear message before adding uniqueness over existing tender data."""
     patient_payment_tender = apps.get_model("finance", "PatientPaymentTender")
