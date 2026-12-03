@@ -1,0 +1,212 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { AlertCircle, CalendarDays, ClipboardList, Loader2, Plus, RefreshCw, X } from 'lucide-react';
+import { treatmentsApi, type ApiTreatmentSession, type ApiTreatmentSessionUpdateInput } from '../api/treatments';
+import { toPersianDigits } from '../utils/jalali';
+
+type Props = {
+  patientId: string;
+  patientName: string;
+  canRead: boolean;
+  canCreate: boolean;
+  canUpdate: boolean;
+  canApprove: boolean;
+  canReadHistory: boolean;
+};
+
+const sessionStatusLabels: Record<ApiTreatmentSession['status'], string> = {
+  open: 'باز',
+  in_progress: 'در حال انجام',
+  completed: 'تکمیل‌شده',
+  cancelled: 'لغوشده',
+};
+
+const itemStatusLabels: Record<string, string> = {
+  planned: 'برنامه‌ریزی‌شده',
+  in_progress: 'در حال انجام',
+  completed: 'تکمیل‌شده',
+  needs_correction: 'نیازمند اصلاح',
+  stopped: 'متوقف‌شده',
+  cancelled: 'لغوشده',
+};
+
+const money = (value: string) => {
+  const amount = Number(value);
+  return Number.isFinite(amount) ? toPersianDigits(new Intl.NumberFormat('fa-IR').format(amount)) : '—';
+};
+
+const todayIso = () => {
+  const now = new Date();
+  const local = new Date(now.getTime() - now.getTimezoneOffset() * 60000);
+  return local.toISOString().slice(0, 10);
+};
+
+export const ApiTreatmentSessionsPanel: React.FC<Props> = ({
+  patientId, patientName, canRead, canCreate, canUpdate, canApprove, canReadHistory,
+}) => {
+  const [sessions, setSessions] = useState<ApiTreatmentSession[]>([]);
+  const [count, setCount] = useState(0);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [success, setSuccess] = useState('');
+  const [createOpen, setCreateOpen] = useState(false);
+  const [sessionDate, setSessionDate] = useState(todayIso);
+  const [sessionNote, setSessionNote] = useState('');
+  const [selected, setSelected] = useState<ApiTreatmentSession | null>(null);
+  const [editNote, setEditNote] = useState('');
+  const [history, setHistory] = useState<{ session_history: Array<Record<string, unknown>>; item_history: Array<{ treatment_item_id: string; history: Array<Record<string, unknown>> }> } | null>(null);
+  const [historyError, setHistoryError] = useState('');
+
+  const load = useCallback(async () => {
+    if (!canRead) return;
+    setLoading(true);
+    setError('');
+    try {
+      const result = await treatmentsApi.listSessions({ patient_id: patientId, page: 1, page_size: 20 });
+      setSessions(result.results);
+      setCount(result.count);
+      setSelected(current => current ? result.results.find(item => item.id === current.id) ?? current : null);
+    } catch (reason) {
+      setSessions([]);
+      setCount(0);
+      setError(reason instanceof Error ? reason.message : 'دریافت جلسات درمان ناموفق بود.');
+    } finally {
+      setLoading(false);
+    }
+  }, [canRead, patientId]);
+
+  useEffect(() => { void load(); }, [load]);
+
+  const create = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!canCreate || !sessionDate) return;
+    setSaving(true);
+    setError('');
+    setSuccess('');
+    try {
+      await treatmentsApi.createSession({
+        patient_id: patientId,
+        session_date: sessionDate,
+        note: sessionNote.trim(),
+      });
+      setCreateOpen(false);
+      setSessionNote('');
+      setSuccess('جلسه درمان در سرور ثبت شد.');
+      await load();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'ثبت جلسه درمان ناموفق بود.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const update = async (input: ApiTreatmentSessionUpdateInput) => {
+    if (!selected || !canUpdate) return;
+    setSaving(true);
+    setError('');
+    setSuccess('');
+    try {
+      const updated = await treatmentsApi.updateSession(selected.id, input);
+      setSelected(updated);
+      setEditNote(updated.note);
+      setSessions(current => current.map(item => item.id === updated.id ? updated : item));
+      setSuccess('جلسه درمان به‌روزرسانی شد.');
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'به‌روزرسانی جلسه درمان ناموفق بود.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const openSession = (session: ApiTreatmentSession) => {
+    setSelected(session);
+    setEditNote(session.note);
+    setHistory(null);
+    setHistoryError('');
+  };
+
+  const loadHistory = async () => {
+    if (!selected || !canReadHistory) return;
+    setHistoryError('');
+    try {
+      setHistory(await treatmentsApi.getSessionHistory(selected.id));
+    } catch (reason) {
+      setHistoryError(reason instanceof Error ? reason.message : 'دریافت تاریخچه ناموفق بود.');
+    }
+  };
+
+  const nextStatuses = selected?.status === 'open'
+    ? (['in_progress', 'cancelled', ...(canApprove ? ['completed' as const] : [])] as ApiTreatmentSession['status'][])
+    : selected?.status === 'in_progress'
+      ? (['cancelled', ...(canApprove ? ['completed' as const] : [])] as ApiTreatmentSession['status'][])
+      : [];
+
+  if (!canRead) {
+    return <div role="alert" className="rounded-xl border border-amber-400/30 bg-amber-400/10 p-4 text-xs text-amber-100">برای مشاهده جلسات درمان، مجوزهای patients.read و treatments.read لازم است.</div>;
+  }
+
+  return (
+    <section className="space-y-3 rounded-xl border border-[#3D4050] bg-[#242631] p-4" dir="rtl">
+      <header className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <ClipboardList size={17} className="text-[#59A7F5}" />
+          <div>
+            <h3 className="text-sm font-bold text-[#F4F3F8]">جلسات درمان</h3>
+            <p className="mt-1 text-[11px] text-[#A6A7B8]">{patientName} · {toPersianDigits(count)} جلسه ثبت‌شده</p>
+          </div>
+        </div>
+        <div className="flex gap-2">
+          <button type="button" onClick={() => void load()} disabled={loading} className="inline-flex items-center gap-1 rounded-lg border border-[#3D4050] px-3 py-2 text-xs text-[#B9B8C8] disabled:opacity-50"><RefreshCw size={13}/> تازه‌سازی</button>
+          {canCreate && <button type="button" onClick={() => { setSessionDate(todayIso()); setSessionNote(''); setCreateOpen(true); }} className="inline-flex items-center gap-1 rounded-lg bg-[#59A7F5] px-3 py-2 text-xs font-bold text-white"><Plus size={13}/> جلسه جدید</button>}
+        </div>
+      </header>
+
+      {success && <p role="status" className="rounded-lg border border-emerald-400/30 bg-emerald-400/10 p-2 text-xs text-emerald-200">{success}</p>}
+      {error && <div role="alert" className="flex items-center gap-2 rounded-lg border border-rose-400/30 bg-rose-400/10 p-2 text-xs text-rose-200"><AlertCircle size={14}/>{error}</div>}
+
+      <div className="space-y-2">
+        {loading ? <div className="p-6 text-center text-xs text-[#A6A7B8]"><Loader2 size={17} className="mx-auto animate-spin"/>در حال دریافت جلسات...</div>
+          : sessions.length === 0 ? <p className="rounded-lg bg-[#1D1F29] p-4 text-center text-xs text-[#85869A]">برای این بیمار هنوز جلسه درمانی ثبت نشده است.</p>
+          : sessions.map(session => <button key={session.id} type="button" onClick={() => openSession(session)} className="flex w-full flex-wrap items-center justify-between gap-3 rounded-lg border border-[#3D4050] bg-[#1D1F29] p-3 text-right hover:border-[#59A7F5]/60">
+            <span className="flex items-center gap-2"><CalendarDays size={15} className="text-[#59A7F5]"/><span><strong className="block text-xs text-[#F4F3F8]">{session.session_number}</strong><span className="mt-1 block text-[11px] text-[#A6A7B8]">{toPersianDigits(session.session_date)} · {toPersianDigits(session.items.length)} خدمت</span></span></span>
+            <span className="rounded-md bg-[#343644] px-2 py-1 text-[11px] text-[#D4D3DF]">{sessionStatusLabels[session.status]}</span>
+          </button>)}
+      </div>
+
+      {createOpen && <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/70 p-4">
+        <form onSubmit={create} className="w-full max-w-lg space-y-4 rounded-2xl border border-[#3D4050] bg-[#242631] p-5">
+          <div className="flex items-center justify-between"><h4 className="text-sm font-bold text-[#F4F3F8]">ثبت جلسه درمان جدید</h4><button type="button" onClick={() => setCreateOpen(false)} className="p-1 text-[#A6A7B8]"><X size={17}/></button></div>
+          <label className="block text-xs text-[#B9B8C8]">تاریخ جلسه<input required type="date" value={sessionDate} onChange={event => setSessionDate(event.target.value)} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#171821] px-3 text-sm text-white"/></label>
+          <label className="block text-xs text-[#B9B8C8]">یادداشت<textarea value={sessionNote} onChange={event => setSessionNote(event.target.value)} rows={3} maxLength={4000} className="mt-1 w-full rounded-lg border border-[#3D4050] bg-[#171821] p-3 text-sm text-white"/></label>
+          <p className="text-[11px] text-[#85869A]">شماره جلسه و سوابق آن به‌صورت خودکار در سرور ایجاد می‌شود.</p>
+          <div className="flex justify-end gap-2"><button type="button" onClick={() => setCreateOpen(false)} className="rounded-lg border border-[#3D4050] px-4 py-2 text-xs text-[#B9B8C8]">انصراف</button><button disabled={saving} className="rounded-lg bg-[#59A7F5] px-4 py-2 text-xs font-bold text-white disabled:opacity-50">{saving ? 'در حال ثبت...' : 'ثبت جلسه'}</button></div>
+        </form>
+      </div>}
+
+      {selected && <div className="fixed inset-0 z-[75] flex items-center justify-center bg-black/70 p-4">
+        <section className="max-h-[90vh] w-full max-w-3xl space-y-4 overflow-y-auto rounded-2xl border border-[#3D4050] bg-[#242631] p-5">
+          <header className="flex items-center justify-between"><div><h4 className="text-sm font-bold text-[#F4F3F8]">{selected.session_number}</h4><p className="mt-1 text-[11px] text-[#A6A7B8]">{toPersianDigits(selected.session_date)} · {sessionStatusLabels[selected.status]}</p></div><button type="button" onClick={() => setSelected(null)} className="p-2 text-[#A6A7B8]"><X size={17}/></button></header>
+          {canUpdate && <div className="space-y-2 rounded-lg bg-[#1D1F29] p-3">
+            <label className="block text-xs text-[#B9B8C8]">یادداشت جلسه<textarea value={editNote} onChange={event => setEditNote(event.target.value)} rows={2} maxLength={4000} className="mt-1 w-full rounded-lg border border-[#3D4050] bg-[#171821] p-2 text-sm text-white"/></label>
+            <div className="flex flex-wrap justify-end gap-2"><button type="button" disabled={saving || editNote === selected.note} onClick={() => void update({ note: editNote })} className="rounded-lg border border-[#3D4050] px-3 py-2 text-xs text-[#D4D3DF] disabled:opacity-40">ذخیره یادداشت</button>
+              {nextStatuses.map(status => <button key={status} type="button" disabled={saving} onClick={() => void update({ status })} className="rounded-lg bg-[#343644] px-3 py-2 text-xs text-[#F4F3F8] disabled:opacity-40">{status === 'in_progress' ? 'شروع جلسه' : status === 'completed' ? 'تکمیل جلسه' : 'لغو جلسه'}</button>)}
+            </div>
+            {selected.status === 'in_progress' && !canApprove && <p className="text-[10px] text-[#85869A]">برای تکمیل جلسه، مجوز treatments.approve لازم است.</p>}
+          </div>}
+          <div><h5 className="mb-2 text-xs font-bold text-[#F4F3F8]">خدمات ثبت‌شده ({toPersianDigits(selected.items.length)})</h5>
+            {selected.items.length ? <div className="space-y-2">{selected.items.map(item => <article key={item.id} className="rounded-lg border border-[#3D4050] bg-[#1D1F29] p-3">
+              <div className="flex flex-wrap items-start justify-between gap-2"><strong className="text-xs text-[#F4F3F8]">{item.treatment_name_snapshot}</strong><span className="text-[11px] text-[#B9B8C8]">{itemStatusLabels[item.status] || item.status}</span></div>
+              <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-[#A6A7B8]"><span>مبلغ: {money(item.treatment_price_snapshot)}</span><span>سهم بیمار: {money(item.patient_share)}</span><span>سهم بیمه: {money(item.insurance_share)}</span>{item.tooth_links.length > 0 && <span>دندان: {item.tooth_links.map(link => link.fdi_code).join('، ')}</span>}</div>
+              {item.note && <p className="mt-2 text-[11px] text-[#85869A]">{item.note}</p>}
+            </article>)}</div> : <p className="rounded-lg bg-[#1D1F29] p-3 text-xs text-[#85869A]">هنوز خدمتی برای این جلسه ثبت نشده است.</p>}
+          </div>
+          {canReadHistory && <div className="border-t border-[#3D4050] pt-3"><button type="button" onClick={() => void loadHistory()} className="text-xs text-[#59A7F5]">دریافت تاریخچه تغییرات جلسه</button>
+            {historyError && <p role="alert" className="mt-2 text-xs text-rose-300">{historyError}</p>}
+            {history && <div className="mt-2 space-y-2 text-[11px] text-[#B9B8C8]"><p>تغییرات جلسه: {toPersianDigits(history.session_history.length)}</p>{history.session_history.map((entry, index) => <p key={String(entry.id ?? index)}>{String(entry.changed_at ?? '')} · {String(entry.change_type ?? '')} · {String(entry.note ?? '')}</p>)}<p>گروه‌های تاریخچه خدمات: {toPersianDigits(history.item_history.length)}</p></div>}
+          </div>}
+          <div className="flex justify-end"><button type="button" onClick={() => setSelected(null)} className="rounded-lg border border-[#3D4050] px-4 py-2 text-xs text-[#B9B8C8]">بستن</button></div>
+        </section>
+      </div>}
+    </section>
+  );
+};
