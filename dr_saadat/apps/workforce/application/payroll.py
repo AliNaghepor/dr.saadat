@@ -7,7 +7,7 @@ from datetime import date, datetime, time, timedelta
 from typing import Any
 from uuid import UUID
 
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, connection, transaction
 from django.db.models import Q, Sum
 from django.utils import timezone
 
@@ -198,6 +198,8 @@ def create_period(*, actor: Any, period_key: str, start_date: date, end_date: da
     key = _period_key(period_key)
     if end_date < start_date:
         raise ValueError("end_date cannot be earlier than start_date.")
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT pg_advisory_xact_lock(%s)", [7_351_204_806])
     if PayrollPeriod.objects.filter(period_key=key).exists():
         raise Conflict("A payroll period with this key already exists.")
     if PayrollPeriod.objects.filter(start_date__lte=end_date, end_date__gte=start_date).exists():
