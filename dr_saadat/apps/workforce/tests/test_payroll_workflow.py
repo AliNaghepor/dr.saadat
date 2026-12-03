@@ -362,3 +362,19 @@ def test_compensation_cannot_be_changed_retroactively_after_payroll_issue(
             effective_to=None, compensation_model=StaffCompensationTerm.CompensationModel.FIXED,
             base_amount_rial=25_000, overtime_rate_rial=0, reason="Retroactive terms",
         )
+
+
+@pytest.mark.django_db
+def test_payroll_period_definition_is_immutable(
+    payroll_context: tuple[Any, StaffMember],
+) -> None:
+    user, _staff = payroll_context
+    period = create_period(
+        actor=user, period_key="2027-01",
+        start_date=date(2027, 1, 1), end_date=date(2027, 1, 31),
+    )
+
+    with pytest.raises(IntegrityError), transaction.atomic():
+        type(period).objects.filter(pk=period.pk).update(end_date=date(2027, 2, 1))
+    with pytest.raises(IntegrityError), transaction.atomic():
+        period.delete()
