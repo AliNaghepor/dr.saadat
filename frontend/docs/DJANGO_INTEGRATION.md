@@ -17,6 +17,7 @@ The following paths and request/response fields were checked against the destina
 | `patients.ts` | `/api/v1/patients/`, `{uuid}/` | Directory list, server-side search and page-number pagination are connected in `PatientsPage`; detail/create/update adapters exist but are not wired to the legacy record form |
 | `appointments.ts` | `/api/v1/appointments/`, `{uuid}/`, `{uuid}/cancel/`, `{uuid}/reschedule/` | Typed list, detail, create, update, cancel and reschedule adapter; strict patient-source union for create |
 | `doctors.ts` | `/api/v1/doctors/`, `{uuid}/` | Typed list, detail, create and update adapter; API-mode workspace supports doctor list/create/update with `doctors.read` and `workforce.manage` respectively |
+| `finance.ts` | `/api/v1/finance/reports/payment-breakdown/` | Read-only payment breakdown report; requires raw `finance.reports` grant; date filters are converted from Jalali UI input to ISO Gregorian query values; all amounts are displayed in Rial |
 | `staff.ts` | `/api/v1/staff/`, `{uuid}/` | Typed list, detail, create and update adapter; API-mode workspace supports server search, status filtering, pagination and permission-gated create/update; delete is not exposed |
 
 ## Authentication and authorization bridge
@@ -39,7 +40,7 @@ The source application's `ClinicContext` still owns the legacy domain model. Pat
 
 ## Not yet represented by a backend contract
 
-Inventory and workday operations, plus some desktop-only workflows, do not have matching registered API endpoints in the audited backend. A read-only finance payment-breakdown report endpoint is now registered, but its frontend integration is still pending. Screens without a connected, verified workflow remain mock/demo-only; do not invent URLs for them.
+Inventory and workday operations, plus some desktop-only workflows, do not have matching registered API endpoints in the audited backend. The read-only finance payment-breakdown report is connected in API mode. Other financial workflows remain preview-only until their complete contracts and permissions are integrated. Screens without a connected, verified workflow remain mock/demo-only; do not invent URLs for them.
 
 ## Current rollout status (2026-12-04)
 
