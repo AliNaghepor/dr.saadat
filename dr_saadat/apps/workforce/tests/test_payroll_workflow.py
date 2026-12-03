@@ -168,18 +168,18 @@ def test_payroll_statement_accepts_multiple_partial_payments_and_rejects_overpay
         base_amount_rial=30_000, reason="Monthly compensation", created_by=user,
     )
     period = create_period(
-        actor=user, period_key="2026-06",
-        start_date=date(2026, 6, 1), end_date=date(2026, 6, 30),
+        actor=user, period_key="2027-06",
+        start_date=date(2027, 6, 1), end_date=date(2027, 6, 30),
     )
     statement = issue_period(actor=user, period_id=period.pk)[0]
 
     first, first_balance = record_payment(
         actor=user, statement_id=statement.pk, amount_rial=10_000,
-        payment_method=PayrollPayment.Method.CASH, payment_date=date(2026, 6, 20),
+        payment_method=PayrollPayment.Method.CASH, payment_date=date(2027, 6, 20),
     )
     second, second_balance = record_payment(
         actor=user, statement_id=statement.pk, amount_rial=15_000,
-        payment_method=PayrollPayment.Method.TRANSFER, payment_date=date(2026, 6, 25),
+        payment_method=PayrollPayment.Method.TRANSFER, payment_date=date(2027, 6, 25),
         tracking_reference="BANK-REF-02",
     )
 
@@ -189,7 +189,7 @@ def test_payroll_statement_accepts_multiple_partial_payments_and_rejects_overpay
     with pytest.raises(Conflict):
         record_payment(
             actor=user, statement_id=statement.pk, amount_rial=5_001,
-            payment_method=PayrollPayment.Method.CASH, payment_date=date(2026, 6, 28),
+            payment_method=PayrollPayment.Method.CASH, payment_date=date(2027, 6, 28),
         )
 
 
