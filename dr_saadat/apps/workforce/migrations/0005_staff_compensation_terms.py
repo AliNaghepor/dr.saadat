@@ -1,10 +1,11 @@
 """Add effective-dated staff compensation agreements."""
 
 import uuid
+from typing import Any
 
+import django.db.models.deletion
 from django.conf import settings
 from django.db import migrations, models
-import django.db.models.deletion
 from django.db.models import F, Q
 
 
@@ -14,7 +15,7 @@ PERMISSIONS = [
 ]
 
 
-def add_permissions(apps, schema_editor):
+def add_permissions(apps: Any, schema_editor: Any) -> None:
     permission_model = apps.get_model("identity", "PermissionCode")
     database = schema_editor.connection.alias
     for code, description in PERMISSIONS:
@@ -23,7 +24,7 @@ def add_permissions(apps, schema_editor):
         )
 
 
-def remove_permissions(apps, schema_editor):
+def remove_permissions(apps: Any, schema_editor: Any) -> None:
     permission_model = apps.get_model("identity", "PermissionCode")
     permission_model.objects.using(schema_editor.connection.alias).filter(
         code__in=[code for code, _ in PERMISSIONS]
