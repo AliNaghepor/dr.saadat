@@ -8,12 +8,12 @@ from django.db import models
 from django.db.models import F, Q
 
 from dr_saadat.apps.finance.extra_models import (
-    CashboxMovement,
-    ClinicExpense,
-    ClinicExpenseReversal,
-    PatientPaymentTender,
-    PaymentChannel,
-)  # noqa: F401
+    CashboxMovement as CashboxMovement,
+    ClinicExpense as ClinicExpense,
+    ClinicExpenseReversal as ClinicExpenseReversal,
+    PatientPaymentTender as PatientPaymentTender,
+    PaymentChannel as PaymentChannel,
+)
 
 
 class PatientAccount(models.Model):
