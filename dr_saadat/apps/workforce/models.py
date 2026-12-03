@@ -349,6 +349,7 @@ class StaffAdvance(models.Model):
 class StaffAdvanceRepayment(models.Model):
     advance = models.ForeignKey(StaffAdvance, on_delete=models.PROTECT, related_name="repayments")
     amount_rial = models.PositiveBigIntegerField()
+    period_key = models.CharField(max_length=7)
     payroll_statement = models.ForeignKey(PayrollStatement, on_delete=models.PROTECT, null=True, blank=True, related_name="advance_repayments")
     repayment_date = models.DateField()
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="recorded_advance_repayments")
