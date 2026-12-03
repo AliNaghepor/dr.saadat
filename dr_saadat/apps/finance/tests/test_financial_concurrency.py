@@ -204,7 +204,10 @@ def test_concurrent_expense_reversals_cannot_exceed_original_cash_expense() -> N
     reversals = ClinicExpenseReversal.objects.filter(expense=expense)
     assert reversals.count() == 1
     assert reversals.get().amount_rial == 700
-    assert CashboxMovement.objects.filter(
-        movement_type=CashboxMovement.MovementType.EXPENSE_REVERSAL,
-        expense_reversal__expense=expense,
-    ).count() == 1
+    assert (
+        CashboxMovement.objects.filter(
+            movement_type=CashboxMovement.MovementType.EXPENSE_REVERSAL,
+            expense_reversal__expense=expense,
+        ).count()
+        == 1
+    )
