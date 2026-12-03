@@ -572,7 +572,7 @@ class FinanceReportSummaryView(APIView):
     """Permission-checked summary of treatment, patient and insurer financial activity."""
 
     permission_classes = [IsAuthenticated, HasFinancePermissions]
-    required_permission = "finance.reports.view"
+    required_permission = "finance.reports"
 
     @extend_schema(
         operation_id="finance_reports_range_summary",
