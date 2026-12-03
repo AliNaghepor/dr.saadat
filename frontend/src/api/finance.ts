@@ -1,4 +1,60 @@
 import { apiRequest } from './client';
+import type { ApiPage } from './patients';
+
+
+export type ApiPaymentChannel = {
+  id: string;
+  name: string;
+  channel_type: 'card_terminal' | 'bank_account';
+  terminal_identifier: string;
+  bank_name: string;
+  is_active: boolean;
+  notes: string;
+  created_by_id: number;
+  updated_by_id: number;
+  created_at: string;
+  updated_at: string;
+};
+
+export type PatientPaymentCreateInput = {
+  patient_id: string;
+  cash_amount_rial: number;
+  card_amount_rial: number;
+  transfer_amount_rial: number;
+  payment_channel_id: string | null;
+  tracking_number: string;
+  bank_account_channel_id: string | null;
+  payment_reference: string;
+  source_key: string;
+  description: string;
+};
+
+export type PatientPaymentReceipt = {
+  ledger_entry_id: string;
+  patient_id: string;
+  amount_rial: number;
+  cash_amount_rial: number;
+  card_amount_rial: number;
+  transfer_amount_rial: number;
+  payment_channel_id: string | null;
+  tracking_number: string;
+  bank_account_channel_id: string | null;
+  payment_reference: string;
+  cashbox_movement_id: string | null;
+  created_at: string;
+};
+
+export const financeApi = {
+  listPaymentChannels(): Promise<ApiPage<ApiPaymentChannel>> {
+    return apiRequest('api/v1/finance/payment-channels/?active_only=true&page=1&page_size=50');
+  },
+  recordPatientPayment(input: PatientPaymentCreateInput): Promise<PatientPaymentReceipt> {
+    return apiRequest('api/v1/finance/patient-payments/', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  },
+};
 
 export type PaymentBreakdownReport = {
   date_from: string | null;
