@@ -1,6 +1,7 @@
 """Strict API serializers for clinic payments, cashbox and operating expenses."""
 
 from django.core.exceptions import ObjectDoesNotExist
+from typing import cast
 from rest_framework import serializers
 
 from dr_saadat.apps.core.api.serializers import StrictSerializer
@@ -89,9 +90,9 @@ class PatientPaymentCreateSerializer(StrictSerializer):
     description = serializers.CharField(required=False, default="Patient payment", max_length=250)
 
     def validate(self, attrs: dict[str, object]) -> dict[str, object]:
-        cash_amount = int(attrs["cash_amount_rial"])
-        card_amount = int(attrs["card_amount_rial"])
-        transfer_amount = int(attrs.get("transfer_amount_rial", 0))
+        cash_amount = cast(int, attrs["cash_amount_rial"])
+        card_amount = cast(int, attrs["card_amount_rial"])
+        transfer_amount = cast(int, attrs.get("transfer_amount_rial", 0))
         channel_id = attrs.get("payment_channel_id")
         tracking_number = str(attrs.get("tracking_number", "")).strip()
         bank_account_id = attrs.get("bank_account_channel_id")
