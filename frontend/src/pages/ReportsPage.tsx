@@ -5,6 +5,8 @@
 
 import React, { useState } from 'react';
 import { printElement } from '../utils/printing';
+import { isApiMode } from '../api/config';
+import { ApiPaymentBreakdownReport } from './ApiPaymentBreakdownReport';
 import {
   BarChart3,
   Printer,
@@ -30,7 +32,7 @@ import { toPersianDigits, formatRial, getCurrentJalaliDate, JALALI_MONTH_NAMES }
 import { isValidJalaliDate, normalizeJalaliDateKey } from '../utils/financialValidation';
 import { calculateCommissionAccrual, DEFAULT_DOCTOR_COMMISSION_RATE, getPatientCommissionBase, sumAppliedDiscounts } from '../utils/financialCalculations';
 
-export const ReportsPage: React.FC = () => {
+const MockReportsPage: React.FC = () => {
   const {
     appointments,
     treatments,
@@ -1203,3 +1205,9 @@ export const ReportsPage: React.FC = () => {
     </div>
   );
 };
+
+
+/** API mode must never render locally calculated mock financial records as server data. */
+export const ReportsPage: React.FC = () => (
+  isApiMode ? <ApiPaymentBreakdownReport /> : <MockReportsPage />
+);
