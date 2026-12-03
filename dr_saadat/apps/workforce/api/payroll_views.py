@@ -143,6 +143,11 @@ def _statement_data(statement: PayrollStatement) -> dict:
         "deduction_amount_rial": statement.deduction_amount_rial,
         "net_amount_rial": statement.net_amount_rial, "paid_amount_rial": paid,
         "outstanding_amount_rial": statement.net_amount_rial - paid,
+        "payments": [{
+            "id": str(payment.pk), "amount_rial": payment.amount_rial,
+            "payment_method": payment.payment_method, "payment_date": payment.payment_date,
+            "tracking_reference": payment.tracking_reference, "created_at": payment.created_at,
+        } for payment in statement.payments.all()],
         "issued_at": statement.issued_at,
     }
 
@@ -358,7 +363,7 @@ class PayrollStatementListView(APIView):
         unknown = set(request.query_params) - allowed
         if unknown:
             raise ValidationError({"query": f"Unsupported parameters: {', '.join(sorted(unknown))}."})
-        queryset = PayrollStatement.objects.select_related("period", "staff")
+        queryset = PayrollStatement.objects.select_related("period", "staff").prefetch_related("payments")
         if not request.user.has_perm("payroll.period.manage"):
             queryset = queryset.filter(staff__linked_user=request.user)
         period_key = request.query_params.get("period_key")
@@ -413,7 +418,11 @@ class StaffAdvanceListCreateView(APIView):
             result.append({"id": str(advance.pk), "staff_id": str(advance.staff_id),
                            "staff_name": advance.staff.full_name, "amount_rial": advance.amount_rial,
                            "repaid_amount_rial": repaid, "outstanding_amount_rial": advance.amount_rial - repaid,
-                           "reason": advance.reason, "issued_date": advance.issued_date})
+                           "reason": advance.reason, "issued_date": advance.issued_date,
+                           "repayments": [{
+                               "id": repayment.pk, "amount_rial": repayment.amount_rial,
+                               "period_key": repayment.period_key, "repayment_date": repayment.repayment_date,
+                           } for repayment in advance.repayments.all()]})
         return Response(result)
 
     @transaction.atomic
