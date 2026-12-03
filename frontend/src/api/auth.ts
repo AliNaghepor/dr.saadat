@@ -48,6 +48,9 @@ const DJANGO_PERMISSION_MAP: Record<string, Permission[]> = {
   // Doctor profiles are a separate workforce resource from operational staff.
   'doctors.read': ['access_staff_page'],
   'workforce.manage': ['access_staff_page'],
+  // The financial report grant opens the reports module; its API screen checks
+  // this raw grant again before issuing the read-only request.
+  'finance.reports': ['access_reports_page'],
 };
 
 const FRONTEND_ROLES = new Set<UserRole>([
