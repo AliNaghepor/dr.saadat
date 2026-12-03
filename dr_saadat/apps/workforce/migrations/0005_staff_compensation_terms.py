@@ -7,7 +7,6 @@ from django.conf import settings
 from django.db import migrations, models
 from django.db.models import F, Q, deletion
 
-
 PERMISSIONS = [
     ("payroll.compensation.view", "Can view staff compensation terms"),
     ("payroll.compensation.manage", "Can create staff compensation terms"),
