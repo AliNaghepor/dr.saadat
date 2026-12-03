@@ -42,13 +42,16 @@ User = get_user_model()
 def _actor(*, superuser: bool = True) -> Any:
     count = User.objects.count() + 1
     if superuser:
-        return User.objects.create_superuser(
+        user = User.objects.create_superuser(
             username=f"finance-report-{count}",
             email=f"finance-report-{count}@example.test",
             password="Strong-test-password-123",
         )
+        IdentityProfile.objects.create(user=user)
+        return user
     return User.objects.create_user(
         username=f"finance-report-{count}",
+        email=f"finance-report-{count}@example.test",
         password="Strong-test-password-123",
     )
 
