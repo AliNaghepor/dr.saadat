@@ -109,6 +109,7 @@ class PaymentInputSerializer(StrictInputSerializer):
     tracking_reference = serializers.CharField(
         required=False, allow_blank=True, max_length=120, default=""
     )
+    payment_channel_id = serializers.UUIDField(required=False, allow_null=True, default=None)
 
 
 class AdvanceInputSerializer(StrictInputSerializer):
@@ -174,6 +175,17 @@ def _statement_data(statement: PayrollStatement) -> dict:
                 "payment_method": payment.payment_method,
                 "payment_date": payment.payment_date,
                 "tracking_reference": payment.tracking_reference,
+                "expense_id": str(payment.expense_id),
+                "payment_channel_id": (
+                    str(payment.expense.payment_channel_id)
+                    if payment.expense.payment_channel_id
+                    else None
+                ),
+                "payment_channel_name": (
+                    payment.expense.payment_channel.name
+                    if payment.expense.payment_channel is not None
+                    else None
+                ),
                 "created_at": payment.created_at,
             }
             for payment in statement.payments.all()
@@ -551,7 +563,7 @@ class PayrollStatementListView(APIView):
                 {"query": f"Unsupported parameters: {', '.join(sorted(unknown))}."}
             )
         queryset = PayrollStatement.objects.select_related("period", "staff").prefetch_related(
-            "payments"
+            "payments__expense__payment_channel"
         )
         if not request.user.has_perm("payroll.period.manage"):
             queryset = queryset.filter(staff__linked_user_id=request.user.pk)
@@ -599,11 +611,18 @@ class PayrollPaymentCreateView(APIView):
                 "payment_method": payment.payment_method,
                 "payment_date": payment.payment_date.isoformat(),
                 "tracking_reference": payment.tracking_reference,
+                "expense_id": str(payment.expense_id),
+                "payment_channel_id": (
+                    str(payment.expense.payment_channel_id)
+                    if payment.expense.payment_channel_id
+                    else None
+                ),
             },
         )
         return Response(
             {
                 "id": str(payment.pk),
+                "expense_id": str(payment.expense_id),
                 "amount_rial": payment.amount_rial,
                 "outstanding_amount_rial": outstanding,
             },
