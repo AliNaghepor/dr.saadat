@@ -1,4 +1,4 @@
-"""PostgreSQL concurrency regressions for patient discounts and payments."""
+"""PostgreSQL concurrency regressions for discounts, payments and expense reversals."""
 
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
