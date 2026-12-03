@@ -20,9 +20,8 @@ type LoginResponse = {
  * Unknown server permissions are ignored rather than guessed.
  */
 const DJANGO_PERMISSION_MAP: Record<string, Permission[]> = {
-  // Read-only patient navigation is the only UI permission bridge enabled in
-  // this increment. Patient writes and other domains are mapped when their
-  // screens are connected to the corresponding Django endpoints.
+  // Only explicitly supported read-only UI capabilities are bridged here.
+  // Writes and other domains remain unmapped until their workflows use Django.
   'patients.read': [
     'view_patients',
     'access_patients_page',
