@@ -84,7 +84,7 @@ def record_shift(*, actor, staff_id, work_date, start_time, end_time, attendance
 
 
 @transaction.atomic
-def void_shift(*, actor, shift_id, reason):
+def void_shift(*, actor: Any, shift_id: UUID, reason: str) -> StaffShiftVoidEvent:
     shift = StaffShift.objects.select_for_update().filter(pk=shift_id).first()
     if shift is None:
         raise ValueError("Shift not found.")
@@ -97,7 +97,7 @@ def void_shift(*, actor, shift_id, reason):
 
 
 @transaction.atomic
-def add_adjustment(*, actor, staff_id, period_key, direction, category_code, amount_rial, reason):
+def add_adjustment(*, actor: Any, staff_id: UUID, period_key: str, direction: str,\n                   category_code: str, amount_rial: Any, reason: str) -> PayrollAdjustment:
     key = _period_key(period_key)
     if direction not in PayrollAdjustment.Direction.values:
         raise ValueError("Unsupported adjustment direction.")
@@ -121,7 +121,7 @@ def add_adjustment(*, actor, staff_id, period_key, direction, category_code, amo
 
 
 @transaction.atomic
-def create_period(*, actor, period_key, start_date, end_date):
+def create_period(*, actor: Any, period_key: str, start_date: date, end_date: date) -> PayrollPeriod:
     key = _period_key(period_key)
     if end_date < start_date:
         raise ValueError("end_date cannot be earlier than start_date.")
@@ -144,7 +144,7 @@ def _shift_minutes(shift: StaffShift) -> int:
 
 
 @transaction.atomic
-def issue_period(*, actor, period_id):
+def issue_period(*, actor: Any, period_id: UUID) -> list[PayrollStatement]:
     period = PayrollPeriod.objects.select_for_update().filter(pk=period_id).first()
     if period is None:
         raise ValueError("Payroll period not found.")
@@ -240,7 +240,7 @@ def models_q_term_valid(end_date):
 
 
 @transaction.atomic
-def record_payment(*, actor, statement_id, amount_rial, payment_method, payment_date, tracking_reference=""):
+def record_payment(*, actor: Any, statement_id: UUID, amount_rial: Any, payment_method: str,\n                   payment_date: date, tracking_reference: str = "") -> tuple[PayrollPayment, int]:
     amount = _positive_amount(amount_rial)
     if payment_method not in PayrollPayment.Method.values:
         raise ValueError("Unsupported payment method.")
@@ -264,7 +264,7 @@ def record_payment(*, actor, statement_id, amount_rial, payment_method, payment_
 
 
 @transaction.atomic
-def issue_advance(*, actor, staff_id, amount_rial, reason, issued_date):
+def issue_advance(*, actor: Any, staff_id: UUID, amount_rial: Any, reason: str,\n                  issued_date: date) -> StaffAdvance:
     amount = _positive_amount(amount_rial)
     reason = reason.strip()
     if not 3 <= len(reason) <= 500:
@@ -278,7 +278,7 @@ def issue_advance(*, actor, staff_id, amount_rial, reason, issued_date):
 
 
 @transaction.atomic
-def repay_advance(*, actor, advance_id, amount_rial, period_key, repayment_date):
+def repay_advance(*, actor: Any, advance_id: UUID, amount_rial: Any, period_key: str,\n                  repayment_date: date) -> tuple[StaffAdvanceRepayment, int]:
     key = _period_key(period_key)
     amount = _positive_amount(amount_rial)
     advance = StaffAdvance.objects.select_for_update().filter(pk=advance_id).first()
