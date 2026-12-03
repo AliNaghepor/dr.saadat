@@ -1,7 +1,6 @@
 """Enforce manager authorization and unique patient bank-transfer references."""
 
 from django.db import migrations, models
-from django.db.models import Q
 
 
 ENFORCE_REVERSAL_AUTHORIZATION_SQL = """
@@ -129,7 +128,7 @@ class Migration(migrations.Migration):
             model_name="patientpaymenttender",
             constraint=models.UniqueConstraint(
                 fields=("bank_account", "payment_reference"),
-                condition=~Q(payment_reference=""),
+                condition=~models.Q(payment_reference=""),
                 name="fin_patient_tender_bank_ref_uniq",
             ),
         ),
