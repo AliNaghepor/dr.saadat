@@ -3,8 +3,8 @@
 import uuid
 from typing import Any
 
-from django.conf import settings
 import django.db.models.deletion
+from django.conf import settings
 from django.db import migrations, models
 from django.db.models import Q
 from django.db.models.functions import Lower
