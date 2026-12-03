@@ -7,7 +7,7 @@ from uuid import UUID
 
 from django.http import Http404
 from django.utils.dateparse import parse_date
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import OpenApiParameter, OpenApiTypes, extend_schema
 from rest_framework import status
 from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAuthenticated
@@ -20,6 +20,7 @@ from dr_saadat.apps.core.api.pagination import BoundedPageNumberPagination
 from dr_saadat.apps.finance.api.permissions import HasFinancePermissions
 from dr_saadat.apps.finance.api.serializers import (
     CashboxAdjustmentCreateSerializer,
+    FinanceReportSummaryResponseSerializer,
     CashboxBalanceSerializer,
     CashboxMovementListResponseSerializer,
     CashboxMovementReadSerializer,
@@ -51,6 +52,7 @@ from dr_saadat.apps.finance.application.cashbox import (
     record_patient_payment,
     reverse_clinic_expense,
 )
+from dr_saadat.apps.finance.application.reports import get_finance_report_summary
 from dr_saadat.apps.finance.application.ledger import (
     LedgerDuplicateSource,
     LedgerInputInvalid,
@@ -562,3 +564,58 @@ class ClinicExpenseReversalCreateView(APIView):
             ClinicExpenseReversalReadSerializer(payload).data,
             status=status.HTTP_201_CREATED,
         )
+
+
+
+class FinanceReportSummaryView(APIView):
+    """Permission-checked summary of treatment, patient and insurer financial activity."""
+
+    permission_classes = [IsAuthenticated, HasFinancePermissions]
+    required_permission = "finance.reports.view"
+
+    @extend_schema(
+        operation_id="finance_reports_range_summary",
+        parameters=[
+            OpenApiParameter(
+                "date_from",
+                OpenApiTypes.DATE,
+                OpenApiParameter.QUERY,
+                required=True,
+                description="Inclusive start date in YYYY-MM-DD format.",
+            ),
+            OpenApiParameter(
+                "date_to",
+                OpenApiTypes.DATE,
+                OpenApiParameter.QUERY,
+                required=True,
+                description="Inclusive end date in YYYY-MM-DD format.",
+            ),
+        ],
+        responses={200: FinanceReportSummaryResponseSerializer},
+    )
+    def get(self, request: Request) -> Response:
+        allowed = {"date_from", "date_to"}
+        unknown = set(request.query_params) - allowed
+        if unknown:
+            raise ValidationError(
+                {"query": f"Unsupported filters: {', '.join(sorted(unknown))}."}
+            )
+
+        date_from = _parse_date_query(request, name="date_from")
+        date_to = _parse_date_query(request, name="date_to")
+        if date_from is None:
+            raise ValidationError({"date_from": "This query parameter is required."})
+        if date_to is None:
+            raise ValidationError({"date_to": "This query parameter is required."})
+
+        try:
+            summary = get_finance_report_summary(
+                actor=request.user,
+                date_from=date_from,
+                date_to=date_to,
+            )
+        except ValueError as exc:
+            raise ValidationError({"date_range": str(exc)}) from exc
+
+        serializer = FinanceReportSummaryResponseSerializer(summary)
+        return Response(serializer.data)
