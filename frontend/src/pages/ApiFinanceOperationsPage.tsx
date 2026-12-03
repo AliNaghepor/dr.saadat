@@ -15,7 +15,7 @@ import { formatRial, toPersianDigits } from '../utils/jalali';
 import { useClinic } from '../context/ClinicContext';
 
 type Section = 'cashbox' | 'receipts' | 'expenses';
-type Props = { initialSection?: Section };
+type Props = { initialSection?: Section; allowedSections?: Section[] };
 
 const todayIso = () => {
   const now = new Date();
@@ -41,7 +41,7 @@ const movementLabel: Record<string, string> = {
   opening_balance: 'موجودی افتتاحیه',
 };
 
-export const ApiFinanceOperationsPage: React.FC<Props> = ({ initialSection = 'cashbox' }) => {
+export const ApiFinanceOperationsPage: React.FC<Props> = ({ initialSection = 'cashbox', allowedSections = ['cashbox', 'receipts', 'expenses'] }) => {
   const { currentUser } = useClinic();
   const grants = currentUser?.apiPermissionCodes ?? [];
   const canViewCashbox = grants.includes('finance.cashbox.view');
@@ -51,13 +51,13 @@ export const ApiFinanceOperationsPage: React.FC<Props> = ({ initialSection = 'ca
   const canCreateExpenses = grants.includes('finance.expense.create');
   const canReverseExpenses = grants.includes('finance.expense.reverse');
   const canViewChannels = grants.includes('finance.payment_channel.view');
-  const canSeeAny = canViewCashbox || canViewPayments || canViewExpenses || canCreateExpenses;
+  const canSeeAny = (allowedSections.includes('cashbox') && (canViewCashbox || canAdjustCashbox)) || (allowedSections.includes('receipts') && canViewPayments) || (allowedSections.includes('expenses') && (canViewExpenses || canCreateExpenses));
 
   const sections = useMemo(() => ([
-    ...(canViewCashbox || canAdjustCashbox ? [{ id: 'cashbox' as const, label: 'صندوق' }] : []),
-    ...(canViewPayments ? [{ id: 'receipts' as const, label: 'دریافت‌های بیماران' }] : []),
-    ...(canViewExpenses || canCreateExpenses ? [{ id: 'expenses' as const, label: 'هزینه‌های مطب' }] : []),
-  ]), [canViewCashbox, canAdjustCashbox, canViewPayments, canViewExpenses, canCreateExpenses]);
+    ...(allowedSections.includes('cashbox') && (canViewCashbox || canAdjustCashbox) ? [{ id: 'cashbox' as const, label: 'صندوق' }] : []),
+    ...(allowedSections.includes('receipts') && canViewPayments ? [{ id: 'receipts' as const, label: 'دریافت‌های بیماران' }] : []),
+    ...(allowedSections.includes('expenses') && (canViewExpenses || canCreateExpenses) ? [{ id: 'expenses' as const, label: 'هزینه‌های مطب' }] : []),
+  ]), [allowedSections, canViewCashbox, canAdjustCashbox, canViewPayments, canViewExpenses, canCreateExpenses]);
   const [section, setSection] = useState<Section>(sections.some(item => item.id === initialSection) ? initialSection : (sections[0]?.id ?? initialSection));
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState(todayIso());
@@ -163,6 +163,7 @@ export const ApiFinanceOperationsPage: React.FC<Props> = ({ initialSection = 'ca
   const availableExpenseChannels = expenseMethod === 'card' ? cardChannels : bankChannels;
   const startForm = (kind: 'expense' | 'adjustment' | 'reversal') => {
     setFormError('');
+    setSourceKey('');
     try { setSourceKey(createRecordId(kind)); }
     catch (reason) { setFormError(reason instanceof Error ? reason.message : 'ساخت شناسه امن ممکن نیست.'); }
   };
@@ -290,6 +291,7 @@ export const ApiFinanceOperationsPage: React.FC<Props> = ({ initialSection = 'ca
       </div>}
 
       {!loading && section === 'expenses' && <div className="space-y-3">
+        {!canViewExpenses && <p className="rounded-lg border border-amber-400/30 bg-amber-400/10 p-3 text-xs text-amber-100">مجوز مشاهده سوابق هزینه فعال نیست؛ فقط امکان ثبت هزینه جدید فراهم است.</p>}
         <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-sm font-bold text-[#F4F3F8]">هزینه‌های مطب ({toPersianDigits(count)} مورد)</h3>{canCreateExpenses && <button type="button" onClick={() => { startForm('expense'); setExpenseModal(true); }} className="inline-flex items-center gap-2 rounded-lg bg-[#59A7F5] px-3 py-2 text-xs font-bold text-white"><Plus size={14}/> ثبت هزینه</button>}</div>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3"><div className="rounded-lg border border-[#3D4050] bg-[#242631] p-3 text-xs"><span className="text-[#A6A7B8]">ناخالص موارد بارگذاری‌شده</span><strong className="mt-1 block">{money(expenseTotals.gross)}</strong></div><div className="rounded-lg border border-[#3D4050] bg-[#242631] p-3 text-xs"><span className="text-[#A6A7B8]">برگشت موارد بارگذاری‌شده</span><strong className="mt-1 block">{money(expenseTotals.reversed)}</strong></div><div className="rounded-lg border border-[#3D4050] bg-[#242631] p-3 text-xs"><span className="text-[#A6A7B8]">خالص موارد بارگذاری‌شده</span><strong className="mt-1 block">{money(expenseTotals.net)}</strong></div></div>
         <div className="space-y-3">{expenses.map(item => <article key={item.expense_id} className="rounded-xl border border-[#3D4050] bg-[#242631] p-4"><div className="flex flex-wrap items-start justify-between gap-3"><div><h4 className="text-sm font-bold text-[#F4F3F8]">{item.category} · {item.description}</h4><p className="mt-1 text-[11px] text-[#A6A7B8]">{dateLabel(item.expense_date)} · {item.payee || 'بدون پرداخت‌گیرنده'} · {paymentMethodLabel[item.payment_method] || item.payment_method}</p></div><div className="text-left"><strong className="text-sm">{money(item.net_amount_rial)}</strong><p className="text-[10px] text-[#85869A]">خالص از {money(item.amount_rial)}</p></div></div><div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#A6A7B8]"><span>{item.payment_channel || 'بدون کانال پرداخت'}{item.payment_reference ? ' · '+item.payment_reference : ''}</span>{canReverseExpenses && item.net_amount_rial > 0 && <button type="button" onClick={() => { setReversalTarget(item); setReversalAmount(String(item.net_amount_rial)); setReversalDate(todayIso()); startForm('reversal'); }} className="rounded-lg border border-amber-400/30 px-3 py-1.5 text-amber-200">ثبت برگشت</button>}</div>{item.reversals.length > 0 && <details className="mt-3 rounded-lg bg-[#1D1F29] p-3"><summary className="cursor-pointer text-xs text-[#B9B8C8]">سوابق برگشت ({toPersianDigits(item.reversals.length)})</summary><ul className="mt-2 space-y-2">{item.reversals.map(reversal => <li key={reversal.id} className="text-[11px] text-[#A6A7B8]">{dateLabel(reversal.reversal_date)} · {money(reversal.amount_rial)} · {reversal.reason} · {reversal.created_by}</li>)}</ul></details>}</article>)}{expenses.length === 0 && <div className="rounded-xl border border-[#3D4050] bg-[#242631] p-8 text-center text-sm text-[#85869A]">هزینه‌ای در این بازه ثبت نشده است.</div>}</div>
