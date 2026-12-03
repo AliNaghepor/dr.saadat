@@ -66,6 +66,7 @@ def _create_terminal(client: APIClient, *, name: str = "API POS") -> str:
     assert response.status_code == 201, response.data
     return str(response.data["id"])
 
+
 @pytest.mark.django_db
 def test_payment_channel_api_is_permissioned_audited_and_deactivation_is_non_destructive() -> None:
     denied, _ = _client_with_permissions()
@@ -130,6 +131,7 @@ def test_payment_channel_api_is_permissioned_audited_and_deactivation_is_non_des
         object_id=channel_id,
     ).exists()
 
+
 @pytest.mark.django_db
 def test_patient_payment_api_records_tender_and_cashbox_movement() -> None:
     client, actor = _client_with_permissions(
@@ -185,6 +187,7 @@ def test_patient_payment_api_records_tender_and_cashbox_movement() -> None:
     )
     assert duplicate.status_code == 409
 
+
 @pytest.mark.django_db
 def test_patient_payment_api_rejects_missing_card_metadata_and_unknown_fields() -> None:
     client, actor = _client_with_permissions("finance.patient_payment.record")
@@ -216,6 +219,7 @@ def test_patient_payment_api_rejects_missing_card_metadata_and_unknown_fields() 
     )
     assert overposted.status_code == 400
     assert PatientLedgerEntry.objects.count() == 0
+
 
 @pytest.mark.django_db
 def test_expense_api_lists_filters_and_tracks_cashbox_balance() -> None:
@@ -269,6 +273,7 @@ def test_expense_api_lists_filters_and_tracks_cashbox_balance() -> None:
     assert movements.data["results"][0]["amount_rial"] == 30_000
     assert movements.data["results"][0]["expense_id"] == created.data["id"]
 
+
 @pytest.mark.django_db
 def test_expense_api_reversal_requires_manager_permission_and_is_audited() -> None:
     creator, _ = _client_with_permissions("finance.expense.create")
@@ -321,6 +326,7 @@ def test_expense_api_reversal_requires_manager_permission_and_is_audited() -> No
         object_id=reversed_response.data["id"],
     ).exists()
 
+
 @pytest.mark.django_db
 def test_cashbox_adjustment_api_requires_permission_and_reasoned_opening_inflow() -> None:
     denied, _ = _client_with_permissions()
@@ -368,6 +374,7 @@ def test_cashbox_adjustment_api_requires_permission_and_reasoned_opening_inflow(
     assert created.data["movement_type"] == "opening_balance"
     assert client.get("/api/v1/finance/cashbox/").data["balance_rial"] == 100_000
 
+
 @pytest.mark.django_db
 def test_finance_api_rejects_unknown_query_parameters_and_unbounded_expense_pages() -> None:
     client, _ = _client_with_permissions("finance.expense.view")
@@ -378,6 +385,7 @@ def test_finance_api_rejects_unknown_query_parameters_and_unbounded_expense_page
     assert unknown.status_code == 400
     assert oversized.status_code == 400
     assert invalid_date.status_code == 400
+
 
 @pytest.mark.django_db
 def test_patient_transfer_api_records_bank_account_destination_without_cashbox_inflow() -> None:
