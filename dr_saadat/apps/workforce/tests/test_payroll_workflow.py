@@ -7,6 +7,7 @@ import pytest
 from django.db import IntegrityError, transaction
 
 from dr_saadat.apps.core.api.exceptions import Conflict
+from dr_saadat.apps.finance.models import CashboxMovement, ClinicExpense, PaymentChannel
 from dr_saadat.apps.workforce.application.payroll import (
     add_adjustment,
     create_period,
@@ -230,6 +231,13 @@ def test_payroll_statement_accepts_multiple_partial_payments_and_rejects_overpay
         payment_method=PayrollPayment.Method.CASH,
         payment_date=date(2027, 6, 20),
     )
+    bank_channel = PaymentChannel.objects.create(
+        name="Payroll Bank Account",
+        channel_type=PaymentChannel.ChannelType.BANK_ACCOUNT,
+        bank_name="Test Bank",
+        created_by=user,
+        updated_by=user,
+    )
     second, second_balance = record_payment(
         actor=user,
         statement_id=statement.pk,
@@ -237,11 +245,24 @@ def test_payroll_statement_accepts_multiple_partial_payments_and_rejects_overpay
         payment_method=PayrollPayment.Method.TRANSFER,
         payment_date=date(2027, 6, 25),
         tracking_reference="BANK-REF-02",
+        payment_channel_id=bank_channel.pk,
     )
 
     assert first_balance == 20_000
     assert second_balance == 5_000
     assert statement.payments.count() == 2
+    assert first.expense.category_label == "Staff payroll"
+    assert first.expense.payee_label == statement.staff_name_snapshot
+    assert first.expense.amount_rial == first.amount_rial
+    assert CashboxMovement.objects.filter(
+        expense=first.expense,
+        direction=CashboxMovement.Direction.OUT,
+        movement_type=CashboxMovement.MovementType.CLINIC_EXPENSE,
+    ).exists()
+    assert second.expense.payment_channel_id == bank_channel.pk
+    assert second.expense.payment_reference == "BANK-REF-02"
+    assert not CashboxMovement.objects.filter(expense=second.expense).exists()
+    assert ClinicExpense.objects.filter(source_key=f"staff-payroll-payment:{first.pk}").exists()
     with pytest.raises(Conflict):
         record_payment(
             actor=user,
