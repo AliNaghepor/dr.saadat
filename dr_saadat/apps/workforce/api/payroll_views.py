@@ -251,6 +251,8 @@ class StaffShiftListCreateView(APIView):
             queryset = queryset.filter(work_date__range=(start_date, end_date))
         state = request.query_params.get("attendance_state")
         if state:
+            if state not in StaffShift.AttendanceState.values:
+                raise ValidationError({"attendance_state": "Unsupported attendance state."})
             queryset = queryset.filter(attendance_state=state)
         paginator = BoundedPageNumberPagination()
         page = paginator.paginate_queryset(queryset, request, view=self)
