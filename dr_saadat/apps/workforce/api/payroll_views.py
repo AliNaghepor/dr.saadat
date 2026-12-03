@@ -309,7 +309,7 @@ class PayrollAdjustmentCreateView(APIView):
         period_key = request.query_params.get("period_key")
         staff_id = request.query_params.get("staff_id")
         if period_key:
-            if not re.fullmatch(r"\\d{4}-(0[1-9]|1[0-2])", period_key):
+            if not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", period_key):
                 raise ValidationError({"period_key": "Invalid period key."})
             queryset = queryset.filter(period_key=period_key)
         if staff_id:
