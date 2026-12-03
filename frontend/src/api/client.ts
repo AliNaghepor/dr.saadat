@@ -18,8 +18,9 @@ export class ApiError extends Error {
   }
 }
 
-const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '').replace(/\\/$/, '');
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
 let csrfToken: string | null = null;
+let csrfRequest: Promise<string> | null = null;
 
 type RequestOptions = Omit<RequestInit, 'body'> & {
   body?: BodyInit | null;
@@ -53,7 +54,7 @@ async function parseResponse<T>(response: Response): Promise<T> {
   return payload as T;
 }
 
-export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
+async function send<T>(path: string, options: RequestOptions): Promise<T> {
   const method = (options.method || 'GET').toUpperCase();
   const headers = new Headers(options.headers);
   headers.set('Accept', 'application/json');
@@ -61,12 +62,10 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   if (options.body != null && !(options.body instanceof FormData) && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }
-  if (isUnsafeMethod(method)) {
-    if (!csrfToken) await obtainCsrfToken();
-    if (csrfToken) headers.set('X-CSRFToken', csrfToken);
-  }
+  if (isUnsafeMethod(method) && csrfToken) headers.set('X-CSRFToken', csrfToken);
 
-  const response = await fetch(`${API_BASE_URL}/${path.replace(/^\\/+/, '')}`, {
+  const normalizedPath = path.replace(/^\/+/, '');
+  const response = await fetch(\`\${API_BASE_URL}/\${normalizedPath}\`, {
     ...options,
     method,
     headers,
@@ -75,10 +74,25 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   return parseResponse<T>(response);
 }
 
+export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const method = (options.method || 'GET').toUpperCase();
+  if (isUnsafeMethod(method) && !csrfToken && path !== 'api/v1/auth/csrf/') {
+    await obtainCsrfToken();
+  }
+  return send<T>(path, options);
+}
+
 export async function obtainCsrfToken(): Promise<string> {
-  const response = await apiRequest<{ csrf_token: string }>('api/v1/auth/csrf/');
-  csrfToken = response.csrf_token;
-  return csrfToken;
+  if (csrfToken) return csrfToken;
+  if (!csrfRequest) {
+    csrfRequest = send<{ csrf_token: string }>('api/v1/auth/csrf/', {}).then((response) => {
+      csrfToken = response.csrf_token;
+      return csrfToken;
+    }).finally(() => {
+      csrfRequest = null;
+    });
+  }
+  return csrfRequest;
 }
 
 export function updateCsrfToken(token: string): void {
@@ -87,4 +101,5 @@ export function updateCsrfToken(token: string): void {
 
 export function clearCsrfToken(): void {
   csrfToken = null;
+  csrfRequest = null;
 }
