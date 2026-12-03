@@ -76,7 +76,10 @@ def record_shift(*, actor: Any, staff_id: UUID, work_date: date, start_time: tim
         start_time=start_time, end_time=end_time, attendance_state=attendance_state,
         overtime_minutes=int(overtime_minutes), notes=notes, created_by=actor,
     )
-    ids = list(dict.fromkeys(doctor_ids or []))
+    requested_ids = list(doctor_ids or [])
+    ids = list(dict.fromkeys(requested_ids))
+    if len(ids) != len(requested_ids):
+        raise ValueError("A doctor can only be assigned once to a shift.")
     if len(ids) > 2:
         raise ValueError("A staff shift can be assigned to at most two doctors.")
     if ids:
