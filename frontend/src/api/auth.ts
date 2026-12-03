@@ -20,6 +20,9 @@ type LoginResponse = {
  * Unknown server permissions are ignored rather than guessed.
  */
 const DJANGO_PERMISSION_MAP: Record<string, Permission[]> = {
+  // Read-only patient navigation is the only UI permission bridge enabled in
+  // this increment. Patient writes and other domains are mapped when their
+  // screens are connected to the corresponding Django endpoints.
   'patients.read': [
     'view_patients',
     'access_patients_page',
@@ -28,27 +31,6 @@ const DJANGO_PERMISSION_MAP: Record<string, Permission[]> = {
     'view_patient_list',
     'open_patient_record',
   ],
-  'patients.create': ['create_patients'],
-  'patients.update': ['edit_patients'],
-  'clinical.confidential.read': ['view_patient_medical_history'],
-  'doctors.read': ['select_doctors'],
-  'workforce.manage': [
-    'access_staff_page',
-    'view_staff',
-    'create_staff',
-    'edit_staff',
-    'manage_staff',
-  ],
-  'users.manage': [
-    'view_users',
-    'create_users',
-    'edit_users',
-    'deactivate_users',
-    'reset_user_passwords',
-  ],
-  'roles.manage': ['view_permissions', 'manage_permissions'],
-  'audit.read': ['view_audit'],
-  'settings.manage': ['access_settings_page', 'manage_settings'],
 };
 
 const FRONTEND_ROLES = new Set<UserRole>([
