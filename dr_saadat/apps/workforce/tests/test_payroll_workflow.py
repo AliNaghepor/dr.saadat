@@ -69,7 +69,7 @@ def test_shift_payroll_counts_two_doctor_assignments_as_two_shift_units(
         actor=user, staff_id=staff.pk, work_date=date(2026, 2, 10),
         start_time=time(20, 0), end_time=time(22, 0),
         attendance_state=StaffShift.AttendanceState.PRESENT,
-        overtime_minutes=0, doctor_staff_ids=[doctor_one.pk, doctor_two.pk],
+        overtime_minutes=0, doctor_ids=[doctor_one.pk, doctor_two.pk],
     )
 
     statements = issue_period(actor=user, period_id=period.pk)
