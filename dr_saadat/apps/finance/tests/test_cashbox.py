@@ -73,6 +73,7 @@ def _terminal(actor: Any, *, name: str = "Main POS") -> PaymentChannel:
         actor=actor,
     )
 
+
 @pytest.mark.django_db
 def test_cash_patient_payment_posts_ledger_tender_and_cashbox_inflow_atomically() -> None:
     actor = _actor()
@@ -97,6 +98,7 @@ def test_cash_patient_payment_posts_ledger_tender_and_cashbox_inflow_atomically(
     assert movement.direction == CashboxMovement.Direction.IN
     assert movement.amount_rial == 7_000
     assert movement.patient_payment_id == tender.pk
+
 
 @pytest.mark.django_db
 def test_card_patient_payment_requires_active_terminal_and_tracking_number() -> None:
@@ -131,6 +133,7 @@ def test_card_patient_payment_requires_active_terminal_and_tracking_number() -> 
             payment_channel_id=terminal.pk,
         )
 
+
 @pytest.mark.django_db
 def test_card_only_patient_payment_does_not_inflate_cashbox() -> None:
     actor = _actor()
@@ -154,6 +157,7 @@ def test_card_only_patient_payment_does_not_inflate_cashbox() -> None:
         "cash_out_rial": 0,
         "balance_rial": 0,
     }
+
 
 @pytest.mark.django_db
 def test_patient_payment_rejects_invalid_tender_and_inactive_terminal() -> None:
@@ -184,6 +188,7 @@ def test_patient_payment_rejects_invalid_tender_and_inactive_terminal() -> None:
     assert PatientLedgerEntry.objects.count() == 0
     assert PatientPaymentTender.objects.count() == 0
 
+
 @pytest.mark.django_db
 def test_patient_payment_source_key_is_idempotent() -> None:
     actor = _actor()
@@ -206,6 +211,7 @@ def test_patient_payment_source_key_is_idempotent() -> None:
     assert PatientLedgerEntry.objects.count() == 1
     assert PatientPaymentTender.objects.count() == 1
     assert CashboxMovement.objects.count() == 1
+
 
 @pytest.mark.django_db
 def test_cash_expense_posts_cash_outflow_and_is_append_only() -> None:
@@ -233,6 +239,7 @@ def test_cash_expense_posts_cash_outflow_and_is_append_only() -> None:
         expense.save()
     with pytest.raises(ValueError, match="append-only"):
         expense.delete()
+
 
 @pytest.mark.django_db
 def test_card_and_transfer_expenses_require_matching_active_channel() -> None:
@@ -286,6 +293,7 @@ def test_card_and_transfer_expenses_require_matching_active_channel() -> None:
             source_key="fin15:expense:wrong-channel",
         )
 
+
 @pytest.mark.django_db
 def test_cash_expense_partial_reversal_returns_cash_and_cannot_over_reverse() -> None:
     actor = _actor()
@@ -324,6 +332,7 @@ def test_cash_expense_partial_reversal_returns_cash_and_cannot_over_reverse() ->
         )
     assert ClinicExpenseReversal.objects.filter(expense=expense).count() == 1
 
+
 @pytest.mark.django_db
 def test_non_cash_expense_reversal_does_not_change_cashbox() -> None:
     actor = _actor()
@@ -350,6 +359,7 @@ def test_non_cash_expense_reversal_does_not_change_cashbox() -> None:
     assert reversal.amount_rial == 5_000
     assert movement is None
     assert get_cashbox_balance(actor=actor)["balance_rial"] == 0
+
 
 @pytest.mark.django_db
 def test_cashbox_opening_balance_adjustments_and_current_balance() -> None:
@@ -397,6 +407,7 @@ def test_cashbox_opening_balance_adjustments_and_current_balance() -> None:
         "balance_rial": 75_000,
     }
 
+
 @pytest.mark.django_db
 def test_expense_register_filters_and_returns_reversal_adjusted_amounts() -> None:
     actor = _actor()
@@ -430,6 +441,7 @@ def test_expense_register_filters_and_returns_reversal_adjusted_amounts() -> Non
     assert result["page_net_amount_rial"] == 30_000
     assert result["entries"][0]["net_amount_rial"] == 30_000
 
+
 @pytest.mark.django_db
 def test_database_rejects_direct_mutation_of_expenses_and_cashbox_movements() -> None:
     actor = _actor()
@@ -451,6 +463,7 @@ def test_database_rejects_direct_mutation_of_expenses_and_cashbox_movements() ->
         with transaction.atomic():
             CashboxMovement.objects.filter(pk=movement.pk).delete()
 
+
 @pytest.mark.django_db
 def test_database_rejects_direct_tender_amount_mismatch() -> None:
     actor = _actor()
@@ -470,6 +483,7 @@ def test_database_rejects_direct_tender_amount_mismatch() -> None:
                 card_amount_rial=0,
                 created_by=actor,
             )
+
 
 @pytest.mark.django_db
 def test_unprivileged_user_cannot_create_channels_or_expenses() -> None:
@@ -493,6 +507,7 @@ def test_unprivileged_user_cannot_create_channels_or_expenses() -> None:
         )
     assert PaymentChannel.objects.count() == 0
     assert ClinicExpense.objects.count() == 0
+
 
 @pytest.mark.django_db
 def test_expense_source_key_is_idempotent_and_money_is_bounded_to_bigint() -> None:
@@ -539,6 +554,7 @@ def test_expense_source_key_is_idempotent_and_money_is_bounded_to_bigint() -> No
         )
     assert ClinicExpense.objects.count() == 1
 
+
 @pytest.mark.django_db
 def test_used_payment_channel_identity_cannot_be_rewritten_or_deleted() -> None:
     actor = _actor()
@@ -565,6 +581,7 @@ def test_used_payment_channel_identity_cannot_be_rewritten_or_deleted() -> None:
     assert deactivated.is_active is False
     tender = PatientPaymentTender.objects.get(ledger_entry__source_key="fin15:channel:referenced")
     assert tender.payment_channel_id == terminal.pk
+
 
 @pytest.mark.django_db
 def test_database_trigger_prevents_direct_expense_over_reversal() -> None:
@@ -602,6 +619,7 @@ def test_database_trigger_prevents_direct_expense_over_reversal() -> None:
         reversal.delete()
     assert ClinicExpenseReversal.objects.filter(expense=expense).count() == 1
 
+
 @pytest.mark.django_db
 def test_expense_reversal_requires_manager_role_even_if_permission_is_granted() -> None:
     owner = _actor()
@@ -629,6 +647,7 @@ def test_expense_reversal_requires_manager_role_even_if_permission_is_granted() 
             source_key="fin15:expense:manager-only:reversal",
         )
     assert ClinicExpenseReversal.objects.filter(expense=expense).count() == 0
+
 
 @pytest.mark.django_db
 def test_bank_transfer_patient_payment_targets_bank_account_without_cash_inflow() -> None:
@@ -674,6 +693,7 @@ def test_bank_transfer_patient_payment_targets_bank_account_without_cash_inflow(
             bank_account_channel_id=bank.pk,
             payment_reference="INACTIVE-BANK-REF",
         )
+
 
 @pytest.mark.django_db
 def test_mixed_cash_card_and_transfer_tender_matches_one_receipt() -> None:
