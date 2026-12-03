@@ -3,10 +3,9 @@
 import uuid
 from typing import Any
 
-import django.db.models.deletion
 from django.conf import settings
 from django.db import migrations, models
-from django.db.models import F, Q
+from django.db.models import F, Q, deletion
 
 
 PERMISSIONS = [
@@ -127,7 +126,7 @@ class Migration(migrations.Migration):
                 (
                     "created_by",
                     models.ForeignKey(
-                        on_delete=django.db.models.deletion.PROTECT,
+                        on_delete=deletion.PROTECT,
                         related_name="created_staff_compensation_terms",
                         to=settings.AUTH_USER_MODEL,
                     ),
@@ -135,7 +134,7 @@ class Migration(migrations.Migration):
                 (
                     "staff",
                     models.ForeignKey(
-                        on_delete=django.db.models.deletion.PROTECT,
+                        on_delete=deletion.PROTECT,
                         related_name="compensation_terms",
                         to="workforce.staffmember",
                     ),
