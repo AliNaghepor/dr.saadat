@@ -6,9 +6,9 @@ from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from typing import Any
 
+from django.core.exceptions import PermissionDenied
 from django.db.models import Count, QuerySet, Sum
 from django.utils import timezone
-from rest_framework.exceptions import PermissionDenied
 
 from dr_saadat.apps.finance.models import (
     ClinicExpense,
