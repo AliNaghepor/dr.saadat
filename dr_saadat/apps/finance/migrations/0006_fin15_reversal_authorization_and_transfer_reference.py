@@ -50,7 +50,7 @@ BEGIN
                )
         )
     ) THEN
-        RAISE EXCEPTION 'Expense reversal requires an active manager with finance.expense.reverse permission'
+        RAISE EXCEPTION 'Expense reversal requires an authorized manager'
             USING ERRCODE = '42501';
     END IF;
 
