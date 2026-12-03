@@ -218,7 +218,7 @@ class ClinicExpenseReadSerializer(serializers.ModelSerializer):
 
     def get_cashbox_movement_id(self, obj: ClinicExpense) -> str | None:
         try:
-            movement = getattr(obj, "cashbox_movement")
+            movement = obj.cashbox_movement
         except ObjectDoesNotExist:
             return None
         return str(movement.pk)
