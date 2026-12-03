@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { AlertCircle, CalendarDays, ClipboardList, Loader2, Plus, RefreshCw, X } from 'lucide-react';
-import { treatmentsApi, type ApiTreatmentSession, type ApiTreatmentSessionUpdateInput } from '../api/treatments';
+import { treatmentsApi, type ApiTreatmentItem, type ApiTreatmentSession, type ApiTreatmentSessionUpdateInput } from '../api/treatments';
 import { doctorsApi, type ApiDoctor } from '../api/doctors';
 import { toPersianDigits } from '../utils/jalali';
 
@@ -29,6 +29,15 @@ const itemStatusLabels: Record<string, string> = {
   needs_correction: 'نیازمند اصلاح',
   stopped: 'متوقف‌شده',
   cancelled: 'لغوشده',
+};
+
+const itemTransitions: Record<ApiTreatmentItem['status'], ApiTreatmentItem['status'][]> = {
+  planned: ['in_progress', 'cancelled'],
+  in_progress: ['completed', 'needs_correction', 'stopped', 'cancelled'],
+  completed: ['needs_correction'],
+  needs_correction: ['in_progress', 'completed', 'cancelled'],
+  stopped: ['in_progress', 'completed', 'cancelled'],
+  cancelled: [],
 };
 
 const money = (value: string) => {
@@ -188,6 +197,25 @@ export const ApiTreatmentSessionsPanel: React.FC<Props> = ({
     }
   };
 
+  const changeItemStatus = async (itemId: string, status: ApiTreatmentItem['status']) => {
+    if (!selected || !canUpdate) return;
+    setSaving(true);
+    setError('');
+    setSuccess('');
+    try {
+      const updated = await treatmentsApi.updateItem(itemId, { status });
+      setSelected(current => current ? { ...current, items: current.items.map(item => item.id === updated.id ? updated : item) } : current);
+      setSessions(current => current.map(session => session.id === selected.id
+        ? { ...session, items: session.items.map(item => item.id === updated.id ? updated : item) }
+        : session));
+      setSuccess('وضعیت خدمت به‌روزرسانی شد.');
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'تغییر وضعیت خدمت ناموفق بود.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const loadHistory = async () => {
     if (!selected || !canReadHistory) return;
     setHistoryError('');
@@ -262,6 +290,7 @@ export const ApiTreatmentSessionsPanel: React.FC<Props> = ({
               <div className="flex flex-wrap items-start justify-between gap-2"><strong className="text-xs text-[#F4F3F8]">{item.treatment_name_snapshot}</strong><span className="text-[11px] text-[#B9B8C8]">{itemStatusLabels[item.status] || item.status}</span></div>
               <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-[#A6A7B8]"><span>مبلغ: {money(item.treatment_price_snapshot)} ریال</span><span>سهم بیمار: {money(item.patient_share)} ریال</span><span>سهم بیمه: {money(item.insurance_share)} ریال</span>{item.tooth_links.length > 0 && <span>دندان: {item.tooth_links.map(link => link.fdi_code).join('، ')}</span>}</div>
               {item.note && <p className="mt-2 text-[11px] text-[#85869A]">{item.note}</p>}
+              {canUpdate && itemTransitions[item.status].filter(status => status !== 'completed' || canApprove).length > 0 && <div className="mt-2 flex justify-end"><select defaultValue="" disabled={saving} onChange={event => { if (event.target.value) void changeItemStatus(item.id, event.target.value as ApiTreatmentItem['status']); }} className="rounded-md border border-[#3D4050] bg-[#171821] px-2 py-1 text-[10px] text-[#D4D3DF]"><option value="" disabled>تغییر وضعیت خدمت</option>{itemTransitions[item.status].filter(status => status !== 'completed' || canApprove).map(status => <option key={status} value={status}>{itemStatusLabels[status]}</option>)}</select></div>}
             </article>)}</div> : <p className="rounded-lg bg-[#1D1F29] p-3 text-xs text-[#85869A]">هنوز خدمتی برای این جلسه ثبت نشده است.</p>}
           </div>
           {itemCreateOpen && <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/75 p-4">
