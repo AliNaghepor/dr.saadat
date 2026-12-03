@@ -108,6 +108,7 @@ export const ApiTreatmentSessionsPanel: React.FC<Props> = ({
   useEffect(() => {
     if (!itemCreateOpen || itemMode !== 'tariff' || !selectedTariffId || !selected) {
       setResolvedTariff(null);
+      setTariffVersionLoading(false);
       return;
     }
     let active = true;
@@ -332,7 +333,7 @@ export const ApiTreatmentSessionsPanel: React.FC<Props> = ({
             </div>
             {selected.status === 'in_progress' && !canApprove && <p className="text-[10px] text-[#85869A]">برای تکمیل جلسه، مجوز treatments.approve لازم است.</p>}
           </div>}
-          <div><div className="mb-2 flex flex-wrap items-center justify-between gap-2"><h5 className="text-xs font-bold text-[#F4F3F8]">خدمات ثبت‌شده ({toPersianDigits(selected.items.length)})</h5>{canCreateItem && ['open', 'in_progress'].includes(selected.status) && <button type="button" onClick={() => void openItemCreate()} className="rounded-lg bg-[#59A7F5] px-3 py-2 text-[11px] font-bold text-white">ثبت خدمت دستی</button>}</div><p className="mb-2 text-[10px] text-[#85869A]">ثبت خدمت دستی بدون تعرفه و ارجاع بیمه در دسترس است؛ ثبت خدمت تعرفه‌ای و بیمه‌ای تا اتصال انتخابگرهای مربوطه غیرفعال است.</p>
+          <div><div className="mb-2 flex flex-wrap items-center justify-between gap-2"><h5 className="text-xs font-bold text-[#F4F3F8]">خدمات ثبت‌شده ({toPersianDigits(selected.items.length)})</h5>{canCreateItem && ['open', 'in_progress'].includes(selected.status) && <button type="button" onClick={() => void openItemCreate()} className="rounded-lg bg-[#59A7F5] px-3 py-2 text-[11px] font-bold text-white">ثبت خدمت</button>}</div><p className="mb-2 text-[10px] text-[#85869A]">ثبت خدمت دستی بدون تعرفه و ارجاع بیمه در دسترس است؛ ثبت خدمت تعرفه‌ای و بیمه‌ای تا اتصال انتخابگرهای مربوطه غیرفعال است.</p>
             {selected.items.length ? <div className="space-y-2">{selected.items.map(item => <article key={item.id} className="rounded-lg border border-[#3D4050] bg-[#1D1F29] p-3">
               <div className="flex flex-wrap items-start justify-between gap-2"><strong className="text-xs text-[#F4F3F8]">{item.treatment_name_snapshot}</strong><span className="text-[11px] text-[#B9B8C8]">{itemStatusLabels[item.status] || item.status}</span></div>
               <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-[#A6A7B8]"><span>مبلغ: {money(item.treatment_price_snapshot)} ریال</span><span>سهم بیمار: {money(item.patient_share)} ریال</span><span>سهم بیمه: {money(item.insurance_share)} ریال</span>{item.tooth_links.length > 0 && <span>دندان: {item.tooth_links.map(link => link.fdi_code).join('، ')}</span>}</div>
@@ -342,7 +343,7 @@ export const ApiTreatmentSessionsPanel: React.FC<Props> = ({
           </div>
           {itemCreateOpen && <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/75 p-4">
             <form onSubmit={createItem} className="w-full max-w-lg space-y-3 rounded-2xl border border-[#3D4050] bg-[#242631] p-5">
-              <div className="flex items-center justify-between"><h5 className="text-sm font-bold text-[#F4F3F8]">ثبت خدمت دستی</h5><button type="button" onClick={() => setItemCreateOpen(false)} className="p-1 text-[#A6A7B8]"><X size={16}/></button></div>
+              <div className="flex items-center justify-between"><h5 className="text-sm font-bold text-[#F4F3F8]">{itemMode === 'tariff' ? 'ثبت خدمت تعرفه‌ای' : 'ثبت خدمت دستی'}</h5><button type="button" onClick={() => setItemCreateOpen(false)} className="p-1 text-[#A6A7B8]"><X size={16}/></button></div>
               <p className="text-[11px] text-[#85869A]">در هر دو حالت، قیمت نهایی و سهم بیمار توسط سرور تعیین می‌شود. خدمات ارجاع بیمه‌ای هنوز در این فرم فعال نیستند.</p>
               {canUseTariffs && <div className="flex gap-2 rounded-lg bg-[#1D1F29] p-1"><button type="button" onClick={() => setItemMode('manual')} className={itemMode === 'manual' ? 'flex-1 rounded-md bg-[#343644] px-3 py-2 text-xs text-white' : 'flex-1 px-3 py-2 text-xs text-[#A6A7B8]'}>خدمت دستی</button><button type="button" onClick={() => setItemMode('tariff')} className={itemMode === 'tariff' ? 'flex-1 rounded-md bg-[#343644] px-3 py-2 text-xs text-white' : 'flex-1 px-3 py-2 text-xs text-[#A6A7B8]'}>خدمت تعرفه‌ای</button></div>}
               {itemMode === 'manual' ? <>
