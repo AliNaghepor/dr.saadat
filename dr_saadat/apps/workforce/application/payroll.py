@@ -54,8 +54,8 @@ def create_compensation_term(*, actor: Any, staff_id: UUID, effective_from: date
                               effective_to: date | None, compensation_model: str,
                               base_amount_rial: Any, overtime_rate_rial: Any,
                               reason: str) -> StaffCompensationTerm:
-    base = _positive_amount(base_amount_rial) if int(base_amount_rial) > 0 else 0
-    overtime = _positive_amount(overtime_rate_rial) if int(overtime_rate_rial) > 0 else 0
+    base = _non_negative_amount(base_amount_rial)
+    overtime = _non_negative_amount(overtime_rate_rial)
     if effective_to is not None and effective_to < effective_from:
         raise ValueError("effective_to cannot be earlier than effective_from.")
     if compensation_model not in StaffCompensationTerm.CompensationModel.values:
