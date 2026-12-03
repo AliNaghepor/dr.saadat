@@ -1,6 +1,7 @@
 """Effective-dated staff compensation agreement constraints."""
 
 from datetime import date
+
 import pytest
 from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
@@ -82,7 +83,7 @@ def test_staff_compensation_terms_reject_overlapping_periods(
         staff=staff,
         effective_from=date(2026, 1, 1),
         effective_to=date(2026, 6, 30),
-        compensation_model=StaffCompensationTerm.CompensationModel.MONTHLY,
+        compensation_model=StaffCompensationTerm.CompensationModel.FIXED,
         base_amount_rial=200_000_000,
         reason="Existing term",
         created_by=user,
@@ -93,7 +94,7 @@ def test_staff_compensation_terms_reject_overlapping_periods(
             staff=staff,
             effective_from=date(2026, 6, 1),
             effective_to=date(2026, 12, 31),
-            compensation_model=StaffCompensationTerm.CompensationModel.MONTHLY,
+            compensation_model=StaffCompensationTerm.CompensationModel.FIXED,
             base_amount_rial=220_000_000,
             reason="Overlapping term",
             created_by=user,
@@ -111,7 +112,7 @@ def test_staff_compensation_terms_reject_invalid_effective_date_range(
             staff=staff,
             effective_from=date(2026, 12, 31),
             effective_to=date(2026, 1, 1),
-            compensation_model=StaffCompensationTerm.CompensationModel.MONTHLY,
+            compensation_model=StaffCompensationTerm.CompensationModel.FIXED,
             base_amount_rial=200_000_000,
             reason="Invalid date range",
             created_by=user,
@@ -196,7 +197,7 @@ def test_staff_compensation_terms_are_append_only(staff_compensation_context):
     term = StaffCompensationTerm.objects.create(
         staff=staff,
         effective_from=date(2026, 1, 1),
-        compensation_model=StaffCompensationTerm.CompensationModel.MONTHLY,
+        compensation_model=StaffCompensationTerm.CompensationModel.FIXED,
         base_amount_rial=200_000_000,
         reason="Original terms",
         created_by=user,
