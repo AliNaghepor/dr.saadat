@@ -5,8 +5,8 @@ from __future__ import annotations
 from datetime import date
 from uuid import UUID
 
+from django.db import transaction
 from django.db.models import Sum
-from django.http import Http404
 from rest_framework import serializers, status
 from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import BasePermission, IsAuthenticated
@@ -34,7 +34,6 @@ from dr_saadat.apps.workforce.models import (
     PayrollStatement,
     StaffAdvance,
     StaffShift,
-    StaffShiftVoidEvent,
 )
 
 
@@ -178,6 +177,7 @@ class StaffShiftListCreateView(APIView):
         } for x in page]
         return paginator.get_paginated_response(items)
 
+    @transaction.atomic
     def post(self, request: Request) -> Response:
         self.permission_code = "staff.shift.manage"
         self.check_permissions(request)
@@ -197,7 +197,8 @@ class StaffShiftVoidView(APIView):
     permission_classes = [IsAuthenticated, HasWorkforcePermission]
     permission_code = "staff.shift.correct"
 
-    @transaction.atomic\n    def post(self, request: Request, shift_id: UUID) -> Response:
+    @transaction.atomic
+    def post(self, request: Request, shift_id: UUID) -> Response:
         serializer = ShiftVoidSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:
@@ -215,6 +216,7 @@ class PayrollAdjustmentCreateView(APIView):
     permission_classes = [IsAuthenticated, HasWorkforcePermission]
     permission_code = "payroll.adjustment.manage"
 
+    @transaction.atomic
     def post(self, request: Request) -> Response:
         serializer = AdjustmentInputSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -238,6 +240,7 @@ class PayrollPeriodListCreateView(APIView):
                            "start_date": x.start_date, "end_date": x.end_date,
                            "status": x.status} for x in items[:100]])
 
+    @transaction.atomic
     def post(self, request: Request) -> Response:
         serializer = PeriodInputSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -255,7 +258,8 @@ class PayrollPeriodIssueView(APIView):
     permission_classes = [IsAuthenticated, HasWorkforcePermission]
     permission_code = "payroll.period.manage"
 
-    @transaction.atomic\n    def post(self, request: Request, period_id: UUID) -> Response:
+    @transaction.atomic
+    def post(self, request: Request, period_id: UUID) -> Response:
         if request.data:
             raise ValidationError({"detail": "This endpoint does not accept a request body."})
         try:
@@ -302,7 +306,8 @@ class PayrollPaymentCreateView(APIView):
     permission_classes = [IsAuthenticated, HasWorkforcePermission]
     permission_code = "payroll.payment.record"
 
-    @transaction.atomic\n    def post(self, request: Request, statement_id: UUID) -> Response:
+    @transaction.atomic
+    def post(self, request: Request, statement_id: UUID) -> Response:
         serializer = PaymentInputSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:
@@ -333,6 +338,7 @@ class StaffAdvanceListCreateView(APIView):
                            "reason": advance.reason, "issued_date": advance.issued_date})
         return Response(result)
 
+    @transaction.atomic
     def post(self, request: Request) -> Response:
         serializer = AdvanceInputSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -351,7 +357,8 @@ class StaffAdvanceRepaymentCreateView(APIView):
     permission_classes = [IsAuthenticated, HasWorkforcePermission]
     permission_code = "payroll.advance.manage"
 
-    @transaction.atomic\n    def post(self, request: Request, advance_id: UUID) -> Response:
+    @transaction.atomic
+    def post(self, request: Request, advance_id: UUID) -> Response:
         serializer = AdvanceRepaymentInputSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:
