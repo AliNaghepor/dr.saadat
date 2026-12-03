@@ -18,6 +18,17 @@ export type ApiStaffMember = {
   updated_at: string;
 };
 
+export type StaffWriteInput = {
+  full_name: string;
+  phone?: string;
+  mobile?: string;
+  position_code: string;
+  status?: ApiStaffStatus;
+  start_date?: string | null;
+  end_date?: string | null;
+  notes?: string;
+};
+
 export type StaffListQuery = {
   q?: string;
   status?: ApiStaffStatus;
@@ -45,5 +56,14 @@ export const staffApi = {
   },
   get(staffId: string): Promise<ApiStaffMember> {
     return apiRequest('api/v1/staff/' + encodeURIComponent(staffId) + '/');
+  },
+  create(input: StaffWriteInput): Promise<ApiStaffMember> {
+    return apiRequest('api/v1/staff/', { method: 'POST', body: JSON.stringify(input) });
+  },
+  update(staffId: string, input: Partial<StaffWriteInput>): Promise<ApiStaffMember> {
+    return apiRequest('api/v1/staff/' + encodeURIComponent(staffId) + '/', {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
   },
 };
