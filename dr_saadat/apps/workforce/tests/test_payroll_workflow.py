@@ -261,3 +261,60 @@ def test_payroll_statements_are_database_append_only(
 
     with pytest.raises(IntegrityError), transaction.atomic():
         PayrollStatement.objects.filter(pk=statement.pk).update(net_amount_rial=1)
+
+
+@pytest.mark.django_db
+def test_payroll_issue_rejects_missing_or_mid_period_compensation(
+    payroll_context: tuple[Any, StaffMember],
+) -> None:
+    user, staff = payroll_context
+    period = create_period(
+        actor=user, period_key="2026-10",
+        start_date=date(2026, 10, 1), end_date=date(2026, 10, 31),
+    )
+    with pytest.raises(Conflict):
+        issue_period(actor=user, period_id=period.pk)
+
+    StaffCompensationTerm.objects.create(
+        staff=staff, effective_from=date(2026, 10, 1),
+        compensation_model=StaffCompensationTerm.CompensationModel.FIXED,
+        base_amount_rial=20_000, reason="Initial October terms", created_by=user,
+    )
+    StaffCompensationTerm.objects.create(
+        staff=staff, effective_from=date(2026, 10, 15),
+        compensation_model=StaffCompensationTerm.CompensationModel.FIXED,
+        base_amount_rial=25_000, reason="Mid-period change", created_by=user,
+    )
+    with pytest.raises(Conflict):
+        issue_period(actor=user, period_id=period.pk)
+
+
+@pytest.mark.django_db
+def test_shift_cannot_be_recorded_or_corrected_after_payroll_issue(
+    payroll_context: tuple[Any, StaffMember],
+) -> None:
+    user, staff = payroll_context
+    StaffCompensationTerm.objects.create(
+        staff=staff, effective_from=date(2026, 1, 1),
+        compensation_model=StaffCompensationTerm.CompensationModel.FIXED,
+        base_amount_rial=20_000, reason="Monthly compensation", created_by=user,
+    )
+    period = create_period(
+        actor=user, period_key="2026-11",
+        start_date=date(2026, 11, 1), end_date=date(2026, 11, 30),
+    )
+    shift = record_shift(
+        actor=user, staff_id=staff.pk, work_date=date(2026, 11, 3),
+        start_time=time(8, 0), end_time=time(16, 0),
+        attendance_state=StaffShift.AttendanceState.PRESENT,
+    )
+    issue_period(actor=user, period_id=period.pk)
+
+    with pytest.raises(Conflict):
+        record_shift(
+            actor=user, staff_id=staff.pk, work_date=date(2026, 11, 4),
+            start_time=time(8, 0), end_time=time(16, 0),
+            attendance_state=StaffShift.AttendanceState.PRESENT,
+        )
+    with pytest.raises(Conflict):
+        void_shift(actor=user, shift_id=shift.pk, reason="Late correction")
