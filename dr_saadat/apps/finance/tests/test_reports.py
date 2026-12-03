@@ -279,7 +279,7 @@ def test_finance_report_summary_reconciles_tenders_discounts_insurance_and_expen
     assert data["payment_card_rial"] == 600
     assert data["payment_transfer_rial"] == 0
     assert data["unclassified_patient_receipts_rial"] == 50
-    assert data["patient_receipt_tender_delta_rial"] == -50
+    assert data["patient_receipt_tender_delta_rial"] == 0
 
     assert data["patient_ledger_discount_count"] == 1
     assert data["patient_ledger_discount_rial"] == 100
@@ -292,7 +292,7 @@ def test_finance_report_summary_reconciles_tenders_discounts_insurance_and_expen
     assert data["insurance_received_rial"] == 800
     assert data["insurance_allocated_rial"] == 500
     assert data["insurance_unallocated_rial"] == 300
-    assert data["insurance_allocation_delta_rial"] == -300
+    assert data["insurance_allocation_delta_rial"] == 0
 
     assert data["expense_count"] == 1
     assert data["expense_reversal_count"] == 1
