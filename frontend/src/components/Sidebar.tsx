@@ -1,21 +1,32 @@
-import { Activity,Archive,CalendarDays,ChartNoAxesCombined,ClipboardList,CreditCard,FileText,LayoutDashboard,Settings,Shield,Stethoscope,Users,Wallet } from "lucide-react";
+import { BarChart3,CalendarDays,Calculator,CreditCard,FileText,LayoutDashboard,LogOut,Package,Settings,ShieldCheck,Stethoscope,UserRound,Users } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { ModuleKey } from "../App";
-interface Props{activeModule:ModuleKey;onNavigate:(module:ModuleKey)=>void;mobileOpen:boolean;permissions:string[];isSuperuser:boolean;}
-const groups:{label:string;items:{id:ModuleKey;label:string;icon:LucideIcon}[]}[]=[
- {label:"فضای کاری",items:[{id:"dashboard",label:"داشبورد",icon:LayoutDashboard},{id:"appointments",label:"نوبت‌ها و تقویم",icon:CalendarDays},{id:"patients",label:"پرونده بیماران",icon:Users},{id:"treatments",label:"درمان و چارت دندان",icon:Stethoscope}]},
- {label:"عملیات مطب",items:[{id:"payments",label:"دریافت و پرداخت",icon:CreditCard},{id:"insurance",label:"بیمه و تعرفه‌ها",icon:Shield},{id:"accounting",label:"حسابداری",icon:Wallet},{id:"inventory",label:"انبار و ملزومات",icon:Archive}]},
- {label:"مدیریت",items:[{id:"staff",label:"پرسنل و دسترسی‌ها",icon:Activity},{id:"reports",label:"گزارش‌ها",icon:ChartNoAxesCombined},{id:"documents",label:"اسناد و چاپ",icon:FileText},{id:"settings",label:"تنظیمات",icon:Settings}]}
+interface Props{activeModule:ModuleKey;onNavigate:(module:ModuleKey)=>void;mobileOpen:boolean;permissions:string[];isSuperuser:boolean;onLogout:()=>void;}
+const items:{id:ModuleKey;label:string;icon:LucideIcon;permission?:string}[]=[
+ {id:"dashboard",label:"داشبورد",icon:LayoutDashboard},
+ {id:"patients",label:"پرونده بیماران",icon:Users,permission:"patients.read"},
+ {id:"appointments",label:"نوبت‌دهی",icon:CalendarDays,permission:"appointments.read"},
+ {id:"treatments",label:"ثبت درمان",icon:Stethoscope},
+ {id:"payments",label:"پرداخت و اقساط",icon:CreditCard},
+ {id:"insurance",label:"بیمه و تعرفه",icon:ShieldCheck},
+ {id:"accounting",label:"حسابداری",icon:Calculator},
+ {id:"staff",label:"مدیریت پرسنل",icon:UserRound},
+ {id:"inventory",label:"انبار",icon:Package},
+ {id:"reports",label:"گزارش‌گیری",icon:BarChart3},
+ {id:"documents",label:"اسناد و چاپ",icon:FileText},
+ {id:"settings",label:"تنظیمات",icon:Settings}
 ];
-const requiredPermission:Partial<Record<ModuleKey,string>>={patients:"patients.read",appointments:"appointments.read"};
-export function Sidebar({activeModule,onNavigate,mobileOpen,permissions,isSuperuser}:Props){
- const visibleGroups=groups.map(group=>({...group,items:group.items.filter(item=>isSuperuser||!requiredPermission[item.id]||permissions.includes(requiredPermission[item.id]!))})).filter(group=>group.items.length>0);
+export function Sidebar({activeModule,onNavigate,mobileOpen,permissions,isSuperuser,onLogout}:Props){
+ const visible=items.filter(item=>!item.permission||isSuperuser||permissions.includes(item.permission));
  return <aside className={`sidebar ${mobileOpen?"sidebar-open":""}`}>
-  <div className="brand"><div className="brand-mark"><Stethoscope size={22} strokeWidth={2.2}/></div><div><strong>دکتر سعادت</strong><small>مدیریت هوشمند مطب</small></div></div>
-  <div className="clinic-switcher"><div className="clinic-avatar">DS</div><div><b>کلینیک دندان‌پزشکی</b><small>شعبه اصلی · تهران</small></div><span className="switch-chevron">⌄</span></div>
-  <nav className="side-nav" aria-label="منوی اصلی">{visibleGroups.map(group=><section className="nav-group" key={group.label}><h2>{group.label}</h2>
-   {group.items.map(({id,label,icon:Icon})=><button key={id} className={`nav-item ${activeModule===id?"nav-item-active":""}`} onClick={()=>onNavigate(id)} aria-current={activeModule===id?"page":undefined}><Icon size={18} strokeWidth={1.9}/><span>{label}</span></button>)}
-  </section>)}</nav>
-  <div className="sidebar-bottom"><div className="support-card"><div className="support-icon"><ClipboardList size={17}/></div><div><b>راهنمای استفاده</b><small>پاسخ پرسش‌های پرتکرار</small></div><span>←</span></div><div className="sidebar-version">DR SAADAT <span>•</span> FRONTEND</div></div>
+  <nav className="side-nav" aria-label="منوی اصلی">
+   {visible.map(({id,label,icon:Icon})=><button key={id} className={`nav-item ${activeModule===id?"nav-item-active":""}`} onClick={()=>onNavigate(id)} aria-current={activeModule===id?"page":undefined}>
+    <Icon size={19} strokeWidth={1.9}/><span>{label}</span>
+   </button>)}
+  </nav>
+  <div className="sidebar-bottom">
+   <div className="sidebar-footer-caption">مدیریت مطب دکتر سعادت</div>
+   <button className="sidebar-logout" onClick={onLogout}><LogOut size={17}/><span>خروج از سیستم</span></button>
+  </div>
  </aside>;
 }
