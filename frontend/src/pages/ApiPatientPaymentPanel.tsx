@@ -58,6 +58,9 @@ export const ApiPatientPaymentPanel: React.FC<Props> = ({ patientId, patientName
   const card = parseAmount(cardAmount);
   const transfer = parseAmount(transferAmount);
   const total = cash + card + transfer;
+  const canUseCard = canReadChannels && cardChannels.length > 0;
+  const canUseTransfer = canReadChannels && bankChannels.length > 0;
+  const validTotal = [cash, card, transfer].every(value => Number.isSafeInteger(value) && value >= 0) && Number.isSafeInteger(total);
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -66,7 +69,7 @@ export const ApiPatientPaymentPanel: React.FC<Props> = ({ patientId, patientName
       setError('همه مبالغ باید عدد صحیح و غیرمنفی بر حسب ریال باشند.');
       return;
     }
-    if (total <= 0) {
+    if (!Number.isSafeInteger(total) || total <= 0) {
       setError('مبلغ دریافت باید بیشتر از صفر باشد.');
       return;
     }
@@ -103,7 +106,7 @@ export const ApiPatientPaymentPanel: React.FC<Props> = ({ patientId, patientName
         bank_account_channel_id: transfer > 0 ? bankAccountChannelId : null,
         payment_reference: transfer > 0 ? paymentReference.trim() : '',
         source_key: sourceKey,
-        description: description.trim() || 'Patient payment',
+        description: description.trim() || 'دریافت وجه بیمار',
       });
       setReceipt(result);
     } catch (reason) {
@@ -116,10 +119,12 @@ export const ApiPatientPaymentPanel: React.FC<Props> = ({ patientId, patientName
   return (
     <div className="fixed inset-0 z-[85] flex items-center justify-center bg-black/75 p-4" dir="rtl">
       <section className="max-h-[92vh] w-full max-w-2xl space-y-4 overflow-y-auto rounded-2xl border border-[#3D4050] bg-[#242631] p-5">
-        <header className="flex items-center justify-between"><div><h3 className="text-sm font-bold text-[#F4F3F8]">ثبت دریافت وجه</h3><p className="mt-1 text-[11px] text-[#A6A7B8]">{patientName}</p></div><button type="button" onClick={onClose} className="p-2 text-[#A6A7B8]"><X size={17}/></button></header>
+        <header className="flex items-center justify-between"><div><h3 className="text-sm font-bold text-[#F4F3F8]">ثبت دریافت وجه</h3><p className="mt-1 text-[11px] text-[#A6A7B8]">{patientName}</p></div><button type="button" onClick={onClose} disabled={saving} className="p-2 text-[#A6A7B8] disabled:opacity-40"><X size={17}/></button></header>
 
         {error && <div role="alert" className="flex items-start gap-2 rounded-lg border border-rose-400/30 bg-rose-400/10 p-3 text-xs text-rose-200"><AlertCircle size={15} className="mt-0.5 shrink-0"/>{error}</div>}
         {channelsError && <p role="alert" className="text-[11px] text-amber-200">فهرست کارت‌خوان‌ها و حساب‌ها دریافت نشد؛ فقط دریافت نقدی قابل ثبت است. {channelsError}</p>}
+        {!canReadChannels && <p className="text-[11px] text-[#A6A7B8]">برای ثبت کارت یا واریز، مجوز مشاهده کانال‌های پرداخت لازم است؛ در این نشست فقط دریافت نقدی فعال است.</p>}
+        {canReadChannels && !channelsLoading && !canUseCard && !canUseTransfer && <p className="text-[11px] text-amber-200">هیچ کارت‌خوان یا حساب بانکی فعالی ثبت نشده است؛ فقط دریافت نقدی در دسترس است.</p>}
 
         {receipt ? <div className="space-y-3 rounded-xl border border-emerald-400/30 bg-emerald-400/10 p-4">
           <div className="flex items-center gap-2 text-emerald-200"><CheckCircle2 size={18}/><strong className="text-sm">دریافت وجه با موفقیت در سرور ثبت شد.</strong></div>
@@ -130,8 +135,8 @@ export const ApiPatientPaymentPanel: React.FC<Props> = ({ patientId, patientName
           <div className="rounded-lg bg-[#1D1F29] p-3 text-[11px] text-[#A6A7B8]">مبالغ را به ریال و به‌صورت عدد صحیح وارد کنید. اگر فقط نقدی دریافت می‌شود، مبلغ کارت و واریز را صفر بگذارید.</div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <label className="block text-xs text-[#B9B8C8]">نقدی (ریال)<input type="number" min="0" step="1" value={cashAmount} onChange={event => setCashAmount(event.target.value)} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#171821] px-3 text-sm text-white"/></label>
-            <label className="block text-xs text-[#B9B8C8]">کارت‌خوان (ریال)<input type="number" min="0" step="1" value={cardAmount} onChange={event => setCardAmount(event.target.value)} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#171821] px-3 text-sm text-white"/></label>
-            <label className="block text-xs text-[#B9B8C8]">واریز بانکی (ریال)<input type="number" min="0" step="1" value={transferAmount} onChange={event => setTransferAmount(event.target.value)} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#171821] px-3 text-sm text-white"/></label>
+            {canUseCard && <label className="block text-xs text-[#B9B8C8]">کارت‌خوان (ریال)<input type="number" min="0" step="1" value={cardAmount} onChange={event => setCardAmount(event.target.value)} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#171821] px-3 text-sm text-white"/></label>}
+            {canUseTransfer && <label className="block text-xs text-[#B9B8C8]">واریز بانکی (ریال)<input type="number" min="0" step="1" value={transferAmount} onChange={event => setTransferAmount(event.target.value)} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#171821] px-3 text-sm text-white"/></label>}
           </div>
 
           {card > 0 && <div className="space-y-2 rounded-lg border border-[#3D4050] bg-[#1D1F29] p-3">
@@ -148,7 +153,7 @@ export const ApiPatientPaymentPanel: React.FC<Props> = ({ patientId, patientName
 
           <label className="block text-xs text-[#B9B8C8]">شرح دریافت (اختیاری)<input maxLength={250} value={description} onChange={event => setDescription(event.target.value)} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#171821] px-3 text-sm text-white"/></label>
           <div className="flex items-center justify-between rounded-lg bg-[#1D1F29] p-3"><span className="text-xs text-[#A6A7B8]">جمع دریافتی</span><strong className="text-sm text-[#F4F3F8]">{rial(total)} ریال</strong></div>
-          <div className="flex justify-end gap-2"><button type="button" onClick={onClose} className="rounded-lg border border-[#3D4050] px-4 py-2 text-xs text-[#B9B8C8]">انصراف</button><button disabled={saving || !sourceKey || channelsLoading} className="inline-flex items-center gap-2 rounded-lg bg-[#59A7F5] px-4 py-2 text-xs font-bold text-white disabled:opacity-40">{saving && <Loader2 size={14} className="animate-spin"/>}{saving ? 'در حال ثبت...' : 'ثبت دریافت وجه'}</button></div>
+          <div className="flex justify-end gap-2"><button type="button" onClick={onClose} disabled={saving} className="rounded-lg border border-[#3D4050] px-4 py-2 text-xs text-[#B9B8C8] disabled:opacity-40">انصراف</button><button disabled={saving || !sourceKey || channelsLoading || !validTotal} className="inline-flex items-center gap-2 rounded-lg bg-[#59A7F5] px-4 py-2 text-xs font-bold text-white disabled:opacity-40">{saving && <Loader2 size={14} className="animate-spin"/>}{saving ? 'در حال ثبت...' : 'ثبت دریافت وجه'}</button></div>
         </form>}
       </section>
     </div>
