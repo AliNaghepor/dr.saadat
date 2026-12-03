@@ -193,7 +193,6 @@ def test_finance_report_summary_reconciles_tenders_discounts_insurance_and_expen
     )
     _create_treatment(
         actor=actor,
-        patient=patient,
         session=session,
         price="1200.00",
         patient_share="0.00",
