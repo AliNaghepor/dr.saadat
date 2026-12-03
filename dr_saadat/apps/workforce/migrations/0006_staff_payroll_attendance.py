@@ -99,6 +99,42 @@ BEFORE INSERT ON workforce_staffshift
 FOR EACH ROW EXECUTE FUNCTION workforce_staff_shift_insert_guard();
 """
 
+PAYROLL_PERIOD_GUARD_SQL = """
+CREATE FUNCTION workforce_payroll_period_guard() RETURNS trigger
+LANGUAGE plpgsql AS $
+BEGIN
+    IF TG_OP = 'DELETE' THEN
+        RAISE EXCEPTION 'PAYROLL_PERIOD_IS_IMMUTABLE' USING ERRCODE = '23514';
+    END IF;
+    IF NEW.period_key IS DISTINCT FROM OLD.period_key
+       OR NEW.start_date IS DISTINCT FROM OLD.start_date
+       OR NEW.end_date IS DISTINCT FROM OLD.end_date
+       OR NEW.created_by_id IS DISTINCT FROM OLD.created_by_id
+       OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN
+        RAISE EXCEPTION 'PAYROLL_PERIOD_DEFINITION_IS_IMMUTABLE' USING ERRCODE = '23514';
+    END IF;
+    IF OLD.status = 'draft' AND NEW.status = 'issued'
+       AND NEW.issued_by_id IS NOT NULL AND NEW.issued_at IS NOT NULL THEN
+        RETURN NEW;
+    END IF;
+    IF OLD.status = 'issued' AND NEW.status = 'closed'
+       AND NEW.issued_by_id IS NOT DISTINCT FROM OLD.issued_by_id
+       AND NEW.issued_at IS NOT DISTINCT FROM OLD.issued_at THEN
+        RETURN NEW;
+    END IF;
+    RAISE EXCEPTION 'INVALID_PAYROLL_PERIOD_TRANSITION' USING ERRCODE = '23514';
+END;
+$;
+CREATE TRIGGER workforce_payroll_period_guard
+BEFORE UPDATE OR DELETE ON workforce_payrollperiod
+FOR EACH ROW EXECUTE FUNCTION workforce_payroll_period_guard();
+"""
+
+REVERSE_PAYROLL_PERIOD_GUARD_SQL = """
+DROP TRIGGER IF EXISTS workforce_payroll_period_guard ON workforce_payrollperiod;
+DROP FUNCTION IF EXISTS workforce_payroll_period_guard();
+"""
+
 REVERSE_SHIFT_GUARD_SQL = """
 DROP TRIGGER IF EXISTS workforce_staff_shift_insert_guard ON workforce_staffshift;
 DROP FUNCTION IF EXISTS workforce_staff_shift_insert_guard();
@@ -276,4 +312,5 @@ class Migration(migrations.Migration):
         migrations.RunPython(add_permissions, remove_permissions),
         migrations.RunSQL(APPEND_ONLY_SQL, REVERSE_APPEND_ONLY_SQL),
         migrations.RunSQL(SHIFT_GUARD_SQL, REVERSE_SHIFT_GUARD_SQL),
+        migrations.RunSQL(PAYROLL_PERIOD_GUARD_SQL, REVERSE_PAYROLL_PERIOD_GUARD_SQL),
     ]
