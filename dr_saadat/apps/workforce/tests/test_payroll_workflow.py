@@ -18,6 +18,7 @@ from dr_saadat.apps.workforce.application.payroll import (
     void_shift,
 )
 from dr_saadat.apps.workforce.models import (
+    Doctor,
     PayrollPayment,
     PayrollStatement,
     StaffAdvanceRepayment,
@@ -50,12 +51,8 @@ def test_shift_payroll_counts_two_doctor_assignments_as_two_shift_units(
     payroll_context: tuple[Any, StaffMember],
 ) -> None:
     user, staff = payroll_context
-    doctor_one = StaffMember.objects.create(
-        full_name="Doctor One", position_code="doctor", created_by=user, updated_by=user
-    )
-    doctor_two = StaffMember.objects.create(
-        full_name="Doctor Two", position_code="doctor", created_by=user, updated_by=user
-    )
+    doctor_one = Doctor.objects.create(first_name="Doctor", last_name="One", created_by=user, updated_by=user)
+    doctor_two = Doctor.objects.create(first_name="Doctor", last_name="Two", created_by=user, updated_by=user)
     StaffCompensationTerm.objects.create(
         staff=staff, effective_from=date(2026, 1, 1),
         compensation_model=StaffCompensationTerm.CompensationModel.SHIFT,
