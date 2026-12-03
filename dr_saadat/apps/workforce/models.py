@@ -267,7 +267,7 @@ class PayrollAdjustment(models.Model):
         indexes = [models.Index(fields=("staff", "period_key"), name="workforce_adj_staff_period_idx")]
         constraints = [
             models.CheckConstraint(condition=Q(amount_rial__gt=0), name="workforce_adj_amount_positive"),
-            models.CheckConstraint(condition=Q(period_key__regex=r"^\\d{4}-(0[1-9]|1[0-2])$"), name="workforce_adj_period_valid"),
+            models.CheckConstraint(condition=Q(period_key__regex=r"^\d{4}-(0[1-9]|1[0-2])$"), name="workforce_adj_period_valid"),
         ]
 
     def save(self, *args, **kwargs):
@@ -305,7 +305,7 @@ class PayrollPeriod(models.Model):
                            | Q(status__in=["issued", "closed"], issued_at__isnull=False, issued_by__isnull=False)),
                 name="workforce_payroll_period_issue_state_valid",
             ),
-            models.CheckConstraint(condition=Q(period_key__regex=r"^\\d{4}-(0[1-9]|1[0-2])$"), name="workforce_payroll_period_key_valid"),
+            models.CheckConstraint(condition=Q(period_key__regex=r"^\d{4}-(0[1-9]|1[0-2])$"), name="workforce_payroll_period_key_valid"),
         ]
 
 
@@ -372,16 +372,11 @@ class PayrollPayment(models.Model):
 
 
 class StaffAdvance(models.Model):
-    class Status(models.TextChoices):
-        OPEN = "open", "Open"
-        SETTLED = "settled", "Settled"
-
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     staff = models.ForeignKey(StaffMember, on_delete=models.PROTECT, related_name="advances")
     amount_rial = models.PositiveBigIntegerField()
     reason = models.CharField(max_length=500)
     issued_date = models.DateField()
-    status = models.CharField(max_length=10, choices=Status.choices, default=Status.OPEN)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="issued_staff_advances")
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -409,7 +404,7 @@ class StaffAdvanceRepayment(models.Model):
     class Meta:
         constraints = [
             models.CheckConstraint(condition=Q(amount_rial__gt=0), name="workforce_advance_repayment_positive"),
-            models.CheckConstraint(condition=Q(period_key__regex=r"^\\d{4}-(0[1-9]|1[0-2])$"), name="workforce_advance_repayment_period_valid"),
+            models.CheckConstraint(condition=Q(period_key__regex=r"^\d{4}-(0[1-9]|1[0-2])$"), name="workforce_advance_repayment_period_valid"),
         ]
 
     def save(self, *args, **kwargs):
