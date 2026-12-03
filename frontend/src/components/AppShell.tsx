@@ -11,7 +11,7 @@ export function AppShell({activeModule,onNavigate,user,onLogout,mockMode,childre
  const [mobileOpen,setMobileOpen]=useState(false);const [profileOpen,setProfileOpen]=useState(false);
  return <div className="app-frame" dir="rtl">
   {mobileOpen&&<button className="mobile-scrim" aria-label="بستن منو" onClick={()=>setMobileOpen(false)}/>}
-  <Sidebar activeModule={activeModule} onNavigate={module=>{onNavigate(module);setMobileOpen(false);}} mobileOpen={mobileOpen}/>
+  <Sidebar activeModule={activeModule} onNavigate={module=>{onNavigate(module);setMobileOpen(false);}} mobileOpen={mobileOpen} permissions={user.permissions} isSuperuser={user.is_superuser}/>
   <div className="workspace"><header className="topbar"><div className="topbar-start">
    <button className="icon-button mobile-menu" onClick={()=>setMobileOpen(true)} aria-label="باز کردن منو"><Menu size={20}/></button>
    <div className="breadcrumb"><span>مطب دکتر سعادت</span><span className="breadcrumb-sep">/</span><strong>{titles[activeModule]}</strong></div>

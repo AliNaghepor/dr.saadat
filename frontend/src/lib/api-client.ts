@@ -38,16 +38,16 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
   const payload: unknown = contentType.includes("application/json") ? await response.json() : null;
   if (!response.ok) {
     const envelope = payload as ApiErrorEnvelope | null;
-    if (response.status === 403 && /csrf/i.test(envelope?.error?.message ?? "")) csrfToken = null;
+    if (response.status === 403) csrfToken = null;
     if (envelope?.error) throw new ApiError(response.status, envelope.error);
     throw new Error(`درخواست با خطای HTTP ${response.status} مواجه شد.`);
   }
   return payload as T;
 }
 
-function queryString(params: Record<string, string | number | undefined>): string {
+function queryString(params: object): string {
   const query = new URLSearchParams();
-  Object.entries(params).forEach(([key, value]) => { if (value !== undefined && value !== "") query.set(key, String(value)); });
+  Object.entries(params).forEach(([key, value]) => { if ((typeof value === "string" && value !== "") || typeof value === "number") query.set(key, String(value)); });
   const value = query.toString(); return value ? `?${value}` : "";
 }
 
@@ -57,7 +57,7 @@ export const api = {
     const result = await apiRequest<LoginResponse>("/api/v1/auth/login/", { method: "POST", body: { username, password } });
     csrfToken = result.csrf_token; return result;
   },
-  logout: () => apiRequest<void>("/api/v1/auth/logout/", { method: "POST" }),
+  logout: async () => { try { await apiRequest<void>("/api/v1/auth/logout/", { method: "POST" }); } finally { csrfToken = null; } },
   me: () => apiRequest<AuthenticatedUser>("/api/v1/auth/me/"),
   permissions: () => apiRequest<{ permissions: string[] }>("/api/v1/auth/permissions/"),
   patients: (params: { q?: string; page?: number; page_size?: number } = {}) =>

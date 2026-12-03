@@ -6,7 +6,7 @@ import { displayName,fa,faDigits,shortDate,todayIso } from "../lib/format";
 import type { Appointment,AppointmentCreateInput,Doctor,Patient } from "../types/api";
 const mockMode=import.meta.env.VITE_DATA_MODE!=="api";
 const statusLabel:Record<string,string>={scheduled:"ثبت‌شده",confirmed:"تأییدشده",completed:"انجام‌شده",cancelled:"لغوشده",rescheduled:"جابجا‌شده"};
-export function AppointmentsPage(){
+export function AppointmentsPage({canCreate}:{canCreate:boolean}){
  const [items,setItems]=useState<Appointment[]>(mockMode?demoAppointments:[]);const [patients,setPatients]=useState<Patient[]>(mockMode?demoPatients:[]);
  const [doctors,setDoctors]=useState<Doctor[]>(mockMode?demoDoctors:[]);const [date,setDate]=useState(todayIso());const [query,setQuery]=useState("");
  const [loading,setLoading]=useState(!mockMode);const [error,setError]=useState("");const [modal,setModal]=useState(false);const [saving,setSaving]=useState(false);
@@ -37,7 +37,7 @@ export function AppointmentsPage(){
  };
  const patientName=(item:Appointment)=>{const p=patients.find(x=>x.id===item.patient_id);return p?displayName(p.first_name,p.last_name):item.temporary_patient_info?displayName(item.temporary_patient_info.first_name,item.temporary_patient_info.last_name):"بیمار ثبت‌نشده";};
  const doctorName=(item:Appointment)=>{const d=doctors.find(x=>x.id===item.doctor_id);return d?displayName(d.first_name,d.last_name):item.doctor?.name??"—";};
- return <div className="page-stack"><section className="page-heading-row"><div><p className="eyebrow">برنامه‌ریزی مراجعه</p><h1>نوبت‌دهی و تقویم</h1><p className="page-subtitle">زمان‌بندی پزشکان و نوبت‌های بیماران را مدیریت کنید.</p></div><button className="primary-button" onClick={()=>{setError("");setForm(current=>({...current,appointment_date:date}));setModal(true);}}><Plus size={17}/> نوبت جدید</button></section>
+ return <div className="page-stack"><section className="page-heading-row"><div><p className="eyebrow">برنامه‌ریزی مراجعه</p><h1>نوبت‌دهی و تقویم</h1><p className="page-subtitle">زمان‌بندی پزشکان و نوبت‌های بیماران را مدیریت کنید.</p></div>{canCreate&&<button className="primary-button" onClick={()=>{setError("");setForm(current=>({...current,appointment_date:date}));setModal(true);}}><Plus size={17}/> نوبت جدید</button>}</section>
  {error&&!modal&&<div className="notice-error" role="alert">{error}</div>}
  <section className="panel calendar-panel"><div className="calendar-toolbar"><div className="date-picker-inline"><CalendarDays size={18}/><label htmlFor="appointment-date">تاریخ برنامه</label><input id="appointment-date" type="date" value={date} onChange={e=>setDate(e.target.value)}/></div><div className="calendar-tools"><div className="search-field compact-search"><Search size={16}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="جستجوی بیمار یا خدمت…" aria-label="جستجوی نوبت‌ها"/></div><button className="secondary-button" onClick={()=>setDate(todayIso())}>امروز</button></div></div>
  <div className="appointment-summary"><div><b>{fa(visible.length)}</b><span>نوبت این روز</span></div><div><b>{fa(visible.filter(a=>a.status==="confirmed").length)}</b><span>تأییدشده</span></div><div><b>{fa(visible.reduce((sum,a)=>sum+a.duration_minutes,0))}</b><span>دقیقه برنامه‌ریزی</span></div></div>

@@ -6,7 +6,7 @@ import { displayName,fa } from "../lib/format";
 import type { Patient,PatientCreateInput } from "../types/api";
 const mockMode=import.meta.env.VITE_DATA_MODE!=="api";
 const emptyForm={first_name:"",last_name:"",national_id:"",alternate_identifier:"",mobile:"",gender:"unspecified"};
-export function PatientsPage(){
+export function PatientsPage({canCreate}:{canCreate:boolean}){
  const [patients,setPatients]=useState<Patient[]>(mockMode?demoPatients:[]);
  const [query,setQuery]=useState("");const [loading,setLoading]=useState(!mockMode);const [error,setError]=useState("");
  const [modalOpen,setModalOpen]=useState(false);const [saving,setSaving]=useState(false);const [form,setForm]=useState(emptyForm);
@@ -29,7 +29,7 @@ export function PatientsPage(){
    setModalOpen(false);setForm(emptyForm);setNotice("پرونده بیمار با موفقیت ثبت شد.");
   }catch(reason){setError(reason instanceof Error?reason.message:"ثبت پرونده انجام نشد.");}finally{setSaving(false);}
  };
- return <div className="page-stack"><section className="page-heading-row"><div><p className="eyebrow">مدیریت اطلاعات مراجعان</p><h1>پرونده بیماران</h1><p className="page-subtitle">اطلاعات هویتی و راه‌های ارتباطی بیماران را مدیریت کنید.</p></div><button className="primary-button" onClick={()=>{setError("");setModalOpen(true);}}><Plus size={17}/> پرونده جدید</button></section>
+ return <div className="page-stack"><section className="page-heading-row"><div><p className="eyebrow">مدیریت اطلاعات مراجعان</p><h1>پرونده بیماران</h1><p className="page-subtitle">اطلاعات هویتی و راه‌های ارتباطی بیماران را مدیریت کنید.</p></div>{canCreate&&<button className="primary-button" onClick={()=>{setError("");setModalOpen(true);}}><Plus size={17}/> پرونده جدید</button>}</section>
  {notice&&<div className="notice-success" role="status">{notice}</div>}{error&&!modalOpen&&<div className="notice-error" role="alert">{error}<button onClick={()=>setError("")} aria-label="بستن"><X size={15}/></button></div>}
  <section className="panel patients-panel"><div className="list-toolbar"><div className="search-field"><Search size={18}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="جستجو بر اساس نام، شماره پرونده، کد ملی یا موبایل…" aria-label="جستجوی بیماران"/><kbd>⌕</kbd></div><button className="icon-button" onClick={()=>setQuery("")} aria-label="پاک کردن جستجو"><RefreshCw size={17}/></button></div>
  <div className="table-meta"><span><b>{fa(patients.length)}</b> پرونده در این صفحه</span><span>مرتب‌سازی: شماره پرونده</span></div>

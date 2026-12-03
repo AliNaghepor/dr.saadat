@@ -8,13 +8,15 @@ import { ModulePage } from "./pages/ModulePage";
 import { api } from "./lib/api-client";
 import { demoUser } from "./data/mock-data";
 import type { AuthenticatedUser } from "./types/api";
+
 export type ModuleKey = "dashboard"|"patients"|"appointments"|"treatments"|"payments"|"insurance"|"accounting"|"staff"|"inventory"|"reports"|"documents"|"settings";
 const modules: ModuleKey[] = ["dashboard","patients","appointments","treatments","payments","insurance","accounting","staff","inventory","reports","documents","settings"];
 const mockMode = import.meta.env.VITE_DATA_MODE !== "api";
 function readModule(): ModuleKey { const key=window.location.hash.replace(/^#\/?/,"") as ModuleKey; return modules.includes(key)?key:"dashboard"; }
+
 export default function App() {
  const [user,setUser]=useState<AuthenticatedUser|null>(mockMode?demoUser:null);
- const [activeModule,setActiveModule]=useState<ModuleKey>(readModule);
+ const [activeModule,setActiveModule]=useState<ModuleKey>(readModule());
  const [booting,setBooting]=useState(!mockMode);
  const [authError,setAuthError]=useState("");
  useEffect(()=>{
@@ -31,14 +33,15 @@ export default function App() {
   catch(error){setAuthError(error instanceof Error?error.message:"ورود انجام نشد.");}
  };
  const handleLogout=async()=>{if(!mockMode){try{await api.logout();}catch{/* session may already have expired */}}setUser(null);};
+ if(booting)return <div className="boot-screen" role="status">در حال برقراری ارتباط امن با سامانه…</div>;
+ if(!user)return <LoginPage onLogin={handleLogin} error={authError} mockMode={mockMode}/>;
+ const has=(permission:string)=>user.is_superuser||user.permissions.includes(permission);
  let page:ReactNode;
  switch(activeModule){
   case "dashboard":page=<DashboardPage onNavigate={navigate}/>;break;
-  case "patients":page=<PatientsPage/>;break;
-  case "appointments":page=<AppointmentsPage/>;break;
+  case "patients":page=has("patients.read")?<PatientsPage canCreate={has("patients.create")}/>:<div className="panel module-content"><div className="empty-state">مجوز مشاهده پرونده بیماران برای حساب شما فعال نیست.</div></div>;break;
+  case "appointments":page=has("appointments.read")?<AppointmentsPage canCreate={has("appointments.create")}/>:<div className="panel module-content"><div className="empty-state">مجوز مشاهده نوبت‌ها برای حساب شما فعال نیست.</div></div>;break;
   default:page=<ModulePage module={activeModule}/>;
  }
- if(booting)return <div className="boot-screen" role="status">در حال برقراری ارتباط امن با سامانه…</div>;
- if(!user)return <LoginPage onLogin={handleLogin} error={authError} mockMode={mockMode}/>;
  return <AppShell activeModule={activeModule} onNavigate={navigate} user={user} onLogout={handleLogout} mockMode={mockMode}>{page}</AppShell>;
 }
