@@ -32,6 +32,8 @@ export interface User {
   toothNumberDisplay?: ToothNumberDisplay;
   /** Marks identities issued by the Django session API; legacy UI permissions must not be implicitly elevated. */
   authorizationSource?: 'api';
+  /** Raw Django grants for API screens whose contracts do not match legacy UI permissions. */
+  apiPermissionCodes?: string[];
 }
 
 export interface PatientReferralLetter {
