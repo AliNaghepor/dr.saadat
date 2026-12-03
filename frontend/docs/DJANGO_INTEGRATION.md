@@ -80,10 +80,10 @@ Do not enter real clinical or financial information into modules that are not co
 7. With `treatments.read`, open a patient's treatment sessions. With `treatments.create`, create a test session; with `treatments.update`, edit its note and perform an allowed status transition. Verify that completion is unavailable without `treatments.approve`, and that session history is only available with `treatments.history.read`. Confirm treatment items are displayed as read-only.
 8. Verify that a failed API request displays an error instead of demo patient rows.
 9. Open the appointment page and verify the date-filtered list and server pagination.
-8. With `appointments.create`, `doctors.read` (or `workforce.manage`), and optionally `patients.read`, verify temporary-patient and existing-patient booking respectively. Confirm the UI never submits both patient sources.
-9. Verify `appointments.update` exposes only reason/status/follow-up changes and that closed appointments allow follow-up-only updates.
-10. Verify `appointments.cancel` and `appointments.reschedule` appear only with their respective grants; confirm scheduling conflicts and invalid state transitions are shown as server errors.
-11. Verify staff and doctor create/update controls remain separately gated by `staff.directory.manage` and `workforce.manage`.
-12. Confirm that the mode notice remains visible on every authenticated module.
+10. With `appointments.create`, `doctors.read` (or `workforce.manage`), and optionally `patients.read`, verify temporary-patient and existing-patient booking respectively. Confirm the UI never submits both patient sources.
+11. Verify `appointments.update` exposes only reason/status/follow-up changes and that closed appointments allow follow-up-only updates.
+12. Verify `appointments.cancel` and `appointments.reschedule` appear only with their respective grants; confirm scheduling conflicts and invalid state transitions are shown as server errors.
+13. Verify staff and doctor create/update controls remain separately gated by `staff.directory.manage` and `workforce.manage`.
+14. Confirm that the mode notice remains visible on every authenticated module.
 
 This smoke test does not certify patient clinical-record mutations, treatments, patient payment workflows, insurance operations, accounting, inventory, payroll, or other reporting workflows beyond the payment-breakdown summary. Appointment scheduling still depends on the backend's doctor schedule and conflict rules; a visible form does not guarantee a requested slot is available.
