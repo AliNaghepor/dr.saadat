@@ -162,9 +162,7 @@ def test_concurrent_discount_and_patient_payment_serialize_on_account_balance() 
     discount_entry = PatientLedgerEntry.objects.filter(
         source_key="fin17:discount-payment-discount"
     ).first()
-    payment_entry = PatientLedgerEntry.objects.get(
-        source_key="fin17:discount-payment-receipt"
-    )
+    payment_entry = PatientLedgerEntry.objects.get(source_key="fin17:discount-payment-receipt")
     discount_amount = discount_entry.amount_rial if discount_entry is not None else 0
     assert discount_amount in {0, 700}
     assert payment_entry.amount_rial == 500
