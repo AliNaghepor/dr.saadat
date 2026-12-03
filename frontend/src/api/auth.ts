@@ -35,8 +35,8 @@ const DJANGO_PERMISSION_MAP: Record<string, Permission[]> = {
     'access_appointments_page',
     'view_appointments',
   ],
-  // The operational staff directory has its own read grant. Manage also
-  // permits reading, but the API-mode screen remains read-only for now.
+  // Operational staff read and management grants are bridged separately;
+  // the API screen uses raw Django grants to gate create/update actions.
   'staff.directory.view': [
     'access_staff_page',
     'view_staff',
