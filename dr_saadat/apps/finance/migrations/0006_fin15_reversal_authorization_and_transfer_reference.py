@@ -4,7 +4,6 @@ from django.apps import registry
 from django.db import migrations, models
 from django.db.backends.base import schema
 
-
 ENFORCE_REVERSAL_AUTHORIZATION_SQL = """
 CREATE OR REPLACE FUNCTION finance_validate_clinic_expense_reversal()
 RETURNS trigger
