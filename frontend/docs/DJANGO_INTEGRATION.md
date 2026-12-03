@@ -16,7 +16,7 @@ The following paths and request/response fields were checked against the destina
 | `auth.ts` | `/api/v1/auth/csrf/`, `login/`, `logout/`, `me/` | Connected to App/ClinicContext; HttpOnly session cookie + in-memory CSRF token |
 | `patients.ts` | `/api/v1/patients/`, `{uuid}/` | Directory list, server-side search and page-number pagination are connected in `PatientsPage`; detail/create/update adapters exist but are not wired to the legacy record form |
 | `appointments.ts` | `/api/v1/appointments/`, `{uuid}/`, `{uuid}/cancel/` | Typed list, detail, create, update and cancel adapter exists |
-| `doctors.ts` | `/api/v1/doctors/`, `{uuid}/` | Typed list, detail, create and update adapter exists; doctor profiles remain separate from operational staff and are not yet shown in the staff directory |
+| `doctors.ts` | `/api/v1/doctors/`, `{uuid}/` | Typed list, detail, create and update adapter; API-mode staff workspace displays a separate doctor-profile section when `doctors.read` or `workforce.manage` is granted |
 | `staff.ts` | `/api/v1/staff/`, `{uuid}/` | Typed list and detail adapter; API-mode staff directory uses server search, status filtering and page-number pagination, read-only |
 
 ## Authentication and authorization bridge
@@ -25,7 +25,7 @@ The following paths and request/response fields were checked against the destina
 - API mode bypasses the legacy browser/Electron clinic-data storage helpers. It does not read or write clinic records through `localStorage`.
 - Django roles `manager` and `software_support` are deliberately represented by a neutral frontend role so legacy role shortcuts cannot grant broad client access.
 - `patients.read` maps to patient-directory navigation, list, and search presentation. It does not grant the frontend's `open_patient_record` capability: the current patient read serializer exposes demographics only, not the full clinical, financial, and insurance record required by the legacy patient detail screen. Unknown backend permissions are ignored. Patient create/update and all other domain write permission bridges remain disabled until their UI actions use the matching API endpoints.
-- `appointments.read` maps only to the appointment page and read-only list presentation. `staff.directory.view` and `staff.directory.manage` map to staff-page entry and read-only staff-directory presentation; the manage grant is not used to expose write actions. Doctor-profile permissions are not conflated with operational staff-directory permissions.
+- `appointments.read` maps only to the appointment page and read-only list presentation. `staff.directory.view` and `staff.directory.manage` map to staff-page entry and read-only operational-staff presentation; the manage grant is not used to expose write actions. `doctors.read` and `workforce.manage` permit entry to the same workspace but only authorize the separate doctor-profile request. The raw Django grant codes are retained for these API-specific section checks; doctor-profile permissions are not conflated with operational staff-directory permissions.
 - The backend remains the authorization authority. The frontend permission bridge controls presentation only and does not replace Django permission checks.
 
 ## Patient directory integration boundary
@@ -52,7 +52,7 @@ The browser application is in a staged integration state, not yet a production-r
 | Patient full clinical record and mutations | Not connected end-to-end | Do not treat directory data as a complete patient chart |
 | Appointments | Django API read-only list by date; patient identity is intentionally redacted for existing-patient references | Server pagination; no create/update/cancel actions exposed |
 | Operational staff directory | Django API read-only list | Server search, status filtering and pagination; no create/update actions; doctor profiles remain separate |
-| Doctors | Adapter exists; separate profile endpoint is verified but not yet shown in the staff directory | Not yet connected to a screen |
+| Doctors | Django API read-only list in a separate section of the staff workspace | Server search and pagination; shown only when `doctors.read` or `workforce.manage` is granted; no create/update actions |
 | Treatments, payments, insurance, accounting, shifts, payroll, user administration, inventory, reports, workday | No complete screen-to-API integration yet | Preview only; changes are not persisted to Django |
 | Documents and desktop-only workflows | Partially local / desktop-specific | Preview or deferred |
 
@@ -72,6 +72,6 @@ Do not enter real clinical or financial information into modules that are not co
 4. Sign in with a local Django account. Do not send credentials in chat.
 5. Verify the patient directory loads, server-side search works, and page navigation requests the next server page.
 6. Verify that a failed API request displays an error instead of demo patient rows.
-7. Confirm that the mode notice remains visible on every authenticated module.
+9. Confirm that the mode notice remains visible on every authenticated module.
 
 The appointment screen is read-only at this stage. This smoke test does not certify appointment creation, editing, cancellation, rescheduling, clinical, financial, insurance, or inventory workflows.
