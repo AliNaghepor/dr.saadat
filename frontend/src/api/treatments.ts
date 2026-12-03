@@ -52,7 +52,14 @@ export type ApiTreatmentItem = {
   treatment_name_snapshot: string;
   treatment_code_snapshot: string;
   treatment_price_snapshot: string;
+  insurance_alternative_id: string | null;
+  insurance_alternative_snapshot: Record<string, unknown>;
+  insurance_alternative_mapping_id: string | null;
+  insurance_alternative_tariff_snapshot: Record<string, unknown>;
+  insurance_alternative_tariff_item_id: string | null;
+  insurance_letter_id: string | null;
   insurance_referral_id: string | null;
+  insurance_letter_snapshot: Record<string, unknown>;
   insurance_only: boolean;
   insurance_only_waiver_amount: string;
   doctor_id: string;
