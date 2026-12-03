@@ -48,7 +48,7 @@ The browser application is in a staged integration state, not yet a production-r
 | Login, session bootstrap, logout | Django API | Server session cookie + in-memory CSRF token |
 | Patient directory and search | Django API | Server pagination; no fallback to demo records on API failure |
 | Patient full clinical record and mutations | Not connected end-to-end | Do not treat directory data as a complete patient chart |
-| Appointments | Adapter exists; screen is not yet connected | Demo/local UI only |
+| Appointments | Django API read-only list by date; patient identity is intentionally redacted for existing-patient references | Server pagination; no create/update/cancel actions exposed |
 | Doctors | Adapter exists; staff screen is not yet connected | Demo/local UI only |
 | Treatments, payments, insurance, accounting, staff, inventory, reports, workday | No complete screen-to-API integration yet | Preview only; changes are not persisted to Django |
 | Documents and desktop-only workflows | Partially local / desktop-specific | Preview or deferred |
@@ -71,4 +71,4 @@ Do not enter real clinical or financial information into modules that are not co
 6. Verify that a failed API request displays an error instead of demo patient rows.
 7. Confirm that the mode notice remains visible on every authenticated module.
 
-This smoke test does not certify appointment, clinical, financial, insurance, or inventory workflows.
+The appointment screen is read-only at this stage. This smoke test does not certify appointment creation, editing, cancellation, rescheduling, clinical, financial, insurance, or inventory workflows.
