@@ -36,6 +36,11 @@ Employment dates use ISO Gregorian dates in the API. An end date cannot precede 
 - `POST /api/v1/staff/shifts/{shift_id}/void/` records an immutable correction event with a reason. The original shift is never edited or deleted; a corrected replacement is recorded as a new shift.
 - Attendance states are `present`, `absent`, `late`, `leave`, and `holiday`. Only present/late time contributes to payable work minutes.
 
+## Compensation terms (OPS-03 API dependency)
+
+- `GET /api/v1/staff/compensation-terms/` lists effective-dated agreements. Linked staff users are restricted to their own terms unless they have compensation management permission.
+- `POST /api/v1/staff/compensation-terms/` creates an immutable agreement with effective dates, model, base rate, optional independent overtime rate and reason. Overlapping terms are rejected by the existing PostgreSQL guard.
+
 ## Payroll calculation (OPS-04)
 
 - `POST /api/v1/staff/payroll/periods/` creates a draft period with a YYYY-MM key and explicit inclusive Gregorian dates.
