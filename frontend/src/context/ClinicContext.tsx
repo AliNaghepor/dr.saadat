@@ -513,7 +513,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       let active = true;
       bootstrapSession().then((authenticatedUser) => {
         if (!active) return;
-        setCurrentUser(authenticatedUser ? toClinicUser(authenticatedUser) : null);
+        setCurrentUser(authenticatedUser?.account_status === 'active' ? toClinicUser(authenticatedUser) : null);
         setAuthBootstrapMessage(null);
         setAuthBootstrapStatus('login');
       }).catch((error) => {
