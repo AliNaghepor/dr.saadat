@@ -147,16 +147,15 @@ CREATE OR REPLACE FUNCTION workdays_validate_close_snapshot()
 RETURNS trigger LANGUAGE plpgsql AS $
 DECLARE
     workday_state text;
-    workday_closer bigint;
     expected_version integer;
     actor_allowed boolean;
 BEGIN
-    SELECT state, closed_by_id
-      INTO workday_state, workday_closer
+    SELECT state
+      INTO workday_state
       FROM workdays_workday
      WHERE id = NEW.workday_id
      FOR UPDATE;
-    IF NOT FOUND OR workday_state <> 'open' OR workday_closer IS NOT NULL THEN
+    IF NOT FOUND OR workday_state <> 'open' THEN
         RAISE EXCEPTION 'A close snapshot can only be appended to an open workday'
             USING ERRCODE = '23514';
     END IF;
