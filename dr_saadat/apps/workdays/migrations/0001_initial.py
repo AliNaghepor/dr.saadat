@@ -14,6 +14,11 @@ RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
     actor_allowed boolean;
 BEGIN
+    IF TG_OP = 'DELETE' THEN
+        RAISE EXCEPTION 'Workday records cannot be deleted'
+            USING ERRCODE = '55000';
+    END IF;
+
     IF TG_OP = 'INSERT' THEN
         IF NEW.state <> 'open'
            OR NEW.closed_at IS NOT NULL
@@ -260,7 +265,7 @@ END;
 $workday$;
 
 CREATE TRIGGER workdays_lifecycle_transition_guard
-BEFORE INSERT OR UPDATE ON workdays_workday
+BEFORE INSERT OR UPDATE OR DELETE ON workdays_workday
 FOR EACH ROW EXECUTE FUNCTION workdays_validate_transition();
 
 CREATE TRIGGER workdays_event_state_guard
