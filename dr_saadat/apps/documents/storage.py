@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import hashlib
-import re
 import socket
 import struct
 import unicodedata
@@ -112,7 +111,7 @@ def scan_upload(uploaded_file: BinaryIO) -> str:
     try:
         with socket.create_connection((host, port), timeout=timeout) as connection:
             connection.settimeout(timeout)
-            connection.sendall(b"zINSTREAM\\0")
+            connection.sendall(b"zINSTREAM\0")
             uploaded_file.seek(0)
             for chunk in uploaded_file.chunks():  # type: ignore[attr-defined]
                 connection.sendall(struct.pack("!I", len(chunk)))
@@ -124,14 +123,14 @@ def scan_upload(uploaded_file: BinaryIO) -> str:
                 if not block:
                     break
                 response.extend(block)
-                if b"\\0" in block:
+                if b"\0" in block:
                     break
     except OSError as exc:
         raise DocumentScannerUnavailable("The required antivirus scanner is unavailable.") from exc
     finally:
         uploaded_file.seek(0)
 
-    result = bytes(response).decode("utf-8", errors="replace").strip("\\0")
+    result = bytes(response).decode("utf-8", errors="replace").strip("\0")
     if result.endswith("OK"):
         return PatientDocument.ScanStatus.CLEAN
     if "FOUND" in result:
