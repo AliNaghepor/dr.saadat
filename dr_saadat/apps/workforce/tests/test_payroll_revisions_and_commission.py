@@ -312,6 +312,26 @@ def test_doctor_commission_payment_and_partial_reversal_preserve_allocation_hist
     assert _accrual_paid(accrual) == 1_500
     assert accrual.calculated_amount_rial - _accrual_paid(accrual) == 500
     assert DoctorCommissionPayment.objects.filter(reverses_payment=payment).count() == 1
+    with pytest.raises(Conflict):
+        reverse_doctor_commission_payment(
+            actor=payroll_owner,
+            payment_id=payment.pk,
+            reversal_date=date(2027, 6, 3),
+            amount_rial=1_501,
+            reason="Excess reversal attempt",
+            allocation_items=[{"allocation_id": str(allocation.pk), "amount_rial": 1_501}],
+        )
+    replacement_payment, remaining_after_repayment = record_doctor_commission_payment(
+        actor=payroll_owner,
+        doctor_id=doctor.pk,
+        period_key="2027-05",
+        payment_date=date(2027, 6, 3),
+        amount_rial=500,
+        payment_method="cash",
+        allocation_items=[{"accrual_id": str(accrual.pk), "amount_rial": 500}],
+    )
+    assert replacement_payment.pk != payment.pk
+    assert remaining_after_repayment == 0
 
 
 
