@@ -1,11 +1,10 @@
 from __future__ import annotations
-
-import pytest
 from django.contrib.auth import authenticate, get_user_model
 from django.contrib.auth.models import Permission
 from django.db import IntegrityError, transaction
-from dr_saadat.apps.identity.models import IdentityProfile, PermissionCode, Role
+import pytest
 
+from dr_saadat.apps.identity.models import IdentityProfile, PermissionCode, Role
 User = get_user_model()
 
 
