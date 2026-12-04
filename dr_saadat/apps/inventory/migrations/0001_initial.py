@@ -38,6 +38,32 @@ def remove_permissions(apps, schema_editor):
 
 
 INVENTORY_GUARDS_SQL = """
+CREATE OR REPLACE FUNCTION inventory_guard_item_unit_change()
+RETURNS trigger LANGUAGE plpgsql AS $
+DECLARE
+    unit_precision smallint;
+BEGIN
+    SELECT decimal_places INTO unit_precision
+      FROM inventory_inventoryunit
+     WHERE id = NEW.unit_id;
+    IF NEW.reorder_threshold <> trunc(NEW.reorder_threshold, unit_precision) THEN
+        RAISE EXCEPTION 'Reorder threshold exceeds the precision allowed by the inventory unit.'
+            USING ERRCODE = '23514', CONSTRAINT = 'inventory_item_unit_precision_guard';
+    END IF;
+    IF TG_OP = 'UPDATE' AND NEW.unit_id <> OLD.unit_id AND EXISTS (
+        SELECT 1 FROM inventory_inventorymovement WHERE item_id = OLD.id
+    ) THEN
+        RAISE EXCEPTION 'An inventory item unit cannot change after stock movement history exists.'
+            USING ERRCODE = '23514', CONSTRAINT = 'inventory_item_unit_history_guard';
+    END IF;
+    RETURN NEW;
+END;
+$;
+
+CREATE TRIGGER inventory_item_unit_precision_guard
+BEFORE INSERT OR UPDATE OF unit_id, reorder_threshold ON inventory_inventoryitem
+FOR EACH ROW EXECUTE FUNCTION inventory_guard_item_unit_change();
+
 CREATE OR REPLACE FUNCTION inventory_reject_transfer_mutation()
 RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
@@ -140,6 +166,19 @@ BEGIN
             USING ERRCODE = '23503', CONSTRAINT = 'inventory_movement_active_item_guard';
     END IF;
 
+    IF NEW.kind = 'consumption' THEN
+        PERFORM id
+          FROM treatments_treatmentitem
+         WHERE id = NEW.treatment_item_id
+           AND status = 'completed'
+           AND insurance_only = FALSE
+         FOR SHARE;
+        IF NOT FOUND THEN
+            RAISE EXCEPTION 'Treatment consumption requires a completed non-insurance-only treatment.'
+                USING ERRCODE = '23514', CONSTRAINT = 'inventory_treatment_consumption_state_guard';
+        END IF;
+    END IF;
+
     IF NEW.kind IN ('transfer_out', 'transfer_in') THEN
         SELECT item_id, from_warehouse_id, to_warehouse_id, quantity
           INTO transfer_item, transfer_from, transfer_to, transfer_quantity
@@ -216,11 +255,13 @@ FOR EACH ROW EXECUTE FUNCTION inventory_apply_movement_to_balance();
 REVERSE_INVENTORY_GUARDS_SQL = """
 DROP TRIGGER IF EXISTS inventory_movement_updates_balance ON inventory_inventorymovement;
 DROP TRIGGER IF EXISTS inventory_transfer_pair_required ON inventory_inventorytransfer;
+DROP TRIGGER IF EXISTS inventory_item_unit_precision_guard ON inventory_inventoryitem;
 DROP TRIGGER IF EXISTS inventory_transfer_append_only ON inventory_inventorytransfer;
 DROP TRIGGER IF EXISTS inventory_balance_derived_only ON inventory_inventorybalance;
 DROP TRIGGER IF EXISTS inventory_movement_append_only ON inventory_inventorymovement;
 DROP FUNCTION IF EXISTS inventory_apply_movement_to_balance();
 DROP FUNCTION IF EXISTS inventory_assert_transfer_pair();
+DROP FUNCTION IF EXISTS inventory_guard_item_unit_change();
 DROP FUNCTION IF EXISTS inventory_reject_transfer_mutation();
 DROP FUNCTION IF EXISTS inventory_guard_balance_write();
 DROP FUNCTION IF EXISTS inventory_reject_movement_mutation();
