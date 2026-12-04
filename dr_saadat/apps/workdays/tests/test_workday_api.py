@@ -278,7 +278,6 @@ def test_inventory_posting_is_rejected_after_workday_close() -> None:
     assert InventoryMovement.objects.count() == movement_count
 
 
-
 @pytest.mark.django_db
 def test_active_manager_with_close_permission_can_close_workday() -> None:
     count = User.objects.count() + 1
