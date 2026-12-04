@@ -8,7 +8,7 @@ from dr_saadat.apps.identity.infrastructure.authentication import (
     ClinicSessionAuthentication,
 )
 from dr_saadat.apps.identity.models import IdentityProfile
-from rest_framework.exceptions import AuthenticationFailed
+from rest_framework.exceptions import AuthenticationFailed, PermissionDenied
 from rest_framework.request import Request
 from rest_framework.test import APIRequestFactory
 
@@ -67,3 +67,15 @@ def test_locked_user_cannot_use_domain_permissions() -> None:
     IdentityProfile.objects.create(user=user, is_locked=True)
 
     assert not ClinicModelBackend().has_perm(user, "patients.read")
+
+@pytest.mark.django_db
+def test_session_authentication_restricts_accounts_requiring_password_change() -> None:
+    user = User.objects.create_user(
+        username="password-change-required",
+        password="Temporary-Strong-123",
+    )
+    IdentityProfile.objects.create(user=user, must_change_password=True)
+
+    with patch.object(ClinicSessionAuthentication, "enforce_csrf"):
+        with pytest.raises(PermissionDenied, match="must change your password"):
+            ClinicSessionAuthentication().authenticate(_request_for_user(user))
