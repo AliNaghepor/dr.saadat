@@ -2,6 +2,7 @@
 
 from datetime import date
 from decimal import Decimal
+from datetime import time
 from typing import Any
 from uuid import uuid4
 
@@ -10,6 +11,7 @@ from django.contrib.auth import get_user_model
 from django.utils import timezone
 from rest_framework.test import APIClient
 
+from dr_saadat.apps.appointments.models import Appointment
 from dr_saadat.apps.finance.application.clinic_reports import build_clinic_report
 from dr_saadat.apps.finance.application.reports import get_payment_breakdown_report
 from dr_saadat.apps.identity.models import IdentityProfile, PermissionCode, Role
@@ -208,3 +210,32 @@ def test_clinic_report_rejects_reversed_date_range_and_unknown_sections() -> Non
         )
     with pytest.raises(ValueError, match="Unsupported report sections"):
         build_clinic_report(actor=actor, sections=("secrets",))
+
+
+@pytest.mark.django_db
+def test_patient_and_appointment_reports_use_their_own_read_permissions_and_date_scope() -> None:
+    actor = _report_user("patients.read", "appointments.read")
+    patient = _patient(actor)
+    today = timezone.localdate()
+    appointment_count = Appointment.objects.count() + 1
+    Appointment.objects.create(
+        appointment_number=f"RPT{appointment_count:07d}",
+        patient_id=patient.pk,
+        doctor_id=uuid4(),
+        appointment_date=today,
+        start_time=time(10, 0),
+        created_by=actor,
+        updated_by=actor,
+    )
+
+    payload = build_clinic_report(
+        actor=actor,
+        date_from=today,
+        date_to=today,
+        sections=("patients", "appointments"),
+    )
+    assert payload["sections"]["patients"] == {"created_count": 1}
+    assert payload["sections"]["appointments"] == {
+        "total_count": 1,
+        "by_status": {"scheduled": 1},
+    }
