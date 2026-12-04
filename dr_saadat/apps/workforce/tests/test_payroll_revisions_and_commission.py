@@ -112,8 +112,9 @@ def test_unpaid_payroll_statement_correction_creates_immutable_revision(
 
 @pytest.mark.django_db
 def test_payroll_statement_correction_is_rejected_after_partial_payment(
-    payroll_owner: Any,
+    payroll_owner: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    monkeypatch.setattr("django.utils.timezone.localdate", lambda: date(2027, 3, 20))
     staff = StaffMember.objects.create(
         full_name="Paid Assistant",
         position_code="assistant",
@@ -236,8 +237,9 @@ def test_doctor_commission_accruals_are_idempotent_and_bucketed(
 
 @pytest.mark.django_db
 def test_doctor_commission_payment_and_partial_reversal_preserve_allocation_history(
-    payroll_owner: Any,
+    payroll_owner: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    monkeypatch.setattr("django.utils.timezone.localdate", lambda: date(2027, 6, 3))
     payroll_owner.is_superuser = True
     payroll_owner.is_staff = True
     payroll_owner.save(update_fields=["is_superuser", "is_staff"])

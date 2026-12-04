@@ -24,6 +24,7 @@ from dr_saadat.apps.finance.models import (
     PaymentChannel,
 )
 from dr_saadat.apps.identity.models import IdentityProfile
+from dr_saadat.apps.workdays.application.commands import assert_workday_open
 
 
 class CashboxInputInvalid(ValueError):
@@ -245,6 +246,7 @@ def record_patient_payment(
     cash_amount = _nonnegative_rial(cash_amount_rial)
     card_amount = _nonnegative_rial(card_amount_rial)
     transfer_amount = _nonnegative_rial(transfer_amount_rial)
+    assert_workday_open()
     total_amount = cash_amount + card_amount + transfer_amount
     if total_amount > MAX_RIAL:
         raise CashboxInputInvalid("The combined patient payment exceeds the maximum Rial amount.")
@@ -469,6 +471,7 @@ def record_clinic_expense(
     """Record an immutable clinic expense and its cash outflow when paid in cash."""
     _require_permission(actor, "finance.expense.create")
     normalized_date = _business_date(expense_date, label="Expense date")
+    assert_workday_open(normalized_date)
     normalized_category = _required_text(category, minimum=2, maximum=100, label="Expense category")
     normalized_description = _required_text(
         description, minimum=2, maximum=500, label="Expense description"
@@ -573,6 +576,7 @@ def record_staff_payroll_expense(
     the surrounding transaction.
     """
     normalized_date = _business_date(expense_date, label="Payroll expense date")
+    assert_workday_open(normalized_date)
     normalized_payee = _required_text(payee, minimum=1, maximum=160, label="Payroll payee")
     amount = _positive_rial(amount_rial)
     normalized_source = _source_key(source_key)
@@ -677,6 +681,7 @@ def reverse_clinic_expense(
     _require_manager(actor)
     _require_permission(actor, "finance.expense.reverse")
     normalized_date = _business_date(reversal_date, label="Expense reversal date")
+    assert_workday_open(normalized_date)
     amount = _positive_rial(amount_rial)
     normalized_reason = _required_text(
         reason, minimum=3, maximum=500, label="Expense reversal reason"
@@ -753,6 +758,7 @@ def record_cashbox_adjustment(
 ) -> CashboxMovement:
     """Record an explicitly reasoned opening balance or manual cash correction."""
     _require_permission(actor, "finance.cashbox.adjust")
+    assert_workday_open()
     amount = _positive_rial(amount_rial)
     normalized_reason = _required_text(
         reason, minimum=3, maximum=500, label="Cashbox adjustment reason"

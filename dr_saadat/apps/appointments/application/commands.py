@@ -13,6 +13,7 @@ from dr_saadat.apps.appointments.models import (
     AppointmentNumberSequence,
 )
 from dr_saadat.apps.patients.application.appointment_references import lock_patient
+from dr_saadat.apps.workdays.application.commands import assert_workdays_open_or_future
 from dr_saadat.apps.workforce.application.doctors import (
     is_active_doctor,
     lock_active_doctor,
@@ -80,6 +81,7 @@ def _assert_slot_available(
 def create_appointment(
     *, actor: Any, values: dict[str, Any], exclude_appointment_id: UUID | None = None
 ) -> Appointment:
+    assert_workdays_open_or_future([values["appointment_date"]])
     doctor_id = values["doctor_id"]
     patient_id = values.get("patient_id")
     # Lock order is doctor -> patient -> sequence. Every booking for a doctor
@@ -141,11 +143,14 @@ def update_appointment(
 ) -> tuple[Appointment, dict[str, Any]] | None:
     snapshot = (
         Appointment.objects.filter(pk=appointment_id)
-        .only("doctor_id", "patient_id", "updated_at")
+        .only("doctor_id", "patient_id", "updated_at", "appointment_date")
         .first()
     )
     if snapshot is None:
         return None
+    assert_workdays_open_or_future(
+        [snapshot.appointment_date, values.get("appointment_date", snapshot.appointment_date)]
+    )
     target_doctor_id = values.get("doctor_id", snapshot.doctor_id)
     for doctor_id in sorted({snapshot.doctor_id, target_doctor_id}, key=str):
         if not lock_doctor(doctor_id):
@@ -257,9 +262,12 @@ def update_appointment(
 def link_temporary_patient(
     *, appointment_id: UUID, patient_id: UUID, actor: Any, note: str = ""
 ) -> Appointment | None:
-    snapshot = Appointment.objects.filter(pk=appointment_id).only("doctor_id").first()
+    snapshot = (
+        Appointment.objects.filter(pk=appointment_id).only("doctor_id", "appointment_date").first()
+    )
     if snapshot is None:
         return None
+    assert_workdays_open_or_future([snapshot.appointment_date])
     if not lock_doctor(snapshot.doctor_id):
         raise AppointmentReferenceUnavailable("The appointment doctor no longer exists.")
     if not lock_patient(patient_id):
@@ -309,11 +317,12 @@ def reschedule_appointment(
 ) -> tuple[Appointment, Appointment, dict[str, Any]] | None:
     snapshot = (
         Appointment.objects.filter(pk=appointment_id)
-        .only("doctor_id", "patient_id", "updated_at")
+        .only("doctor_id", "patient_id", "updated_at", "appointment_date")
         .first()
     )
     if snapshot is None:
         return None
+    assert_workdays_open_or_future([snapshot.appointment_date, values["appointment_date"]])
     target_doctor_id = values.get("doctor_id", snapshot.doctor_id)
     for doctor_id in sorted({snapshot.doctor_id, target_doctor_id}, key=str):
         if not lock_doctor(doctor_id):
@@ -389,9 +398,12 @@ def reschedule_appointment(
 
 @transaction.atomic
 def cancel_appointment(*, appointment_id: UUID, actor: Any) -> tuple[Appointment, str] | None:
-    snapshot = Appointment.objects.filter(pk=appointment_id).only("doctor_id").first()
+    snapshot = (
+        Appointment.objects.filter(pk=appointment_id).only("doctor_id", "appointment_date").first()
+    )
     if snapshot is None:
         return None
+    assert_workdays_open_or_future([snapshot.appointment_date])
     if not lock_doctor(snapshot.doctor_id):
         return None
     appointment = Appointment.objects.select_for_update().filter(pk=appointment_id).first()

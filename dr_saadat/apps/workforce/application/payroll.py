@@ -18,6 +18,7 @@ from dr_saadat.apps.finance.application.cashbox import (
     CashboxReferenceUnavailable,
     record_staff_payroll_expense,
 )
+from dr_saadat.apps.workdays.application.commands import assert_workday_open
 from dr_saadat.apps.workforce.models import (
     Doctor,
     PayrollAdjustment,
@@ -135,6 +136,7 @@ def record_shift(
     notes: str = "",
     doctor_ids: list[UUID] | None = None,
 ) -> StaffShift:
+    assert_workday_open(work_date)
     locked_periods = list(
         PayrollPeriod.objects.select_for_update()
         .filter(
@@ -213,6 +215,7 @@ def void_shift(*, actor: Any, shift_id: UUID, reason: str) -> StaffShiftVoidEven
     shift = StaffShift.objects.select_for_update().filter(pk=shift_id).first()
     if shift is None:
         raise ValueError("Shift not found.")
+    assert_workday_open(shift.work_date)
     locked_periods = list(
         PayrollPeriod.objects.select_for_update()
         .filter(
@@ -452,6 +455,7 @@ def record_payment(
     tracking_reference: str = "",
     payment_channel_id: UUID | None = None,
 ) -> tuple[PayrollPayment, int]:
+    assert_workday_open(payment_date)
     amount = _positive_amount(amount_rial)
     if payment_method not in PayrollPayment.Method.values:
         raise ValueError("Unsupported payment method.")
@@ -507,6 +511,7 @@ def record_payment(
 def issue_advance(
     *, actor: Any, staff_id: UUID, amount_rial: Any, reason: str, issued_date: date
 ) -> StaffAdvance:
+    assert_workday_open(issued_date)
     amount = _positive_amount(amount_rial)
     reason = reason.strip()
     if not 3 <= len(reason) <= 500:
@@ -528,6 +533,7 @@ def repay_advance(
     *, actor: Any, advance_id: UUID, amount_rial: Any, period_key: str, repayment_date: date
 ) -> tuple[StaffAdvanceRepayment, int]:
     key = _period_key(period_key)
+    assert_workday_open(repayment_date)
     amount = _positive_amount(amount_rial)
     advance = StaffAdvance.objects.select_for_update().filter(pk=advance_id).first()
     if advance is None:

@@ -19,6 +19,7 @@ from dr_saadat.apps.inventory.models import (
 )
 from dr_saadat.apps.patients.application.references import is_visible_patient
 from dr_saadat.apps.treatments.models import TreatmentItem
+from dr_saadat.apps.workdays.application.commands import assert_workday_open
 
 
 def _actor_label(actor: Any) -> str:
@@ -150,6 +151,10 @@ def create_inventory_item(
         raise InventoryInputInvalid(
             "An opening warehouse is required for a positive opening balance."
         )
+    if opening_quantity > 0:
+        if opening_date is None or opening_idempotency_key is None:
+            raise InventoryInputInvalid("Opening date and idempotency key are required.")
+        assert_workday_open(opening_date)
     try:
         item = InventoryItem.objects.create(
             code=code.strip().upper(),
@@ -164,9 +169,8 @@ def create_inventory_item(
         raise InventoryStateConflict("Inventory item code already exists.") from exc
 
     if opening_quantity > 0:
+        assert opening_date is not None and opening_idempotency_key is not None
         assert opening_warehouse_id is not None
-        if opening_date is None or opening_idempotency_key is None:
-            raise InventoryInputInvalid("Opening date and idempotency key are required.")
         warehouse = InventoryWarehouse.objects.filter(
             pk=opening_warehouse_id, is_active=True
         ).first()
@@ -332,6 +336,7 @@ def record_stock_movement(
     )
     if existing is not None:
         return existing
+    assert_workday_open(movement_date)
 
     item = InventoryItem.objects.select_for_update().filter(pk=item_id, is_active=True).first()
     if item is None:
@@ -449,6 +454,7 @@ def transfer_stock_between_warehouses(
             )
         return existing
 
+    assert_workday_open(transfer_date)
     item = InventoryItem.objects.select_for_update().filter(pk=item_id, is_active=True).first()
     if item is None:
         raise InventoryReferenceUnavailable("Active inventory item was not found.")
@@ -569,6 +575,7 @@ def consume_material_for_treatment(
         raise InventoryReferenceUnavailable("Treatment item was not found.")
     if not is_visible_patient(treatment.session.patient_id):
         raise InventoryReferenceUnavailable("Treatment patient was not found.")
+    assert_workday_open(movement_date)
     if treatment.status != TreatmentItem.Status.COMPLETED or treatment.insurance_only:
         raise InventoryStateConflict(
             "Material consumption requires a completed, non-insurance-only treatment item."

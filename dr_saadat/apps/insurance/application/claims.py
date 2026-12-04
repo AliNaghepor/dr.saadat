@@ -19,6 +19,7 @@ from dr_saadat.apps.insurance.models import (
     InsuranceReferral,
     Insurer,
 )
+from dr_saadat.apps.workdays.application.commands import assert_workday_open
 
 
 class ClaimReferenceUnavailable(Exception):
@@ -232,6 +233,7 @@ def review_claim_batch(
 
 @transaction.atomic
 def record_insurance_receipt(*, values: dict[str, Any], actor: Any) -> InsuranceReceipt:
+    assert_workday_open(values["received_date"])
     insurer = Insurer.objects.select_for_update().filter(pk=values["insurer_id"]).first()
     if insurer is None:
         raise ClaimReferenceUnavailable("The selected insurer does not exist.")
