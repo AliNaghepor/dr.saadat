@@ -1,18 +1,13 @@
 name: Frontend CI
 
 on:
+  # Run automatically whenever a change is merged/pushed to main.
   push:
     branches:
-      - feature/frontend-django-integration
-    paths:
-      - "frontend/**"
-      - ".github/workflows/frontend-ci.yml"
-  pull_request:
-    branches:
       - main
-    paths:
-      - "frontend/**"
-      - ".github/workflows/frontend-ci.yml"
+
+  # Manual runs are initiated only after explicit user authorization.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -23,7 +18,7 @@ concurrency:
 
 jobs:
   frontend:
-    name: Frontend typecheck, tests, and build
+    name: Frontend lint, typecheck, tests, and build
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -45,6 +40,9 @@ jobs:
 
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
+
+      - name: ESLint
+        run: npm run lint
 
       - name: TypeScript typecheck
         run: npm run typecheck
