@@ -1,12 +1,10 @@
 """Create workday lifecycle and immutable financial snapshots."""
 
-import decimal
 import uuid
 
 from django.conf import settings
 from django.db import migrations, models
 import django.db.models.deletion
-import django.db.models.functions
 
 
 WORKDAY_GUARD_SQL = """
