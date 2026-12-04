@@ -65,6 +65,20 @@ BEGIN
             RAISE EXCEPTION 'Only an active manager may close a workday'
                 USING ERRCODE = '42501';
         END IF;
+        IF NOT EXISTS (
+            SELECT 1
+              FROM workdays_workdayclosesnapshot s
+             WHERE s.workday_id = NEW.id
+               AND s.captured_by_id = NEW.closed_by_id
+               AND s.version = (
+                   SELECT MAX(latest.version)
+                     FROM workdays_workdayclosesnapshot latest
+                    WHERE latest.workday_id = NEW.id
+               )
+        ) THEN
+            RAISE EXCEPTION 'A workday close requires an immutable close snapshot'
+                USING ERRCODE = '23514';
+        END IF;
         RETURN NEW;
     END IF;
 
@@ -110,9 +124,157 @@ BEGIN
 END;
 $$;
 
+CREATE OR REPLACE FUNCTION workdays_validate_event()
+RETURNS trigger LANGUAGE plpgsql AS $
+DECLARE
+    current_state text;
+    day_date date;
+BEGIN
+    SELECT state, business_date
+      INTO current_state, day_date
+      FROM workdays_workday
+     WHERE id = NEW.workday_id;
+    IF NOT FOUND OR current_state IS DISTINCT FROM NEW.new_state
+       OR day_date IS DISTINCT FROM NEW.business_date THEN
+        RAISE EXCEPTION 'Workday event must match the persisted workday state and date'
+            USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END;
+$;
+
+CREATE OR REPLACE FUNCTION workdays_validate_close_snapshot()
+RETURNS trigger LANGUAGE plpgsql AS $
+DECLARE
+    workday_state text;
+    workday_closer bigint;
+    expected_version integer;
+    actor_allowed boolean;
+BEGIN
+    SELECT state, closed_by_id
+      INTO workday_state, workday_closer
+      FROM workdays_workday
+     WHERE id = NEW.workday_id
+     FOR UPDATE;
+    IF NOT FOUND OR workday_state <> 'open' OR workday_closer IS NOT NULL THEN
+        RAISE EXCEPTION 'A close snapshot can only be appended to an open workday'
+            USING ERRCODE = '23514';
+    END IF;
+
+    SELECT COALESCE(MAX(version), 0) + 1
+      INTO expected_version
+      FROM workdays_workdayclosesnapshot
+     WHERE workday_id = NEW.workday_id;
+    IF NEW.version <> expected_version THEN
+        RAISE EXCEPTION 'Workday close snapshot versions must be consecutive'
+            USING ERRCODE = '23514';
+    END IF;
+
+    SELECT (
+        u.is_active AND (
+            u.is_superuser OR EXISTS (
+                SELECT 1
+                  FROM identity_identityprofile p
+                  JOIN identity_identityprofile_roles pr ON pr.identityprofile_id = p.id
+                  JOIN identity_role r ON r.id = pr.role_id
+                 WHERE p.user_id = u.id
+                   AND p.is_locked IS FALSE
+                   AND r.code = 'manager'
+                   AND r.is_active IS TRUE
+            )
+        )
+    ) INTO actor_allowed FROM auth_user u WHERE u.id = NEW.captured_by_id;
+    IF COALESCE(actor_allowed, FALSE) IS NOT TRUE THEN
+        RAISE EXCEPTION 'Only an active manager may capture a workday close snapshot'
+            USING ERRCODE = '42501';
+    END IF;
+    RETURN NEW;
+END;
+$;
+
+CREATE OR REPLACE FUNCTION workdays_validate_treatment_snapshot()
+RETURNS trigger LANGUAGE plpgsql AS $
+DECLARE
+    item_status text;
+    item_date date;
+    item_name text;
+    item_code text;
+    item_gross numeric;
+    item_patient_share numeric;
+    item_insurer_share numeric;
+    item_waiver numeric;
+    item_insurance_only boolean;
+    actor_allowed boolean;
+BEGIN
+    SELECT
+        ti.status,
+        ts.session_date,
+        ti.treatment_name_snapshot,
+        ti.treatment_code_snapshot,
+        ti.treatment_price_snapshot - ti.discount_amount,
+        ti.patient_share,
+        ti.insurance_share,
+        ti.insurance_only_waiver_amount,
+        ti.insurance_only
+      INTO
+        item_status,
+        item_date,
+        item_name,
+        item_code,
+        item_gross,
+        item_patient_share,
+        item_insurer_share,
+        item_waiver,
+        item_insurance_only
+      FROM treatments_treatmentitem ti
+      JOIN treatments_treatmentsession ts ON ts.id = ti.session_id
+     WHERE ti.id = NEW.treatment_item_id;
+    IF NOT FOUND OR item_status <> 'completed'
+       OR item_date IS DISTINCT FROM NEW.service_date
+       OR item_name IS DISTINCT FROM NEW.treatment_name_snapshot
+       OR item_code IS DISTINCT FROM NEW.treatment_code_snapshot
+       OR item_gross IS DISTINCT FROM NEW.gross_amount
+       OR item_patient_share IS DISTINCT FROM NEW.patient_share
+       OR item_insurer_share IS DISTINCT FROM NEW.insurer_share
+       OR item_waiver IS DISTINCT FROM NEW.insurance_only_waiver_amount
+       OR item_insurance_only IS DISTINCT FROM NEW.insurance_only THEN
+        RAISE EXCEPTION 'Treatment financial snapshot must match a completed treatment item'
+            USING ERRCODE = '23514';
+    END IF;
+
+    SELECT (
+        u.is_active AND (
+            u.is_superuser OR EXISTS (
+                SELECT 1
+                  FROM identity_identityprofile p
+                 WHERE p.user_id = u.id
+                   AND p.is_locked IS FALSE
+            )
+        )
+    ) INTO actor_allowed FROM auth_user u WHERE u.id = NEW.captured_by_id;
+    IF COALESCE(actor_allowed, FALSE) IS NOT TRUE THEN
+        RAISE EXCEPTION 'Treatment financial snapshot actor must be active and unlocked'
+            USING ERRCODE = '42501';
+    END IF;
+    RETURN NEW;
+END;
+$;
+
 CREATE TRIGGER workdays_lifecycle_transition_guard
 BEFORE INSERT OR UPDATE ON workdays_workday
 FOR EACH ROW EXECUTE FUNCTION workdays_validate_transition();
+
+CREATE TRIGGER workdays_event_state_guard
+BEFORE INSERT ON workdays_workdayevent
+FOR EACH ROW EXECUTE FUNCTION workdays_validate_event();
+
+CREATE TRIGGER workdays_close_snapshot_state_guard
+BEFORE INSERT ON workdays_workdayclosesnapshot
+FOR EACH ROW EXECUTE FUNCTION workdays_validate_close_snapshot();
+
+CREATE TRIGGER workdays_treatment_snapshot_state_guard
+BEFORE INSERT ON workdays_treatmentfinancialsnapshot
+FOR EACH ROW EXECUTE FUNCTION workdays_validate_treatment_snapshot();
 
 CREATE TRIGGER workdays_event_append_only
 BEFORE UPDATE OR DELETE ON workdays_workdayevent
@@ -130,8 +292,14 @@ FOR EACH ROW EXECUTE FUNCTION workdays_reject_immutable_history();
 DROP_GUARD_SQL = """
 DROP TRIGGER IF EXISTS workdays_treatment_snapshot_append_only ON workdays_treatmentfinancialsnapshot;
 DROP TRIGGER IF EXISTS workdays_close_snapshot_append_only ON workdays_workdayclosesnapshot;
+DROP TRIGGER IF EXISTS workdays_treatment_snapshot_state_guard ON workdays_treatmentfinancialsnapshot;
+DROP TRIGGER IF EXISTS workdays_close_snapshot_state_guard ON workdays_workdayclosesnapshot;
+DROP TRIGGER IF EXISTS workdays_event_state_guard ON workdays_workdayevent;
 DROP TRIGGER IF EXISTS workdays_event_append_only ON workdays_workdayevent;
 DROP TRIGGER IF EXISTS workdays_lifecycle_transition_guard ON workdays_workday;
+DROP FUNCTION IF EXISTS workdays_validate_treatment_snapshot();
+DROP FUNCTION IF EXISTS workdays_validate_close_snapshot();
+DROP FUNCTION IF EXISTS workdays_validate_event();
 DROP FUNCTION IF EXISTS workdays_reject_immutable_history();
 DROP FUNCTION IF EXISTS workdays_validate_transition();
 """
