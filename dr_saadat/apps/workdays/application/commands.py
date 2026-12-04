@@ -140,7 +140,9 @@ def assert_workday_open(
         raise WorkdayDateFuture("Business operations cannot be posted to a future workday.")
     workday = get_or_create_workday(business_date=target_date)
     if workday.state != Workday.State.OPEN:
-        raise WorkdayStateConflict("The selected workday is closed; reopen it before changing data.")
+        raise WorkdayStateConflict(
+            "The selected workday is closed; reopen it before changing data."
+        )
     return workday
 
 
@@ -160,7 +162,9 @@ def capture_treatment_financial_snapshot(
     from dr_saadat.apps.treatments.models import TreatmentItem
 
     if treatment_item.status != TreatmentItem.Status.COMPLETED:
-        raise WorkdayStateConflict("Only a completed treatment item can be financially snapshotted.")
+        raise WorkdayStateConflict(
+            "Only a completed treatment item can be financially snapshotted."
+        )
 
     gross = treatment_item.treatment_price_snapshot - treatment_item.discount_amount
     patient_share = treatment_item.patient_share
