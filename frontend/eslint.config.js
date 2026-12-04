@@ -14,7 +14,15 @@ export default tseslint.config(
     plugins: { "react-hooks": reactHooks, "react-refresh": reactRefresh },
     rules: {
       ...reactHooks.configs.recommended.rules,
-      "react-refresh/only-export-components": ["warn", { allowConstantExport: true }]
+      "react-refresh/only-export-components": ["warn", { allowConstantExport: true }],
+
+      // Existing codebase debt is surfaced as warnings while lint is introduced.
+      // These rules can be tightened incrementally after the reported issues are fixed.
+      "@typescript-eslint/no-unused-vars": "warn",
+      "@typescript-eslint/no-explicit-any": "warn",
+      "prefer-const": "warn",
+      "no-useless-escape": "warn",
+      "no-empty": "warn"
     }
   }
 );
