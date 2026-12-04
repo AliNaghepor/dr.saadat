@@ -105,6 +105,11 @@ class WorkdayEvent(models.Model):
     class Meta:
         ordering = ("occurred_at", "pk")
         constraints = [
+            models.UniqueConstraint(
+                fields=("workday",),
+                condition=Q(event_kind="system_opened"),
+                name="workday_system_open_event_uniq",
+            ),
             models.CheckConstraint(
                 condition=(
                     Q(
