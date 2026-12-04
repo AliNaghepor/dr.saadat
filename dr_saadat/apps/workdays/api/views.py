@@ -36,7 +36,7 @@ class HasWorkdayPermission(BasePermission):
         required = getattr(view, "required_permission", "")
         if not required or not request.user.has_perm(required):
             return False
-        profile = IdentityProfile.objects.filter(user=request.user).only("is_locked").first()
+        profile = IdentityProfile.objects.filter(user_id=request.user.pk).only("is_locked").first()
         return profile is None or not profile.is_locked
 
 
@@ -192,9 +192,9 @@ class WorkdayReopenView(APIView):
             after_data={
                 "business_date": workday.business_date.isoformat(),
                 "reason": workday.reopen_reason,
-                "latest_snapshot_version": workday.snapshots.order_by("-version").values_list(
-                    "version", flat=True
-                ).first(),
+                "latest_snapshot_version": workday.snapshots.order_by("-version")
+                .values_list("version", flat=True)
+                .first(),
             },
             request=request._request,
         )
