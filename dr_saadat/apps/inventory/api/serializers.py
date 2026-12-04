@@ -15,6 +15,9 @@ from dr_saadat.apps.inventory.models import (
 
 
 class InventoryUnitSerializer(serializers.ModelSerializer):
+    code = serializers.RegexField(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$", max_length=32)
+    decimal_places = serializers.IntegerField(min_value=0, max_value=3)
+
     class Meta:
         model = InventoryUnit
         fields = ("id", "code", "name", "decimal_places", "is_active", "created_at")
@@ -22,6 +25,8 @@ class InventoryUnitSerializer(serializers.ModelSerializer):
 
 
 class InventoryWarehouseSerializer(serializers.ModelSerializer):
+    code = serializers.RegexField(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$", max_length=32)
+
     class Meta:
         model = InventoryWarehouse
         fields = ("id", "code", "name", "description", "is_active", "created_at")
