@@ -1,8 +1,9 @@
 import os
 
-import pytest
 from django.core.exceptions import ImproperlyConfigured
 from django.db import InterfaceError, OperationalError, connection
+
+import pytest
 
 from dr_saadat.apps.core.api.exceptions import api_exception_handler
 from dr_saadat.config.settings import _database_config
