@@ -40,7 +40,7 @@ Status: in progress. This matrix covers the API surface currently implemented on
 | Patient history | /api/v1/patients/{uuid}/primary-doctor-history/ | GET | patients.read AND doctors.read |
 | Patient documents | /api/v1/patients/{uuid}/documents/ | GET | patients.read AND documents.read; source-specific read permission also applies |
 | Patient documents | /api/v1/patients/{uuid}/documents/ | POST | patients.read AND documents.create; source-specific read permission also applies |
-| Patient documents | /api/v1/patients/{uuid}/documents/{document_uuid}/download/ | GET | patients.read AND documents.read; source-specific read permission also applies |
+| Patient documents | /api/v1/patients/{uuid}/documents/{document_uuid}/download/ | GET | patients.read AND documents.download; source-specific read permission also applies |
 | Organizations | /api/v1/organizations/ and /{id}/ | GET | patients.read OR patients.create OR organizations.manage; inactive records additionally require organizations.manage |
 | Organizations | /api/v1/organizations/ | POST; /{id}/ PATCH | organizations.manage |
 | Workforce | /api/v1/doctors/ and /{uuid}/ | GET | doctors.read OR workforce.manage; inactive records additionally require workforce.manage |
