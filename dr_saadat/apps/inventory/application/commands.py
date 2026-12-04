@@ -169,6 +169,7 @@ def create_inventory_item(
         raise InventoryStateConflict("Inventory item code already exists.") from exc
 
     if opening_quantity > 0:
+        assert opening_date is not None and opening_idempotency_key is not None
         assert opening_warehouse_id is not None
         warehouse = InventoryWarehouse.objects.filter(
             pk=opening_warehouse_id, is_active=True
