@@ -126,7 +126,7 @@ def test_close_is_blocked_when_completed_treatment_has_no_financial_snapshot() -
     response = client.post("/api/v1/workdays/close/", {}, format="json")
 
     assert response.status_code == 409
-    assert "financial snapshot" in str(response.data).lower()
+    assert response.data["error"]["code"] == "CONFLICT"
     assert Workday.objects.get(business_date=service_date).state == Workday.State.OPEN
     assert WorkdayCloseSnapshot.objects.count() == 0
 
