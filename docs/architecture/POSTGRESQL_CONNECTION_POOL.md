@@ -21,6 +21,9 @@
 | `DB_POOL_MAX_SIZE` | 5 | Maximum connections in each process pool |
 | `DB_POOL_TIMEOUT` | 10 seconds | Maximum wait for a free connection |
 | `DB_POOL_MAX_LIFETIME` | 3600 seconds | Maximum lifetime before a connection is replaced |
+| `DB_STATEMENT_TIMEOUT_MS` | 30000 ms | Maximum duration of one SQL statement; set to 0 only for a controlled maintenance process |
+| `DB_LOCK_TIMEOUT_MS` | 5000 ms | Maximum time waiting to acquire a PostgreSQL lock; set to 0 only for a controlled maintenance process |
+| `DB_IDLE_IN_TRANSACTION_SESSION_TIMEOUT_MS` | 60000 ms | Maximum time a session may remain idle inside an open transaction; set to 0 only when a reviewed workload requires it |
 
 All values are parsed and validated at startup. The minimum may be zero; maximum, timeout, and lifetime must be positive; maximum cannot be lower than minimum. Arbitrary URL query parameters cannot override pool sizing.
 
@@ -40,9 +43,12 @@ Initial conservative defaults are 1 minimum and 5 maximum connections per proces
 
 - Pool exhaustion waits up to `DB_POOL_TIMEOUT`; the request must fail visibly if no connection becomes available.
 - PostgreSQL connect timeout is 5 seconds by default.
+- Each SQL statement is bounded by `statement_timeout` (30 seconds by default); lock acquisition is bounded by `lock_timeout` (5 seconds), and idle open transactions are terminated after 60 seconds by default.
+- Timeout values are configurable at process startup and validated as non-negative integers. Zero disables the corresponding PostgreSQL timeout; reserve that override for a separately controlled maintenance process.
 - Readiness checks execute a real `SELECT 1` through the configured pool.
-- Database errors must not be reported as successful writes.
-- Retry policy for business writes is a separate task; do not blindly retry non-idempotent transactions.
+- PostgreSQL `OperationalError` and `InterfaceError` failures are returned as a sanitized HTTP 503 with a request ID; connection details are not exposed to clients.
+- The API does not automatically retry database operations or transactions. In particular, it must never replay a business write after an ambiguous connection failure. A client may retry only when the operation has an explicit idempotency contract/key; otherwise it must reconcile the outcome before submitting again.
+- Psycopg-pool owns connection recovery/replacement. This is connection maintenance, not replay of an application query or transaction.
 - The pool is process-local. It does not coordinate capacity across multiple backend processes or machines.
 
 ## Verification
