@@ -304,7 +304,7 @@ def test_antivirus_rejection_does_not_store_file(private_document_storage: Path)
 
     with override_settings(DOCUMENT_ANTIVIRUS_REQUIRED=True):
         with patch(
-            "dr_saadat.apps.documents.storage.scan_upload",
+            "dr_saadat.apps.documents.application.uploads.scan_upload",
             side_effect=InfectedDocument("malware found"),
         ):
             response = _client(user).post(
