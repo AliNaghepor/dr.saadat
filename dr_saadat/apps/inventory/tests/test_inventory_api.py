@@ -75,7 +75,7 @@ def _catalog(client: APIClient, *, opening: str = "0.000") -> tuple[dict, dict, 
 
 @pytest.mark.django_db
 def test_catalogue_and_opening_balance_create_an_immutable_ledger_entry() -> None:
-    _, client = _admin()
+    actor, client = _admin()
     _, warehouse, item = _catalog(client, opening="12.000")
 
     balance = InventoryBalance.objects.get(item_id=item["id"], warehouse_id=warehouse["id"])
@@ -85,6 +85,7 @@ def test_catalogue_and_opening_balance_create_an_immutable_ledger_entry() -> Non
     assert balance.source_movement_version == 1
     assert movement.kind == InventoryMovement.Kind.OPENING
     assert movement.signed_quantity == Decimal("12.000")
+    assert movement.actor_label_snapshot == actor.get_username()
 
 
 @pytest.mark.django_db
