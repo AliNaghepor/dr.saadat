@@ -13,7 +13,6 @@ from rest_framework.test import APIClient
 
 from dr_saadat.apps.appointments.models import Appointment
 from dr_saadat.apps.finance.application.clinic_reports import build_clinic_report
-from dr_saadat.apps.finance.application.ledger import post_patient_entry
 from dr_saadat.apps.finance.models import PatientAccount, PatientLedgerEntry
 from dr_saadat.apps.finance.application.reports import get_payment_breakdown_report
 from dr_saadat.apps.identity.models import IdentityProfile, PermissionCode, Role
@@ -252,12 +251,13 @@ def test_patient_and_appointment_reports_use_their_own_read_permissions_and_date
 def test_finance_report_reconciles_append_only_ledger_to_account_projection() -> None:
     actor = _report_user("patients.read", "finance.reports")
     patient = _patient(actor)
-    post_patient_entry(
-        patient_id=patient.pk,
+    account = PatientAccount.objects.create(patient=patient, balance_rial=1_000)
+    PatientLedgerEntry.objects.create(
+        account=account,
         entry_type=PatientLedgerEntry.EntryType.OBLIGATION,
         amount_rial=1_000,
-        actor=actor,
-        source_key=f"rpt:ledger-reconciliation:{patient.pk}",
+        balance_delta_rial=1_000,
+        created_by=actor,
     )
 
     reconciled = build_clinic_report(actor=actor, sections=("finance",))
