@@ -1,9 +1,40 @@
 """Input and read serializers for the inventory API."""
 
+from collections.abc import Mapping
 from decimal import Decimal
 from typing import Any
 
 from rest_framework import serializers
+
+
+
+
+class StrictSerializer(serializers.Serializer):
+    """Reject unknown and read-only input fields instead of silently ignoring them."""
+
+    def to_internal_value(self, data: Any) -> dict[str, Any]:
+        if isinstance(data, Mapping):
+            writable = {field.field_name for field in self._writable_fields}
+            unknown = set(data) - writable
+            if unknown:
+                raise serializers.ValidationError(
+                    {"fields": f"Unsupported fields: {', '.join(sorted(unknown))}."}
+                )
+        return super().to_internal_value(data)
+
+
+class StrictModelSerializer(serializers.ModelSerializer):
+    """Model serializer with the same explicit input allowlist."""
+
+    def to_internal_value(self, data: Any) -> dict[str, Any]:
+        if isinstance(data, Mapping):
+            writable = {field.field_name for field in self._writable_fields}
+            unknown = set(data) - writable
+            if unknown:
+                raise serializers.ValidationError(
+                    {"fields": f"Unsupported fields: {', '.join(sorted(unknown))}."}
+                )
+        return super().to_internal_value(data)
 
 from dr_saadat.apps.inventory.models import (
     InventoryBalance,
@@ -14,17 +45,17 @@ from dr_saadat.apps.inventory.models import (
 )
 
 
-class InventoryUnitSerializer(serializers.ModelSerializer):
+class InventoryUnitSerializer(StrictModelSerializer):
     code = serializers.RegexField(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$", max_length=32)
     decimal_places = serializers.IntegerField(min_value=0, max_value=3)
 
     class Meta:
         model = InventoryUnit
         fields = ("id", "code", "name", "decimal_places", "is_active", "created_at")
-        read_only_fields = ("id", "created_at")
+        read_only_fields = ("id", "is_active", "created_at")
 
 
-class InventoryWarehouseSerializer(serializers.ModelSerializer):
+class InventoryWarehouseSerializer(StrictModelSerializer):
     code = serializers.RegexField(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$", max_length=32)
 
     class Meta:
@@ -33,7 +64,7 @@ class InventoryWarehouseSerializer(serializers.ModelSerializer):
         read_only_fields = ("id", "is_active", "created_at")
 
 
-class InventoryItemReadSerializer(serializers.ModelSerializer):
+class InventoryItemReadSerializer(StrictModelSerializer):
     unit_code = serializers.CharField(source="unit.code", read_only=True)
     unit_name = serializers.CharField(source="unit.name", read_only=True)
 
@@ -47,7 +78,7 @@ class InventoryItemReadSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
-class InventoryItemCreateSerializer(serializers.Serializer):
+class InventoryItemCreateSerializer(StrictSerializer):
     code = serializers.RegexField(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,79}$", max_length=80)
     name = serializers.CharField(min_length=2, max_length=200, trim_whitespace=True)
     category_code = serializers.CharField(min_length=1, max_length=80)
@@ -82,7 +113,7 @@ class InventoryItemCreateSerializer(serializers.Serializer):
         return attrs
 
 
-class InventoryItemUpdateSerializer(serializers.Serializer):
+class InventoryItemUpdateSerializer(StrictSerializer):
     code = serializers.RegexField(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,79}$", max_length=80, required=False)
     name = serializers.CharField(min_length=2, max_length=200, required=False)
     category_code = serializers.CharField(min_length=1, max_length=80, required=False)
@@ -96,7 +127,7 @@ class InventoryItemUpdateSerializer(serializers.Serializer):
         return attrs
 
 
-class InventoryMovementCreateSerializer(serializers.Serializer):
+class InventoryMovementCreateSerializer(StrictSerializer):
     item_id = serializers.UUIDField()
     warehouse_id = serializers.UUIDField()
     kind = serializers.ChoiceField(choices=(InventoryMovement.Kind.INBOUND, InventoryMovement.Kind.OUTBOUND))
@@ -111,7 +142,7 @@ class InventoryMovementCreateSerializer(serializers.Serializer):
         return value
 
 
-class InventoryTransferCreateSerializer(serializers.Serializer):
+class InventoryTransferCreateSerializer(StrictSerializer):
     item_id = serializers.UUIDField()
     from_warehouse_id = serializers.UUIDField()
     to_warehouse_id = serializers.UUIDField()
@@ -126,7 +157,7 @@ class InventoryTransferCreateSerializer(serializers.Serializer):
         return value
 
 
-class TreatmentConsumptionCreateSerializer(serializers.Serializer):
+class TreatmentConsumptionCreateSerializer(StrictSerializer):
     treatment_item_id = serializers.UUIDField()
     item_id = serializers.UUIDField()
     warehouse_id = serializers.UUIDField()
@@ -141,7 +172,7 @@ class TreatmentConsumptionCreateSerializer(serializers.Serializer):
         return value
 
 
-class InventoryBalanceSerializer(serializers.ModelSerializer):
+class InventoryBalanceSerializer(StrictModelSerializer):
     item_code = serializers.CharField(source="item.code", read_only=True)
     item_name = serializers.CharField(source="item.name", read_only=True)
     unit_code = serializers.CharField(source="item.unit.code", read_only=True)
@@ -163,7 +194,7 @@ class InventoryBalanceSerializer(serializers.ModelSerializer):
         )
 
 
-class InventoryMovementReadSerializer(serializers.ModelSerializer):
+class InventoryMovementReadSerializer(StrictModelSerializer):
     item_code = serializers.CharField(source="item.code", read_only=True)
     item_name = serializers.CharField(source="item.name", read_only=True)
     warehouse_code = serializers.CharField(source="warehouse.code", read_only=True)
