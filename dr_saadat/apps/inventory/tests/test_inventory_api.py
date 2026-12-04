@@ -386,7 +386,7 @@ def test_unit_precision_is_enforced_for_opening_stock() -> None:
             "code": "FRACTIONAL-PCS",
             "name": "Fractional piece item",
             "category_code": "materials",
-            "unit_id": unit["id"],
+            "unit_id": unit.data["id"],
             "opening_warehouse_id": warehouse["id"],
             "opening_quantity": "1.500",
             "opening_date": date.today().isoformat(),
