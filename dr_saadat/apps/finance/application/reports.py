@@ -63,13 +63,16 @@ def get_payment_breakdown_report(
     )
     treatment_discounts = TreatmentItem.objects.filter(
         status=TreatmentItem.Status.COMPLETED,
+        insurance_only=False,
         discount_amount__gt=0,
     )
-    insurance_only_waivers = TreatmentItem.objects.filter(
-        status=TreatmentItem.Status.COMPLETED,
-        insurance_only=True,
-        insurance_only_waiver_amount__gt=0,
-    )
+    insurance_only_waivers = TreatmentItem.objects.none()
+    if actor.has_perm("treatments.insurance_only.read"):
+        insurance_only_waivers = TreatmentItem.objects.filter(
+            status=TreatmentItem.Status.COMPLETED,
+            insurance_only=True,
+            insurance_only_waiver_amount__gt=0,
+        )
     receipts = InsuranceReceipt.objects.all()
 
     if start_date is not None:
