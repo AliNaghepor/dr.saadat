@@ -14,7 +14,6 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from dr_saadat.apps.audit.application.record import record_event
 from dr_saadat.apps.core.api.exceptions import Conflict
 from dr_saadat.apps.core.api.pagination import BoundedPageNumberPagination
 from dr_saadat.apps.inventory.api.serializers import (
@@ -103,18 +102,10 @@ class InventoryUnitListCreateView(APIView):
                 code=values["code"],
                 name=values["name"],
                 decimal_places=values["decimal_places"],
+                actor=request.user,
             )
         except (InventoryStateConflict, InventoryInputInvalid) as exc:
             _handle_command_error(exc)
-        record_event(
-            action="inventory.unit.created",
-            module="inventory",
-            actor=request.user,
-            object_type="InventoryUnit",
-            object_id=str(unit.pk),
-            after_data={"code": unit.code, "name": unit.name},
-            request=request._request,
-        )
         return Response(InventoryUnitSerializer(unit).data, status=status.HTTP_201_CREATED)
 
 
