@@ -53,11 +53,9 @@ def _manager_with_permissions(*codes: str) -> tuple[Any, APIClient]:
         )[0]
         for code in codes
     ]
-    role = Role.objects.create(code=f"workday_manager_{count}", name="Workday manager")
+    role = Role.objects.create(code=f"workday_operator_{count}", name="Workday operator")
     role.permissions.set(permission_rows)
-    manager_role = Role.objects.create(code=f"manager_{count}", name="Manager")
-    manager_role.permissions.set(permission_rows)
-    profile.roles.add(role, manager_role)
+    profile.roles.add(role)
     client = APIClient()
     client.force_authenticate(user=user)
     return user, client
@@ -200,9 +198,6 @@ def test_closed_workday_rejects_business_mutation_until_reopened() -> None:
 @pytest.mark.django_db
 def test_workday_close_requires_manager_role_even_with_permission_code() -> None:
     _, client = _manager_with_permissions("workday.close")
-    profile = IdentityProfile.objects.get(user__username__startswith="workday-manager-")
-    profile.roles.filter(code__startswith="manager_").delete()
-
     response = client.post("/api/v1/workdays/close/", {}, format="json")
 
     assert response.status_code == 403
