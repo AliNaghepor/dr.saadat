@@ -28,7 +28,7 @@ from dr_saadat.apps.workdays.application.commands import (
     get_or_create_workday,
     reopen_workday,
 )
-from dr_saadat.apps.workdays.models import WorkdayCloseSnapshot
+from dr_saadat.apps.workdays.models import Workday, WorkdayCloseSnapshot
 
 
 class HasWorkdayPermission(BasePermission):
@@ -102,8 +102,6 @@ class WorkdayDetailView(APIView):
     @extend_schema(operation_id="workday_date_read")
     def get(self, request: Request, business_date: str) -> Response:
         target = _iso_date(business_date)
-        from dr_saadat.apps.workdays.models import Workday
-
         workday = Workday.objects.filter(business_date=target).first()
         if workday is None:
             raise Http404
