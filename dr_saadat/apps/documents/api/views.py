@@ -122,7 +122,7 @@ class PatientDocumentListCreateView(APIView):
 
 class PatientDocumentDownloadView(APIView):
     permission_classes = [IsAuthenticated, HasDocumentPermissions]
-    required_permissions = ("documents.read", "patients.read")
+    required_permissions = ("documents.download", "patients.read")
 
     def get(self, request: Request, patient_id: UUID, document_id: UUID) -> FileResponse:
         patient = get_object_or_404(Patient, pk=patient_id)
