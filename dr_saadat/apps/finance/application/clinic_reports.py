@@ -123,14 +123,18 @@ def build_clinic_report(
             }
             completed_items = items.filter(status=TreatmentItem.Status.COMPLETED)
             item_totals = completed_items.aggregate(
-                price=Sum("treatment_price_snapshot"),
-                discount=Sum("discount_amount"),
+                price_total=Sum("treatment_price_snapshot"),
+                discount_total=Sum("discount_amount"),
                 patient_share_total=Sum("patient_share"),
                 insurance_share_total=Sum("insurance_share"),
                 waiver_total=Sum("insurance_only_waiver_amount"),
-                net_snapshot=Sum(F("treatment_price_snapshot") - F("discount_amount")),
-                allocated_snapshot=Sum(
-                    F("patient_share") + F("insurance_share") + F("insurance_only_waiver_amount")
+                net_snapshot_total=Sum(
+                    F("treatment_price_snapshot") - F("discount_amount")
+                ),
+                allocated_snapshot_total=Sum(
+                    F("patient_share")
+                    + F("insurance_share")
+                    + F("insurance_only_waiver_amount")
                 ),
             )
             result["sections"][section] = {
@@ -138,16 +142,16 @@ def build_clinic_report(
                 "item_count": sum(status_counts.values()),
                 "completed_item_count": status_counts.get(TreatmentItem.Status.COMPLETED, 0),
                 "items_by_status": status_counts,
-                "completed_treatment_price_snapshot_rial": _whole_rial(item_totals["price"]),
-                "completed_discount_snapshot_rial": _whole_rial(item_totals["discount"]),
+                "completed_treatment_price_snapshot_rial": _whole_rial(item_totals["price_total"]),
+                "completed_discount_snapshot_rial": _whole_rial(item_totals["discount_total"]),
                 "completed_patient_share_snapshot_rial": _whole_rial(item_totals["patient_share_total"]),
                 "completed_insurance_share_snapshot_rial": _whole_rial(
                     item_totals["insurance_share_total"]
                 ),
                 "completed_insurance_only_waiver_snapshot_rial": _whole_rial(item_totals["waiver_total"]),
                 "snapshot_allocation_difference_rial": (
-                    _whole_rial(item_totals["net_snapshot"])
-                    - _whole_rial(item_totals["allocated_snapshot"])
+                    _whole_rial(item_totals["net_snapshot_total"])
+                    - _whole_rial(item_totals["allocated_snapshot_total"])
                 ),
                 "is_snapshot_reconciled": (
                     _whole_rial(item_totals["net_snapshot"])
@@ -163,17 +167,19 @@ def build_clinic_report(
                 date_to=date_to,
             )
             # Reconcile the complete append-only ledger against its current balance projection.
-            ledger_delta = PatientLedgerEntry.objects.aggregate(total=Sum("balance_delta_rial"))[
-                "total"
-            ] or 0
-            projected_balance = PatientAccount.objects.aggregate(total=Sum("balance_rial"))[
-                "total"
-            ] or 0
+            ledger_delta = (
+                PatientLedgerEntry.objects.aggregate(total=Sum("balance_delta_rial"))["total"] or 0
+            )
+            projected_balance = (
+                PatientAccount.objects.aggregate(total=Sum("balance_rial"))["total"] or 0
+            )
             ledger_accounts = PatientLedgerEntry.objects.values("account_id").distinct().count()
             projected_accounts = PatientAccount.objects.count()
-            unledgered_nonzero_accounts = PatientAccount.objects.exclude(balance_rial=0).exclude(
-                entries__isnull=False
-            ).count()
+            unledgered_nonzero_accounts = (
+                PatientAccount.objects.exclude(balance_rial=0)
+                .exclude(entries__isnull=False)
+                .count()
+            )
             result["sections"][section] = {
                 "payment_breakdown": payment_report,
                 "ledger_reconciliation": {
