@@ -3,8 +3,8 @@
 import uuid
 from typing import Any
 
-from django.conf import settings
 import django.db.models.deletion
+from django.conf import settings
 from django.db import migrations, models
 from django.db.models import F, Q
 
@@ -236,7 +236,7 @@ class Migration(migrations.Migration):
         migrations.AddConstraint(model_name="doctorcommissionaccrual", constraint=models.CheckConstraint(condition=Q(bucket__in=["free", "franchise", "insurance"]) & Q(payout_cadence__in=["monthly", "quarterly", "manual"]), name="workforce_comm_accrual_options_valid")),
         migrations.AddConstraint(model_name="doctorcommissionaccrual", constraint=models.CheckConstraint(condition=Q(period_key__regex=r"^\d{4}-(0[1-9]|1[0-2])$"), name="workforce_comm_period_valid")),
         migrations.AddConstraint(model_name="doctorcommissionaccrual", constraint=models.CheckConstraint(condition=Q(source_version__gt=""), name="workforce_comm_source_version_required")),
-        migrations.AddIndex(model_name="doctorcommissionaccrual", index=models.Index(fields=["doctor", "period_key", "bucket"], name="workforce_comm_accrual_period_idx")),
+        migrations.AddIndex(model_name="doctorcommissionaccrual", index=models.Index(fields=["doctor", "period_key", "bucket"], name="wf_comm_accrual_period_idx")),
         migrations.AddIndex(model_name="doctorcommissionaccrual", index=models.Index(fields=["treatment_item_id"], name="workforce_comm_treatment_idx")),
         migrations.CreateModel(
             name="DoctorCommissionPayment",
@@ -279,7 +279,7 @@ class Migration(migrations.Migration):
         migrations.AddConstraint(model_name="doctorcommissionpaymentallocation", constraint=models.CheckConstraint(condition=Q(amount_rial__gt=0), name="workforce_comm_alloc_positive")),
         migrations.AddConstraint(model_name="doctorcommissionpaymentallocation", constraint=models.CheckConstraint(condition=Q(accrual__isnull=False, reverses_allocation__isnull=True) | Q(accrual__isnull=True, reverses_allocation__isnull=False), name="workforce_comm_alloc_source_valid")),
         migrations.AddConstraint(model_name="doctorcommissionpaymentallocation", constraint=models.CheckConstraint(condition=Q(bucket__in=["free", "franchise", "insurance"]), name="workforce_comm_alloc_bucket_valid")),
-        migrations.AddIndex(model_name="doctorcommissionpaymentallocation", index=models.Index(fields=["accrual"], name="workforce_comm_alloc_accrual_idx")),
+        migrations.AddIndex(model_name="doctorcommissionpaymentallocation", index=models.Index(fields=["accrual"], name="wf_comm_alloc_accrual_idx")),
         migrations.RunPython(add_permissions, remove_permissions),
         migrations.RunSQL(APPEND_ONLY_SQL, REVERSE_APPEND_ONLY_SQL),
         migrations.RunSQL(REVISION_GUARD_SQL, REVERSE_REVISION_GUARD_SQL),
