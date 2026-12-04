@@ -935,6 +935,7 @@ class DoctorCommissionAccrualGenerateView(APIView):
                 "outstanding_amount_rial": accrual.calculated_amount_rial - paid,
                 "payout_cadence": accrual.payout_cadence,
                 "source_snapshot": accrual.source_snapshot,
+                "source_version": accrual.source_version,
                 "created_at": accrual.created_at,
             })
         return paginator.get_paginated_response(data)
@@ -1091,6 +1092,15 @@ class DoctorCommissionPaymentReversalView(APIView):
                 "doctor_id": str(payment.doctor_id),
                 "amount_rial": payment.amount_rial,
                 "reason": payment.reversal_reason,
+                "expense_reversal_id": str(payment.expense_reversal_id) if payment.expense_reversal_id else None,
             },
         )
-        return Response({"id": str(payment.pk), "reverses_payment_id": str(payment.reverses_payment_id), "amount_rial": payment.amount_rial}, status=status.HTTP_201_CREATED)
+        return Response(
+            {
+                "id": str(payment.pk),
+                "reverses_payment_id": str(payment.reverses_payment_id),
+                "expense_reversal_id": str(payment.expense_reversal_id),
+                "amount_rial": payment.amount_rial,
+            },
+            status=status.HTTP_201_CREATED,
+        )
