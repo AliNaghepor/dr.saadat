@@ -1,7 +1,6 @@
 """Permission, Mode D isolation, reconciliation and export tests for clinic reports."""
 
-from datetime import date
-from datetime import time
+from datetime import date, time
 from decimal import Decimal
 from typing import Any
 from uuid import uuid4
