@@ -602,6 +602,14 @@ class Migration(migrations.Migration):
         ),
         migrations.AddConstraint(
             model_name="workdayevent",
+            constraint=models.UniqueConstraint(
+                fields=("workday",),
+                condition=models.Q(event_kind="system_opened"),
+                name="workday_system_open_event_uniq",
+            ),
+        ),
+        migrations.AddConstraint(
+            model_name="workdayevent",
             constraint=models.CheckConstraint(
                 condition=(
                     models.Q(
