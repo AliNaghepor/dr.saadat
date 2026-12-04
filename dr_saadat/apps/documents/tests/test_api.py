@@ -105,7 +105,7 @@ def test_upload_list_and_download_are_private_and_audited(private_document_stora
 
     listed = client.get(_url(patient))
     assert listed.status_code == 200
-    assert [row["id"] for row in listed.data] == [str(document.pk)]
+    assert [row["id"] for row in listed.data["results"]] == [str(document.pk)]
 
     downloaded = client.get(f"{_url(patient)}{document.pk}/download/")
     assert downloaded.status_code == 200
