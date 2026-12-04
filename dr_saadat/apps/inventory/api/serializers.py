@@ -6,9 +6,6 @@ from typing import Any
 
 from rest_framework import serializers
 
-
-
-
 from dr_saadat.apps.inventory.models import (
     InventoryBalance,
     InventoryItem,
@@ -16,6 +13,7 @@ from dr_saadat.apps.inventory.models import (
     InventoryUnit,
     InventoryWarehouse,
 )
+
 
 class StrictSerializer(serializers.Serializer):
     """Reject unknown and read-only input fields instead of silently ignoring them."""
