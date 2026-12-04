@@ -221,6 +221,7 @@ def capture_workday_totals(business_date: date) -> dict[str, int | str]:
         StaffAdvance,
         StaffAdvanceRepayment,
         StaffShift,
+        StaffShiftVoidEvent,
     )
 
     appointments = Appointment.objects.filter(appointment_date=business_date)
@@ -240,7 +241,11 @@ def capture_workday_totals(business_date: date) -> dict[str, int | str]:
     expenses = ClinicExpense.objects.filter(expense_date=business_date)
     reversals = ClinicExpenseReversal.objects.filter(reversal_date=business_date)
     movements = InventoryMovement.objects.filter(movement_date=business_date)
-    shifts = StaffShift.objects.filter(work_date=business_date)
+    shifts = StaffShift.objects.filter(
+        work_date=business_date,
+        void_event__isnull=True,
+    )
+    voided_shifts = StaffShiftVoidEvent.objects.filter(shift__work_date=business_date)
     doctor_assignments = ShiftDoctorAssignment.objects.filter(shift__work_date=business_date)
     payroll_payments = PayrollPayment.objects.filter(payment_date=business_date)
     advances = StaffAdvance.objects.filter(issued_date=business_date)
@@ -298,6 +303,10 @@ def capture_workday_totals(business_date: date) -> dict[str, int | str]:
         "staff_shift_pending_count": shifts.filter(
             status=StaffShift.Status.PENDING
         ).count(),
+        "staff_shift_rejected_count": shifts.filter(
+            status=StaffShift.Status.REJECTED
+        ).count(),
+        "staff_shift_voided_count": voided_shifts.count(),
         "staff_doctor_assignment_count": doctor_assignments.count(),
         "payroll_payment_count": payroll_payments.count(),
         "payroll_payment_amount_rial": int(_sum(payroll_payments, "amount_rial")),
