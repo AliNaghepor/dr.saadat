@@ -171,6 +171,21 @@ class InventoryMovementCreateSerializer(StrictSerializer):
         return value
 
 
+class InventoryAdjustmentCreateSerializer(StrictSerializer):
+    item_id = serializers.IntegerField(min_value=1)
+    warehouse_id = serializers.IntegerField(min_value=1)
+    direction = serializers.ChoiceField(choices=("increase", "decrease"))
+    quantity = serializers.DecimalField(max_digits=18, decimal_places=3, min_value=0)
+    movement_date = serializers.DateField()
+    reason = serializers.CharField(min_length=3, max_length=1000)
+    idempotency_key = serializers.UUIDField()
+
+    def validate_quantity(self, value: Decimal) -> Decimal:
+        if value <= 0:
+            raise serializers.ValidationError("Quantity must be greater than zero.")
+        return value
+
+
 class InventoryTransferCreateSerializer(StrictSerializer):
     item_id = serializers.IntegerField(min_value=1)
     from_warehouse_id = serializers.IntegerField(min_value=1)
