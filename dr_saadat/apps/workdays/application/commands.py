@@ -225,6 +225,7 @@ def capture_workday_totals(business_date: date) -> dict[str, int | str]:
     ledger = PatientLedgerEntry.objects.filter(created_at__date=business_date)
     tenders = PatientPaymentTender.objects.filter(created_at__date=business_date)
     cashbox = CashboxMovement.objects.filter(created_at__date=business_date)
+    cashbox_before = CashboxMovement.objects.filter(created_at__date__lt=business_date)
     receipts = InsuranceReceipt.objects.filter(received_date=business_date)
     expenses = ClinicExpense.objects.filter(expense_date=business_date)
     reversals = ClinicExpenseReversal.objects.filter(reversal_date=business_date)
@@ -260,6 +261,9 @@ def capture_workday_totals(business_date: date) -> dict[str, int | str]:
         "appointment_no_show_count": appointments.filter(
             status=Appointment.Status.NO_SHOW
         ).count(),
+        "appointment_rescheduled_count": appointments.filter(
+            status=Appointment.Status.RESCHEDULED
+        ).count(),
         "performed_treatment_count": completed.count(),
         "performed_treatment_without_financial_snapshot_count": completed.filter(
             workday_financial_snapshot__isnull=True
@@ -291,6 +295,20 @@ def capture_workday_totals(business_date: date) -> dict[str, int | str]:
         ),
         "cashbox_out_rial": int(
             _sum(cashbox.filter(direction=CashboxMovement.Direction.OUT), "amount_rial")
+        ),
+        "cashbox_opening_balance_rial": int(
+            _sum(cashbox_before.filter(direction=CashboxMovement.Direction.IN), "amount_rial")
+            - _sum(cashbox_before.filter(direction=CashboxMovement.Direction.OUT), "amount_rial")
+        ),
+        "cashbox_net_change_rial": int(
+            _sum(cashbox.filter(direction=CashboxMovement.Direction.IN), "amount_rial")
+            - _sum(cashbox.filter(direction=CashboxMovement.Direction.OUT), "amount_rial")
+        ),
+        "cashbox_closing_balance_rial": int(
+            _sum(cashbox_before.filter(direction=CashboxMovement.Direction.IN), "amount_rial")
+            - _sum(cashbox_before.filter(direction=CashboxMovement.Direction.OUT), "amount_rial")
+            + _sum(cashbox.filter(direction=CashboxMovement.Direction.IN), "amount_rial")
+            - _sum(cashbox.filter(direction=CashboxMovement.Direction.OUT), "amount_rial")
         ),
         "insurance_receipt_count": receipts.count(),
         "insurance_receipt_amount_rial": int(_sum(receipts, "amount_rial")),
