@@ -1,9 +1,8 @@
-import pytest
 from django.contrib.auth import get_user_model
-from dr_saadat.apps.core.api.serializers import StrictModelSerializer, StrictSerializer
+import pytest
 from rest_framework import serializers
 
-
+from dr_saadat.apps.core.api.serializers import StrictModelSerializer, StrictSerializer
 class ExampleSerializer(StrictSerializer):
     name = serializers.CharField()
     server_value = serializers.CharField(read_only=True)
