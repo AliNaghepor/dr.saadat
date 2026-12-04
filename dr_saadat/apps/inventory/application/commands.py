@@ -1,6 +1,8 @@
 """Transactional inventory commands with immutable movements and locked balances."""
 
+from datetime import date
 from decimal import Decimal
+from typing import Any
 from uuid import UUID
 
 from django.db import IntegrityError, transaction
@@ -72,7 +74,7 @@ def create_inventory_unit(*, code: str, name: str, decimal_places: int) -> Inven
 
 @transaction.atomic
 def create_inventory_warehouse(
-    *, code: str, name: str, description: str, actor
+    *, code: str, name: str, description: str, actor: Any
 ) -> InventoryWarehouse:
     try:
         warehouse = InventoryWarehouse.objects.create(
@@ -100,7 +102,8 @@ def create_inventory_item(
     unit_id: UUID, reorder_threshold: Decimal, actor,
     opening_warehouse_id: UUID | None = None,
     opening_quantity: Decimal = Decimal("0"),
-    opening_date=None, opening_reason: str = "", opening_idempotency_key: UUID | None = None,
+    opening_date: date | None = None, opening_reason: str = "",
+    opening_idempotency_key: UUID | None = None,
 ) -> InventoryItem:
     unit = InventoryUnit.objects.filter(pk=unit_id, is_active=True).first()
     if unit is None:
@@ -123,6 +126,8 @@ def create_inventory_item(
         raise InventoryStateConflict("Inventory item code already exists.") from exc
 
     if opening_quantity > 0:
+        if opening_date is None or opening_idempotency_key is None:
+            raise InventoryInputInvalid("Opening date and idempotency key are required.")
         warehouse = InventoryWarehouse.objects.filter(
             pk=opening_warehouse_id, is_active=True
         ).first()
@@ -164,7 +169,9 @@ def create_inventory_item(
 
 
 @transaction.atomic
-def update_inventory_item(item_id: UUID, *, values: dict, actor) -> InventoryItem:
+def update_inventory_item(
+    item_id: UUID, *, values: dict[str, Any], actor: Any
+) -> InventoryItem:
     item = InventoryItem.objects.select_for_update().filter(pk=item_id, is_active=True).first()
     if item is None:
         raise InventoryReferenceUnavailable("Active inventory item was not found.")
@@ -212,7 +219,7 @@ def update_inventory_item(item_id: UUID, *, values: dict, actor) -> InventoryIte
 
 
 @transaction.atomic
-def deactivate_inventory_item(item_id: UUID, *, actor) -> InventoryItem:
+def deactivate_inventory_item(item_id: UUID, *, actor: Any) -> InventoryItem:
     item = InventoryItem.objects.select_for_update().filter(pk=item_id, is_active=True).first()
     if item is None:
         raise InventoryReferenceUnavailable("Active inventory item was not found.")
@@ -234,7 +241,7 @@ def deactivate_inventory_item(item_id: UUID, *, actor) -> InventoryItem:
 @transaction.atomic
 def record_stock_movement(
     *, item_id: UUID, warehouse_id: UUID, kind: str, quantity: Decimal,
-    movement_date, reason: str, idempotency_key: UUID, actor,
+    movement_date: date, reason: str, idempotency_key: UUID, actor: Any,
     treatment_item_id: UUID | None = None,
 ) -> InventoryMovement:
     if kind not in {
@@ -318,7 +325,8 @@ def record_stock_movement(
 @transaction.atomic
 def consume_material_for_treatment(
     *, treatment_item_id: UUID, item_id: UUID, warehouse_id: UUID,
-    quantity: Decimal, movement_date, reason: str, idempotency_key: UUID, actor,
+    quantity: Decimal, movement_date: date, reason: str,
+    idempotency_key: UUID, actor: Any,
 ) -> InventoryMovement:
     treatment = TreatmentItem.objects.select_for_update().filter(pk=treatment_item_id).first()
     if treatment is None:
@@ -340,7 +348,10 @@ def consume_material_for_treatment(
     )
 
 
-def list_inventory_balances(*, item_id=None, warehouse_id=None, low_stock_only=False):
+def list_inventory_balances(
+    *, item_id: UUID | None = None, warehouse_id: UUID | None = None,
+    low_stock_only: bool = False,
+):
     balances = InventoryBalance.objects.select_related("item", "item__unit", "warehouse").filter(
         item__is_active=True,
         warehouse__is_active=True,
@@ -357,7 +368,10 @@ def list_inventory_balances(*, item_id=None, warehouse_id=None, low_stock_only=F
     return balances.order_by("warehouse__code", "item__name", "pk")
 
 
-def list_inventory_movements(*, item_id=None, warehouse_id=None, kind=None):
+def list_inventory_movements(
+    *, item_id: UUID | None = None, warehouse_id: UUID | None = None,
+    kind: str | None = None,
+):
     movements = InventoryMovement.objects.select_related(
         "item", "warehouse", "actor", "treatment_item"
     )
