@@ -60,11 +60,11 @@ For local development only, use Django's development server:
 
     python manage.py runserver 127.0.0.1:8000
 
-For a production-like local run, use the same WSGI server selected for the initial deployment baseline:
+For a production-like local run, use the repository's Waitress launcher:
 
-    waitress-serve --listen=127.0.0.1:8000 --threads=4 dr_saadat.config.wsgi:application
+    python -m dr_saadat.config.waitress --listen=127.0.0.1:8000 --threads=4 dr_saadat.config.wsgi:application
 
-Waitress is the production WSGI server; `runserver` is never used in production. The initial Waitress process uses four request threads and one process, matching the default five-connection process-local PostgreSQL pool with one spare connection. Revisit both values together after load testing. Waitress binds to loopback in the example. A LAN deployment must place it behind a TLS-terminating reverse proxy and restrict direct access to the Waitress listener; Waitress does not provide TLS itself. On Windows, stop the foreground process with Ctrl+Break and wait for it to exit. Do not force-kill it during normal shutdown.
+Waitress is the production WSGI server; `runserver` is never used in production. The repository launcher maps Windows Ctrl+Break to Python's graceful interrupt handling before Waitress starts, so the server can close its listeners and worker threads normally. On POSIX, the normal SIGINT/Ctrl+C path is retained. The initial Waitress process uses four request threads and one process, matching the default five-connection process-local PostgreSQL pool with one spare connection. Revisit both values together after load testing. Waitress binds to loopback in the example. A LAN deployment must place it behind a TLS-terminating reverse proxy and restrict direct access to the Waitress listener; Waitress does not provide TLS itself. Wait for the process to exit after a graceful stop; do not force-kill it during normal shutdown.
 
 The psycopg pool is bounded per backend process. The total possible PostgreSQL connections is approximately `DB_POOL_MAX_SIZE × backend process count`, plus maintenance/admin connections. Size the process count and pool together against PostgreSQL's `max_connections`; do not increase the pool independently.
 
