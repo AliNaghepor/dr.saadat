@@ -153,6 +153,9 @@ class InventoryTransfer(models.Model):
             ),
         ]
 
+    def __str__(self) -> str:
+        return f"{self.item.code}: {self.quantity} ({self.from_warehouse.code} → {self.to_warehouse.code})"
+
     def save(self, *args: Any, **kwargs: Any) -> None:
         if not self._state.adding:
             raise ValueError("Inventory transfers are append-only.")
@@ -160,9 +163,6 @@ class InventoryTransfer(models.Model):
 
     def delete(self, *args: Any, **kwargs: Any) -> tuple[int, dict[str, int]]:
         raise ValueError("Inventory transfers are append-only.")
-
-    def __str__(self) -> str:
-        return f"{self.item.code}: {self.quantity} ({self.from_warehouse.code} → {self.to_warehouse.code})"
 
 
 class InventoryMovement(models.Model):
@@ -265,6 +265,9 @@ class InventoryMovement(models.Model):
             ),
         ]
 
+    def __str__(self) -> str:
+        return f"{self.kind}: {self.item.code} {self.signed_quantity} @ {self.warehouse.code}"
+
     def save(self, *args: Any, **kwargs: Any) -> None:
         if not self._state.adding:
             raise ValueError("Inventory movements are append-only.")
@@ -272,6 +275,3 @@ class InventoryMovement(models.Model):
 
     def delete(self, *args: Any, **kwargs: Any) -> tuple[int, dict[str, int]]:
         raise ValueError("Inventory movements are append-only.")
-
-    def __str__(self) -> str:
-        return f"{self.kind}: {self.item.code} {self.signed_quantity} @ {self.warehouse.code}"
