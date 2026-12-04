@@ -36,7 +36,10 @@ class HasWorkdayPermission(BasePermission):
         required = getattr(view, "required_permission", "")
         if not required or not request.user.has_perm(required):
             return False
-        profile = IdentityProfile.objects.filter(user_id=request.user.pk).only("is_locked").first()
+        user_id = request.user.pk
+        if user_id is None:
+            return False
+        profile = IdentityProfile.objects.filter(user_id=user_id).only("is_locked").first()
         return profile is None or not profile.is_locked
 
 
