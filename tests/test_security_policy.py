@@ -12,6 +12,7 @@ from rest_framework.test import APIClient
 from dr_saadat.apps.core.api.logging import SafeJSONFormatter
 from dr_saadat.apps.identity.models import IdentityProfile
 from dr_saadat.config.settings import _boolean
+
 User = get_user_model()
 
 
@@ -100,6 +101,7 @@ def test_csrf_trusted_origin_parser_rejects_non_origin_values(
     from django.core.exceptions import ImproperlyConfigured
 
     from dr_saadat.config.settings import _trusted_origins
+
     monkeypatch.setattr("dr_saadat.config.settings.DEBUG", False)
     monkeypatch.setenv("DJANGO_CSRF_TRUSTED_ORIGINS", origin)
     with pytest.raises(ImproperlyConfigured):
