@@ -2,6 +2,7 @@ from django.urls import path
 
 from dr_saadat.apps.finance.api.views import (
     CashboxAdjustmentCreateView,
+    ClinicReportView,
     CashboxMovementListView,
     CashboxSummaryView,
     ClinicExpenseListCreateView,
@@ -13,6 +14,11 @@ from dr_saadat.apps.finance.api.views import (
 )
 
 urlpatterns = [
+    path(
+        "reports/clinic/",
+        ClinicReportView.as_view(),
+        name="clinic-report-summary",
+    ),
     path(
         "reports/payment-breakdown/",
         PaymentBreakdownReportView.as_view(),
