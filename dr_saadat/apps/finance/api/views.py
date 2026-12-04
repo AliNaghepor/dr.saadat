@@ -687,8 +687,7 @@ class ClinicReportView(APIView):
                 section
                 for section in REPORT_SECTIONS
                 if all(
-                    request.user.has_perm(permission)
-                    for permission in SECTION_PERMISSIONS[section]
+                    request.user.has_perm(permission) for permission in SECTION_PERMISSIONS[section]
                 )
             )
             if not sections:
