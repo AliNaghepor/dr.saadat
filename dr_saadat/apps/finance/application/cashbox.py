@@ -636,7 +636,11 @@ def record_staff_payroll_expense(
         )
 
     record_event(
-        action="staff_payroll_expense.recorded",
+        action=(
+            "doctor_commission_expense.recorded"
+            if expense_category == "Doctor commission"
+            else "staff_payroll_expense.recorded"
+        ),
         module="finance",
         actor=actor,
         object_type="clinic_expense",
