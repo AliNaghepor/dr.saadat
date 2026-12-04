@@ -45,6 +45,9 @@ Set environment variables before running the service. .env.example documents the
     $env:DB_POOL_MAX_SIZE = "5"
     $env:DB_POOL_TIMEOUT = "10"
     $env:DB_POOL_MAX_LIFETIME = "3600"
+    $env:DB_STATEMENT_TIMEOUT_MS = "30000"
+    $env:DB_LOCK_TIMEOUT_MS = "5000"
+    $env:DB_IDLE_IN_TRANSACTION_SESSION_TIMEOUT_MS = "60000"
     python manage.py check
     python manage.py migrate --noinput
     python manage.py runserver 127.0.0.1:8000
