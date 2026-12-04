@@ -665,6 +665,7 @@ class ClinicReportView(APIView):
         ],
         responses={
             200: ClinicReportResponseSerializer,
+            (200, "text/csv"): OpenApiTypes.BINARY,
             400: OpenApiTypes.OBJECT,
             403: OpenApiTypes.OBJECT,
         },
