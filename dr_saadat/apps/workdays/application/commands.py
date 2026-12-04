@@ -2,8 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date
-from decimal import Decimal
+from datetime import date, datetime, time
 from typing import Any
 
 from django.core.exceptions import PermissionDenied
@@ -43,7 +42,7 @@ def _actor_label(actor: Any) -> str:
     return label[:160]
 
 
-def _local_clock() -> Any:
+def _local_clock() -> time:
     return timezone.localtime().time().replace(microsecond=0)
 
 
@@ -99,7 +98,7 @@ def _append_event(
 def get_or_create_workday(*, business_date: date | None = None) -> Workday:
     """Return a locked workday row, creating a system-opened row on first use."""
     target_date = business_date or timezone.localdate()
-    if isinstance(target_date, type(timezone.now())) or not isinstance(target_date, date):
+    if isinstance(target_date, datetime) or not isinstance(target_date, date):
         raise WorkdayInputInvalid("A valid business date is required.")
     if target_date > timezone.localdate():
         raise WorkdayDateFuture("A future workday cannot be opened.")
@@ -152,7 +151,9 @@ def assert_workdays_open_or_future(dates: list[date]) -> None:
         assert_workday_open(target_date, allow_future=True)
 
 
-def capture_treatment_financial_snapshot(*, treatment_item: Any, actor: Any) -> TreatmentFinancialSnapshot:
+def capture_treatment_financial_snapshot(
+    *, treatment_item: Any, actor: Any
+) -> TreatmentFinancialSnapshot:
     """Capture immutable treatment pricing/allocation facts after completion."""
     from dr_saadat.apps.treatments.models import TreatmentItem
 
@@ -191,7 +192,7 @@ def capture_treatment_financial_snapshot(*, treatment_item: Any, actor: Any) -> 
     return snapshot
 
 
-def _sum(queryset: QuerySet[Any], field: str) -> Decimal:
+def _sum(queryset: QuerySet[Any], field: str) -> Any:
     return queryset.aggregate(total=Sum(field))["total"] or Decimal("0")
 
 
@@ -221,17 +222,39 @@ def capture_workday_totals(business_date: date) -> dict[str, int | str]:
     reversals = ClinicExpenseReversal.objects.filter(reversal_date=business_date)
     movements = InventoryMovement.objects.filter(movement_date=business_date)
 
-    inbound = movements.filter(kind__in=(InventoryMovement.Kind.OPENING, InventoryMovement.Kind.INBOUND, InventoryMovement.Kind.TRANSFER_IN))
-    outbound = movements.filter(kind__in=(InventoryMovement.Kind.OUTBOUND, InventoryMovement.Kind.CONSUMPTION, InventoryMovement.Kind.TRANSFER_OUT))
+    inbound = movements.filter(
+        kind__in=(
+            InventoryMovement.Kind.OPENING,
+            InventoryMovement.Kind.INBOUND,
+            InventoryMovement.Kind.TRANSFER_IN,
+        )
+    )
+    outbound = movements.filter(
+        kind__in=(
+            InventoryMovement.Kind.OUTBOUND,
+            InventoryMovement.Kind.CONSUMPTION,
+            InventoryMovement.Kind.TRANSFER_OUT,
+        )
+    )
     adjustment = movements.filter(kind=InventoryMovement.Kind.ADJUSTMENT)
 
     totals: dict[str, int | str] = {
         "appointment_count": appointments.count(),
-        "appointment_scheduled_count": appointments.filter(status=Appointment.Status.SCHEDULED).count(),
-        "appointment_confirmed_count": appointments.filter(status=Appointment.Status.CONFIRMED).count(),
-        "appointment_attended_count": appointments.filter(status=Appointment.Status.ATTENDED).count(),
-        "appointment_cancelled_count": appointments.filter(status=Appointment.Status.CANCELLED).count(),
-        "appointment_no_show_count": appointments.filter(status=Appointment.Status.NO_SHOW).count(),
+        "appointment_scheduled_count": appointments.filter(
+            status=Appointment.Status.SCHEDULED
+        ).count(),
+        "appointment_confirmed_count": appointments.filter(
+            status=Appointment.Status.CONFIRMED
+        ).count(),
+        "appointment_attended_count": appointments.filter(
+            status=Appointment.Status.ATTENDED
+        ).count(),
+        "appointment_cancelled_count": appointments.filter(
+            status=Appointment.Status.CANCELLED
+        ).count(),
+        "appointment_no_show_count": appointments.filter(
+            status=Appointment.Status.NO_SHOW
+        ).count(),
         "performed_treatment_count": completed.count(),
         "performed_treatment_without_financial_snapshot_count": completed.filter(
             workday_financial_snapshot__isnull=True
@@ -240,10 +263,21 @@ def capture_workday_totals(business_date: date) -> dict[str, int | str]:
         "treatment_patient_share": str(_sum(financial, "patient_share")),
         "treatment_insurer_share": str(_sum(financial, "insurer_share")),
         "patient_ledger_entry_count": ledger.count(),
-        "patient_receipt_count": ledger.filter(entry_type=PatientLedgerEntry.EntryType.RECEIPT).count(),
-        "patient_receipt_amount_rial": int(_sum(ledger.filter(entry_type=PatientLedgerEntry.EntryType.RECEIPT), "amount_rial")),
-        "cashbox_in_rial": int(_sum(cashbox.filter(direction=CashboxMovement.Direction.IN), "amount_rial")),
-        "cashbox_out_rial": int(_sum(cashbox.filter(direction=CashboxMovement.Direction.OUT), "amount_rial")),
+        "patient_receipt_count": ledger.filter(
+            entry_type=PatientLedgerEntry.EntryType.RECEIPT
+        ).count(),
+        "patient_receipt_amount_rial": int(
+            _sum(
+                ledger.filter(entry_type=PatientLedgerEntry.EntryType.RECEIPT),
+                "amount_rial",
+            )
+        ),
+        "cashbox_in_rial": int(
+            _sum(cashbox.filter(direction=CashboxMovement.Direction.IN), "amount_rial")
+        ),
+        "cashbox_out_rial": int(
+            _sum(cashbox.filter(direction=CashboxMovement.Direction.OUT), "amount_rial")
+        ),
         "insurance_receipt_count": receipts.count(),
         "insurance_receipt_amount_rial": int(_sum(receipts, "amount_rial")),
         "expense_count": expenses.count(),
@@ -259,7 +293,9 @@ def capture_workday_totals(business_date: date) -> dict[str, int | str]:
 
 
 @transaction.atomic
-def close_workday(*, actor: Any, business_date: date | None = None) -> tuple[Workday, WorkdayCloseSnapshot]:
+def close_workday(
+    *, actor: Any, business_date: date | None = None
+) -> tuple[Workday, WorkdayCloseSnapshot]:
     _require_manager(actor, "workday.close")
     target_date = business_date or timezone.localdate()
     if target_date > timezone.localdate():
