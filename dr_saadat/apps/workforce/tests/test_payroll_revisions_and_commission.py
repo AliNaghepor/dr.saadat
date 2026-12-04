@@ -266,7 +266,7 @@ def test_doctor_commission_payment_and_partial_reversal_preserve_allocation_hist
         actor=payroll_owner,
         doctor_id=doctor.pk,
         period_key="2027-05",
-        payment_date=date(2027, 5, 20),
+        payment_date=date(2027, 6, 1),
         amount_rial=2_000,
         payment_method="cash",
         allocation_items=[{"accrual_id": str(accrual.pk), "amount_rial": 2_000}],
@@ -275,7 +275,7 @@ def test_doctor_commission_payment_and_partial_reversal_preserve_allocation_hist
     reversal = reverse_doctor_commission_payment(
         actor=payroll_owner,
         payment_id=payment.pk,
-        reversal_date=date(2027, 5, 21),
+        reversal_date=date(2027, 6, 2),
         amount_rial=500,
         reason="Partial settlement correction",
         allocation_items=[{"allocation_id": str(allocation.pk), "amount_rial": 500}],
