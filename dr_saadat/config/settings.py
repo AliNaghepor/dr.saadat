@@ -229,6 +229,7 @@ INSTALLED_APPS = [
     "dr_saadat.apps.audit.apps.AuditConfig",
     "dr_saadat.apps.clinic.apps.ClinicConfig",
     "dr_saadat.apps.patients.apps.PatientsConfig",
+    "dr_saadat.apps.documents.apps.DocumentsConfig",
     "dr_saadat.apps.organizations.apps.OrganizationsConfig",
     "dr_saadat.apps.workforce.apps.WorkforceConfig",
     "dr_saadat.apps.appointments.apps.AppointmentsConfig",
@@ -289,12 +290,36 @@ AUTH_PASSWORD_VALIDATORS = [
 
 APPOINTMENT_CALENDAR_PUBLIC_KEYS = _calendar_public_keys()
 
+
+def _document_storage_root() -> Path:
+    raw_value = os.environ.get(
+        "DOCUMENT_STORAGE_ROOT",
+        str(BASE_DIR.parent / "dr-saadat-data" / "documents"),
+    ).strip()
+    candidate = Path(raw_value).expanduser()
+    if not candidate.is_absolute():
+        raise ImproperlyConfigured("DOCUMENT_STORAGE_ROOT must be an absolute path.")
+    root = candidate.resolve()
+    if root == BASE_DIR or BASE_DIR in root.parents:
+        raise ImproperlyConfigured("DOCUMENT_STORAGE_ROOT must be outside the application directory.")
+    return root
+
+
+DOCUMENT_STORAGE_ROOT = _document_storage_root()
+DOCUMENT_MAX_UPLOAD_BYTES = _positive_int('DOCUMENT_MAX_UPLOAD_BYTES', 10 * 1024 * 1024)
+DOCUMENT_ANTIVIRUS_REQUIRED = _boolean('DOCUMENT_ANTIVIRUS_REQUIRED', not DEBUG)
+CLAMD_HOST = os.environ.get('CLAMD_HOST', '127.0.0.1').strip()
+CLAMD_PORT = _positive_int('CLAMD_PORT', 3310)
+CLAMD_TIMEOUT_SECONDS = _positive_int('CLAMD_TIMEOUT_SECONDS', 15)
+
 LANGUAGE_CODE = "fa-ir"
 TIME_ZONE = "Asia/Tehran"
 USE_I18N = True
 USE_TZ = True
 
 STATIC_URL = "static/"
+DATA_UPLOAD_MAX_MEMORY_SIZE = DOCUMENT_MAX_UPLOAD_BYTES + 1024 * 1024
+FILE_UPLOAD_MAX_MEMORY_SIZE = 2 * 1024 * 1024
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 REST_FRAMEWORK = {
