@@ -10,6 +10,7 @@ from django.db import transaction
 from dr_saadat.apps.appointments.models import Appointment
 from dr_saadat.apps.audit.application.record import record_event
 from dr_saadat.apps.documents.models import PatientDocument
+from dr_saadat.apps.insurance.models import InsuranceReferral
 from dr_saadat.apps.documents.storage import (
     build_storage_key,
     document_storage,
@@ -37,6 +38,8 @@ def validate_source(*, patient: Patient, source_type: str, source_id: UUID | Non
         exists = TreatmentSession.objects.filter(pk=source_id, patient_id=patient.pk).exists()
     elif source_type == PatientDocument.SourceType.APPOINTMENT:
         exists = Appointment.objects.filter(pk=source_id, patient_id=patient.pk).exists()
+    elif source_type == PatientDocument.SourceType.INSURANCE_REFERRAL:
+        exists = InsuranceReferral.objects.filter(pk=source_id, patient_id=patient.pk).exists()
     else:
         exists = False
 
