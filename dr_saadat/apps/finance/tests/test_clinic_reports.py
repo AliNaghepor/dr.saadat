@@ -193,6 +193,7 @@ def test_clinic_report_api_scopes_sections_and_csv_to_the_same_permissions() -> 
     assert csv_response.status_code == 200
     assert csv_response["Content-Type"].startswith("text/csv")
     assert csv_response["Cache-Control"] == "private, no-store"
+    assert csv_response["X-Content-Type-Options"] == "nosniff"
     assert b"patients,created_count" in csv_response.content
 
     denied = client.get(
@@ -200,6 +201,11 @@ def test_clinic_report_api_scopes_sections_and_csv_to_the_same_permissions() -> 
         {"sections": "patients,finance"},
     )
     assert denied.status_code == 403
+    denied_csv = client.get(
+        "/api/v1/finance/reports/clinic/",
+        {"sections": "patients,finance", "format": "csv"},
+    )
+    assert denied_csv.status_code == 403
 
     invalid_format = client.get("/api/v1/finance/reports/clinic/", {"format": "xlsx"})
     assert invalid_format.status_code == 400
