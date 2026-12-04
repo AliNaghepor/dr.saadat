@@ -1,0 +1,158 @@
+"""Permission, Mode D isolation, reconciliation and export tests for clinic reports."""
+
+from decimal import Decimal
+from typing import Any
+from uuid import uuid4
+
+import pytest
+from django.contrib.auth import get_user_model
+from rest_framework.test import APIClient
+
+from dr_saadat.apps.finance.application.clinic_reports import build_clinic_report
+from dr_saadat.apps.finance.application.reports import get_payment_breakdown_report
+from dr_saadat.apps.identity.models import IdentityProfile, PermissionCode, Role
+from dr_saadat.apps.insurance.models import InsuranceReferral, Insurer
+from dr_saadat.apps.patients.models import Patient
+from dr_saadat.apps.treatments.models import TreatmentItem, TreatmentSession
+
+User = get_user_model()
+
+
+def _report_user(*permissions: str) -> Any:
+    count = User.objects.count() + 1
+    user = User.objects.create_user(
+        username=f"clinic-report-reader-{count}",
+        password="Strong-test-password-123",
+    )
+    profile = IdentityProfile.objects.create(user=user)
+    role = Role.objects.create(code=f"clinic_report_{count}", name="Clinic report reader")
+    for code in permissions:
+        permission, _ = PermissionCode.objects.get_or_create(
+            code=code,
+            defaults={"description": f"Test permission {code}"},
+        )
+        role.permissions.add(permission)
+    profile.roles.add(role)
+    return user
+
+
+def _patient(actor: Any) -> Patient:
+    count = Patient.objects.count() + 1
+    return Patient.objects.create(
+        file_number=f"{count:08d}",
+        alternate_identifier=f"RPT-TEST-{count}",
+        first_name="Report",
+        last_name=f"Patient {count}",
+        created_by=actor,
+        updated_by=actor,
+    )
+
+
+@pytest.mark.django_db
+def test_treatment_and_finance_reports_exclude_mode_d_without_explicit_permission() -> None:
+    actor = _report_user("patients.read", "treatments.read", "finance.reports")
+    patient = _patient(actor)
+    session = TreatmentSession.objects.create(
+        session_number=f"CR{TreatmentSession.objects.count() + 1:010d}",
+        patient_id=patient.pk,
+        session_date=__import__("django.utils.timezone", fromlist=["localdate"]).localdate(),
+        created_by=actor,
+        updated_by=actor,
+    )
+    TreatmentItem.objects.create(
+        session=session,
+        treatment_name_snapshot="Visible treatment",
+        treatment_code_snapshot="RPT-VISIBLE",
+        treatment_price_snapshot=Decimal("500.00"),
+        insurance_only=False,
+        doctor_id=uuid4(),
+        discount_amount=Decimal("20.00"),
+        discount_reason="Visible discount",
+        insurance_share=Decimal("0.00"),
+        patient_share=Decimal("480.00"),
+        status=TreatmentItem.Status.COMPLETED,
+        created_by=actor,
+        updated_by=actor,
+    )
+    insurer = Insurer.objects.create(
+        code=f"RPT-{Insurer.objects.count() + 1}",
+        name="Report test insurer",
+        created_by=actor,
+        updated_by=actor,
+    )
+    referral = InsuranceReferral.objects.create(
+        patient_id=patient.pk,
+        insurer=insurer,
+        referral_number=f"RPT-REF-{InsuranceReferral.objects.count() + 1}",
+        cap_amount_rial=1_000_000,
+        franchise_percent=Decimal("10.00"),
+        created_by=actor,
+    )
+    TreatmentItem.objects.create(
+        session=session,
+        insurance_referral=referral,
+        treatment_name_snapshot="Hidden insurance-only treatment",
+        treatment_code_snapshot="RPT-MODE-D",
+        treatment_price_snapshot=Decimal("500.00"),
+        insurance_only=True,
+        insurance_only_waiver_amount=Decimal("50.00"),
+        doctor_id=uuid4(),
+        discount_amount=Decimal("0.00"),
+        insurance_share=Decimal("450.00"),
+        patient_share=Decimal("0.00"),
+        status=TreatmentItem.Status.COMPLETED,
+        created_by=actor,
+        updated_by=actor,
+    )
+
+    payload = build_clinic_report(actor=actor, sections=("treatments", "finance"))
+    treatment_report = payload["sections"]["treatments"]
+    assert treatment_report["item_count"] == 1
+    assert treatment_report["completed_item_count"] == 1
+    assert treatment_report["discount_snapshot_rial"] == 20
+    assert treatment_report["mode_d_included"] is False
+
+    finance_report = get_payment_breakdown_report(actor=actor)
+    assert finance_report["insurance_only_waivers"] == {"count": 0, "amount_rial": 0}
+
+
+@pytest.mark.django_db
+def test_clinic_report_api_scopes_sections_and_csv_to_the_same_permissions() -> None:
+    actor = _report_user("patients.read")
+    client = APIClient()
+    client.force_authenticate(user=actor)
+
+    json_response = client.get("/api/v1/finance/reports/clinic/")
+    assert json_response.status_code == 200, json_response.data
+    assert set(json_response.data["sections"]) == {"patients"}
+
+    csv_response = client.get("/api/v1/finance/reports/clinic/", {"format": "csv"})
+    assert csv_response.status_code == 200
+    assert csv_response["Content-Type"].startswith("text/csv")
+    assert csv_response["Cache-Control"] == "private, no-store"
+    assert b"patients,created_count" in csv_response.content
+
+    denied = client.get(
+        "/api/v1/finance/reports/clinic/",
+        {"sections": "patients,finance"},
+    )
+    assert denied.status_code == 403
+
+    invalid_format = client.get("/api/v1/finance/reports/clinic/", {"format": "xlsx"})
+    assert invalid_format.status_code == 400
+
+
+@pytest.mark.django_db
+def test_clinic_report_rejects_reversed_date_range_and_unknown_sections() -> None:
+    actor = _report_user("patients.read")
+    from datetime import date
+
+    with pytest.raises(ValueError, match="cannot be after"):
+        build_clinic_report(
+            actor=actor,
+            date_from=date(2026, 12, 5),
+            date_to=date(2026, 12, 4),
+            sections=("patients",),
+        )
+    with pytest.raises(ValueError, match="Unsupported report sections"):
+        build_clinic_report(actor=actor, sections=("secrets",))
