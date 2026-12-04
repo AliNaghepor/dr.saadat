@@ -215,6 +215,13 @@ def capture_workday_totals(business_date: date) -> dict[str, int | str]:
     from dr_saadat.apps.insurance.models import InsuranceReceipt
     from dr_saadat.apps.inventory.models import InventoryMovement
     from dr_saadat.apps.treatments.models import TreatmentItem
+    from dr_saadat.apps.workforce.models import (
+        PayrollPayment,
+        ShiftDoctorAssignment,
+        StaffAdvance,
+        StaffAdvanceRepayment,
+        StaffShift,
+    )
 
     appointments = Appointment.objects.filter(appointment_date=business_date)
     completed = TreatmentItem.objects.filter(
@@ -233,6 +240,11 @@ def capture_workday_totals(business_date: date) -> dict[str, int | str]:
     expenses = ClinicExpense.objects.filter(expense_date=business_date)
     reversals = ClinicExpenseReversal.objects.filter(reversal_date=business_date)
     movements = InventoryMovement.objects.filter(movement_date=business_date)
+    shifts = StaffShift.objects.filter(work_date=business_date)
+    doctor_assignments = ShiftDoctorAssignment.objects.filter(shift__work_date=business_date)
+    payroll_payments = PayrollPayment.objects.filter(payment_date=business_date)
+    advances = StaffAdvance.objects.filter(issued_date=business_date)
+    advance_repayments = StaffAdvanceRepayment.objects.filter(repayment_date=business_date)
 
     opening = movements.filter(kind=InventoryMovement.Kind.OPENING)
     inbound = movements.filter(kind=InventoryMovement.Kind.INBOUND)
@@ -267,6 +279,34 @@ def capture_workday_totals(business_date: date) -> dict[str, int | str]:
         "appointment_rescheduled_count": appointments.filter(
             status=Appointment.Status.RESCHEDULED
         ).count(),
+        "staff_shift_count": shifts.count(),
+        "staff_shift_present_count": shifts.filter(
+            attendance_state=StaffShift.AttendanceState.PRESENT
+        ).count(),
+        "staff_shift_absent_count": shifts.filter(
+            attendance_state=StaffShift.AttendanceState.ABSENT
+        ).count(),
+        "staff_shift_late_count": shifts.filter(
+            attendance_state=StaffShift.AttendanceState.LATE
+        ).count(),
+        "staff_shift_leave_count": shifts.filter(
+            attendance_state=StaffShift.AttendanceState.LEAVE
+        ).count(),
+        "staff_shift_holiday_count": shifts.filter(
+            attendance_state=StaffShift.AttendanceState.HOLIDAY
+        ).count(),
+        "staff_shift_pending_count": shifts.filter(
+            status=StaffShift.Status.PENDING
+        ).count(),
+        "staff_doctor_assignment_count": doctor_assignments.count(),
+        "payroll_payment_count": payroll_payments.count(),
+        "payroll_payment_amount_rial": int(_sum(payroll_payments, "amount_rial")),
+        "staff_advance_count": advances.count(),
+        "staff_advance_amount_rial": int(_sum(advances, "amount_rial")),
+        "staff_advance_repayment_count": advance_repayments.count(),
+        "staff_advance_repayment_amount_rial": int(
+            _sum(advance_repayments, "amount_rial")
+        ),
         "performed_treatment_count": completed.count(),
         "performed_treatment_without_financial_snapshot_count": completed.filter(
             workday_financial_snapshot__isnull=True
