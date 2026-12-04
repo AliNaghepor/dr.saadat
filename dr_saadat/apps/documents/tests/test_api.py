@@ -10,7 +10,6 @@ import pytest
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.http import StreamingHttpResponse
 from django.test import override_settings
 from rest_framework.test import APIClient
 
@@ -112,7 +111,8 @@ def test_upload_list_and_download_are_private_and_audited(private_document_stora
 
     downloaded = client.get(f"{_url(patient)}{document.pk}/download/")
     assert downloaded.status_code == 200
-    assert b"".join(cast(StreamingHttpResponse, downloaded).streaming_content) == PDF_BYTES
+    streaming_content = cast(Iterator[bytes], downloaded.streaming_content)
+    assert b"".join(streaming_content) == PDF_BYTES
     assert downloaded["X-Content-Type-Options"] == "nosniff"
     assert "attachment" in downloaded["Content-Disposition"]
 
