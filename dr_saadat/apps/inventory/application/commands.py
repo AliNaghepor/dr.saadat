@@ -453,6 +453,7 @@ def transfer_stock_between_warehouses(
             )
         return existing
 
+    assert_workday_open(transfer_date)
     item = InventoryItem.objects.select_for_update().filter(pk=item_id, is_active=True).first()
     if item is None:
         raise InventoryReferenceUnavailable("Active inventory item was not found.")
