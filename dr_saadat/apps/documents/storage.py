@@ -39,7 +39,12 @@ class DocumentScannerUnavailable(Exception):
 
 def document_storage() -> FileSystemStorage:
     """Return private filesystem storage rooted outside the application directory."""
-    return FileSystemStorage(location=settings.DOCUMENT_STORAGE_ROOT, base_url=None)
+    return FileSystemStorage(
+        location=settings.DOCUMENT_STORAGE_ROOT,
+        base_url=None,
+        file_permissions_mode=0o600,
+        directory_permissions_mode=0o700,
+    )
 
 
 def sanitize_original_filename(value: str) -> str:
@@ -146,6 +151,10 @@ def build_storage_key(patient_id: uuid.UUID, filename: str) -> str:
 def assert_storage_outside_application(root: str | Path, base_dir: str | Path) -> Path:
     resolved_root = Path(root).expanduser().resolve()
     resolved_base = Path(base_dir).resolve()
-    if resolved_root == resolved_base or resolved_base in resolved_root.parents:
+    if (
+        resolved_root == resolved_base
+        or resolved_base in resolved_root.parents
+        or resolved_root in resolved_base.parents
+    ):
         raise ValueError("Document storage must be outside the application directory.")
     return resolved_root
