@@ -42,6 +42,8 @@ def refund_patient_credit(
 ) -> PatientLedgerEntry:
     """Refund only the patient's unallocated positive credit; never reverse settled debt."""
     _require_permission(actor, "payments.refund")
+    assert_workday_open()
+    assert_workday_open()
     amount = _positive_rial_amount(amount_rial)
     normalized_reason = reason.strip() if isinstance(reason, str) else ""
     if not normalized_reason:
