@@ -1,6 +1,7 @@
 """Create inventory catalogue, warehouse balances, and immutable movement ledger."""
 
 import uuid
+from typing import Any
 
 import django.db.models.deletion
 from django.conf import settings
@@ -23,14 +24,14 @@ PERMISSIONS = [
 ]
 
 
-def add_permissions(apps, schema_editor):
+def add_permissions(apps: Any, schema_editor: Any) -> None:
     permission = apps.get_model("identity", "PermissionCode")
     manager = permission.objects.using(schema_editor.connection.alias)
     for code, description in PERMISSIONS:
         manager.get_or_create(code=code, defaults={"description": description, "is_active": True})
 
 
-def remove_permissions(apps, schema_editor):
+def remove_permissions(apps: Any, schema_editor: Any) -> None:
     permission = apps.get_model("identity", "PermissionCode")
     permission.objects.using(schema_editor.connection.alias).filter(
         code__in=[code for code, _ in PERMISSIONS]
