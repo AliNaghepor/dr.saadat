@@ -1,6 +1,6 @@
 """Permission-checked inventory catalogue, balances, and movement endpoints."""
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any, NoReturn
 from uuid import UUID
 
@@ -275,7 +275,7 @@ class InventoryMovementListCreateView(APIView):
     def get_permissions(self) -> Sequence[Any]:
         if self.request.method == "POST":
             payload = self.request.data
-            kind = payload.get("kind") if isinstance(payload, dict) else None
+            kind = payload.get("kind") if isinstance(payload, Mapping) else None
             self.required_permission = (
                 "inventory.stock.receive"
                 if kind == InventoryMovement.Kind.INBOUND
