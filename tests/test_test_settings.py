@@ -1,7 +1,7 @@
-import pytest
 from django.core.exceptions import ImproperlyConfigured
-from dr_saadat.config.test_settings import _build_test_database_config
+import pytest
 
+from dr_saadat.config.test_settings import _build_test_database_config
 VALID_TEST_URL = "postgresql://test_user:test_password@localhost:5433/dr_saadat_test_local"
 
 
