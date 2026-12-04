@@ -9,7 +9,6 @@ from uuid import UUID
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
-from dr_saadat.apps.workdays.application.commands import assert_workday_open
 from dr_saadat.apps.insurance.models import (
     InsuranceClaimBatch,
     InsuranceClaimBatchSequence,
@@ -20,6 +19,7 @@ from dr_saadat.apps.insurance.models import (
     InsuranceReferral,
     Insurer,
 )
+from dr_saadat.apps.workdays.application.commands import assert_workday_open
 
 
 class ClaimReferenceUnavailable(Exception):
