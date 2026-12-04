@@ -106,6 +106,21 @@ class InventoryMovementCreateSerializer(serializers.Serializer):
         return value
 
 
+class InventoryTransferCreateSerializer(serializers.Serializer):
+    item_id = serializers.UUIDField()
+    from_warehouse_id = serializers.UUIDField()
+    to_warehouse_id = serializers.UUIDField()
+    quantity = serializers.DecimalField(max_digits=18, decimal_places=3, min_value=0)
+    transfer_date = serializers.DateField()
+    reason = serializers.CharField(min_length=3, max_length=1000)
+    idempotency_key = serializers.UUIDField()
+
+    def validate_quantity(self, value: Decimal) -> Decimal:
+        if value <= 0:
+            raise serializers.ValidationError("Quantity must be greater than zero.")
+        return value
+
+
 class TreatmentConsumptionCreateSerializer(serializers.Serializer):
     treatment_item_id = serializers.UUIDField()
     item_id = serializers.UUIDField()
@@ -149,12 +164,13 @@ class InventoryMovementReadSerializer(serializers.ModelSerializer):
     warehouse_code = serializers.CharField(source="warehouse.code", read_only=True)
     actor_username = serializers.CharField(source="actor.username", read_only=True)
     treatment_item_id = serializers.UUIDField(read_only=True)
+    transfer_id = serializers.UUIDField(read_only=True)
 
     class Meta:
         model = InventoryMovement
         fields = (
             "id", "item", "item_code", "item_name", "warehouse", "warehouse_code",
             "kind", "quantity", "signed_quantity", "movement_date", "reason",
-            "idempotency_key", "treatment_item_id", "actor_username", "created_at",
+            "idempotency_key", "treatment_item_id", "transfer_id", "actor_username", "created_at",
         )
         read_only_fields = fields
