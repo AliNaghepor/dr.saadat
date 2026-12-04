@@ -1,21 +1,21 @@
 from django.urls import path
 
 from dr_saadat.apps.workforce.api.payroll_views import (
+    DoctorCommissionAccrualGenerateView,
+    DoctorCommissionPaymentCreateView,
+    DoctorCommissionPaymentReversalView,
+    DoctorCommissionRateListCreateView,
     PayrollAdjustmentCreateView,
     PayrollPaymentCreateView,
     PayrollPeriodIssueView,
     PayrollPeriodListCreateView,
+    PayrollStatementCorrectionView,
     PayrollStatementListView,
     StaffAdvanceListCreateView,
     StaffAdvanceRepaymentCreateView,
     StaffCompensationTermListCreateView,
     StaffShiftListCreateView,
     StaffShiftVoidView,
-    PayrollStatementCorrectionView,
-    DoctorCommissionRateListCreateView,
-    DoctorCommissionAccrualGenerateView,
-    DoctorCommissionPaymentCreateView,
-    DoctorCommissionPaymentReversalView,
 )
 from dr_saadat.apps.workforce.api.staff_views import (
     StaffMemberDetailView,
@@ -60,10 +60,26 @@ urlpatterns = [
         PayrollStatementCorrectionView.as_view(),
         name="payroll-statement-correction",
     ),
-    path("payroll/doctor-commission/rates/", DoctorCommissionRateListCreateView.as_view(), name="doctor-commission-rates"),
-    path("payroll/doctor-commission/accruals/", DoctorCommissionAccrualGenerateView.as_view(), name="doctor-commission-accruals"),
-    path("payroll/doctor-commission/payments/", DoctorCommissionPaymentCreateView.as_view(), name="doctor-commission-payment-create"),
-    path("payroll/doctor-commission/payments/<uuid:payment_id>/reversals/", DoctorCommissionPaymentReversalView.as_view(), name="doctor-commission-payment-reversal"),
+    path(
+        "payroll/doctor-commission/rates/",
+        DoctorCommissionRateListCreateView.as_view(),
+        name="doctor-commission-rates",
+    ),
+    path(
+        "payroll/doctor-commission/accruals/",
+        DoctorCommissionAccrualGenerateView.as_view(),
+        name="doctor-commission-accruals",
+    ),
+    path(
+        "payroll/doctor-commission/payments/",
+        DoctorCommissionPaymentCreateView.as_view(),
+        name="doctor-commission-payment-create",
+    ),
+    path(
+        "payroll/doctor-commission/payments/<uuid:payment_id>/reversals/",
+        DoctorCommissionPaymentReversalView.as_view(),
+        name="doctor-commission-payment-reversal",
+    ),
     path(
         "payroll/advances/",
         StaffAdvanceListCreateView.as_view(),
