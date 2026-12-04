@@ -59,6 +59,7 @@ def _user_payload(user: Any) -> dict[str, Any]:
         "last_name": user.last_name,
         "is_active": user.is_active,
         "is_locked": bool(profile and profile.is_locked),
+        "must_change_password": bool(profile and profile.must_change_password),
         "account_status": (
             profile.account_status if profile else ("active" if user.is_active else "inactive")
         ),
@@ -137,7 +138,7 @@ class UserListCreateView(APIView):
         values = dict(serializer.validated_data)
         raw_password = values.pop("password")
         user = User.objects.create_user(**values)
-        IdentityProfile.objects.create(user=user)
+        IdentityProfile.objects.create(user=user, must_change_password=True)
         _set_password(user, raw_password)
         record_event(
             actor=request.user,
@@ -253,6 +254,9 @@ class UserPasswordResetView(APIView):
         serializer = PasswordResetSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         _set_password(user, serializer.validated_data["password"])
+        profile, _ = IdentityProfile.objects.select_for_update().get_or_create(user=user)
+        profile.must_change_password = True
+        profile.save(update_fields=["must_change_password"])
         record_event(
             actor=request.user,
             action="identity.user.password_reset",
