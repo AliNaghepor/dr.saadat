@@ -429,6 +429,7 @@ def reverse_doctor_commission_payment(
         payment_method=original.payment_method,
         tracking_reference=original.tracking_reference,
         expense=None,
+        expense_reversal=reversal_expense,
         reversal_reason=reason,
         reverses_payment=original,
         created_by=actor,
