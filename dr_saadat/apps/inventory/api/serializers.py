@@ -9,6 +9,14 @@ from rest_framework import serializers
 
 
 
+from dr_saadat.apps.inventory.models import (
+    InventoryBalance,
+    InventoryItem,
+    InventoryMovement,
+    InventoryUnit,
+    InventoryWarehouse,
+)
+
 class StrictSerializer(serializers.Serializer):
     """Reject unknown and read-only input fields instead of silently ignoring them."""
 
@@ -36,13 +44,6 @@ class StrictModelSerializer(serializers.ModelSerializer):
                 )
         return super().to_internal_value(data)
 
-from dr_saadat.apps.inventory.models import (
-    InventoryBalance,
-    InventoryItem,
-    InventoryMovement,
-    InventoryUnit,
-    InventoryWarehouse,
-)
 
 
 class InventoryUnitSerializer(StrictModelSerializer):
