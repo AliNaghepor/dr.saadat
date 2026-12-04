@@ -111,7 +111,8 @@ def test_upload_list_and_download_are_private_and_audited(private_document_stora
 
     downloaded = client.get(f"{_url(patient)}{document.pk}/download/")
     assert downloaded.status_code == 200
-    streaming_content = cast(Iterator[bytes], downloaded.streaming_content)
+    response_with_stream = cast(Any, downloaded)
+    streaming_content = cast(Iterator[bytes], response_with_stream.streaming_content)
     assert b"".join(streaming_content) == PDF_BYTES
     assert downloaded["X-Content-Type-Options"] == "nosniff"
     assert "attachment" in downloaded["Content-Disposition"]
