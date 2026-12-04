@@ -177,6 +177,13 @@ def test_reopen_requires_manager_reason_and_preserves_previous_snapshot() -> Non
         workday=workday, event_kind=WorkdayEvent.Kind.REOPENED, snapshot_version=1
     ).exists()
 
+    closed_again = client.post("/api/v1/workdays/close/", {}, format="json")
+    assert closed_again.status_code == 200, closed_again.data
+    assert WorkdayCloseSnapshot.objects.filter(workday=workday, version=2).exists()
+    assert WorkdayEvent.objects.filter(
+        workday=workday, event_kind=WorkdayEvent.Kind.CLOSED, snapshot_version=2
+    ).exists()
+
 
 @pytest.mark.django_db
 def test_closed_workday_rejects_business_mutation_until_reopened() -> None:
