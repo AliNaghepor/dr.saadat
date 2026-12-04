@@ -10,6 +10,8 @@ from django.db import IntegrityError, transaction
 from django.db.models import Max, QuerySet, Sum
 from django.utils import timezone
 
+from dr_saadat.apps.core.api.exceptions import Conflict
+
 from dr_saadat.apps.identity.models import IdentityProfile
 from dr_saadat.apps.workdays.models import (
     TreatmentFinancialSnapshot,
@@ -23,7 +25,7 @@ class WorkdayInputInvalid(ValueError):
     """A workday command contains invalid input."""
 
 
-class WorkdayStateConflict(ValueError):
+class WorkdayStateConflict(Conflict):
     """A workday state or close precondition prevents the requested operation."""
 
 
