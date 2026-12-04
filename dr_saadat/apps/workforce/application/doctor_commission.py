@@ -153,11 +153,15 @@ def generate_doctor_commission_accruals(
 ) -> dict[str, Any]:
     key = _period(period_key)
     start, end = _month_bounds(key)
-    treatments = TreatmentItem.objects.select_related("session").filter(
-        status=TreatmentItem.Status.COMPLETED,
-        session__session_date__lte=end,
-        insurance_only=False,
-    ).order_by("doctor_id", "pk")
+    treatments = (
+        TreatmentItem.objects.select_related("session")
+        .filter(
+            status=TreatmentItem.Status.COMPLETED,
+            session__session_date__lte=end,
+            insurance_only=False,
+        )
+        .order_by("doctor_id", "pk")
+    )
     if doctor_id is not None:
         treatments = treatments.filter(doctor_id=doctor_id)
 
@@ -165,12 +169,15 @@ def generate_doctor_commission_accruals(
     skipped = 0
     totals = {"free": 0, "franchise": 0, "insurance": 0}
     for item in treatments:
-        rate = DoctorCommissionRate.objects.filter(
-            doctor_id=item.doctor_id,
-            effective_from__lte=item.session.session_date,
-        ).filter(
-            models_q_rate_end(item.session.session_date)
-        ).order_by("-effective_from").first()
+        rate = (
+            DoctorCommissionRate.objects.filter(
+                doctor_id=item.doctor_id,
+                effective_from__lte=item.session.session_date,
+            )
+            .filter(models_q_rate_end(item.session.session_date))
+            .order_by("-effective_from")
+            .first()
+        )
         if rate is None:
             continue
         price = Decimal(item.treatment_price_snapshot)
@@ -180,11 +187,25 @@ def generate_doctor_commission_accruals(
         candidates: list[tuple[str, int, Decimal, str, str]] = []
         service_period = item.session.session_date.strftime("%Y-%m")
         if service_period == key and price > 0 and discount >= price:
-            candidates.append(("free", _rial(price, allow_zero=True), rate.free_rate,
-                               rate.free_payout_cadence, f"treatment:{item.pk}:full-discount"))
+            candidates.append(
+                (
+                    "free",
+                    _rial(price, allow_zero=True),
+                    rate.free_rate,
+                    rate.free_payout_cadence,
+                    f"treatment:{item.pk}:full-discount",
+                )
+            )
         if service_period == key and patient_share > 0:
-            candidates.append(("franchise", _rial(patient_share), rate.franchise_rate,
-                               rate.franchise_payout_cadence, f"treatment:{item.pk}:patient-share"))
+            candidates.append(
+                (
+                    "franchise",
+                    _rial(patient_share),
+                    rate.franchise_rate,
+                    rate.franchise_payout_cadence,
+                    f"treatment:{item.pk}:patient-share",
+                )
+            )
         if insurance_share > 0:
             if rate.insurance_basis == DoctorCommissionRate.InsuranceBasis.PERFORMED_VALUE:
                 if service_period == key:
@@ -198,10 +219,14 @@ def generate_doctor_commission_accruals(
                         )
                     )
             elif rate.insurance_basis == DoctorCommissionRate.InsuranceBasis.INSURER_RECEIVED:
-                allocations = InsuranceReceiptAllocation.objects.select_related("receipt").filter(
-                    claim_line__treatment_item_id=item.pk,
-                    receipt__received_date__range=(start, end),
-                ).order_by("receipt__received_date", "pk")
+                allocations = (
+                    InsuranceReceiptAllocation.objects.select_related("receipt")
+                    .filter(
+                        claim_line__treatment_item_id=item.pk,
+                        receipt__received_date__range=(start, end),
+                    )
+                    .order_by("receipt__received_date", "pk")
+                )
                 for allocation in allocations:
                     candidates.append(
                         (
@@ -256,12 +281,18 @@ def models_q_rate_end(on_date: date) -> Q:
 
 
 def _accrual_paid(accrual: DoctorCommissionAccrual) -> int:
-    normal = DoctorCommissionPaymentAllocation.objects.filter(
-        accrual=accrual, reverses_allocation__isnull=True
-    ).aggregate(total=Sum("amount_rial"))["total"] or 0
-    reversed_total = DoctorCommissionPaymentAllocation.objects.filter(
-        reverses_allocation__accrual=accrual
-    ).aggregate(total=Sum("amount_rial"))["total"] or 0
+    normal = (
+        DoctorCommissionPaymentAllocation.objects.filter(
+            accrual=accrual, reverses_allocation__isnull=True
+        ).aggregate(total=Sum("amount_rial"))["total"]
+        or 0
+    )
+    reversed_total = (
+        DoctorCommissionPaymentAllocation.objects.filter(
+            reverses_allocation__accrual=accrual
+        ).aggregate(total=Sum("amount_rial"))["total"]
+        or 0
+    )
     return normal - reversed_total
 
 
@@ -304,9 +335,11 @@ def record_doctor_commission_payment(
         if accrual_id in seen:
             raise ValueError("An accrual can only appear once per payment.")
         seen.add(accrual_id)
-        accrual = DoctorCommissionAccrual.objects.select_for_update().filter(
-            pk=accrual_id, doctor=doctor
-        ).first()
+        accrual = (
+            DoctorCommissionAccrual.objects.select_for_update()
+            .filter(pk=accrual_id, doctor=doctor)
+            .first()
+        )
         if accrual is None:
             raise ValueError("A commission accrual does not belong to this doctor.")
         allocation_amount = _rial(entry["amount_rial"])
@@ -321,10 +354,15 @@ def record_doctor_commission_payment(
                 raise Conflict("Monthly commission is payable after the month has closed.")
         if accrual.payout_cadence == DoctorCommissionRate.Cadence.QUARTERLY:
             if _quarter_start(accrual.period_key) != key or _quarter_start(key) != key:
-                raise Conflict("Quarterly commission allocations must use the quarter start period.")
+                raise Conflict(
+                    "Quarterly commission allocations must use the quarter start period."
+                )
             if payment_date < _next_quarter_start(key):
                 raise Conflict("Quarterly commission is payable after the quarter has closed.")
-        if accrual.payout_cadence == DoctorCommissionRate.Cadence.MANUAL and accrual.period_key != key:
+        if (
+            accrual.payout_cadence == DoctorCommissionRate.Cadence.MANUAL
+            and accrual.period_key != key
+        ):
             raise Conflict("Manual commission allocations must match their accrual period.")
         normalized.append((accrual, allocation_amount))
         total += allocation_amount
@@ -370,8 +408,7 @@ def record_doctor_commission_payment(
             amount_rial=allocation_amount,
         )
     remaining = sum(
-        item.calculated_amount_rial - _accrual_paid(item)
-        for item, _amount in normalized
+        item.calculated_amount_rial - _accrual_paid(item) for item, _amount in normalized
     )
     return payment, remaining
 
@@ -390,36 +427,47 @@ def reverse_doctor_commission_payment(
     reason = reason.strip()
     if not 3 <= len(reason) <= 500:
         raise ValueError("A reversal reason between 3 and 500 characters is required.")
-    original = DoctorCommissionPayment.objects.select_for_update(of=("self",)).select_related(
-        "doctor", "expense"
-    ).filter(pk=payment_id, reverses_payment__isnull=True).first()
+    original = (
+        DoctorCommissionPayment.objects.select_for_update(of=("self",))
+        .select_related("doctor", "expense")
+        .filter(pk=payment_id, reverses_payment__isnull=True)
+        .first()
+    )
     if original is None:
         raise ValueError("Original commission payment not found.")
     if reversal_date < original.payment_date:
         raise ValueError("A reversal date cannot precede the original payment.")
     if original.expense_id is None:
         raise Conflict("The original commission payment has no linked expense to reverse.")
-    if not isinstance(allocation_items, list) or not allocation_items or len(allocation_items) > 100:
+    if (
+        not isinstance(allocation_items, list)
+        or not allocation_items
+        or len(allocation_items) > 100
+    ):
         raise ValueError("At least one reversal allocation is required.")
     normalized: list[tuple[DoctorCommissionPaymentAllocation, int]] = []
     total = 0
     seen: set[UUID] = set()
     for entry in allocation_items:
         if not isinstance(entry, dict) or set(entry) != {"allocation_id", "amount_rial"}:
-            raise ValueError("Each reversal allocation must contain allocation_id and amount_rial only.")
+            raise ValueError(
+                "Each reversal allocation must contain allocation_id and amount_rial only."
+            )
         allocation_id = UUID(str(entry["allocation_id"]))
         if allocation_id in seen:
             raise ValueError("An allocation can only be reversed once per request.")
         seen.add(allocation_id)
-        allocation = DoctorCommissionPaymentAllocation.objects.select_for_update().filter(
-            pk=allocation_id, payment=original, reverses_allocation__isnull=True
-        ).first()
+        allocation = (
+            DoctorCommissionPaymentAllocation.objects.select_for_update()
+            .filter(pk=allocation_id, payment=original, reverses_allocation__isnull=True)
+            .first()
+        )
         if allocation is None:
             raise ValueError("A reversal allocation must reference an original allocation.")
         reverse_amount = _rial(entry["amount_rial"])
-        already_reversed = allocation.reversal_allocations.aggregate(
-            total=Sum("amount_rial")
-        )["total"] or 0
+        already_reversed = (
+            allocation.reversal_allocations.aggregate(total=Sum("amount_rial"))["total"] or 0
+        )
         if already_reversed + reverse_amount > allocation.amount_rial:
             raise Conflict("A reversal exceeds the allocation's unreversed amount.")
         normalized.append((allocation, reverse_amount))

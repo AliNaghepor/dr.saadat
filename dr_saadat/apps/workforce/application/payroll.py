@@ -462,7 +462,9 @@ def record_payment(
     if statement is None:
         raise ValueError("Payroll statement not found.")
     if PayrollStatement.objects.filter(supersedes=statement).exists():
-        raise Conflict("A superseded payroll statement cannot receive payments; use the latest revision.")
+        raise Conflict(
+            "A superseded payroll statement cannot receive payments; use the latest revision."
+        )
     if payment_date < statement.issued_at.date():
         raise ValueError("Payment date cannot precede the payroll statement issue date.")
     paid = statement.payments.aggregate(total=Sum("amount_rial"))["total"] or 0
@@ -574,7 +576,10 @@ def revise_payroll_statement(
 ) -> tuple[PayrollStatement, PayrollStatement]:
     """Append a corrected revision for an unpaid statement without mutating history."""
     amount = _positive_amount(amount_rial)
-    if direction not in {PayrollAdjustment.Direction.ADDITION, PayrollAdjustment.Direction.DEDUCTION}:
+    if direction not in {
+        PayrollAdjustment.Direction.ADDITION,
+        PayrollAdjustment.Direction.DEDUCTION,
+    }:
         raise ValueError("Correction direction must be addition or deduction.")
     normalized_reason = reason.strip()
     if not 3 <= len(normalized_reason) <= 1000:
@@ -591,7 +596,9 @@ def revise_payroll_statement(
         raise Conflict("Only the latest payroll statement revision can be corrected.")
     if previous.revision >= 32767:
         raise Conflict("The payroll statement revision limit has been reached.")
-    if PayrollPayment.objects.filter(statement__period_id=previous.period_id, statement__staff_id=previous.staff_id).exists():
+    if PayrollPayment.objects.filter(
+        statement__period_id=previous.period_id, statement__staff_id=previous.staff_id
+    ).exists():
         raise Conflict("A payroll statement with any recorded payment cannot be corrected.")
     gross = previous.gross_amount_rial
     deductions = previous.deduction_amount_rial

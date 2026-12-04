@@ -333,7 +333,6 @@ def test_doctor_commission_payment_and_partial_reversal_preserve_allocation_hist
     assert remaining_after_repayment == 0
 
 
-
 @pytest.mark.django_db
 def test_doctor_commission_rate_history_is_effective_dated_and_append_only(
     payroll_owner: Any,
@@ -390,7 +389,6 @@ def test_doctor_commission_rate_history_is_effective_dated_and_append_only(
         )
     with pytest.raises(IntegrityError), transaction.atomic():
         type(first).objects.filter(pk=first.pk).update(free_rate=Decimal("99.00"))
-
 
 
 @pytest.mark.django_db
@@ -482,9 +480,7 @@ def test_insurer_received_commission_uses_receipt_month_and_allocated_amount(
         insurance_payout_cadence="monthly",
     )
 
-    result = generate_doctor_commission_accruals(
-        actor=payroll_owner, period_key="2027-03"
-    )
+    result = generate_doctor_commission_accruals(actor=payroll_owner, period_key="2027-03")
     accrual = DoctorCommissionAccrual.objects.get(period_key="2027-03")
 
     assert result["inserted_count"] == 1

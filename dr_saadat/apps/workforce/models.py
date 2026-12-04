@@ -510,7 +510,9 @@ class PayrollStatementRevisionEvent(models.Model):
     class Meta:
         ordering = ("created_at", "pk")
         constraints = [
-            models.CheckConstraint(condition=Q(reason__gt=""), name="workforce_stmt_revision_reason_required"),
+            models.CheckConstraint(
+                condition=Q(reason__gt=""), name="workforce_stmt_revision_reason_required"
+            ),
         ]
 
     def __str__(self) -> str:
@@ -541,15 +543,21 @@ class DoctorCommissionRate(models.Model):
     franchise_payout_cadence = models.CharField(max_length=12, choices=Cadence.choices)
     insurance_payout_cadence = models.CharField(max_length=12, choices=Cadence.choices)
     created_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="created_doctor_commission_rates"
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="created_doctor_commission_rates",
     )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         ordering = ("doctor_id", "-effective_from", "pk")
-        indexes = [models.Index(fields=("doctor", "-effective_from"), name="workforce_comm_rate_eff_idx")]
+        indexes = [
+            models.Index(fields=("doctor", "-effective_from"), name="workforce_comm_rate_eff_idx")
+        ]
         constraints = [
-            models.UniqueConstraint(fields=("doctor", "effective_from"), name="workforce_comm_rate_doctor_start_uniq"),
+            models.UniqueConstraint(
+                fields=("doctor", "effective_from"), name="workforce_comm_rate_doctor_start_uniq"
+            ),
             models.CheckConstraint(
                 condition=Q(effective_to__isnull=True) | Q(effective_to__gte=F("effective_from")),
                 name="workforce_comm_rate_dates_valid",
@@ -606,15 +614,33 @@ class DoctorCommissionAccrual(models.Model):
                 fields=("doctor", "bucket", "period_key", "source_version"),
                 name="workforce_comm_accrual_source_uniq",
             ),
-            models.CheckConstraint(condition=Q(basis_amount_rial__gte=0), name="workforce_comm_basis_nonnegative"),
-            models.CheckConstraint(condition=Q(calculated_amount_rial__gte=0), name="workforce_comm_amount_nonnegative"),
-            models.CheckConstraint(condition=Q(applied_rate__gte=0, applied_rate__lte=100), name="workforce_comm_rate_valid"),
-            models.CheckConstraint(condition=Q(bucket__in=["free", "franchise", "insurance"]) & Q(payout_cadence__in=["monthly", "quarterly", "manual"]), name="workforce_comm_accrual_options_valid"),
-            models.CheckConstraint(condition=Q(period_key__regex=r"^\d{4}-(0[1-9]|1[0-2])$"), name="workforce_comm_period_valid"),
-            models.CheckConstraint(condition=Q(source_version__gt=""), name="workforce_comm_source_version_required"),
+            models.CheckConstraint(
+                condition=Q(basis_amount_rial__gte=0), name="workforce_comm_basis_nonnegative"
+            ),
+            models.CheckConstraint(
+                condition=Q(calculated_amount_rial__gte=0), name="workforce_comm_amount_nonnegative"
+            ),
+            models.CheckConstraint(
+                condition=Q(applied_rate__gte=0, applied_rate__lte=100),
+                name="workforce_comm_rate_valid",
+            ),
+            models.CheckConstraint(
+                condition=Q(bucket__in=["free", "franchise", "insurance"])
+                & Q(payout_cadence__in=["monthly", "quarterly", "manual"]),
+                name="workforce_comm_accrual_options_valid",
+            ),
+            models.CheckConstraint(
+                condition=Q(period_key__regex=r"^\d{4}-(0[1-9]|1[0-2])$"),
+                name="workforce_comm_period_valid",
+            ),
+            models.CheckConstraint(
+                condition=Q(source_version__gt=""), name="workforce_comm_source_version_required"
+            ),
         ]
         indexes = [
-            models.Index(fields=("doctor", "period_key", "bucket"), name="wf_comm_accrual_period_idx"),
+            models.Index(
+                fields=("doctor", "period_key", "bucket"), name="wf_comm_accrual_period_idx"
+            ),
             models.Index(fields=("treatment_item_id",), name="workforce_comm_treatment_idx"),
         ]
 
@@ -638,10 +664,17 @@ class DoctorCommissionPayment(models.Model):
     payment_method = models.CharField(max_length=10, choices=Method.choices)
     tracking_reference = models.CharField(max_length=120, blank=True, default="")
     expense = models.OneToOneField(
-        "finance.ClinicExpense", null=True, blank=True, on_delete=models.PROTECT, related_name="doctor_commission_payment"
+        "finance.ClinicExpense",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="doctor_commission_payment",
     )
     expense_reversal = models.OneToOneField(
-        "finance.ClinicExpenseReversal", null=True, blank=True, on_delete=models.PROTECT,
+        "finance.ClinicExpenseReversal",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
         related_name="doctor_commission_payment_reversal",
     )
     reversal_reason = models.CharField(max_length=500, blank=True, default="")
@@ -649,23 +682,47 @@ class DoctorCommissionPayment(models.Model):
         "self", null=True, blank=True, on_delete=models.PROTECT, related_name="reversal_payments"
     )
     created_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="recorded_doctor_commission_payments"
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="recorded_doctor_commission_payments",
     )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         ordering = ("payment_date", "created_at")
         constraints = [
-            models.CheckConstraint(condition=Q(amount_rial__gt=0), name="workforce_comm_payment_positive"),
             models.CheckConstraint(
-                condition=Q(reverses_payment__isnull=True, reversal_reason="", expense__isnull=False, expense_reversal__isnull=True)
-                | Q(reverses_payment__isnull=False, reversal_reason__gt="", expense__isnull=True, expense_reversal__isnull=False),
+                condition=Q(amount_rial__gt=0), name="workforce_comm_payment_positive"
+            ),
+            models.CheckConstraint(
+                condition=Q(
+                    reverses_payment__isnull=True,
+                    reversal_reason="",
+                    expense__isnull=False,
+                    expense_reversal__isnull=True,
+                )
+                | Q(
+                    reverses_payment__isnull=False,
+                    reversal_reason__gt="",
+                    expense__isnull=True,
+                    expense_reversal__isnull=False,
+                ),
                 name="workforce_comm_reversal_reason_valid",
             ),
-            models.CheckConstraint(condition=Q(payment_method__in=["cash", "card", "transfer", "other"]), name="workforce_comm_payment_method_valid"),
-            models.CheckConstraint(condition=Q(period_key__regex=r"^\d{4}-(0[1-9]|1[0-2])$"), name="workforce_comm_payment_period_valid"),
+            models.CheckConstraint(
+                condition=Q(payment_method__in=["cash", "card", "transfer", "other"]),
+                name="workforce_comm_payment_method_valid",
+            ),
+            models.CheckConstraint(
+                condition=Q(period_key__regex=r"^\d{4}-(0[1-9]|1[0-2])$"),
+                name="workforce_comm_payment_period_valid",
+            ),
         ]
-        indexes = [models.Index(fields=("doctor", "period_key", "payment_date"), name="workforce_comm_payment_idx")]
+        indexes = [
+            models.Index(
+                fields=("doctor", "period_key", "payment_date"), name="workforce_comm_payment_idx"
+            )
+        ]
 
     def __str__(self) -> str:
         return f"{self.doctor_name_snapshot} commission payment {self.amount_rial}"
@@ -677,7 +734,11 @@ class DoctorCommissionPaymentAllocation(models.Model):
         DoctorCommissionPayment, on_delete=models.PROTECT, related_name="allocations"
     )
     accrual = models.ForeignKey(
-        DoctorCommissionAccrual, null=True, blank=True, on_delete=models.PROTECT, related_name="allocations"
+        DoctorCommissionAccrual,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="allocations",
     )
     bucket = models.CharField(max_length=12, choices=DoctorCommissionAccrual.Bucket.choices)
     amount_rial = models.PositiveBigIntegerField()
@@ -689,13 +750,18 @@ class DoctorCommissionPaymentAllocation(models.Model):
     class Meta:
         ordering = ("created_at", "pk")
         constraints = [
-            models.CheckConstraint(condition=Q(amount_rial__gt=0), name="workforce_comm_alloc_positive"),
+            models.CheckConstraint(
+                condition=Q(amount_rial__gt=0), name="workforce_comm_alloc_positive"
+            ),
             models.CheckConstraint(
                 condition=Q(accrual__isnull=False, reverses_allocation__isnull=True)
                 | Q(accrual__isnull=True, reverses_allocation__isnull=False),
                 name="workforce_comm_alloc_source_valid",
             ),
-            models.CheckConstraint(condition=Q(bucket__in=["free", "franchise", "insurance"]), name="workforce_comm_alloc_bucket_valid"),
+            models.CheckConstraint(
+                condition=Q(bucket__in=["free", "franchise", "insurance"]),
+                name="workforce_comm_alloc_bucket_valid",
+            ),
         ]
         indexes = [models.Index(fields=("accrual",), name="wf_comm_alloc_accrual_idx")]
 

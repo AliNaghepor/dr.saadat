@@ -609,9 +609,13 @@ def record_staff_payroll_expense(
     try:
         expense = ClinicExpense.objects.create(
             expense_date=normalized_date,
-            category_label=_required_text(expense_category, minimum=2, maximum=100, label="Expense category"),
+            category_label=_required_text(
+                expense_category, minimum=2, maximum=100, label="Expense category"
+            ),
             payee_label=normalized_payee,
-            description=_required_text(expense_description, minimum=2, maximum=500, label="Expense description"),
+            description=_required_text(
+                expense_description, minimum=2, maximum=500, label="Expense description"
+            ),
             amount_rial=amount,
             payment_method=method,
             payment_channel=channel,
