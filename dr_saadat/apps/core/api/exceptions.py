@@ -7,6 +7,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import InterfaceError, OperationalError
 from rest_framework import exceptions
 from rest_framework.exceptions import ErrorDetail
 from rest_framework.response import Response
@@ -122,7 +123,15 @@ def api_exception_handler(exc: Exception, context: dict[str, Any]) -> Response:
     """Return one stable error envelope and never expose unexpected exception text."""
 
     normalized_exc = exc
-    if isinstance(exc, DjangoValidationError):
+    if isinstance(exc, (InterfaceError, OperationalError)):
+        request_id = get_current_request_id() or "unavailable"
+        logger.error(
+            "Database operation unavailable exception_type=%s request_id=%s",
+            type(exc).__name__,
+            request_id,
+        )
+        normalized_exc = ServiceUnavailable()
+    elif isinstance(exc, DjangoValidationError):
         detail = exc.message_dict if hasattr(exc, "message_dict") else exc.messages
         normalized_exc = exceptions.ValidationError(detail)
 
