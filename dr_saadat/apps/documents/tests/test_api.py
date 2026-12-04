@@ -118,7 +118,9 @@ def test_upload_list_and_download_are_private_and_audited(private_document_stora
 
 
 @pytest.mark.django_db
-def test_upload_rejects_source_that_belongs_to_another_patient(private_document_storage: Path) -> None:
+def test_upload_rejects_source_that_belongs_to_another_patient(
+    private_document_storage: Path,
+) -> None:
     user = _superuser("documents-source-admin")
     patient = _patient(user, 1)
     other_patient = _patient(user, 2)
@@ -324,7 +326,9 @@ def test_antivirus_rejection_does_not_store_file(private_document_storage: Path)
 
 
 @pytest.mark.django_db
-def test_metadata_read_permission_does_not_grant_file_download(private_document_storage: Path) -> None:
+def test_metadata_read_permission_does_not_grant_file_download(
+    private_document_storage: Path,
+) -> None:
     admin = _superuser("documents-download-grant-admin")
     patient = _patient(admin)
     uploaded = _client(admin).post(
