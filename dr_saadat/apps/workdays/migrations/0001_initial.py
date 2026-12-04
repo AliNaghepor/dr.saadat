@@ -1,10 +1,11 @@
 """Create workday lifecycle and immutable financial snapshots."""
 
 import uuid
+from typing import Any
 
+import django.db.models.deletion
 from django.conf import settings
 from django.db import migrations, models
-import django.db.models.deletion
 
 
 WORKDAY_GUARD_SQL = """
@@ -136,7 +137,7 @@ DROP FUNCTION IF EXISTS workdays_validate_transition();
 """
 
 
-def add_permissions_and_backfill(apps, schema_editor):
+def add_permissions_and_backfill(apps: Any, schema_editor: Any) -> None:
     alias = schema_editor.connection.alias
     permission_model = apps.get_model("identity", "PermissionCode")
     for code, description in (
@@ -167,13 +168,13 @@ def add_permissions_and_backfill(apps, schema_editor):
                 insurer_share=item.insurance_share,
                 insurance_only_waiver_amount=item.insurance_only_waiver_amount,
                 insurance_only=item.insurance_only,
-                captured_by_id=item.created_by_id,
+                captured_by_id=item.updated_by_id,
             )
         )
     snapshot_model.objects.using(alias).bulk_create(rows, batch_size=500)
 
 
-def remove_permissions(apps, schema_editor):
+def remove_permissions(apps: Any, schema_editor: Any) -> None:
     alias = schema_editor.connection.alias
     apps.get_model("identity", "PermissionCode").objects.using(alias).filter(
         code__in=("workday.date.view", "workday.close", "workday.reopen")
