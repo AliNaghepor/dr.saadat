@@ -317,7 +317,11 @@ def update_treatment_session(
 def create_treatment_item(
     session_id: UUID, *, values: dict[str, Any], actor: Any
 ) -> TreatmentItem | None:
-    session_snapshot = TreatmentSession.objects.filter(pk=session_id).only("patient_id", "session_date").first()
+    session_snapshot = (
+        TreatmentSession.objects.filter(pk=session_id)
+        .only("patient_id", "session_date")
+        .first()
+    )
     if session_snapshot is None:
         return None
     assert_workday_open(session_snapshot.session_date)
