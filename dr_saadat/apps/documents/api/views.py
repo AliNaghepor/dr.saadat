@@ -8,6 +8,8 @@ from uuid import UUID
 
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import extend_schema
 from rest_framework import status
 from rest_framework.exceptions import APIException, PermissionDenied, ValidationError
 from rest_framework.permissions import IsAuthenticated
@@ -19,6 +21,7 @@ from dr_saadat.apps.audit.application.record import record_event
 from dr_saadat.apps.core.api.pagination import BoundedPageNumberPagination
 from dr_saadat.apps.documents.api.permissions import HasDocumentPermissions
 from dr_saadat.apps.documents.api.serializers import (
+    PatientDocumentPageSerializer,
     PatientDocumentReadSerializer,
     PatientDocumentUploadSerializer,
 )
@@ -80,6 +83,10 @@ class PatientDocumentListCreateView(APIView):
         )
         return super().get_permissions()
 
+    @extend_schema(
+        operation_id="patient_documents_list",
+        responses=PatientDocumentPageSerializer,
+    )
     def get(self, request: Request, patient_id: UUID) -> Response:
         patient = get_object_or_404(Patient, pk=patient_id)
         documents = _patient_documents_for_user(patient=patient, user=request.user)
@@ -89,6 +96,11 @@ class PatientDocumentListCreateView(APIView):
         serializer = PatientDocumentReadSerializer(page_items, many=True)
         return paginator.get_paginated_response(serializer.data)
 
+    @extend_schema(
+        operation_id="patient_documents_create",
+        request=PatientDocumentUploadSerializer,
+        responses={status.HTTP_201_CREATED: PatientDocumentReadSerializer},
+    )
     def post(self, request: Request, patient_id: UUID) -> Response:
         patient = get_object_or_404(Patient, pk=patient_id)
         serializer = PatientDocumentUploadSerializer(data=request.data)
@@ -125,6 +137,10 @@ class PatientDocumentDownloadView(APIView):
     permission_classes = [IsAuthenticated, HasDocumentPermissions]
     required_permissions = ("documents.download", "patients.read")
 
+    @extend_schema(
+        operation_id="patient_documents_download",
+        responses={status.HTTP_200_OK: OpenApiTypes.BINARY},
+    )
     def get(self, request: Request, patient_id: UUID, document_id: UUID) -> FileResponse:
         patient = get_object_or_404(Patient, pk=patient_id)
         document = get_object_or_404(
