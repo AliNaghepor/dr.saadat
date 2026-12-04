@@ -22,14 +22,14 @@ from dr_saadat.apps.treatments.models import TreatmentItem, TreatmentSession
 User = get_user_model()
 
 
-def _report_user(*permissions: str) -> Any:
+def _report_user(*permissions: str, role_name: str = "Clinic report reader") -> Any:
     count = User.objects.count() + 1
     user = User.objects.create_user(
         username=f"clinic-report-reader-{count}",
         password="Strong-test-password-123",
     )
     profile = IdentityProfile.objects.create(user=user)
-    role = Role.objects.create(code=f"clinic_report_{count}", name="Clinic report reader")
+    role = Role.objects.create(code=f"clinic_report_{count}", name=role_name)
     for code in permissions:
         permission, _ = PermissionCode.objects.get_or_create(
             code=code,
@@ -54,7 +54,12 @@ def _patient(actor: Any) -> Patient:
 
 @pytest.mark.django_db
 def test_treatment_and_finance_reports_exclude_mode_d_without_explicit_permission() -> None:
-    actor = _report_user("patients.read", "treatments.read", "finance.reports")
+    actor = _report_user(
+        "patients.read",
+        "treatments.read",
+        "finance.reports",
+        role_name="Reception",
+    )
     patient = _patient(actor)
     session = TreatmentSession.objects.create(
         session_number=f"CR{TreatmentSession.objects.count() + 1:010d}",
