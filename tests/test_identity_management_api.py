@@ -1,10 +1,10 @@
 """Security and contract tests for identity administration APIs."""
 
-import pytest
 from django.contrib.auth import get_user_model
-from dr_saadat.apps.identity.models import IdentityProfile, PermissionCode, Role
+import pytest
 from rest_framework.test import APIClient
 
+from dr_saadat.apps.identity.models import IdentityProfile, PermissionCode, Role
 User = get_user_model()
 BASE = "/api/v1/admin/identity/"
 
