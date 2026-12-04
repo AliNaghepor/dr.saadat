@@ -147,6 +147,89 @@ def test_inbound_outbound_movements_are_atomic_and_idempotent() -> None:
 
 
 @pytest.mark.django_db
+def test_stock_adjustments_support_increase_decrease_and_idempotent_replay() -> None:
+    _, client = _admin()
+    _, warehouse, item = _catalog(client, opening="5.000")
+    payload = {
+        "item_id": item["id"],
+        "warehouse_id": warehouse["id"],
+        "direction": "increase",
+        "quantity": "2.500",
+        "movement_date": date.today().isoformat(),
+        "reason": "Physical count found additional stock",
+        "idempotency_key": str(uuid4()),
+    }
+    increased = client.post("/api/v1/inventory/adjustments/", payload, format="json")
+    replay = client.post("/api/v1/inventory/adjustments/", payload, format="json")
+    assert increased.status_code == 201, increased.data
+    assert replay.status_code == 201, replay.data
+    assert increased.data["id"] == replay.data["id"]
+    assert increased.data["kind"] == InventoryMovement.Kind.ADJUSTMENT
+    assert increased.data["signed_quantity"] == "2.500"
+
+    payload.update(
+        {
+            "direction": "decrease",
+            "quantity": "1.250",
+            "reason": "Physical count found missing stock",
+            "idempotency_key": str(uuid4()),
+        }
+    )
+    decreased = client.post("/api/v1/inventory/adjustments/", payload, format="json")
+    assert decreased.status_code == 201, decreased.data
+    assert decreased.data["signed_quantity"] == "-1.250"
+    balance = InventoryBalance.objects.get(item_id=item["id"], warehouse_id=warehouse["id"])
+    assert balance.current_quantity == Decimal("6.250")
+    assert balance.source_movement_version == 3
+
+
+@pytest.mark.django_db
+def test_stock_adjustment_cannot_make_balance_negative() -> None:
+    _, client = _admin()
+    _, warehouse, item = _catalog(client, opening="2.000")
+    before = InventoryMovement.objects.count()
+    response = client.post(
+        "/api/v1/inventory/adjustments/",
+        {
+            "item_id": item["id"],
+            "warehouse_id": warehouse["id"],
+            "direction": "decrease",
+            "quantity": "2.001",
+            "movement_date": date.today().isoformat(),
+            "reason": "Correct stock count",
+            "idempotency_key": str(uuid4()),
+        },
+        format="json",
+    )
+    assert response.status_code == 409
+    assert InventoryMovement.objects.count() == before
+    assert InventoryBalance.objects.get(item_id=item["id"]).current_quantity == Decimal("2.000")
+
+
+@pytest.mark.django_db
+def test_stock_adjustment_requires_its_dedicated_permission() -> None:
+    _, admin_client = _admin()
+    _, warehouse, item = _catalog(admin_client, opening="3.000")
+    no_permission = _limited_client("inventory.stock.view")
+    payload = {
+        "item_id": item["id"],
+        "warehouse_id": warehouse["id"],
+        "direction": "increase",
+        "quantity": "1.000",
+        "movement_date": date.today().isoformat(),
+        "reason": "Verified stock count",
+        "idempotency_key": str(uuid4()),
+    }
+    assert (
+        no_permission.post("/api/v1/inventory/adjustments/", payload, format="json").status_code
+        == 403
+    )
+    allowed = _limited_client("inventory.stock.adjust")
+    response = allowed.post("/api/v1/inventory/adjustments/", payload, format="json")
+    assert response.status_code == 201, response.data
+
+
+@pytest.mark.django_db
 def test_negative_stock_is_rejected_without_writing_a_movement() -> None:
     _, client = _admin()
     _, warehouse, item = _catalog(client, opening="2.000")
