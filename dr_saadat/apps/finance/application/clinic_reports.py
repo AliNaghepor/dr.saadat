@@ -174,6 +174,7 @@ def build_clinic_report(
             result["sections"][section] = {
                 "payment_breakdown": payment_report,
                 "ledger_reconciliation": {
+                    "scope": "all_time_current_projection",
                     "ledger_balance_delta_rial": ledger_delta,
                     "account_projection_balance_rial": projected_balance,
                     "difference_rial": projected_balance - ledger_delta,
