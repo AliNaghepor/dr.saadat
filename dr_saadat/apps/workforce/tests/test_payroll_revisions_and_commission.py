@@ -157,6 +157,7 @@ def test_doctor_commission_accruals_are_idempotent_and_bucketed(
         treatment_name_snapshot="Fully discounted procedure",
         treatment_price_snapshot=Decimal("10000"),
         discount_amount=Decimal("10000"),
+        discount_reason="Full discount",
         patient_share=Decimal("0"),
         insurance_share=Decimal("0"),
         doctor_id=doctor.pk,
