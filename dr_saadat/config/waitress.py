@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import os
 import signal
-
-from waitress.runner import run
+from importlib import import_module
+from typing import Callable, cast
 
 
 def main() -> None:
@@ -13,6 +13,8 @@ def main() -> None:
     if os.name == "nt" and hasattr(signal, "SIGBREAK"):
         signal.signal(signal.SIGBREAK, signal.default_int_handler)
 
+    waitress_runner = import_module("waitress.runner")
+    run = cast(Callable[[], int], waitress_runner.run)
     raise SystemExit(run())
 
 
