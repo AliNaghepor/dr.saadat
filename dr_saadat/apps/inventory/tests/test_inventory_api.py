@@ -236,8 +236,7 @@ def test_movement_rows_are_append_only_at_model_and_database_level() -> None:
     assert actor.pk == movement.actor_id
 
 
-def _completed_treatment(actor: Any, *, insurance_only: bool = False) -> TreatmentItem:
-    del insurance_only
+def _completed_treatment(actor: Any) -> TreatmentItem:
     session = TreatmentSession.objects.create(
         session_number=f"INV-{uuid4().hex[:8].upper()}",
         patient_id=uuid4(),
@@ -285,13 +284,10 @@ def test_completed_treatment_consumption_links_the_stock_ledger() -> None:
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("insurance_only", [True, False])
-def test_treatment_consumption_requires_completed_non_insurance_only_treatment(
-    insurance_only: bool,
-) -> None:
+def test_treatment_consumption_requires_completed_treatment() -> None:
     actor, client = _admin()
     _, warehouse, item = _catalog(client, opening="4.000")
-    treatment = _completed_treatment(actor, insurance_only=insurance_only)
+    treatment = _completed_treatment(actor)
     treatment.status = TreatmentItem.Status.IN_PROGRESS
     treatment.save(update_fields=["status"])
     response = client.post(
