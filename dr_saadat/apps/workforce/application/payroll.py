@@ -24,6 +24,7 @@ from dr_saadat.apps.workforce.models import (
     PayrollPayment,
     PayrollPeriod,
     PayrollStatement,
+    PayrollStatementRevisionEvent,
     ShiftDoctorAssignment,
     StaffAdvance,
     StaffAdvanceRepayment,
@@ -558,3 +559,75 @@ def repay_advance(
         created_by=actor,
     )
     return repayment, outstanding - amount
+
+
+@transaction.atomic
+def revise_payroll_statement(
+    *,
+    actor: Any,
+    statement_id: UUID,
+    direction: str,
+    amount_rial: Any,
+    reason: str,
+) -> tuple[PayrollStatement, PayrollStatement]:
+    """Append a corrected revision for an unpaid statement without mutating history."""
+    amount = _positive_amount(amount_rial)
+    if direction not in {PayrollAdjustment.Direction.ADDITION, PayrollAdjustment.Direction.DEDUCTION}:
+        raise ValueError("Correction direction must be addition or deduction.")
+    normalized_reason = reason.strip()
+    if not 3 <= len(normalized_reason) <= 1000:
+        raise ValueError("A correction reason between 3 and 1000 characters is required.")
+    previous = (
+        PayrollStatement.objects.select_for_update()
+        .select_related("period", "staff")
+        .filter(pk=statement_id)
+        .first()
+    )
+    if previous is None:
+        raise ValueError("Payroll statement not found.")
+    if PayrollStatement.objects.filter(supersedes=previous).exists():
+        raise Conflict("Only the latest payroll statement revision can be corrected.")
+    if PayrollPayment.objects.filter(statement__period_id=previous.period_id, statement__staff_id=previous.staff_id).exists():
+        raise Conflict("A payroll statement with any recorded payment cannot be corrected.")
+    gross = previous.gross_amount_rial
+    deductions = previous.deduction_amount_rial
+    if direction == PayrollAdjustment.Direction.ADDITION:
+        gross += amount
+    else:
+        deductions += amount
+    if deductions > gross:
+        raise Conflict("Payroll corrections cannot make deductions exceed gross pay.")
+    if max(gross, deductions) > MAX_RIAL:
+        raise Conflict("Corrected payroll amount exceeds the supported integer range.")
+    lines = list(previous.lines_snapshot)
+    lines.append(
+        {
+            "code": "statement_correction",
+            "direction": direction,
+            "amount_rial": str(amount),
+            "reason": normalized_reason,
+            "supersedes_statement_id": str(previous.pk),
+        }
+    )
+    replacement = PayrollStatement.objects.create(
+        period=previous.period,
+        staff=previous.staff,
+        revision=previous.revision + 1,
+        supersedes=previous,
+        staff_name_snapshot=previous.staff_name_snapshot,
+        position_snapshot=previous.position_snapshot,
+        compensation_snapshot=previous.compensation_snapshot,
+        attendance_snapshot=previous.attendance_snapshot,
+        lines_snapshot=lines,
+        gross_amount_rial=gross,
+        deduction_amount_rial=deductions,
+        net_amount_rial=gross - deductions,
+        issued_by=actor,
+    )
+    PayrollStatementRevisionEvent.objects.create(
+        previous_statement=previous,
+        replacement_statement=replacement,
+        reason=normalized_reason,
+        created_by=actor,
+    )
+    return previous, replacement
