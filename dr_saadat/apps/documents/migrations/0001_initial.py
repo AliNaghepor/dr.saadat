@@ -58,6 +58,7 @@ class Migration(migrations.Migration):
                             ("patient", "Patient"),
                             ("treatment_session", "Treatment session"),
                             ("appointment", "Appointment"),
+                            ("insurance_referral", "Insurance referral"),
                         ],
                         max_length=24,
                     ),
