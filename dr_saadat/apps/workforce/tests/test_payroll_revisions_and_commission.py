@@ -14,6 +14,7 @@ from dr_saadat.apps.workforce.application.doctor_commission import (
     generate_doctor_commission_accruals,
     record_doctor_commission_payment,
     reverse_doctor_commission_payment,
+    _accrual_paid,
 )
 from dr_saadat.apps.workforce.application.payroll import (
     create_period,
@@ -292,12 +293,14 @@ def test_doctor_commission_payment_and_partial_reversal_preserve_allocation_hist
     )
 
     assert remaining == 0
+    assert payment.expense is not None
     assert payment.expense.category_label == "Doctor commission"
     assert reversal.expense is None
     assert reversal.expense_reversal is not None
     assert reversal.reverses_payment_id == payment.pk
     assert reversal.allocations.get().reverses_allocation_id == allocation.pk
-    assert accrual.calculated_amount_rial - 1_500 == 500
+    assert _accrual_paid(accrual) == 1_500
+    assert accrual.calculated_amount_rial - _accrual_paid(accrual) == 500
     assert DoctorCommissionPayment.objects.filter(reverses_payment=payment).count() == 1
 
 
