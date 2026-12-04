@@ -596,7 +596,7 @@ class DoctorCommissionAccrual(models.Model):
             models.CheckConstraint(condition=Q(basis_amount_rial__gte=0), name="workforce_comm_basis_nonnegative"),
             models.CheckConstraint(condition=Q(calculated_amount_rial__gte=0), name="workforce_comm_amount_nonnegative"),
             models.CheckConstraint(condition=Q(applied_rate__gte=0, applied_rate__lte=100), name="workforce_comm_rate_valid"),
-            models.CheckConstraint(condition=Q(period_key__regex=r"^\\d{4}-(0[1-9]|1[0-2])$"), name="workforce_comm_period_valid"),
+            models.CheckConstraint(condition=Q(period_key__regex=r"^\d{4}-(0[1-9]|1[0-2])$"), name="workforce_comm_period_valid"),
         ]
         indexes = [
             models.Index(fields=("doctor", "period_key", "bucket"), name="workforce_comm_accrual_period_idx"),
