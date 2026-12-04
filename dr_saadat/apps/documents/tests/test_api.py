@@ -120,7 +120,7 @@ def test_upload_rejects_source_that_belongs_to_another_patient(private_document_
     patient = _patient(user, 1)
     other_patient = _patient(user, 2)
     session = TreatmentSession.objects.create(
-        session_number="DOC-SESSION-1",
+        session_number="DCS00000001",
         patient_id=other_patient.pk,
         created_by=user,
         updated_by=user,
@@ -180,7 +180,7 @@ def test_listing_and_download_enforce_source_specific_read_permissions(private_d
     admin = _superuser("documents-source-access-admin")
     patient = _patient(admin)
     session = TreatmentSession.objects.create(
-        session_number="DOC-SESSION-2",
+        session_number="DCS00000002",
         patient_id=patient.pk,
         created_by=admin,
         updated_by=admin,
