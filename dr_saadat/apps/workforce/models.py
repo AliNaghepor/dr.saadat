@@ -620,7 +620,7 @@ class DoctorCommissionPayment(models.Model):
     payment_method = models.CharField(max_length=10, choices=Method.choices)
     tracking_reference = models.CharField(max_length=120, blank=True, default="")
     expense = models.OneToOneField(
-        "finance.ClinicExpense", on_delete=models.PROTECT, related_name="doctor_commission_payment"
+        "finance.ClinicExpense", null=True, blank=True, on_delete=models.PROTECT, related_name="doctor_commission_payment"
     )
     reversal_reason = models.CharField(max_length=500, null=True, blank=True)
     reverses_payment = models.ForeignKey(
