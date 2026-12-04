@@ -57,6 +57,7 @@ def _idempotent_result(
     reason: str,
     treatment_item_id: UUID | None,
     actor_id: int,
+    signed_quantity: Decimal,
 ) -> InventoryMovement | None:
     existing = InventoryMovement.objects.filter(idempotency_key=key).first()
     if existing is None:
@@ -70,6 +71,7 @@ def _idempotent_result(
         and existing.reason == reason
         and existing.treatment_item_id == treatment_item_id
         and existing.actor_id == actor_id
+        and existing.signed_quantity == signed_quantity
     )
     if not same:
         raise InventoryStateConflict("Idempotency key was already used for a different movement.")
@@ -291,15 +293,34 @@ def record_stock_movement(
     idempotency_key: UUID,
     actor: Any,
     treatment_item_id: UUID | None = None,
+    adjustment_direction: str | None = None,
 ) -> InventoryMovement:
     if kind not in {
         InventoryMovement.Kind.INBOUND,
         InventoryMovement.Kind.OUTBOUND,
         InventoryMovement.Kind.CONSUMPTION,
+        InventoryMovement.Kind.ADJUSTMENT,
     }:
-        raise InventoryInputInvalid(
-            "Only inbound, outbound, or treatment consumption movements are allowed."
+        raise InventoryInputInvalid("Unsupported inventory movement kind.")
+    if kind == InventoryMovement.Kind.ADJUSTMENT:
+        if adjustment_direction not in {"increase", "decrease"}:
+            raise InventoryInputInvalid(
+                "An adjustment direction of increase or decrease is required."
+            )
+        if treatment_item_id is not None:
+            raise InventoryInputInvalid("Adjustments cannot reference a treatment item.")
+    elif adjustment_direction is not None:
+        raise InventoryInputInvalid("Adjustment direction is only valid for adjustments.")
+
+    signed = (
+        quantity
+        if kind == InventoryMovement.Kind.INBOUND
+        or (
+            kind == InventoryMovement.Kind.ADJUSTMENT
+            and adjustment_direction == "increase"
         )
+        else -quantity
+    )
     existing = _idempotent_result(
         key=idempotency_key,
         item_id=item_id,
@@ -310,6 +331,7 @@ def record_stock_movement(
         reason=reason,
         treatment_item_id=treatment_item_id,
         actor_id=actor.pk,
+        signed_quantity=signed,
     )
     if existing is not None:
         return existing
@@ -328,11 +350,9 @@ def record_stock_movement(
 
     balance, _ = InventoryBalance.objects.get_or_create(item=item, warehouse=warehouse)
     balance = InventoryBalance.objects.select_for_update().get(pk=balance.pk)
-    if kind in {InventoryMovement.Kind.OUTBOUND, InventoryMovement.Kind.CONSUMPTION}:
-        if balance.current_quantity < quantity:
-            raise InventoryStateConflict("Insufficient stock; negative inventory is not allowed.")
+    if signed < 0 and balance.current_quantity < quantity:
+        raise InventoryStateConflict("Insufficient stock; negative inventory is not allowed.")
 
-    signed = quantity if kind == InventoryMovement.Kind.INBOUND else -quantity
     try:
         with transaction.atomic():
             movement = InventoryMovement.objects.create(
@@ -359,6 +379,7 @@ def record_stock_movement(
             reason=reason,
             treatment_item_id=treatment_item_id,
             actor_id=actor.pk,
+            signed_quantity=signed,
         )
         if existing is not None:
             return existing
@@ -376,7 +397,11 @@ def record_stock_movement(
         ) from exc
 
     record_event(
-        action="inventory.stock_movement.recorded",
+        action=(
+            "inventory.stock.adjusted"
+            if kind == InventoryMovement.Kind.ADJUSTMENT
+            else "inventory.stock_movement.recorded"
+        ),
         module="inventory",
         actor=actor,
         object_type="InventoryMovement",
@@ -386,6 +411,8 @@ def record_stock_movement(
             "warehouse_id": str(warehouse.pk),
             "kind": kind,
             "quantity": str(quantity),
+            "signed_quantity": str(signed),
+            "adjustment_direction": adjustment_direction,
             "treatment_item_id": str(treatment_item_id) if treatment_item_id else None,
             "idempotency_key": str(idempotency_key),
         },
