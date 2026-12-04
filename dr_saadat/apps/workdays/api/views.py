@@ -26,6 +26,7 @@ from dr_saadat.apps.workdays.application.commands import (
     WorkdayStateConflict,
     close_workday,
     get_or_create_workday,
+    prepare_workday_close,
     reopen_workday,
 )
 from dr_saadat.apps.workdays.models import Workday, WorkdayCloseSnapshot
@@ -129,30 +130,32 @@ class WorkdayCloseView(APIView):
     required_permission = "workday.close"
 
     @extend_schema(operation_id="workday_close", request=WorkdayCloseSerializer)
-    @transaction.atomic
     def post(self, request: Request) -> Response:
         serializer = WorkdayCloseSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        business_date = serializer.validated_data.get("business_date")
         try:
-            workday, snapshot = close_workday(
-                actor=request.user,
-                business_date=serializer.validated_data.get("business_date"),
-            )
+            prepare_workday_close(actor=request.user, business_date=business_date)
+            with transaction.atomic():
+                workday, snapshot = close_workday(
+                    actor=request.user,
+                    business_date=business_date,
+                )
+                record_event(
+                    action="workday.closed",
+                    module="workdays",
+                    actor=request.user,
+                    object_type="workday",
+                    object_id=str(workday.pk),
+                    after_data={
+                        "business_date": workday.business_date.isoformat(),
+                        "snapshot_version": snapshot.version,
+                        "totals_sha256": snapshot.totals_sha256,
+                    },
+                    request=request._request,
+                )
         except (WorkdayInputInvalid, WorkdayStateConflict, PermissionDenied) as exc:
             _handle_workday_error(exc)
-        record_event(
-            action="workday.closed",
-            module="workdays",
-            actor=request.user,
-            object_type="workday",
-            object_id=str(workday.pk),
-            after_data={
-                "business_date": workday.business_date.isoformat(),
-                "snapshot_version": snapshot.version,
-                "totals_sha256": snapshot.totals_sha256,
-            },
-            request=request._request,
-        )
         return Response(
             {
                 "business_date": workday.business_date,
