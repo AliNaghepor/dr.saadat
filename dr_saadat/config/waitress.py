@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import os
 import signal
+from collections.abc import Callable
 from importlib import import_module
-from typing import Callable, cast
+from typing import cast
 
 
 def main() -> None:
