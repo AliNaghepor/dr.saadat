@@ -62,15 +62,26 @@ def _idempotent_result(
 
 
 @transaction.atomic
-def create_inventory_unit(*, code: str, name: str, decimal_places: int) -> InventoryUnit:
+def create_inventory_unit(
+    *, code: str, name: str, decimal_places: int, actor: Any
+) -> InventoryUnit:
     try:
-        return InventoryUnit.objects.create(
+        unit = InventoryUnit.objects.create(
             code=code.strip().lower(),
             name=name.strip(),
             decimal_places=decimal_places,
         )
     except IntegrityError as exc:
         raise InventoryStateConflict("Unit code already exists.") from exc
+    record_event(
+        action="inventory.unit.created",
+        module="inventory",
+        actor=actor,
+        object_type="InventoryUnit",
+        object_id=str(unit.pk),
+        after_data={"code": unit.code, "name": unit.name},
+    )
+    return unit
 
 
 @transaction.atomic
