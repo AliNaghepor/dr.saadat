@@ -1,0 +1,133 @@
+import type { Permission, User, UserRole } from '../types';
+import { apiRequest, clearCsrfToken, obtainCsrfToken, updateCsrfToken } from './client';
+
+export type AuthenticatedUser = {
+  username: string;
+  is_superuser: boolean;
+  account_status: 'active' | 'inactive' | 'locked';
+  roles: string[];
+  permissions: string[];
+};
+
+type LoginResponse = {
+  user: AuthenticatedUser;
+  csrf_token: string;
+};
+
+/**
+ * The Django API is authoritative. This deliberately maps only permission
+ * codes whose meaning is established by the current backend permission matrix.
+ * Unknown server permissions are ignored rather than guessed.
+ */
+const DJANGO_PERMISSION_MAP: Record<string, Permission[]> = {
+  // Only explicitly supported UI capabilities are bridged here. Module-entry
+  // grants never authorize an operation; API screens still check raw Django grants.
+  'patients.read': [
+    'view_patients',
+    'access_patients_page',
+    'view_patient_page_header',
+    'view_patient_search',
+    'view_patient_list',
+  ],
+  // Appointment list access opens the API page. Write operations are gated
+  // separately by their raw Django grants in ApiAppointmentsPage.
+  'appointments.read': [
+    'access_appointments_page',
+    'view_appointments',
+  ],
+  // Operational staff read and management grants are bridged separately;
+  // the API screen uses raw Django grants to gate create/update actions.
+  'staff.directory.view': [
+    'access_staff_page',
+    'view_staff',
+  ],
+  'staff.directory.manage': [
+    'access_staff_page',
+    'view_staff',
+  ],
+  // Doctor profiles are a separate workforce resource from operational staff.
+  'doctors.read': ['access_staff_page'],
+  'workforce.manage': ['access_staff_page'],
+  // The financial report grant opens the reports module; its API screen checks
+  // this raw grant again before issuing the read-only request.
+  'finance.reports': ['access_reports_page'],
+  // Finance module entry is derived only from a relevant finance capability.
+  // Every data request and write remains gated by its raw Django permission.
+  'finance.patient_payment.view': ['access_payments_page'],
+  'finance.cashbox.view': ['access_accounting_page'],
+  'finance.cashbox.adjust': ['access_accounting_page'],
+  'finance.expense.view': ['access_accounting_page'],
+  'finance.expense.create': ['access_accounting_page'],
+  'insurance.claims.read': ['access_insurance_page'],
+  'insurance.claims.create': ['access_insurance_page'],
+  'insurance.claims.review': ['access_insurance_page'],
+  'insurance.receipts.read': ['access_insurance_page'],
+  'insurance.receipts.create': ['access_insurance_page'],
+};
+
+const FRONTEND_ROLES = new Set<UserRole>([
+  'receptionist',
+  'insurance_manager',
+  'assistant',
+  'doctor',
+  'accountant',
+  'tech_admin',
+  // manager and software_support are intentionally excluded: both have legacy UI shortcuts.
+]);
+
+export function toClinicUser(user: AuthenticatedUser): User {
+  // The legacy manager role bypasses all client-side checks. Represent it as a
+  // neutral UI role and rely exclusively on explicitly mapped API permissions.
+  const role = user.roles.find((candidate): candidate is UserRole =>
+    FRONTEND_ROLES.has(candidate as UserRole) && candidate !== 'manager',
+  ) || 'tech_admin';
+  const permissions = [...new Set(
+    user.permissions.flatMap((code) => DJANGO_PERMISSION_MAP[code] || []),
+  )];
+
+  return {
+    id: user.username,
+    username: user.username,
+    fullName: user.username,
+    role,
+    roleTitle: user.roles.length ? user.roles.join('، ') : 'کاربر مطب',
+    permissions,
+    isActive: user.account_status === 'active',
+    mustChangePassword: false,
+    authorizationSource: 'api',
+    apiPermissionCodes: [...user.permissions],
+  };
+}
+
+export async function getCurrentUser(): Promise<AuthenticatedUser> {
+  return apiRequest<AuthenticatedUser>('api/v1/auth/me/');
+}
+
+export async function loginWithPassword(username: string, password: string): Promise<AuthenticatedUser> {
+  await obtainCsrfToken();
+  const response = await apiRequest<LoginResponse>('api/v1/auth/login/', {
+    method: 'POST',
+    body: JSON.stringify({ username, password }),
+  });
+  updateCsrfToken(response.csrf_token);
+  return response.user;
+}
+
+export async function logoutFromServer(): Promise<void> {
+  try {
+    await apiRequest<void>('api/v1/auth/logout/', { method: 'POST' });
+  } finally {
+    clearCsrfToken();
+  }
+}
+
+export async function bootstrapSession(): Promise<AuthenticatedUser | null> {
+  try {
+    return await getCurrentUser();
+  } catch (error) {
+    if (error instanceof Error && 'status' in error && (error as { status: number }).status === 401) {
+      return null;
+    }
+    throw error;
+  }
+}
