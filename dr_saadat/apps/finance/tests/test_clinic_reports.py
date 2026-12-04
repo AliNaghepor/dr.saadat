@@ -150,6 +150,24 @@ def test_treatment_and_finance_reports_exclude_mode_d_without_explicit_permissio
         "unallocated_amount_rial": 0,
     }
 
+    authorized_actor = _report_user(
+        "patients.read",
+        "treatments.read",
+        "finance.reports",
+        "treatments.insurance_only.read",
+    )
+    authorized_payload = build_clinic_report(
+        actor=authorized_actor,
+        sections=("treatments", "finance"),
+    )
+    authorized_treatments = authorized_payload["sections"]["treatments"]
+    assert authorized_treatments["session_count"] == 2
+    assert authorized_treatments["item_count"] == 3
+    assert authorized_treatments["completed_insurance_only_waiver_snapshot_rial"] == 80
+    assert authorized_treatments["mode_d_included"] is True
+    authorized_finance = authorized_payload["sections"]["finance"]["payment_breakdown"]
+    assert authorized_finance["insurance_only_waivers"] == {"count": 2, "amount_rial": 80}
+
 
 @pytest.mark.django_db
 def test_clinic_report_api_scopes_sections_and_csv_to_the_same_permissions() -> None:
