@@ -519,7 +519,6 @@ class DoctorCommissionRate(models.Model):
 
     class InsuranceBasis(models.TextChoices):
         PERFORMED_VALUE = "performed_value", "Performed insurance value"
-        PATIENT_RECEIVED = "patient_received", "Patient received"
         INSURER_RECEIVED = "insurer_received", "Insurer received"
 
     class Cadence(models.TextChoices):
@@ -547,6 +546,7 @@ class DoctorCommissionRate(models.Model):
         ordering = ("doctor_id", "-effective_from", "pk")
         indexes = [models.Index(fields=("doctor", "-effective_from"), name="workforce_comm_rate_eff_idx")]
         constraints = [
+            models.UniqueConstraint(fields=("doctor", "effective_from"), name="workforce_comm_rate_doctor_start_uniq"),
             models.CheckConstraint(
                 condition=Q(effective_to__isnull=True) | Q(effective_to__gte=F("effective_from")),
                 name="workforce_comm_rate_dates_valid",
@@ -558,7 +558,7 @@ class DoctorCommissionRate(models.Model):
                 name="workforce_comm_rates_valid",
             ),
             models.CheckConstraint(
-                condition=Q(insurance_basis__in=["performed_value", "patient_received", "insurer_received"])
+                condition=Q(insurance_basis__in=["performed_value", "insurer_received"])
                 & Q(free_payout_cadence__in=["monthly", "quarterly", "manual"])
                 & Q(franchise_payout_cadence__in=["monthly", "quarterly", "manual"])
                 & Q(insurance_payout_cadence__in=["monthly", "quarterly", "manual"]),
