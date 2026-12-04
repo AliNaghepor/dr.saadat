@@ -254,7 +254,9 @@ def update_treatment_session(
     session_id: UUID, *, values: dict[str, Any], actor: Any
 ) -> TreatmentSession | None:
     snapshot = (
-        TreatmentSession.objects.filter(pk=session_id).only("patient_id", "updated_at", "session_date").first()
+        TreatmentSession.objects.filter(pk=session_id)
+        .only("patient_id", "updated_at", "session_date")
+        .first()
     )
     if snapshot is None:
         return None
