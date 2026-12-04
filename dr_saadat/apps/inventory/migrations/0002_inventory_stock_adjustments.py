@@ -1,10 +1,12 @@
 """Add controlled stock adjustments to the immutable inventory ledger."""
 
+from typing import Any
+
 from django.db import migrations, models
 from django.db.models import F, Q
 
 
-def add_adjustment_permission(apps, schema_editor):
+def add_adjustment_permission(apps: Any, schema_editor: Any) -> None:
     permission = apps.get_model("identity", "PermissionCode")
     permission.objects.using(schema_editor.connection.alias).get_or_create(
         code="inventory.stock.adjust",
@@ -15,7 +17,7 @@ def add_adjustment_permission(apps, schema_editor):
     )
 
 
-def remove_adjustment_permission(apps, schema_editor):
+def remove_adjustment_permission(apps: Any, schema_editor: Any) -> None:
     permission = apps.get_model("identity", "PermissionCode")
     permission.objects.using(schema_editor.connection.alias).filter(
         code="inventory.stock.adjust"
@@ -28,6 +30,22 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
+        migrations.AlterField(
+            model_name="inventorymovement",
+            name="kind",
+            field=models.CharField(
+                choices=[
+                    ("opening", "Opening balance"),
+                    ("inbound", "Inbound"),
+                    ("outbound", "Outbound"),
+                    ("adjustment", "Stock adjustment"),
+                    ("consumption", "Treatment consumption"),
+                    ("transfer_out", "Transfer out"),
+                    ("transfer_in", "Transfer in"),
+                ],
+                max_length=16,
+            ),
+        ),
         migrations.RemoveConstraint(
             model_name="inventorymovement",
             name="inv_movement_signed_quantity_matches_kind",
