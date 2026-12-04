@@ -194,7 +194,7 @@ class Migration(migrations.Migration):
             name="Workday",
             fields=[
                 ("id", models.UUIDField(default=uuid.uuid4, editable=False, primary_key=True, serialize=False)),
-                ("business_date", models.DateField(db_index=True, unique=True)),
+                ("business_date", models.DateField(unique=True)),
                 ("state", models.CharField(choices=[("open", "Open"), ("closed", "Closed")], default="open", max_length=8)),
                 ("opened_at", models.DateTimeField()),
                 ("closed_at", models.DateTimeField(blank=True, null=True)),
