@@ -852,6 +852,7 @@ def update_patient_tooth_status(
     note: str,
     actor: Any,
 ) -> PatientToothStatus:
+    assert_workday_open(recorded_on)
     if not lock_patient(patient_id):
         raise TreatmentReferenceUnavailable("The patient does not exist.")
     tooth = Tooth.objects.filter(fdi_code=fdi_code).first()
