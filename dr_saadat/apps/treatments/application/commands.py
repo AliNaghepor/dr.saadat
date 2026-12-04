@@ -33,11 +33,11 @@ from dr_saadat.apps.treatments.models import (
     TreatmentSessionHistory,
     TreatmentSessionSequence,
 )
-from dr_saadat.apps.workdays.models import TreatmentFinancialSnapshot
 from dr_saadat.apps.workdays.application.commands import (
     assert_workday_open,
     capture_treatment_financial_snapshot,
 )
+from dr_saadat.apps.workdays.models import TreatmentFinancialSnapshot
 from dr_saadat.apps.workforce.application.doctors import (
     lock_active_doctor,
     lock_doctor,
@@ -704,7 +704,7 @@ def update_treatment_item(
             "patient_share",
             "insurance_only",
         }
-        if values.keys() & financial_fields:
+        if values.keys() & financial_fields or requested_insurance_only is not None:
             raise TreatmentStateConflict(
                 "A completed treatment's financial allocation is immutable; "
                 "use a separate financial correction."
