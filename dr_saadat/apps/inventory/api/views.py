@@ -24,6 +24,7 @@ from dr_saadat.apps.inventory.api.serializers import (
     InventoryItemUpdateSerializer,
     InventoryMovementCreateSerializer,
     InventoryMovementReadSerializer,
+    InventoryTransferCreateSerializer,
     InventoryUnitSerializer,
     InventoryWarehouseSerializer,
     TreatmentConsumptionCreateSerializer,
@@ -40,6 +41,7 @@ from dr_saadat.apps.inventory.application.commands import (
     list_inventory_balances,
     list_inventory_movements,
     record_stock_movement,
+    transfer_stock_between_warehouses,
     update_inventory_item,
 )
 from dr_saadat.apps.inventory.models import (
@@ -322,6 +324,41 @@ class InventoryMovementListCreateView(APIView):
             _handle_command_error(exc)
         return Response(
             InventoryMovementReadSerializer(movement).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class InventoryTransferCreateView(APIView):
+    permission_classes = (IsAuthenticated, HasInventoryPermission)
+    required_permission = "inventory.stock.transfer"
+
+    @extend_schema(
+        operation_id="inventory_transfer_create",
+        request=InventoryTransferCreateSerializer,
+        responses=InventoryMovementReadSerializer(many=True),
+    )
+    def post(self, request: Request) -> Response:
+        serializer = InventoryTransferCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        values = serializer.validated_data
+        try:
+            transfer = transfer_stock_between_warehouses(
+                item_id=values["item_id"],
+                from_warehouse_id=values["from_warehouse_id"],
+                to_warehouse_id=values["to_warehouse_id"],
+                quantity=values["quantity"],
+                transfer_date=values["transfer_date"],
+                reason=values["reason"],
+                idempotency_key=values["idempotency_key"],
+                actor=request.user,
+            )
+        except (InventoryInputInvalid, InventoryReferenceUnavailable, InventoryStateConflict) as exc:
+            _handle_command_error(exc)
+        movements = transfer.movements.select_related(
+            "item", "warehouse", "actor", "treatment_item"
+        ).order_by("kind")
+        return Response(
+            InventoryMovementReadSerializer(movements, many=True).data,
             status=status.HTTP_201_CREATED,
         )
 
