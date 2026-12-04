@@ -390,7 +390,7 @@ def reverse_doctor_commission_payment(
     reason = reason.strip()
     if not 3 <= len(reason) <= 500:
         raise ValueError("A reversal reason between 3 and 500 characters is required.")
-    original = DoctorCommissionPayment.objects.select_for_update().select_related(
+    original = DoctorCommissionPayment.objects.select_for_update(of=("self",)).select_related(
         "doctor", "expense"
     ).filter(pk=payment_id, reverses_payment__isnull=True).first()
     if original is None:
