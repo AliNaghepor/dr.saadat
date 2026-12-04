@@ -68,6 +68,7 @@ def test_locked_user_cannot_use_domain_permissions() -> None:
 
     assert not ClinicModelBackend().has_perm(user, "patients.read")
 
+
 @pytest.mark.django_db
 def test_session_authentication_restricts_accounts_requiring_password_change() -> None:
     user = User.objects.create_user(
