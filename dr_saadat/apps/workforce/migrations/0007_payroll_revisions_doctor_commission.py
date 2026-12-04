@@ -139,6 +139,7 @@ class Migration(migrations.Migration):
         migrations.AddIndex(model_name="doctorcommissionrate", index=models.Index(fields=["doctor", "-effective_from"], name="workforce_comm_rate_eff_idx")),
         migrations.AddConstraint(model_name="doctorcommissionrate", constraint=models.CheckConstraint(condition=Q(effective_to__isnull=True) | Q(effective_to__gte=F("effective_from")), name="workforce_comm_rate_dates_valid")),
         migrations.AddConstraint(model_name="doctorcommissionrate", constraint=models.CheckConstraint(condition=Q(free_rate__gte=0, free_rate__lte=100) & Q(franchise_rate__gte=0, franchise_rate__lte=100) & Q(insurance_rate__gte=0, insurance_rate__lte=100), name="workforce_comm_rates_valid")),
+        migrations.AddConstraint(model_name="doctorcommissionrate", constraint=models.CheckConstraint(condition=Q(insurance_basis__in=["performed_value", "patient_received", "insurer_received"]) & Q(free_payout_cadence__in=["monthly", "quarterly", "manual"]) & Q(franchise_payout_cadence__in=["monthly", "quarterly", "manual"]) & Q(insurance_payout_cadence__in=["monthly", "quarterly", "manual"]), name="workforce_comm_rate_options_valid")),
         migrations.CreateModel(
             name="DoctorCommissionAccrual",
             fields=[
@@ -161,6 +162,7 @@ class Migration(migrations.Migration):
         migrations.AddConstraint(model_name="doctorcommissionaccrual", constraint=models.CheckConstraint(condition=Q(basis_amount_rial__gte=0), name="workforce_comm_basis_nonnegative")),
         migrations.AddConstraint(model_name="doctorcommissionaccrual", constraint=models.CheckConstraint(condition=Q(calculated_amount_rial__gte=0), name="workforce_comm_amount_nonnegative")),
         migrations.AddConstraint(model_name="doctorcommissionaccrual", constraint=models.CheckConstraint(condition=Q(applied_rate__gte=0, applied_rate__lte=100), name="workforce_comm_rate_valid")),
+        migrations.AddConstraint(model_name="doctorcommissionaccrual", constraint=models.CheckConstraint(condition=Q(bucket__in=["free", "franchise", "insurance"]) & Q(payout_cadence__in=["monthly", "quarterly", "manual"]), name="workforce_comm_accrual_options_valid")),
         migrations.AddConstraint(model_name="doctorcommissionaccrual", constraint=models.CheckConstraint(condition=Q(period_key__regex=r"^\d{4}-(0[1-9]|1[0-2])$"), name="workforce_comm_period_valid")),
         migrations.AddIndex(model_name="doctorcommissionaccrual", index=models.Index(fields=["doctor", "period_key", "bucket"], name="workforce_comm_accrual_period_idx")),
         migrations.AddIndex(model_name="doctorcommissionaccrual", index=models.Index(fields=["treatment_item_id"], name="workforce_comm_treatment_idx")),
@@ -184,7 +186,9 @@ class Migration(migrations.Migration):
             options={"ordering": ("payment_date", "created_at")},
         ),
         migrations.AddConstraint(model_name="doctorcommissionpayment", constraint=models.CheckConstraint(condition=Q(amount_rial__gt=0), name="workforce_comm_payment_positive")),
-        migrations.AddConstraint(model_name="doctorcommissionpayment", constraint=models.CheckConstraint(condition=Q(reverses_payment__isnull=True, reversal_reason__isnull=True) | Q(reverses_payment__isnull=False, reversal_reason__gt=""), name="workforce_comm_reversal_reason_valid")),
+        migrations.AddConstraint(model_name="doctorcommissionpayment", constraint=models.CheckConstraint(condition=Q(reverses_payment__isnull=True, reversal_reason__isnull=True, expense__isnull=False) | Q(reverses_payment__isnull=False, reversal_reason__gt="", expense__isnull=True), name="workforce_comm_reversal_reason_valid")),
+        migrations.AddConstraint(model_name="doctorcommissionpayment", constraint=models.CheckConstraint(condition=Q(payment_method__in=["cash", "card", "transfer", "other"]), name="workforce_comm_payment_method_valid")),
+        migrations.AddConstraint(model_name="doctorcommissionpayment", constraint=models.CheckConstraint(condition=Q(period_key__regex=r"^\\d{4}-(0[1-9]|1[0-2])$"), name="workforce_comm_payment_period_valid")),
         migrations.AddIndex(model_name="doctorcommissionpayment", index=models.Index(fields=["doctor", "period_key", "payment_date"], name="workforce_comm_payment_idx")),
         migrations.CreateModel(
             name="DoctorCommissionPaymentAllocation",
@@ -201,6 +205,7 @@ class Migration(migrations.Migration):
         ),
         migrations.AddConstraint(model_name="doctorcommissionpaymentallocation", constraint=models.CheckConstraint(condition=Q(amount_rial__gt=0), name="workforce_comm_alloc_positive")),
         migrations.AddConstraint(model_name="doctorcommissionpaymentallocation", constraint=models.CheckConstraint(condition=Q(accrual__isnull=False, reverses_allocation__isnull=True) | Q(accrual__isnull=True, reverses_allocation__isnull=False), name="workforce_comm_alloc_source_valid")),
+        migrations.AddConstraint(model_name="doctorcommissionpaymentallocation", constraint=models.CheckConstraint(condition=Q(bucket__in=["free", "franchise", "insurance"]), name="workforce_comm_alloc_bucket_valid")),
         migrations.AddIndex(model_name="doctorcommissionpaymentallocation", index=models.Index(fields=["accrual"], name="workforce_comm_alloc_accrual_idx")),
         migrations.RunPython(add_permissions, remove_permissions),
         migrations.RunSQL(APPEND_ONLY_SQL, REVERSE_APPEND_ONLY_SQL),
