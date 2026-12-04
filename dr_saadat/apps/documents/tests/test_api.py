@@ -8,8 +8,8 @@ from uuid import uuid4
 import pytest
 from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.http import StreamingHttpResponse
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.http import StreamingHttpResponse
 from django.test import override_settings
 from rest_framework.test import APIClient
 
