@@ -41,6 +41,7 @@ def test_login_rotates_session_and_returns_effective_identity() -> None:
     assert response.status_code == 200
     assert response.data["user"]["username"] == "doctor"
     assert response.data["user"]["account_status"] == "active"
+    assert response.data["user"]["must_change_password"] is False
     assert response.data["user"]["roles"] == ["doctor"]
     assert response.data["user"]["permissions"] == ["patients.read"]
     assert response.data["csrf_token"]
@@ -149,6 +150,7 @@ def test_authenticated_user_can_read_identity_and_permissions() -> None:
 
     assert identity_response.status_code == 200
     assert identity_response.data["username"] == "doctor"
+    assert identity_response.data["must_change_password"] is False
     assert identity_response.data["permissions"] == ["patients.read"]
     assert permissions_response.data == {"permissions": ["patients.read"]}
 
@@ -214,6 +216,72 @@ def test_superuser_without_profile_receives_active_permission_catalog() -> None:
     assert response.data["account_status"] == "active"
     assert "patients.read" in response.data["permissions"]
 
+
+@pytest.mark.django_db
+def test_first_login_requires_password_change_before_clinic_api_access() -> None:
+    user = User.objects.create_user(username="first-login", password="Temporary-Strong-123")
+    profile = IdentityProfile.objects.create(user=user, must_change_password=True)
+    client = APIClient(enforce_csrf_checks=True)
+    token = _csrf_token(client)
+
+    login_response = client.post(
+        "/api/v1/auth/login/",
+        {"username": "first-login", "password": "Temporary-Strong-123"},
+        format="json",
+        HTTP_X_CSRFTOKEN=token,
+    )
+
+    assert login_response.status_code == 200
+    assert login_response.data["user"]["must_change_password"] is True
+    identity_response = client.get("/api/v1/auth/me/")
+    assert identity_response.status_code == 200
+    assert identity_response.data["must_change_password"] is True
+    assert client.get("/api/v1/auth/permissions/").status_code == 403
+    assert client.get("/api/v1/patients/").status_code == 403
+
+    change_response = client.post(
+        "/api/v1/auth/password/change/",
+        {
+            "current_password": "Temporary-Strong-123",
+            "new_password": "Permanent-Strong-456",
+        },
+        format="json",
+        HTTP_X_CSRFTOKEN=login_response.data["csrf_token"],
+    )
+
+    assert change_response.status_code == 204
+    profile.refresh_from_db()
+    user.refresh_from_db()
+    assert profile.must_change_password is False
+    assert user.check_password("Permanent-Strong-456")
+    assert client.get("/api/v1/auth/permissions/").status_code == 200
+
+
+@pytest.mark.django_db
+def test_password_change_rejects_wrong_current_password() -> None:
+    user = User.objects.create_user(username="password-owner", password="Temporary-Strong-123")
+    IdentityProfile.objects.create(user=user, must_change_password=True)
+    client = APIClient(enforce_csrf_checks=True)
+    token = _csrf_token(client)
+    login_response = client.post(
+        "/api/v1/auth/login/",
+        {"username": "password-owner", "password": "Temporary-Strong-123"},
+        format="json",
+        HTTP_X_CSRFTOKEN=token,
+    )
+    assert login_response.status_code == 200
+
+    response = client.post(
+        "/api/v1/auth/password/change/",
+        {"current_password": "wrong-password", "new_password": "Permanent-Strong-456"},
+        format="json",
+        HTTP_X_CSRFTOKEN=login_response.data["csrf_token"],
+    )
+
+    assert response.status_code == 400
+    user.refresh_from_db()
+    assert user.check_password("Temporary-Strong-123")
+    assert user.identity_profile.must_change_password is True
 
 @pytest.mark.django_db
 def test_locking_account_revokes_access_for_existing_session() -> None:
