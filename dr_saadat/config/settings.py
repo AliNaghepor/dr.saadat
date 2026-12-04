@@ -196,6 +196,18 @@ def _database_config(*, url_env: str = "DATABASE_URL") -> dict[str, object]:
         raise ImproperlyConfigured(
             "DATABASE_URL connect_timeout must be a positive integer."
         ) from exc
+    statement_timeout_ms = _positive_int("DB_STATEMENT_TIMEOUT_MS", 30_000, allow_zero=True)
+    lock_timeout_ms = _positive_int("DB_LOCK_TIMEOUT_MS", 5_000, allow_zero=True)
+    idle_transaction_timeout_ms = _positive_int(
+        "DB_IDLE_IN_TRANSACTION_SESSION_TIMEOUT_MS", 60_000, allow_zero=True
+    )
+    existing_options = str(options.get("options", "")).strip()
+    managed_options = (
+        f"-c statement_timeout={statement_timeout_ms}ms "
+        f"-c lock_timeout={lock_timeout_ms}ms "
+        f"-c idle_in_transaction_session_timeout={idle_transaction_timeout_ms}ms"
+    )
+    options["options"] = f"{existing_options} {managed_options}".strip()
     options["connect_timeout"] = str(connect_timeout)
     options["pool"] = pool_options
 
