@@ -73,7 +73,13 @@ def get_payment_breakdown_report(
             insurance_only=True,
             insurance_only_waiver_amount__gt=0,
         )
-    receipts = InsuranceReceipt.objects.all()
+    # Insurer receipts can include Mode D allocations. Hide this aggregate entirely
+    # unless the caller has the explicit permission to view insurance-only treatment data.
+    receipts = (
+        InsuranceReceipt.objects.all()
+        if actor.has_perm("treatments.insurance_only.read")
+        else InsuranceReceipt.objects.none()
+    )
 
     if start_date is not None:
         tenders = tenders.filter(created_at__date__gte=start_date)
