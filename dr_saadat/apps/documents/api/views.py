@@ -14,9 +14,8 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from dr_saadat.apps.core.api.pagination import BoundedPageNumberPagination
-
 from dr_saadat.apps.audit.application.record import record_event
+from dr_saadat.apps.core.api.pagination import BoundedPageNumberPagination
 from dr_saadat.apps.documents.api.permissions import HasDocumentPermissions
 from dr_saadat.apps.documents.api.serializers import (
     PatientDocumentReadSerializer,
@@ -159,6 +158,7 @@ class PatientDocumentDownloadView(APIView):
             filename=document.original_filename,
             content_type="application/octet-stream",
         )
+        response["Cache-Control"] = "private, no-store"
         response["X-Content-Type-Options"] = "nosniff"
         response["Content-Security-Policy"] = "sandbox"
         return response
