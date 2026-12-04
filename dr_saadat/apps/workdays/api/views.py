@@ -15,6 +15,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from dr_saadat.apps.audit.application.record import record_event
+from dr_saadat.apps.identity.models import IdentityProfile
 from dr_saadat.apps.workdays.api.serializers import (
     WorkdayCloseSerializer,
     WorkdayReopenSerializer,
@@ -33,7 +34,10 @@ from dr_saadat.apps.workdays.models import WorkdayCloseSnapshot
 class HasWorkdayPermission(BasePermission):
     def has_permission(self, request: Request, view: APIView) -> bool:
         required = getattr(view, "required_permission", "")
-        return bool(required and request.user.has_perm(required))
+        if not required or not request.user.has_perm(required):
+            return False
+        profile = IdentityProfile.objects.filter(user=request.user).only("is_locked").first()
+        return profile is None or not profile.is_locked
 
 
 def _iso_date(value: str) -> date:
