@@ -300,6 +300,9 @@ def capture_workday_totals(business_date: date) -> dict[str, int | str]:
         "staff_shift_holiday_count": shifts.filter(
             attendance_state=StaffShift.AttendanceState.HOLIDAY
         ).count(),
+        "staff_shift_approved_count": shifts.filter(
+            status=StaffShift.Status.APPROVED
+        ).count(),
         "staff_shift_pending_count": shifts.filter(
             status=StaffShift.Status.PENDING
         ).count(),
@@ -307,6 +310,7 @@ def capture_workday_totals(business_date: date) -> dict[str, int | str]:
             status=StaffShift.Status.REJECTED
         ).count(),
         "staff_shift_voided_count": voided_shifts.count(),
+        "staff_shift_overtime_minutes": int(_sum(shifts, "overtime_minutes")),
         "staff_doctor_assignment_count": doctor_assignments.count(),
         "payroll_payment_count": payroll_payments.count(),
         "payroll_payment_amount_rial": int(_sum(payroll_payments, "amount_rial")),
