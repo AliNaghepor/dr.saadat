@@ -144,11 +144,15 @@ def build_clinic_report(
                 "items_by_status": status_counts,
                 "completed_treatment_price_snapshot_rial": _whole_rial(item_totals["price_total"]),
                 "completed_discount_snapshot_rial": _whole_rial(item_totals["discount_total"]),
-                "completed_patient_share_snapshot_rial": _whole_rial(item_totals["patient_share_total"]),
+                "completed_patient_share_snapshot_rial": _whole_rial(
+                    item_totals["patient_share_total"]
+                ),
                 "completed_insurance_share_snapshot_rial": _whole_rial(
                     item_totals["insurance_share_total"]
                 ),
-                "completed_insurance_only_waiver_snapshot_rial": _whole_rial(item_totals["waiver_total"]),
+                "completed_insurance_only_waiver_snapshot_rial": _whole_rial(
+                    item_totals["waiver_total"]
+                ),
                 "snapshot_allocation_difference_rial": (
                     _whole_rial(item_totals["net_snapshot_total"])
                     - _whole_rial(item_totals["allocated_snapshot_total"])
