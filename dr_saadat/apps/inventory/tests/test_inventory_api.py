@@ -503,3 +503,20 @@ def test_inventory_unit_cannot_change_after_ledger_activity() -> None:
     assert response.status_code == 409
     unchanged = InventoryItem.objects.get(pk=item["id"])
     assert unchanged.unit_id == UUID(unit["id"])
+
+
+@pytest.mark.django_db
+def test_inventory_serializers_reject_overposted_fields() -> None:
+    _, client = _admin()
+    response = client.post(
+        "/api/v1/inventory/units/",
+        {
+            "code": "piece",
+            "name": "Piece",
+            "decimal_places": 0,
+            "is_active": False,
+        },
+        format="json",
+    )
+    assert response.status_code == 400
+    assert not InventoryUnit.objects.filter(code="piece").exists()
