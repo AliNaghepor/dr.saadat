@@ -17,6 +17,7 @@ from dr_saadat.apps.inventory.models import (
     InventoryBalance,
     InventoryItem,
     InventoryMovement,
+    InventoryTransfer,
     InventoryUnit,
     InventoryWarehouse,
 )
@@ -404,3 +405,72 @@ def test_inventory_permissions_are_separated_by_operation() -> None:
         ).status_code
         == 403
     )
+
+
+@pytest.mark.django_db
+def test_warehouse_transfer_posts_paired_movements_atomically_and_idempotently() -> None:
+    _, client = _admin()
+    _, source, item = _catalog(client, opening="10.000")
+    destination_response = client.post(
+        "/api/v1/inventory/warehouses/",
+        {"code": "secondary", "name": "Secondary warehouse"},
+        format="json",
+    )
+    assert destination_response.status_code == 201, destination_response.data
+    destination = destination_response.data
+    key = str(uuid4())
+    payload = {
+        "item_id": item["id"],
+        "from_warehouse_id": source["id"],
+        "to_warehouse_id": destination["id"],
+        "quantity": "4.000",
+        "transfer_date": date.today().isoformat(),
+        "reason": "Move stock to secondary location",
+        "idempotency_key": key,
+    }
+    first = client.post("/api/v1/inventory/transfers/", payload, format="json")
+    replay = client.post("/api/v1/inventory/transfers/", payload, format="json")
+    assert first.status_code == 201, first.data
+    assert replay.status_code == 201, replay.data
+    assert len(first.data) == 2
+    assert len(replay.data) == 2
+    assert {row["kind"] for row in first.data} == {"transfer_in", "transfer_out"}
+    assert len(InventoryTransfer.objects.filter(idempotency_key=key)) == 1
+    assert (
+        InventoryBalance.objects.get(item_id=item["id"], warehouse_id=source["id"]).current_quantity
+        == Decimal("6.000")
+    )
+    assert (
+        InventoryBalance.objects.get(
+            item_id=item["id"], warehouse_id=destination["id"]
+        ).current_quantity
+        == Decimal("4.000")
+    )
+    assert InventoryMovement.objects.filter(transfer__id=first.data[0]["transfer_id"]).count() == 2
+
+
+@pytest.mark.django_db
+def test_warehouse_transfer_rejects_insufficient_source_stock() -> None:
+    _, client = _admin()
+    _, source, item = _catalog(client, opening="1.000")
+    destination = client.post(
+        "/api/v1/inventory/warehouses/",
+        {"code": "secondary", "name": "Secondary warehouse"},
+        format="json",
+    ).data
+    response = client.post(
+        "/api/v1/inventory/transfers/",
+        {
+            "item_id": item["id"],
+            "from_warehouse_id": source["id"],
+            "to_warehouse_id": destination["id"],
+            "quantity": "2.000",
+            "transfer_date": date.today().isoformat(),
+            "reason": "Attempt to over-transfer",
+            "idempotency_key": str(uuid4()),
+        },
+        format="json",
+    )
+    assert response.status_code == 409
+    assert InventoryTransfer.objects.count() == 0
+    assert InventoryMovement.objects.filter(kind__startswith="transfer_").count() == 0
