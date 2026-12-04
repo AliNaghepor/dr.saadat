@@ -23,10 +23,10 @@ from dr_saadat.apps.treatments.models import TreatmentItem, TreatmentSession
 
 
 SECTION_PERMISSIONS = {
-    "patients": "patients.read",
-    "appointments": "appointments.read",
-    "treatments": "treatments.read",
-    "finance": "finance.reports",
+    "patients": ("patients.read",),
+    "appointments": ("appointments.read",),
+    "treatments": ("treatments.read", "patients.read"),
+    "finance": ("finance.reports",),
 }
 REPORT_SECTIONS = tuple(SECTION_PERMISSIONS)
 
@@ -87,9 +87,9 @@ def build_clinic_report(
         "sections": {},
     }
     for section in requested:
-        permission = SECTION_PERMISSIONS[section]
-        if not actor.has_perm(permission):
-            raise PermissionDenied(f"The {permission} permission is required.")
+        for permission in SECTION_PERMISSIONS[section]:
+            if not actor.has_perm(permission):
+                raise PermissionDenied(f"The {permission} permission is required.")
 
         if section == "patients":
             patients = _date_scope(Patient.objects.all(), "created_at__date", date_from, date_to)
