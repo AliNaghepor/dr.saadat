@@ -236,7 +236,8 @@ def test_movement_rows_are_append_only_at_model_and_database_level() -> None:
     assert actor.pk == movement.actor_id
 
 
-def _completed_treatment(actor: Any) -> TreatmentItem:
+def _completed_treatment(actor: Any, *, insurance_only: bool = False) -> TreatmentItem:
+    del insurance_only
     session = TreatmentSession.objects.create(
         session_number=f"INV-{uuid4().hex[:8].upper()}",
         patient_id=uuid4(),
