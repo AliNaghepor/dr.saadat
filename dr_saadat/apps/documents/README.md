@@ -11,7 +11,7 @@ Every document has one authoritative Patient owner. An optional source reference
 - GET/POST /api/v1/patients/{patient_id}/documents/
 - GET /api/v1/patients/{patient_id}/documents/{document_id}/download/
 
-Upload requires patients.read and documents.create. Listing and downloading require patients.read and documents.read. Treatment-session, appointment and insurance-referral documents additionally require treatments.read, appointments.read or insurance.referrals.read, respectively. A user without source permission cannot discover or download those documents.
+Upload requires patients.read and documents.create. Listing requires patients.read and documents.read. Downloading requires patients.read and documents.download. Treatment-session, appointment and insurance-referral documents additionally require treatments.read, appointments.read or insurance.referrals.read, respectively. A user without source permission cannot discover or download those documents.
 
 There is no public media URL and no delete endpoint. Downloads are authorized on every request and are always sent as attachments with nosniff.
 
@@ -29,4 +29,4 @@ No upload is considered antivirus-clean when scanning is disabled. Deployment re
 
 ## Permissions
 
-The migration seeds documents.read and documents.create. It does not silently grant them to any role. Assign the required codes to clinic roles through the existing role-management workflow.
+The migration seeds documents.read, documents.download and documents.create. It does not silently grant them to any role. Assign the required codes to clinic roles through the existing role-management workflow.
