@@ -63,14 +63,23 @@ def get_payment_breakdown_report(
     )
     treatment_discounts = TreatmentItem.objects.filter(
         status=TreatmentItem.Status.COMPLETED,
+        insurance_only=False,
         discount_amount__gt=0,
     )
-    insurance_only_waivers = TreatmentItem.objects.filter(
-        status=TreatmentItem.Status.COMPLETED,
-        insurance_only=True,
-        insurance_only_waiver_amount__gt=0,
+    insurance_only_waivers = TreatmentItem.objects.none()
+    if actor.has_perm("treatments.insurance_only.read"):
+        insurance_only_waivers = TreatmentItem.objects.filter(
+            status=TreatmentItem.Status.COMPLETED,
+            insurance_only=True,
+            insurance_only_waiver_amount__gt=0,
+        )
+    # Insurer receipts can include Mode D allocations. Hide this aggregate entirely
+    # unless the caller has the explicit permission to view insurance-only treatment data.
+    receipts = (
+        InsuranceReceipt.objects.all()
+        if actor.has_perm("treatments.insurance_only.read")
+        else InsuranceReceipt.objects.none()
     )
-    receipts = InsuranceReceipt.objects.all()
 
     if start_date is not None:
         tenders = tenders.filter(created_at__date__gte=start_date)

@@ -6,6 +6,7 @@ from dr_saadat.apps.finance.api.views import (
     CashboxSummaryView,
     ClinicExpenseListCreateView,
     ClinicExpenseReversalCreateView,
+    ClinicReportView,
     PatientPaymentListCreateView,
     PaymentBreakdownReportView,
     PaymentChannelDeactivateView,
@@ -13,6 +14,11 @@ from dr_saadat.apps.finance.api.views import (
 )
 
 urlpatterns = [
+    path(
+        "reports/clinic/",
+        ClinicReportView.as_view(),
+        name="clinic-report-summary",
+    ),
     path(
         "reports/payment-breakdown/",
         PaymentBreakdownReportView.as_view(),

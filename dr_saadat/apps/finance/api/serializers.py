@@ -411,3 +411,11 @@ class PaymentBreakdownReportSerializer(serializers.Serializer):
     discounts = PaymentBreakdownDiscountsSerializer()
     insurance_only_waivers = PaymentBreakdownWaiversSerializer()
     insurance_receipts = PaymentBreakdownInsuranceReceiptsSerializer()
+
+
+class ClinicReportResponseSerializer(serializers.Serializer):
+    """Aggregate-only clinic report response; section shape depends on permissions."""
+
+    date_from = serializers.DateField(allow_null=True)
+    date_to = serializers.DateField(allow_null=True)
+    sections = serializers.DictField(child=serializers.JSONField())

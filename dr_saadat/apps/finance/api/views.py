@@ -5,12 +5,12 @@ from datetime import date
 from typing import Any
 from uuid import UUID
 
-from django.http import Http404
+from django.http import Http404, HttpResponse
 from django.utils.dateparse import parse_date
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import status
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -29,6 +29,7 @@ from dr_saadat.apps.finance.api.serializers import (
     ClinicExpenseReadSerializer,
     ClinicExpenseReversalCreateSerializer,
     ClinicExpenseReversalReadSerializer,
+    ClinicReportResponseSerializer,
     PatientPaymentCreateSerializer,
     PatientPaymentListResponseSerializer,
     PatientPaymentReadSerializer,
@@ -52,6 +53,13 @@ from dr_saadat.apps.finance.application.cashbox import (
     record_clinic_expense,
     record_patient_payment,
     reverse_clinic_expense,
+)
+from dr_saadat.apps.finance.application.clinic_reports import (
+    REPORT_SECTIONS,
+    SECTION_PERMISSIONS,
+    ClinicReportInputInvalid,
+    build_clinic_report,
+    clinic_report_csv,
 )
 from dr_saadat.apps.finance.application.ledger import (
     LedgerDuplicateSource,
@@ -614,4 +622,93 @@ class PaymentBreakdownReportView(APIView):
             )
         except FinanceReportInputInvalid as exc:
             raise ValidationError({"date_range": str(exc)}) from exc
-        return Response(PaymentBreakdownReportSerializer(payload).data)
+        response = Response(PaymentBreakdownReportSerializer(payload).data)
+        response["Cache-Control"] = "private, no-store"
+        return response
+
+
+class ClinicReportView(APIView):
+    """Permission-aware aggregate reports and CSV exports for clinic operations."""
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(
+        operation_id="clinic_reports_summary",
+        parameters=[
+            OpenApiParameter(
+                name="date_from",
+                type=OpenApiTypes.DATE,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                description="Inclusive start date (YYYY-MM-DD).",
+            ),
+            OpenApiParameter(
+                name="date_to",
+                type=OpenApiTypes.DATE,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                description="Inclusive end date (YYYY-MM-DD).",
+            ),
+            OpenApiParameter(
+                name="sections",
+                type=OpenApiTypes.STR,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                description="Comma-separated sections: patients,appointments,treatments,finance.",
+            ),
+            OpenApiParameter(
+                name="export_format",
+                type=OpenApiTypes.STR,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                enum=["json", "csv"],
+            ),
+        ],
+        responses={
+            200: ClinicReportResponseSerializer,
+            (200, "text/csv"): OpenApiTypes.BINARY,
+            400: OpenApiTypes.OBJECT,
+            403: OpenApiTypes.OBJECT,
+        },
+    )
+    def get(self, request: Request) -> Response | HttpResponse:
+        allowed = {"date_from", "date_to", "sections", "export_format"}
+        unknown = set(request.query_params) - allowed
+        if unknown:
+            raise ValidationError({"query": f"Unsupported filters: {', '.join(sorted(unknown))}."})
+
+        output_format = request.query_params.get("export_format", "json")
+        if output_format not in {"json", "csv"}:
+            raise ValidationError({"export_format": "Use json or csv."})
+
+        raw_sections = request.query_params.get("sections")
+        if raw_sections is None:
+            sections = tuple(
+                section
+                for section in REPORT_SECTIONS
+                if all(
+                    request.user.has_perm(permission) for permission in SECTION_PERMISSIONS[section]
+                )
+            )
+            if not sections:
+                raise PermissionDenied("No clinic report permissions are assigned.")
+        else:
+            sections = tuple(part.strip() for part in raw_sections.split(",") if part.strip())
+
+        try:
+            payload = build_clinic_report(
+                actor=request.user,
+                date_from=_parse_date_query(request, name="date_from"),
+                date_to=_parse_date_query(request, name="date_to"),
+                sections=sections,
+            )
+        except ClinicReportInputInvalid as exc:
+            raise ValidationError({"report": str(exc)}) from exc
+        except FinanceReportInputInvalid as exc:
+            raise ValidationError({"finance": str(exc)}) from exc
+
+        if output_format == "csv":
+            return clinic_report_csv(payload)
+        response = Response(ClinicReportResponseSerializer(payload).data)
+        response["Cache-Control"] = "private, no-store"
+        return response
