@@ -1,7 +1,6 @@
 from uuid import UUID, uuid4
 
 import pytest
-
 from django.conf import settings
 from django.http import HttpRequest, HttpResponse
 from django.test import RequestFactory

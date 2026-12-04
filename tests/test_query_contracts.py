@@ -1,7 +1,6 @@
 from types import SimpleNamespace
 
 import pytest
-
 from django.contrib.auth import get_user_model
 from django.test import RequestFactory
 from rest_framework.exceptions import ValidationError
