@@ -41,7 +41,7 @@ def _admin() -> tuple[Any, APIClient]:
     return user, client
 
 
-def _manager_with_permissions(*codes: str) -> tuple[Any, APIClient]:
+def _operator_with_permissions(*codes: str) -> tuple[Any, APIClient]:
     count = User.objects.count() + 1
     user = User.objects.create_user(
         username=f"workday-manager-{count}",
@@ -270,3 +270,28 @@ def test_inventory_posting_is_rejected_after_workday_close() -> None:
 
     assert blocked.status_code == 409, blocked.data
     assert InventoryMovement.objects.count() == movement_count
+
+
+
+@pytest.mark.django_db
+def test_active_manager_with_close_permission_can_close_workday() -> None:
+    count = User.objects.count() + 1
+    user = User.objects.create_user(
+        username=f"workday-real-manager-{count}",
+        password="Strong-test-password-123",
+    )
+    profile = IdentityProfile.objects.create(user=user)
+    permission = PermissionCode.objects.get(code="workday.close")
+    manager_role, _ = Role.objects.get_or_create(
+        code="manager",
+        defaults={"name": "Manager"},
+    )
+    manager_role.permissions.add(permission)
+    profile.roles.add(manager_role)
+    client = APIClient()
+    client.force_authenticate(user=user)
+
+    response = client.post("/api/v1/workdays/close/", {}, format="json")
+
+    assert response.status_code == 200, response.data
+    assert Workday.objects.get(business_date=timezone.localdate()).closed_by == user
