@@ -128,13 +128,9 @@ def build_clinic_report(
                 patient_share_total=Sum("patient_share"),
                 insurance_share_total=Sum("insurance_share"),
                 waiver_total=Sum("insurance_only_waiver_amount"),
-                net_snapshot_total=Sum(
-                    F("treatment_price_snapshot") - F("discount_amount")
-                ),
+                net_snapshot_total=Sum(F("treatment_price_snapshot") - F("discount_amount")),
                 allocated_snapshot_total=Sum(
-                    F("patient_share")
-                    + F("insurance_share")
-                    + F("insurance_only_waiver_amount")
+                    F("patient_share") + F("insurance_share") + F("insurance_only_waiver_amount")
                 ),
             )
             result["sections"][section] = {
@@ -158,8 +154,8 @@ def build_clinic_report(
                     - _whole_rial(item_totals["allocated_snapshot_total"])
                 ),
                 "is_snapshot_reconciled": (
-                    _whole_rial(item_totals["net_snapshot"])
-                    == _whole_rial(item_totals["allocated_snapshot"])
+                    _whole_rial(item_totals["net_snapshot_total"])
+                    == _whole_rial(item_totals["allocated_snapshot_total"])
                 ),
                 "mode_d_included": can_view_mode_d,
             }
