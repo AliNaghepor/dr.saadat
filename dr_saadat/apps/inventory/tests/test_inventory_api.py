@@ -342,8 +342,8 @@ def test_concurrent_outbound_movements_cannot_overdraw_one_warehouse() -> None:
         barrier.wait()
         try:
             record_stock_movement(
-                item_id=UUID(item["id"]),
-                warehouse_id=UUID(warehouse["id"]),
+                item_id=int(item["id"]),
+                warehouse_id=int(warehouse["id"]),
                 kind=InventoryMovement.Kind.OUTBOUND,
                 quantity=Decimal("7.000"),
                 movement_date=date.today(),
@@ -520,7 +520,7 @@ def test_inventory_unit_cannot_change_after_ledger_activity() -> None:
     )
     assert response.status_code == 409
     unchanged = InventoryItem.objects.get(pk=item["id"])
-    assert unchanged.unit_id == UUID(unit["id"])
+    assert unchanged.unit_id == int(unit["id"])
 
 
 @pytest.mark.django_db
