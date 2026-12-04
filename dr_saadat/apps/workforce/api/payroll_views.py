@@ -173,6 +173,11 @@ def _statement_data(statement: PayrollStatement) -> dict:
         "revision": statement.revision,
         "supersedes_statement_id": str(statement.supersedes_id) if statement.supersedes_id else None,
         "is_superseded": statement.revisions.exists(),
+        "revision_reason": (
+            statement.revision_source_event.reason
+            if hasattr(statement, "revision_source_event")
+            else None
+        ),
         "compensation": statement.compensation_snapshot,
         "attendance": statement.attendance_snapshot,
         "lines": statement.lines_snapshot,
