@@ -125,7 +125,7 @@ END;
 $$;
 
 CREATE OR REPLACE FUNCTION workdays_validate_event()
-RETURNS trigger LANGUAGE plpgsql AS $
+RETURNS trigger LANGUAGE plpgsql AS $workday$
 DECLARE
     current_state text;
     day_date date;
@@ -141,10 +141,10 @@ BEGIN
     END IF;
     RETURN NEW;
 END;
-$;
+$workday$;
 
 CREATE OR REPLACE FUNCTION workdays_validate_close_snapshot()
-RETURNS trigger LANGUAGE plpgsql AS $
+RETURNS trigger LANGUAGE plpgsql AS $workday$
 DECLARE
     workday_state text;
     expected_version integer;
@@ -189,10 +189,10 @@ BEGIN
     END IF;
     RETURN NEW;
 END;
-$;
+$workday$;
 
 CREATE OR REPLACE FUNCTION workdays_validate_treatment_snapshot()
-RETURNS trigger LANGUAGE plpgsql AS $
+RETURNS trigger LANGUAGE plpgsql AS $workday$
 DECLARE
     item_status text;
     item_date date;
@@ -257,7 +257,7 @@ BEGIN
     END IF;
     RETURN NEW;
 END;
-$;
+$workday$;
 
 CREATE TRIGGER workdays_lifecycle_transition_guard
 BEFORE INSERT OR UPDATE ON workdays_workday
