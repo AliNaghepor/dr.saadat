@@ -9,7 +9,7 @@ from django.contrib.auth import (
     password_validation,
     update_session_auth_hash,
 )
-from django.contrib.auth.models import AbstractBaseUser
+from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.middleware.csrf import get_token
@@ -175,7 +175,7 @@ class PasswordChangeView(APIView):
     def post(self, request: Request) -> Response:
         serializer = PasswordChangeRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        user = cast(AbstractBaseUser, request.user)
+        user = cast(User, request.user)
         current_password = serializer.validated_data["current_password"]
         new_password = serializer.validated_data["new_password"]
 
