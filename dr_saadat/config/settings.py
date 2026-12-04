@@ -300,7 +300,7 @@ def _document_storage_root() -> Path:
     if not candidate.is_absolute():
         raise ImproperlyConfigured("DOCUMENT_STORAGE_ROOT must be an absolute path.")
     root = candidate.resolve()
-    if root == BASE_DIR or BASE_DIR in root.parents:
+    if root == BASE_DIR or BASE_DIR in root.parents or root in BASE_DIR.parents:
         raise ImproperlyConfigured("DOCUMENT_STORAGE_ROOT must be outside the application directory.")
     return root
 
