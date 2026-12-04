@@ -48,7 +48,7 @@ Employment dates use ISO Gregorian dates in the API. An end date cannot precede 
 - `POST /api/v1/staff/payroll/periods/{period_id}/issue/` calculates and issues immutable statements for active staff. Every active staff member must have one compensation term covering the entire period; a mid-period contract change blocks issue rather than guessing a split.
 - Fixed monthly terms pay the base amount; fixed-plus-overtime adds the independent overtime hourly amount; hourly terms multiply the hourly rate by approved present/late minutes; per-shift terms multiply the rate by shift units. A shift assigned to two doctors contributes two payable units.
 - Amounts use integer Rial arithmetic. No floating-point money calculations are used. Doctor commission is separate and remains outside staff payroll.
-- Issued periods/statements are immutable. Revisions and recalculation are not yet exposed; OPS-08 owns the future statement revision workflow.
+- Issued periods and statement rows are immutable. OPS-08 adds an append-only correction workflow: a corrected statement is a new revision linked to the prior revision, with actor, timestamp and reason. A statement can be corrected only when it is the latest revision and no payment has been recorded against any revision for that staff member and period.
 
 ## Payroll adjustments (OPS-06)
 
@@ -73,3 +73,32 @@ Employment dates use ISO Gregorian dates in the API. An end date cannot precede 
 - `payroll.payment.record`, `payroll.advance.manage`
 
 All write endpoints are permission-protected and audit-logged. Payroll, shift, adjustment, advance, repayment and payment records are append-only at the database layer; correction uses a separate event.
+
+
+## Payroll statement revisions (OPS-08)
+
+- `POST /api/v1/staff/payroll/statements/{statement_id}/corrections/` accepts `direction` (`addition` or `deduction`), positive `amount_rial`, and a required reason.
+- A correction appends a new `PayrollStatement` revision and a `PayrollStatementRevisionEvent`; the previous statement and its snapshots remain unchanged. The new revision carries the correction as a separate line.
+- Only the latest revision can be corrected. If any payment installment exists against any revision for that staff member and payroll period, correction is rejected. Payment reversal/recovery is deliberately not inferred by this workflow.
+- `GET /api/v1/staff/payroll/statements/` returns the revision number, predecessor ID, and whether a newer revision supersedes the statement. All revisions remain queryable.
+
+## Doctor commission (OPS-09 and OPS-10)
+
+- Doctor commission is separate from staff salary terms and is linked to the workforce `Doctor` profile, not `StaffMember`.
+- `GET|POST /api/v1/staff/payroll/doctor-commission/rates/` reads or appends effective-dated rate history. Each rate has independent free, franchise and insurance percentages plus independent monthly, quarterly or manual payout cadence for each bucket. Rate rows are append-only.
+- Rate effective dates are inclusive. The PostgreSQL insert guard locks the doctor row and rejects overlapping ranges. A later open-ended rate may supersede an earlier open-ended rate without rewriting history; bounded ranges must be explicitly non-overlapping.
+- `POST /api/v1/staff/payroll/doctor-commission/accruals/` generates accruals for a `period_key` and optional `doctor_id`; `GET` on the same path lists accrued amounts and paid/outstanding balances. Generation is idempotent by doctor, bucket, period and source version.
+- Only completed, non-insurance-only treatment items are considered. A fully discounted treatment contributes its gross treatment value to the free bucket; patient share contributes to franchise; insurance share contributes to insurance. Each accrual snapshots treatment, effective rate, calculation basis and cadence.
+- Insurance basis `performed_value` uses the treatment's recorded insurance share and service month. `insurer_received` uses immutable insurer receipt allocations and the receipt month. The destination currently has no treatment-level patient-receipt allocation, so `patient_received` is intentionally not offered rather than approximated from the patient share.
+- `GET|POST /api/v1/staff/payroll/doctor-commission/payments/` lists payment/reversal history or records a payment with explicit accrual allocations. An allocation cannot exceed its outstanding amount. A payment must contain one bucket and one cadence; monthly payments require a closed month, quarterly payments require the closed quarter, and manual payments are period-specific.
+- Each original commission payment creates a linked immutable `ClinicExpense` under `Doctor commission`; cash payments also create a cashbox outflow. Card and transfer payments use the same active channel validation as payroll expenses.
+- `POST /api/v1/staff/payroll/doctor-commission/payments/{payment_id}/reversals/` appends a partial/full reversal payment and reversal allocations. The original payment and allocations remain untouched; the reversal is linked to a `ClinicExpenseReversal`. The reversal endpoint requires the commission reversal permission and the existing finance expense-reversal authorization (manager and `finance.expense.reverse`).
+- Commission rates, accruals, payments and allocations are append-only at the PostgreSQL layer. Corrections are represented by new records, never updates or deletes.
+
+### Commission permission codes
+
+- `payroll.statement.correct`
+- `payroll.doctor.commission.view`
+- `payroll.doctor.commission.manage`
+- `payroll.doctor.commission.pay`
+- `payroll.doctor.commission.reverse`

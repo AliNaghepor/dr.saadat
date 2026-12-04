@@ -19,6 +19,12 @@ from rest_framework.views import APIView
 from dr_saadat.apps.audit.application.record import record_event
 from dr_saadat.apps.core.api.exceptions import Conflict
 from dr_saadat.apps.core.api.pagination import BoundedPageNumberPagination
+from dr_saadat.apps.workforce.application.doctor_commission import (
+    create_doctor_commission_rate,
+    generate_doctor_commission_accruals,
+    record_doctor_commission_payment,
+    reverse_doctor_commission_payment,
+)
 from dr_saadat.apps.workforce.application.payroll import (
     add_adjustment,
     create_compensation_term,
@@ -28,9 +34,14 @@ from dr_saadat.apps.workforce.application.payroll import (
     record_payment,
     record_shift,
     repay_advance,
+    revise_payroll_statement,
     void_shift,
 )
 from dr_saadat.apps.workforce.models import (
+    DoctorCommissionAccrual,
+    DoctorCommissionPayment,
+    DoctorCommissionPaymentAllocation,
+    DoctorCommissionRate,
     PayrollAdjustment,
     PayrollPayment,
     PayrollPeriod,
@@ -160,6 +171,15 @@ def _statement_data(statement: PayrollStatement) -> dict:
         "staff_name": statement.staff_name_snapshot,
         "position": statement.position_snapshot,
         "revision": statement.revision,
+        "supersedes_statement_id": str(statement.supersedes_id)
+        if statement.supersedes_id
+        else None,
+        "is_superseded": statement.revisions.exists(),
+        "revision_reason": (
+            statement.revision_source_event.reason
+            if hasattr(statement, "revision_source_event")
+            else None
+        ),
         "compensation": statement.compensation_snapshot,
         "attendance": statement.attendance_snapshot,
         "lines": statement.lines_snapshot,
@@ -722,6 +742,411 @@ class StaffAdvanceRepaymentCreateView(APIView):
                 "id": repayment.pk,
                 "amount_rial": repayment.amount_rial,
                 "outstanding_amount_rial": outstanding,
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class PayrollStatementCorrectionInputSerializer(StrictInputSerializer):
+    direction = serializers.ChoiceField(choices=PayrollAdjustment.Direction.choices)
+    amount_rial = serializers.IntegerField(min_value=1)
+    reason = serializers.CharField(min_length=3, max_length=1000)
+
+
+class PayrollStatementCorrectionView(APIView):
+    permission_classes = [IsAuthenticated, HasWorkforcePermission]
+    permission_code = "payroll.statement.correct"
+    serializer_class = PayrollStatementCorrectionInputSerializer
+
+    @transaction.atomic
+    def post(self, request: Request, statement_id: UUID) -> Response:
+        serializer = self.serializer_class(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            previous, replacement = revise_payroll_statement(
+                actor=request.user, statement_id=statement_id, **serializer.validated_data
+            )
+        except ValueError as exc:
+            raise ValidationError({"detail": str(exc)}) from exc
+        _audit(
+            request,
+            action="workforce.payroll.statement.corrected",
+            object_type="payroll_statement",
+            object_id=str(replacement.pk),
+            after={
+                "previous_statement_id": str(previous.pk),
+                "revision": replacement.revision,
+                "direction": serializer.validated_data["direction"],
+                "amount_rial": serializer.validated_data["amount_rial"],
+                "reason": serializer.validated_data["reason"],
+                "net_amount_rial": replacement.net_amount_rial,
+            },
+        )
+        return Response(
+            {
+                "previous_statement_id": str(previous.pk),
+                "statement": _statement_data(replacement),
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class DoctorCommissionRateInputSerializer(StrictInputSerializer):
+    doctor_id = serializers.UUIDField()
+    effective_from = serializers.DateField()
+    effective_to = serializers.DateField(required=False, allow_null=True, default=None)
+    free_rate = serializers.DecimalField(max_digits=5, decimal_places=2, min_value=0, max_value=100)
+    franchise_rate = serializers.DecimalField(
+        max_digits=5, decimal_places=2, min_value=0, max_value=100
+    )
+    insurance_rate = serializers.DecimalField(
+        max_digits=5, decimal_places=2, min_value=0, max_value=100
+    )
+    insurance_basis = serializers.ChoiceField(choices=DoctorCommissionRate.InsuranceBasis.choices)
+    free_payout_cadence = serializers.ChoiceField(choices=DoctorCommissionRate.Cadence.choices)
+    franchise_payout_cadence = serializers.ChoiceField(choices=DoctorCommissionRate.Cadence.choices)
+    insurance_payout_cadence = serializers.ChoiceField(choices=DoctorCommissionRate.Cadence.choices)
+
+
+class DoctorCommissionRateListCreateView(APIView):
+    permission_classes = [IsAuthenticated, HasWorkforcePermission]
+    serializer_class = DoctorCommissionRateInputSerializer
+
+    def get_permissions(self) -> list[BasePermission]:
+        self.permission_code = (
+            "payroll.doctor.commission.view"
+            if self.request.method in {"GET", "HEAD"}
+            else "payroll.doctor.commission.manage"
+        )
+        return [IsAuthenticated(), HasWorkforcePermission()]
+
+    def get(self, request: Request) -> Response:
+        allowed = {"doctor_id", "page", "page_size"}
+        unknown = set(request.query_params) - allowed
+        if unknown:
+            raise ValidationError(
+                {"query": f"Unsupported parameters: {', '.join(sorted(unknown))}."}
+            )
+        queryset = DoctorCommissionRate.objects.select_related("doctor", "created_by")
+        doctor_id = request.query_params.get("doctor_id")
+        if doctor_id:
+            try:
+                queryset = queryset.filter(doctor_id=UUID(doctor_id))
+            except ValueError as exc:
+                raise ValidationError({"doctor_id": "Invalid UUID."}) from exc
+        paginator = BoundedPageNumberPagination()
+        page = paginator.paginate_queryset(queryset, request, view=self)
+        return paginator.get_paginated_response(
+            [
+                {
+                    "id": str(x.pk),
+                    "doctor_id": str(x.doctor_id),
+                    "doctor_name": str(x.doctor),
+                    "effective_from": x.effective_from,
+                    "effective_to": x.effective_to,
+                    "free_rate": str(x.free_rate),
+                    "franchise_rate": str(x.franchise_rate),
+                    "insurance_rate": str(x.insurance_rate),
+                    "insurance_basis": x.insurance_basis,
+                    "free_payout_cadence": x.free_payout_cadence,
+                    "franchise_payout_cadence": x.franchise_payout_cadence,
+                    "insurance_payout_cadence": x.insurance_payout_cadence,
+                    "created_at": x.created_at,
+                }
+                for x in (page or [])
+            ]
+        )
+
+    @transaction.atomic
+    def post(self, request: Request) -> Response:
+        serializer = self.serializer_class(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            rate = create_doctor_commission_rate(actor=request.user, **serializer.validated_data)
+        except ValueError as exc:
+            raise ValidationError({"detail": str(exc)}) from exc
+        _audit(
+            request,
+            action="workforce.doctor_commission.rate.created",
+            object_type="doctor_commission_rate",
+            object_id=str(rate.pk),
+            after={
+                "doctor_id": str(rate.doctor_id),
+                "effective_from": rate.effective_from.isoformat(),
+                "effective_to": rate.effective_to.isoformat() if rate.effective_to else None,
+                "free_rate": str(rate.free_rate),
+                "franchise_rate": str(rate.franchise_rate),
+                "insurance_rate": str(rate.insurance_rate),
+                "insurance_basis": rate.insurance_basis,
+            },
+        )
+        return Response(
+            {"id": str(rate.pk), "doctor_id": str(rate.doctor_id)}, status=status.HTTP_201_CREATED
+        )
+
+
+class DoctorCommissionAccrualGenerateSerializer(StrictInputSerializer):
+    period_key = serializers.RegexField(r"^\d{4}-(0[1-9]|1[0-2])$")
+    doctor_id = serializers.UUIDField(required=False)
+
+
+class DoctorCommissionAccrualGenerateView(APIView):
+    permission_classes = [IsAuthenticated, HasWorkforcePermission]
+
+    def get_permissions(self) -> list[BasePermission]:
+        self.permission_code = (
+            "payroll.doctor.commission.view"
+            if self.request.method in {"GET", "HEAD"}
+            else "payroll.doctor.commission.manage"
+        )
+        return [IsAuthenticated(), HasWorkforcePermission()]
+
+    def get(self, request: Request) -> Response:
+        allowed = {"doctor_id", "period_key", "bucket", "page", "page_size"}
+        unknown = set(request.query_params) - allowed
+        if unknown:
+            raise ValidationError(
+                {"query": f"Unsupported parameters: {', '.join(sorted(unknown))}."}
+            )
+        queryset = DoctorCommissionAccrual.objects.select_related("doctor")
+        doctor_id = request.query_params.get("doctor_id")
+        period_key = request.query_params.get("period_key")
+        bucket = request.query_params.get("bucket")
+        if doctor_id:
+            try:
+                queryset = queryset.filter(doctor_id=UUID(doctor_id))
+            except ValueError as exc:
+                raise ValidationError({"doctor_id": "Invalid UUID."}) from exc
+        if period_key:
+            if not re.fullmatch(r"^\d{4}-(0[1-9]|1[0-2])$", period_key):
+                raise ValidationError({"period_key": "Invalid period key."})
+            queryset = queryset.filter(period_key=period_key)
+        if bucket:
+            if bucket not in DoctorCommissionAccrual.Bucket.values:
+                raise ValidationError({"bucket": "Unsupported commission bucket."})
+            queryset = queryset.filter(bucket=bucket)
+        paginator = BoundedPageNumberPagination()
+        page = paginator.paginate_queryset(queryset, request, view=self)
+        data = []
+        for accrual in page or []:
+            paid = (
+                DoctorCommissionPaymentAllocation.objects.filter(
+                    accrual=accrual, reverses_allocation__isnull=True
+                ).aggregate(total=Sum("amount_rial"))["total"]
+                or 0
+            )
+            reversed_amount = (
+                DoctorCommissionPaymentAllocation.objects.filter(
+                    reverses_allocation__accrual=accrual
+                ).aggregate(total=Sum("amount_rial"))["total"]
+                or 0
+            )
+            paid -= reversed_amount
+            data.append(
+                {
+                    "id": str(accrual.pk),
+                    "doctor_id": str(accrual.doctor_id),
+                    "doctor_name": str(accrual.doctor),
+                    "bucket": accrual.bucket,
+                    "period_key": accrual.period_key,
+                    "basis_amount_rial": accrual.basis_amount_rial,
+                    "applied_rate": str(accrual.applied_rate),
+                    "calculated_amount_rial": accrual.calculated_amount_rial,
+                    "paid_amount_rial": paid,
+                    "outstanding_amount_rial": accrual.calculated_amount_rial - paid,
+                    "payout_cadence": accrual.payout_cadence,
+                    "source_snapshot": accrual.source_snapshot,
+                    "source_version": accrual.source_version,
+                    "created_at": accrual.created_at,
+                }
+            )
+        return paginator.get_paginated_response(data)
+
+    @transaction.atomic
+    def post(self, request: Request) -> Response:
+        serializer = DoctorCommissionAccrualGenerateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            result = generate_doctor_commission_accruals(
+                actor=request.user, **serializer.validated_data
+            )
+        except ValueError as exc:
+            raise ValidationError({"detail": str(exc)}) from exc
+        _audit(
+            request,
+            action="workforce.doctor_commission.accruals.generated",
+            object_type="doctor_commission_period",
+            object_id=serializer.validated_data["period_key"],
+            after=result,
+        )
+        return Response(result, status=status.HTTP_201_CREATED)
+
+
+class DoctorCommissionPaymentInputSerializer(StrictInputSerializer):
+    doctor_id = serializers.UUIDField()
+    period_key = serializers.RegexField(r"^\d{4}-(0[1-9]|1[0-2])$")
+    payment_date = serializers.DateField()
+    amount_rial = serializers.IntegerField(min_value=1)
+    payment_method = serializers.ChoiceField(choices=DoctorCommissionPayment.Method.choices)
+    tracking_reference = serializers.CharField(
+        required=False, allow_blank=True, max_length=120, default=""
+    )
+    payment_channel_id = serializers.UUIDField(required=False, allow_null=True, default=None)
+    allocation_items = serializers.ListField(
+        child=serializers.DictField(), min_length=1, max_length=100
+    )
+
+
+class DoctorCommissionPaymentCreateView(APIView):
+    permission_classes = [IsAuthenticated, HasWorkforcePermission]
+
+    def get_permissions(self) -> list[BasePermission]:
+        self.permission_code = (
+            "payroll.doctor.commission.view"
+            if self.request.method in {"GET", "HEAD"}
+            else "payroll.doctor.commission.pay"
+        )
+        return [IsAuthenticated(), HasWorkforcePermission()]
+
+    def get(self, request: Request) -> Response:
+        allowed = {"doctor_id", "period_key", "page", "page_size"}
+        unknown = set(request.query_params) - allowed
+        if unknown:
+            raise ValidationError(
+                {"query": f"Unsupported parameters: {', '.join(sorted(unknown))}."}
+            )
+        queryset = DoctorCommissionPayment.objects.select_related(
+            "doctor", "expense", "expense_reversal", "reverses_payment"
+        ).prefetch_related("allocations")
+        doctor_id = request.query_params.get("doctor_id")
+        period_key = request.query_params.get("period_key")
+        if doctor_id:
+            try:
+                queryset = queryset.filter(doctor_id=UUID(doctor_id))
+            except ValueError as exc:
+                raise ValidationError({"doctor_id": "Invalid UUID."}) from exc
+        if period_key:
+            if not re.fullmatch(r"^\d{4}-(0[1-9]|1[0-2])$", period_key):
+                raise ValidationError({"period_key": "Invalid period key."})
+            queryset = queryset.filter(period_key=period_key)
+        paginator = BoundedPageNumberPagination()
+        page = paginator.paginate_queryset(queryset, request, view=self)
+        return paginator.get_paginated_response(
+            [
+                {
+                    "id": str(item.pk),
+                    "doctor_id": str(item.doctor_id),
+                    "doctor_name": item.doctor_name_snapshot,
+                    "period_key": item.period_key,
+                    "payment_date": item.payment_date,
+                    "amount_rial": item.amount_rial,
+                    "payment_method": item.payment_method,
+                    "tracking_reference": item.tracking_reference,
+                    "expense_id": str(item.expense_id) if item.expense_id else None,
+                    "expense_reversal_id": str(item.expense_reversal_id)
+                    if item.expense_reversal_id
+                    else None,
+                    "reverses_payment_id": str(item.reverses_payment_id)
+                    if item.reverses_payment_id
+                    else None,
+                    "reversal_reason": item.reversal_reason,
+                    "allocations": [
+                        {
+                            "id": str(allocation.pk),
+                            "accrual_id": str(allocation.accrual_id)
+                            if allocation.accrual_id
+                            else None,
+                            "bucket": allocation.bucket,
+                            "amount_rial": allocation.amount_rial,
+                            "reverses_allocation_id": str(allocation.reverses_allocation_id)
+                            if allocation.reverses_allocation_id
+                            else None,
+                        }
+                        for allocation in item.allocations.all()
+                    ],
+                    "created_at": item.created_at,
+                }
+                for item in (page or [])
+            ]
+        )
+
+    @transaction.atomic
+    def post(self, request: Request) -> Response:
+        serializer = DoctorCommissionPaymentInputSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            payment, outstanding = record_doctor_commission_payment(
+                actor=request.user, **serializer.validated_data
+            )
+        except ValueError as exc:
+            raise ValidationError({"detail": str(exc)}) from exc
+        _audit(
+            request,
+            action="workforce.doctor_commission.payment.recorded",
+            object_type="doctor_commission_payment",
+            object_id=str(payment.pk),
+            after={
+                "doctor_id": str(payment.doctor_id),
+                "period_key": payment.period_key,
+                "amount_rial": payment.amount_rial,
+                "expense_id": str(payment.expense_id),
+                "outstanding_allocated_rial": outstanding,
+            },
+        )
+        return Response(
+            {
+                "id": str(payment.pk),
+                "expense_id": str(payment.expense_id),
+                "amount_rial": payment.amount_rial,
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class DoctorCommissionReversalInputSerializer(StrictInputSerializer):
+    reversal_date = serializers.DateField()
+    amount_rial = serializers.IntegerField(min_value=1)
+    reason = serializers.CharField(min_length=3, max_length=500)
+    allocation_items = serializers.ListField(
+        child=serializers.DictField(), min_length=1, max_length=100
+    )
+
+
+class DoctorCommissionPaymentReversalView(APIView):
+    permission_classes = [IsAuthenticated, HasWorkforcePermission]
+    permission_code = "payroll.doctor.commission.reverse"
+
+    @transaction.atomic
+    def post(self, request: Request, payment_id: UUID) -> Response:
+        serializer = DoctorCommissionReversalInputSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            payment = reverse_doctor_commission_payment(
+                actor=request.user, payment_id=payment_id, **serializer.validated_data
+            )
+        except ValueError as exc:
+            raise ValidationError({"detail": str(exc)}) from exc
+        _audit(
+            request,
+            action="workforce.doctor_commission.payment.reversed",
+            object_type="doctor_commission_payment",
+            object_id=str(payment.pk),
+            after={
+                "original_payment_id": str(payment.reverses_payment_id),
+                "doctor_id": str(payment.doctor_id),
+                "amount_rial": payment.amount_rial,
+                "reason": payment.reversal_reason,
+                "expense_reversal_id": str(payment.expense_reversal_id)
+                if payment.expense_reversal_id
+                else None,
+            },
+        )
+        return Response(
+            {
+                "id": str(payment.pk),
+                "reverses_payment_id": str(payment.reverses_payment_id),
+                "expense_reversal_id": str(payment.expense_reversal_id),
+                "amount_rial": payment.amount_rial,
             },
             status=status.HTTP_201_CREATED,
         )
