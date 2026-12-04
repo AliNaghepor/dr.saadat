@@ -210,7 +210,7 @@ def test_listing_and_download_enforce_source_specific_read_permissions(
     reader_client = _client(reader)
     listed = reader_client.get(_url(patient))
     assert listed.status_code == 200
-    assert listed.data == []
+    assert listed.data["results"] == []
 
     downloaded = reader_client.get(f"{_url(patient)}{upload_response.data['id']}/download/")
     assert downloaded.status_code == 403
