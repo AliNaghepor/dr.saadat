@@ -41,7 +41,7 @@ def _admin() -> tuple[Any, APIClient]:
 def _catalog(client: APIClient, *, opening: str = "0.000") -> tuple[dict, dict, dict]:
     unit = client.post(
         "/api/v1/inventory/units/",
-        {"code": "pcs", "name": "Piece", "decimal_places": 0},
+        {"code": "g", "name": "Gram", "decimal_places": 3},
         format="json",
     )
     assert unit.status_code == 201, unit.data
@@ -373,7 +373,13 @@ def _limited_client(*permissions: str) -> APIClient:
 @pytest.mark.django_db
 def test_unit_precision_is_enforced_for_opening_stock() -> None:
     _, client = _admin()
-    unit, warehouse, _ = _catalog(client)
+    _, warehouse, _ = _catalog(client)
+    unit = client.post(
+        "/api/v1/inventory/units/",
+        {"code": "pcs", "name": "Piece", "decimal_places": 0},
+        format="json",
+    )
+    assert unit.status_code == 201, unit.data
     response = client.post(
         "/api/v1/inventory/items/",
         {
