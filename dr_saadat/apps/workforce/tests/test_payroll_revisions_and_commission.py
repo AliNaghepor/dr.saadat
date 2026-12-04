@@ -6,7 +6,6 @@ from typing import Any
 from uuid import uuid4
 
 import pytest
-
 from django.utils import timezone
 
 from dr_saadat.apps.core.api.exceptions import Conflict
