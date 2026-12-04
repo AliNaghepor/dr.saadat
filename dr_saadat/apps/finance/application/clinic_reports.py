@@ -9,7 +9,7 @@ from io import StringIO
 from typing import Any
 
 from django.core.exceptions import PermissionDenied
-from django.db.models import Count, Sum
+from django.db.models import Count, Q, Sum
 from django.http import HttpResponse
 
 from dr_saadat.apps.appointments.models import Appointment
@@ -116,7 +116,7 @@ def build_clinic_report(
                 items = items.filter(insurance_only=False)
             item_totals = items.aggregate(
                 count=Count("pk"),
-                completed_count=Count("pk", filter=__import__("django.db.models").db.models.Q(status=TreatmentItem.Status.COMPLETED)),
+                completed_count=Count("pk", filter=Q(status=TreatmentItem.Status.COMPLETED)),
                 price=Sum("treatment_price_snapshot"),
                 discount=Sum("discount_amount"),
                 patient_share=Sum("patient_share"),
