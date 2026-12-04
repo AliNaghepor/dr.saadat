@@ -233,6 +233,7 @@ def test_first_login_requires_password_change_before_clinic_api_access() -> None
 
     assert login_response.status_code == 200
     assert login_response.data["user"]["must_change_password"] is True
+    old_session_key = client.session.session_key
     identity_response = client.get("/api/v1/auth/me/")
     assert identity_response.status_code == 200
     assert identity_response.data["must_change_password"] is True
@@ -250,6 +251,7 @@ def test_first_login_requires_password_change_before_clinic_api_access() -> None
     )
 
     assert change_response.status_code == 204
+    assert client.session.session_key != old_session_key
     profile.refresh_from_db()
     user.refresh_from_db()
     assert profile.must_change_password is False
