@@ -9,10 +9,10 @@ from uuid import uuid4
 
 import pytest
 from django.contrib.auth import get_user_model
-from django.db import close_old_connections, connection, transaction
+from django.db import DatabaseError, close_old_connections, connection, transaction
 from rest_framework.test import APIClient
 
-from dr_saadat.apps.identity.models import IdentityProfile
+from dr_saadat.apps.identity.models import IdentityProfile, PermissionCode, Role
 from dr_saadat.apps.inventory.models import (
     InventoryBalance,
     InventoryItem,
@@ -228,7 +228,7 @@ def test_movement_rows_are_append_only_at_model_and_database_level() -> None:
         movement.save()
 
     if connection.vendor == "postgresql":
-        with pytest.raises(Exception):
+        with pytest.raises(DatabaseError):
             with transaction.atomic():
                 InventoryMovement.objects.filter(pk=movement.pk).update(reason="tampered")
     assert InventoryMovement.objects.get(pk=movement.pk).reason == "Initial verified stock"
@@ -348,3 +348,59 @@ def test_concurrent_outbound_movements_cannot_overdraw_one_warehouse() -> None:
     assert sorted(results) == ["rejected", "success"]
     balance = InventoryBalance.objects.get(item_id=item["id"], warehouse_id=warehouse["id"])
     assert balance.current_quantity == Decimal("3.000")
+
+
+def _limited_client(*permissions: str) -> APIClient:
+    count = User.objects.count() + 1
+    user = User.objects.create_user(
+        username=f"inventory-limited-{count}",
+        password="Strong-test-password-123",
+    )
+    profile = IdentityProfile.objects.create(user=user)
+    role = Role.objects.create(code=f"inventory_role_{count}", name="Inventory limited role")
+    role.permissions.set(PermissionCode.objects.filter(code__in=permissions))
+    profile.roles.add(role)
+    client = APIClient()
+    client.force_authenticate(user=user)
+    return client
+
+
+@pytest.mark.django_db
+def test_unit_precision_is_enforced_for_opening_stock() -> None:
+    _, client = _admin()
+    unit, warehouse, _ = _catalog(client)
+    response = client.post(
+        "/api/v1/inventory/items/",
+        {
+            "code": "FRACTIONAL-PCS",
+            "name": "Fractional piece item",
+            "category_code": "materials",
+            "unit_id": unit["id"],
+            "opening_warehouse_id": warehouse["id"],
+            "opening_quantity": "1.500",
+            "opening_date": date.today().isoformat(),
+            "opening_reason": "Initial stock",
+            "opening_idempotency_key": str(uuid4()),
+        },
+        format="json",
+    )
+    assert response.status_code == 400
+    assert not InventoryItem.objects.filter(code="FRACTIONAL-PCS").exists()
+
+
+@pytest.mark.django_db
+def test_inventory_permissions_are_separated_by_operation() -> None:
+    _, admin_client = _admin()
+    _catalog(admin_client)
+    catalogue_reader = _limited_client("inventory.catalog.view")
+
+    assert catalogue_reader.get("/api/v1/inventory/items/").status_code == 200
+    assert catalogue_reader.get("/api/v1/inventory/balances/").status_code == 403
+    assert (
+        catalogue_reader.post(
+            "/api/v1/inventory/units/",
+            {"code": "box", "name": "Box", "decimal_places": 0},
+            format="json",
+        ).status_code
+        == 403
+    )
