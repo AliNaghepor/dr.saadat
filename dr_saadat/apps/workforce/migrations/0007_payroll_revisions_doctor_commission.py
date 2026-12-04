@@ -235,6 +235,7 @@ class Migration(migrations.Migration):
         migrations.AddConstraint(model_name="doctorcommissionaccrual", constraint=models.CheckConstraint(condition=Q(applied_rate__gte=0, applied_rate__lte=100), name="workforce_comm_rate_valid")),
         migrations.AddConstraint(model_name="doctorcommissionaccrual", constraint=models.CheckConstraint(condition=Q(bucket__in=["free", "franchise", "insurance"]) & Q(payout_cadence__in=["monthly", "quarterly", "manual"]), name="workforce_comm_accrual_options_valid")),
         migrations.AddConstraint(model_name="doctorcommissionaccrual", constraint=models.CheckConstraint(condition=Q(period_key__regex=r"^\d{4}-(0[1-9]|1[0-2])$"), name="workforce_comm_period_valid")),
+        migrations.AddConstraint(model_name="doctorcommissionaccrual", constraint=models.CheckConstraint(condition=Q(source_version__gt=""), name="workforce_comm_source_version_required")),
         migrations.AddIndex(model_name="doctorcommissionaccrual", index=models.Index(fields=["doctor", "period_key", "bucket"], name="workforce_comm_accrual_period_idx")),
         migrations.AddIndex(model_name="doctorcommissionaccrual", index=models.Index(fields=["treatment_item_id"], name="workforce_comm_treatment_idx")),
         migrations.CreateModel(
