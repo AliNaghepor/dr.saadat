@@ -164,6 +164,7 @@ class InventoryMovement(models.Model):
         OPENING = "opening", "Opening balance"
         INBOUND = "inbound", "Inbound"
         OUTBOUND = "outbound", "Outbound"
+        ADJUSTMENT = "adjustment", "Stock adjustment"
         CONSUMPTION = "consumption", "Treatment consumption"
         TRANSFER_OUT = "transfer_out", "Transfer out"
         TRANSFER_IN = "transfer_in", "Transfer in"
@@ -218,6 +219,8 @@ class InventoryMovement(models.Model):
                         kind__in=["outbound", "consumption", "transfer_out"],
                         signed_quantity=-F("quantity"),
                     )
+                    | Q(kind="adjustment", signed_quantity=F("quantity"))
+                    | Q(kind="adjustment", signed_quantity=-F("quantity"))
                 ),
                 name="inv_movement_signed_quantity_matches_kind",
             ),
