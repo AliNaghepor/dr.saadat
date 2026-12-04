@@ -1,8 +1,6 @@
 import pytest
 from django.core.exceptions import ImproperlyConfigured
 from django.db import InterfaceError, OperationalError
-from drf_spectacular.utils import extend_schema
-from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from dr_saadat.apps.core.api.exceptions import api_exception_handler
