@@ -11,6 +11,11 @@ from dr_saadat.apps.workforce.api.payroll_views import (
     StaffCompensationTermListCreateView,
     StaffShiftListCreateView,
     StaffShiftVoidView,
+    PayrollStatementCorrectionView,
+    DoctorCommissionRateListCreateView,
+    DoctorCommissionAccrualGenerateView,
+    DoctorCommissionPaymentCreateView,
+    DoctorCommissionPaymentReversalView,
 )
 from dr_saadat.apps.workforce.api.staff_views import (
     StaffMemberDetailView,
