@@ -61,6 +61,7 @@ from dr_saadat.apps.finance.application.ledger import (
 )
 from dr_saadat.apps.finance.application.clinic_reports import (
     REPORT_SECTIONS,
+    SECTION_PERMISSIONS,
     ClinicReportInputInvalid,
     build_clinic_report,
     clinic_report_csv,
@@ -682,16 +683,13 @@ class ClinicReportView(APIView):
 
         raw_sections = request.query_params.get("sections")
         if raw_sections is None:
-            permission_by_section = {
-                "patients": "patients.read",
-                "appointments": "appointments.read",
-                "treatments": "treatments.read",
-                "finance": "finance.reports",
-            }
             sections = tuple(
                 section
                 for section in REPORT_SECTIONS
-                if request.user.has_perm(permission_by_section[section])
+                if all(
+                    request.user.has_perm(permission)
+                    for permission in SECTION_PERMISSIONS[section]
+                )
             )
             if not sections:
                 raise PermissionDenied("No clinic report permissions are assigned.")
