@@ -165,6 +165,8 @@ def _statement_data(statement: PayrollStatement) -> dict:
         "staff_name": statement.staff_name_snapshot,
         "position": statement.position_snapshot,
         "revision": statement.revision,
+        "supersedes_statement_id": str(statement.supersedes_id) if statement.supersedes_id else None,
+        "is_superseded": statement.revisions.exists(),
         "compensation": statement.compensation_snapshot,
         "attendance": statement.attendance_snapshot,
         "lines": statement.lines_snapshot,
@@ -867,7 +869,64 @@ class DoctorCommissionAccrualGenerateSerializer(StrictInputSerializer):
 
 class DoctorCommissionAccrualGenerateView(APIView):
     permission_classes = [IsAuthenticated, HasWorkforcePermission]
-    permission_code = "payroll.doctor.commission.manage"
+
+    def get_permissions(self) -> list[BasePermission]:
+        self.permission_code = (
+            "payroll.doctor.commission.view"
+            if self.request.method in {"GET", "HEAD"}
+            else "payroll.doctor.commission.manage"
+        )
+        return [IsAuthenticated(), HasWorkforcePermission()]
+
+    def get(self, request: Request) -> Response:
+        allowed = {"doctor_id", "period_key", "bucket", "page", "page_size"}
+        unknown = set(request.query_params) - allowed
+        if unknown:
+            raise ValidationError({"query": f"Unsupported parameters: {', '.join(sorted(unknown))}."})
+        queryset = DoctorCommissionAccrual.objects.select_related("doctor")
+        doctor_id = request.query_params.get("doctor_id")
+        period_key = request.query_params.get("period_key")
+        bucket = request.query_params.get("bucket")
+        if doctor_id:
+            try:
+                queryset = queryset.filter(doctor_id=UUID(doctor_id))
+            except ValueError as exc:
+                raise ValidationError({"doctor_id": "Invalid UUID."}) from exc
+        if period_key:
+            if not re.fullmatch(r"^\\d{4}-(0[1-9]|1[0-2])$", period_key):
+                raise ValidationError({"period_key": "Invalid period key."})
+            queryset = queryset.filter(period_key=period_key)
+        if bucket:
+            if bucket not in DoctorCommissionAccrual.Bucket.values:
+                raise ValidationError({"bucket": "Unsupported commission bucket."})
+            queryset = queryset.filter(bucket=bucket)
+        paginator = BoundedPageNumberPagination()
+        page = paginator.paginate_queryset(queryset, request, view=self)
+        data = []
+        for accrual in page or []:
+            paid = DoctorCommissionPaymentAllocation.objects.filter(
+                accrual=accrual, reverses_allocation__isnull=True
+            ).aggregate(total=Sum("amount_rial"))["total"] or 0
+            reversed_amount = DoctorCommissionPaymentAllocation.objects.filter(
+                reverses_allocation__accrual=accrual
+            ).aggregate(total=Sum("amount_rial"))["total"] or 0
+            paid -= reversed_amount
+            data.append({
+                "id": str(accrual.pk),
+                "doctor_id": str(accrual.doctor_id),
+                "doctor_name": str(accrual.doctor),
+                "bucket": accrual.bucket,
+                "period_key": accrual.period_key,
+                "basis_amount_rial": accrual.basis_amount_rial,
+                "applied_rate": str(accrual.applied_rate),
+                "calculated_amount_rial": accrual.calculated_amount_rial,
+                "paid_amount_rial": paid,
+                "outstanding_amount_rial": accrual.calculated_amount_rial - paid,
+                "payout_cadence": accrual.payout_cadence,
+                "source_snapshot": accrual.source_snapshot,
+                "created_at": accrual.created_at,
+            })
+        return paginator.get_paginated_response(data)
 
     @transaction.atomic
     def post(self, request: Request) -> Response:
