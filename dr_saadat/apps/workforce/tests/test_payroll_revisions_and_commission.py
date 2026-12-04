@@ -284,6 +284,7 @@ def test_doctor_commission_payment_and_partial_reversal_preserve_allocation_hist
     assert remaining == 0
     assert payment.expense.category_label == "Doctor commission"
     assert reversal.expense is None
+    assert reversal.expense_reversal is not None
     assert reversal.reverses_payment_id == payment.pk
     assert reversal.allocations.get().reverses_allocation_id == allocation.pk
     assert DoctorCommissionPayment.objects.filter(reverses_payment=payment).count() == 1
