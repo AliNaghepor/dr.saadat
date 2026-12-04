@@ -614,7 +614,7 @@ class DoctorCommissionAccrual(models.Model):
             models.CheckConstraint(condition=Q(source_version__gt=""), name="workforce_comm_source_version_required"),
         ]
         indexes = [
-            models.Index(fields=("doctor", "period_key", "bucket"), name="workforce_comm_accrual_period_idx"),
+            models.Index(fields=("doctor", "period_key", "bucket"), name="wf_comm_accrual_period_idx"),
             models.Index(fields=("treatment_item_id",), name="workforce_comm_treatment_idx"),
         ]
 
@@ -697,7 +697,7 @@ class DoctorCommissionPaymentAllocation(models.Model):
             ),
             models.CheckConstraint(condition=Q(bucket__in=["free", "franchise", "insurance"]), name="workforce_comm_alloc_bucket_valid"),
         ]
-        indexes = [models.Index(fields=("accrual",), name="workforce_comm_alloc_accrual_idx")]
+        indexes = [models.Index(fields=("accrual",), name="wf_comm_alloc_accrual_idx")]
 
     def __str__(self) -> str:
         return f"Commission allocation {self.amount_rial} for payment {self.payment_id}"
