@@ -1,0 +1,428 @@
+"""Doctor commission rates, accruals, staged settlement and reversal services."""
+
+from __future__ import annotations
+
+import calendar
+from datetime import date
+from decimal import Decimal, ROUND_HALF_UP
+from typing import Any
+from uuid import UUID, uuid4
+
+from django.db import IntegrityError, transaction
+from django.db.models import Sum
+from django.utils import timezone
+
+from dr_saadat.apps.core.api.exceptions import Conflict
+from dr_saadat.apps.finance.application.cashbox import (
+    CashboxDuplicateSource,
+    CashboxInputInvalid,
+    CashboxReferenceUnavailable,
+    record_staff_payroll_expense,
+    reverse_clinic_expense,
+)
+from dr_saadat.apps.insurance.models import InsuranceReceiptAllocation
+from dr_saadat.apps.treatments.models import TreatmentItem
+from dr_saadat.apps.workforce.models import (
+    Doctor,
+    DoctorCommissionAccrual,
+    DoctorCommissionPayment,
+    DoctorCommissionPaymentAllocation,
+    DoctorCommissionRate,
+)
+
+MAX_RIAL = 9_223_372_036_854_775_807
+
+
+def _period(value: str) -> str:
+    if not isinstance(value, str) or len(value) != 7:
+        raise ValueError("period_key must use YYYY-MM format.")
+    try:
+        year, month = (int(part) for part in value.split("-"))
+    except (TypeError, ValueError) as exc:
+        raise ValueError("period_key must use YYYY-MM format.") from exc
+    if not 1 <= month <= 12 or year < 1:
+        raise ValueError("period_key must use YYYY-MM format.")
+    return value
+
+
+def _rial(value: Any, *, allow_zero: bool = False) -> int:
+    if isinstance(value, bool):
+        raise ValueError("Amounts must be whole Rial integers.")
+    try:
+        amount = int(value)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("Amounts must be whole Rial integers.") from exc
+    if str(amount) != str(value).strip() or amount < (0 if allow_zero else 1) or amount > MAX_RIAL:
+        raise ValueError("Amounts must be whole Rial integers within the supported range.")
+    return amount
+
+
+def _commission(basis: int, rate: Decimal) -> int:
+    return int(
+        (Decimal(basis) * rate / Decimal("100")).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+    )
+
+
+def _month_bounds(key: str) -> tuple[date, date]:
+    year, month = (int(part) for part in key.split("-"))
+    return date(year, month, 1), date(year, month, calendar.monthrange(year, month)[1])
+
+
+def _quarter_start(key: str) -> str:
+    year, month = (int(part) for part in key.split("-"))
+    first = ((month - 1) // 3) * 3 + 1
+    return f"{year:04d}-{first:02d}"
+
+
+def _next_quarter_start(key: str) -> date:
+    year, month = (int(part) for part in key.split("-"))
+    next_month = ((month - 1) // 3) * 3 + 4
+    if next_month > 12:
+        return date(year + 1, 1, 1)
+    return date(year, next_month, 1)
+
+
+@transaction.atomic
+def create_doctor_commission_rate(
+    *,
+    actor: Any,
+    doctor_id: UUID,
+    effective_from: date,
+    effective_to: date | None,
+    free_rate: Any,
+    franchise_rate: Any,
+    insurance_rate: Any,
+    insurance_basis: str,
+    free_payout_cadence: str,
+    franchise_payout_cadence: str,
+    insurance_payout_cadence: str,
+) -> DoctorCommissionRate:
+    if effective_to is not None and effective_to < effective_from:
+        raise ValueError("effective_to cannot precede effective_from.")
+    rates = []
+    for value in (free_rate, franchise_rate, insurance_rate):
+        try:
+            rate = Decimal(str(value))
+        except Exception as exc:
+            raise ValueError("Commission rates must be decimal percentages.") from exc
+        if not rate.is_finite() or rate < 0 or rate > 100 or rate.as_tuple().exponent < -2:
+            raise ValueError("Commission rates must be between 0 and 100 with at most 2 decimals.")
+        rates.append(rate)
+    if insurance_basis not in DoctorCommissionRate.InsuranceBasis.values:
+        raise ValueError("Unsupported insurance commission basis.")
+    cadences = (free_payout_cadence, franchise_payout_cadence, insurance_payout_cadence)
+    if any(value not in DoctorCommissionRate.Cadence.values for value in cadences):
+        raise ValueError("Unsupported commission payout cadence.")
+    doctor = Doctor.objects.select_for_update().filter(pk=doctor_id, is_active=True).first()
+    if doctor is None:
+        raise ValueError("An active doctor profile is required.")
+    try:
+        return DoctorCommissionRate.objects.create(
+            doctor=doctor,
+            effective_from=effective_from,
+            effective_to=effective_to,
+            free_rate=rates[0],
+            franchise_rate=rates[1],
+            insurance_rate=rates[2],
+            insurance_basis=insurance_basis,
+            free_payout_cadence=free_payout_cadence,
+            franchise_payout_cadence=franchise_payout_cadence,
+            insurance_payout_cadence=insurance_payout_cadence,
+            created_by=actor,
+        )
+    except IntegrityError as exc:
+        raise Conflict("The doctor commission rate overlaps an existing effective period.") from exc
+
+
+@transaction.atomic
+def generate_doctor_commission_accruals(
+    *, actor: Any, period_key: str, doctor_id: UUID | None = None
+) -> dict[str, Any]:
+    key = _period(period_key)
+    start, end = _month_bounds(key)
+    treatments = TreatmentItem.objects.select_related("session").filter(
+        status=TreatmentItem.Status.COMPLETED,
+        session__session_date__range=(start, end),
+        insurance_only=False,
+    ).order_by("doctor_id", "pk")
+    if doctor_id is not None:
+        treatments = treatments.filter(doctor_id=doctor_id)
+
+    inserted = 0
+    skipped = 0
+    totals = {"free": 0, "franchise": 0, "insurance": 0}
+    for item in treatments:
+        rate = DoctorCommissionRate.objects.filter(
+            doctor_id=item.doctor_id,
+            effective_from__lte=item.session.session_date,
+        ).filter(
+            models_q_rate_end(item.session.session_date)
+        ).order_by("-effective_from").first()
+        if rate is None:
+            continue
+        price = Decimal(item.treatment_price_snapshot)
+        discount = Decimal(item.discount_amount)
+        patient_share = Decimal(item.patient_share)
+        insurance_share = Decimal(item.insurance_share)
+        candidates: list[tuple[str, int, Decimal, str, str]] = []
+        if price > 0 and discount >= price:
+            candidates.append(("free", _rial(price, allow_zero=True), rate.free_rate,
+                               rate.free_payout_cadence, f"treatment:{item.pk}:full-discount"))
+        if patient_share > 0:
+            candidates.append(("franchise", _rial(patient_share), rate.franchise_rate,
+                               rate.franchise_payout_cadence, f"treatment:{item.pk}:patient-share"))
+        if insurance_share > 0:
+            if rate.insurance_basis == DoctorCommissionRate.InsuranceBasis.PATIENT_RECEIVED:
+                raise Conflict(
+                    "Patient-received commission basis is not yet traceable per treatment in the current patient ledger; use performed_value or insurer_received."
+                )
+            if rate.insurance_basis == DoctorCommissionRate.InsuranceBasis.PERFORMED_VALUE:
+                candidates.append(("insurance", _rial(insurance_share), rate.insurance_rate,
+                                   rate.insurance_payout_cadence, f"treatment:{item.pk}:performed-insurance"))
+            else:
+                allocations = InsuranceReceiptAllocation.objects.select_related("receipt").filter(
+                    claim_line__treatment_item_id=item.pk,
+                    receipt__received_date__range=(start, end),
+                ).order_by("receipt__received_date", "pk")
+                for allocation in allocations:
+                    candidates.append(("insurance", allocation.amount_rial, rate.insurance_rate,
+                                       rate.insurance_payout_cadence, f"receipt-allocation:{allocation.pk}"))
+
+        for bucket, basis, applied_rate, cadence, source_ref in candidates:
+            source_version = f"commission-v1:{item.pk}:{rate.pk}:{source_ref}"
+            calculated = _commission(basis, applied_rate)
+            accrual, created = DoctorCommissionAccrual.objects.get_or_create(
+                doctor_id=item.doctor_id,
+                bucket=bucket,
+                period_key=key,
+                source_version=source_version,
+                defaults={
+                    "treatment_item_id": item.pk,
+                    "basis_amount_rial": basis,
+                    "applied_rate": applied_rate,
+                    "calculated_amount_rial": calculated,
+                    "payout_cadence": cadence,
+                    "source_snapshot": {
+                        "treatment_name": item.treatment_name_snapshot,
+                        "treatment_date": item.session.session_date.isoformat(),
+                        "rate_id": str(rate.pk),
+                        "insurance_basis": rate.insurance_basis if bucket == "insurance" else None,
+                        "source_ref": source_ref,
+                    },
+                },
+            )
+            if created:
+                inserted += 1
+                totals[bucket] += accrual.calculated_amount_rial
+            else:
+                skipped += 1
+    return {
+        "period_key": key,
+        "inserted_count": inserted,
+        "already_generated_count": skipped,
+        "totals_rial": totals,
+    }
+
+
+def models_q_rate_end(on_date: date):
+    from django.db.models import Q
+
+    return Q(effective_to__isnull=True) | Q(effective_to__gte=on_date)
+
+
+def _accrual_paid(accrual: DoctorCommissionAccrual) -> int:
+    normal = DoctorCommissionPaymentAllocation.objects.filter(
+        accrual=accrual, reverses_allocation__isnull=True
+    ).aggregate(total=Sum("amount_rial"))["total"] or 0
+    reversed_total = DoctorCommissionPaymentAllocation.objects.filter(
+        reverses_allocation__accrual=accrual
+    ).aggregate(total=Sum("amount_rial"))["total"] or 0
+    return normal - reversed_total
+
+
+@transaction.atomic
+def record_doctor_commission_payment(
+    *,
+    actor: Any,
+    doctor_id: UUID,
+    period_key: str,
+    payment_date: date,
+    amount_rial: Any,
+    payment_method: str,
+    allocation_items: list[dict[str, Any]],
+    tracking_reference: str = "",
+    payment_channel_id: UUID | None = None,
+) -> tuple[DoctorCommissionPayment, int]:
+    key = _period(period_key)
+    amount = _rial(amount_rial)
+    if payment_method not in DoctorCommissionPayment.Method.values:
+        raise ValueError("Unsupported payment method.")
+    reference = tracking_reference.strip()
+    if len(reference) > 120:
+        raise ValueError("tracking_reference cannot exceed 120 characters.")
+    if not isinstance(allocation_items, list) or not allocation_items:
+        raise ValueError("At least one commission allocation is required.")
+    if len(allocation_items) > 100:
+        raise ValueError("At most 100 commission allocations are allowed.")
+    doctor = Doctor.objects.select_for_update().filter(pk=doctor_id, is_active=True).first()
+    if doctor is None:
+        raise ValueError("An active doctor profile is required.")
+    normalized: list[tuple[DoctorCommissionAccrual, int]] = []
+    seen: set[UUID] = set()
+    total = 0
+    buckets: set[str] = set()
+    cadences: set[str] = set()
+    for entry in allocation_items:
+        if not isinstance(entry, dict) or set(entry) != {"accrual_id", "amount_rial"}:
+            raise ValueError("Each allocation must contain accrual_id and amount_rial only.")
+        accrual_id = UUID(str(entry["accrual_id"]))
+        if accrual_id in seen:
+            raise ValueError("An accrual can only appear once per payment.")
+        seen.add(accrual_id)
+        accrual = DoctorCommissionAccrual.objects.select_for_update().filter(
+            pk=accrual_id, doctor=doctor
+        ).first()
+        if accrual is None:
+            raise ValueError("A commission accrual does not belong to this doctor.")
+        allocation_amount = _rial(entry["amount_rial"])
+        if _accrual_paid(accrual) + allocation_amount > accrual.calculated_amount_rial:
+            raise Conflict("A commission allocation exceeds its outstanding balance.")
+        buckets.add(accrual.bucket)
+        cadences.add(accrual.payout_cadence)
+        if accrual.payout_cadence == DoctorCommissionRate.Cadence.MONTHLY and accrual.period_key != key:
+            raise Conflict("Monthly commission allocations must match the payment period.")
+        if accrual.payout_cadence == DoctorCommissionRate.Cadence.QUARTERLY:
+            if _quarter_start(accrual.period_key) != key or _quarter_start(key) != key:
+                raise Conflict("Quarterly commission allocations must use the quarter start period.")
+            if payment_date < _next_quarter_start(key):
+                raise Conflict("Quarterly commission is payable after the quarter has closed.")
+        if accrual.payout_cadence == DoctorCommissionRate.Cadence.MANUAL and accrual.period_key != key:
+            raise Conflict("Manual commission allocations must match their accrual period.")
+        normalized.append((accrual, allocation_amount))
+        total += allocation_amount
+    if len(buckets) != 1 or len(cadences) != 1:
+        raise Conflict("A commission payment must contain one bucket and one payout cadence.")
+    if total != amount:
+        raise ValueError("The sum of allocations must equal amount_rial.")
+    payment_id = uuid4()
+    try:
+        expense, _movement = record_staff_payroll_expense(
+            expense_date=payment_date,
+            amount_rial=amount,
+            payment_method=payment_method,
+            actor=actor,
+            source_key=f"doctor-commission-payment:{payment_id}",
+            payee=f"Dr. {doctor.first_name} {doctor.last_name}".strip(),
+            payment_channel_id=payment_channel_id,
+            payment_reference=reference,
+            expense_category="Doctor commission",
+            expense_description="Doctor commission settlement",
+        )
+    except CashboxDuplicateSource as exc:
+        raise Conflict(str(exc)) from exc
+    except (CashboxInputInvalid, CashboxReferenceUnavailable) as exc:
+        raise ValueError(str(exc)) from exc
+    payment = DoctorCommissionPayment.objects.create(
+        pk=payment_id,
+        doctor=doctor,
+        doctor_name_snapshot=f"{doctor.first_name} {doctor.last_name}".strip(),
+        period_key=key,
+        payment_date=payment_date,
+        amount_rial=amount,
+        payment_method=payment_method,
+        tracking_reference=reference,
+        expense=expense,
+        created_by=actor,
+    )
+    for accrual, allocation_amount in normalized:
+        DoctorCommissionPaymentAllocation.objects.create(
+            payment=payment,
+            accrual=accrual,
+            bucket=accrual.bucket,
+            amount_rial=allocation_amount,
+        )
+    remaining = sum(
+        item.calculated_amount_rial - _accrual_paid(item)
+        for item, _amount in normalized
+    )
+    return payment, remaining
+
+
+@transaction.atomic
+def reverse_doctor_commission_payment(
+    *,
+    actor: Any,
+    payment_id: UUID,
+    reversal_date: date,
+    amount_rial: Any,
+    reason: str,
+    allocation_items: list[dict[str, Any]],
+) -> DoctorCommissionPayment:
+    amount = _rial(amount_rial)
+    reason = reason.strip()
+    if not 3 <= len(reason) <= 500:
+        raise ValueError("A reversal reason between 3 and 500 characters is required.")
+    original = DoctorCommissionPayment.objects.select_for_update().select_related(
+        "doctor", "expense"
+    ).filter(pk=payment_id, reverses_payment__isnull=True).first()
+    if original is None:
+        raise ValueError("Original commission payment not found.")
+    if reversal_date < original.payment_date:
+        raise ValueError("A reversal date cannot precede the original payment.")
+    if not isinstance(allocation_items, list) or not allocation_items or len(allocation_items) > 100:
+        raise ValueError("At least one reversal allocation is required.")
+    normalized = []
+    total = 0
+    seen: set[UUID] = set()
+    for entry in allocation_items:
+        if not isinstance(entry, dict) or set(entry) != {"allocation_id", "amount_rial"}:
+            raise ValueError("Each reversal allocation must contain allocation_id and amount_rial only.")
+        allocation_id = UUID(str(entry["allocation_id"]))
+        if allocation_id in seen:
+            raise ValueError("An allocation can only be reversed once per request.")
+        seen.add(allocation_id)
+        allocation = DoctorCommissionPaymentAllocation.objects.select_for_update().filter(
+            pk=allocation_id, payment=original, reverses_allocation__isnull=True
+        ).first()
+        if allocation is None:
+            raise ValueError("A reversal allocation must reference an original allocation.")
+        reverse_amount = _rial(entry["amount_rial"])
+        already_reversed = allocation.reversal_allocations.aggregate(
+            total=Sum("amount_rial")
+        )["total"] or 0
+        if already_reversed + reverse_amount > allocation.amount_rial:
+            raise Conflict("A reversal exceeds the allocation's unreversed amount.")
+        normalized.append((allocation, reverse_amount))
+        total += reverse_amount
+    if total != amount:
+        raise ValueError("The sum of reversal allocations must equal amount_rial.")
+    reversal_expense, _movement = reverse_clinic_expense(
+        expense_id=original.expense_id,
+        reversal_date=reversal_date,
+        amount_rial=amount,
+        reason=reason,
+        actor=actor,
+        source_key=f"doctor-commission-reversal:{uuid4()}",
+    )
+    reversal = DoctorCommissionPayment.objects.create(
+        doctor=original.doctor,
+        doctor_name_snapshot=original.doctor_name_snapshot,
+        period_key=original.period_key,
+        payment_date=reversal_date,
+        amount_rial=amount,
+        payment_method=original.payment_method,
+        tracking_reference=original.tracking_reference,
+        expense=None,
+        reversal_reason=reason,
+        reverses_payment=original,
+        created_by=actor,
+    )
+    for allocation, reverse_amount in normalized:
+        DoctorCommissionPaymentAllocation.objects.create(
+            payment=reversal,
+            accrual=None,
+            bucket=allocation.bucket,
+            amount_rial=reverse_amount,
+            reverses_allocation=allocation,
+        )
+    return reversal
