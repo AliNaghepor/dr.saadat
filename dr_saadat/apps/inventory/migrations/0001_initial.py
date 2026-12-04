@@ -159,17 +159,6 @@ DECLARE
     transfer_reason varchar(1000);
     transfer_actor_label varchar(200);
 BEGIN
-    SELECT i.is_active, u.decimal_places INTO active_item, unit_precision
-      FROM inventory_inventoryitem i
-      JOIN inventory_inventoryunit u ON u.id = i.unit_id
-     WHERE i.id = NEW.item_id
-     FOR NO KEY UPDATE OF i;
-
-    IF NOT FOUND OR active_item IS NOT TRUE THEN
-        RAISE EXCEPTION 'Inventory item is missing or inactive.'
-            USING ERRCODE = '23503', CONSTRAINT = 'inventory_movement_active_item_guard';
-    END IF;
-
     IF NEW.kind = 'consumption' THEN
         PERFORM id
           FROM treatments_treatmentitem
@@ -181,6 +170,17 @@ BEGIN
             RAISE EXCEPTION 'Treatment consumption requires a completed non-insurance-only treatment.'
                 USING ERRCODE = '23514', CONSTRAINT = 'inventory_treatment_consumption_state_guard';
         END IF;
+    END IF;
+
+    SELECT i.is_active, u.decimal_places INTO active_item, unit_precision
+      FROM inventory_inventoryitem i
+      JOIN inventory_inventoryunit u ON u.id = i.unit_id
+     WHERE i.id = NEW.item_id
+     FOR NO KEY UPDATE OF i;
+
+    IF NOT FOUND OR active_item IS NOT TRUE THEN
+        RAISE EXCEPTION 'Inventory item is missing or inactive.'
+            USING ERRCODE = '23503', CONSTRAINT = 'inventory_movement_active_item_guard';
     END IF;
 
     IF NEW.kind IN ('transfer_out', 'transfer_in') THEN
