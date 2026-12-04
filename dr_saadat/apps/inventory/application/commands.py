@@ -42,7 +42,7 @@ def _validate_unit_precision(quantity: Decimal, unit: InventoryUnit) -> None:
 def _idempotent_result(
     *, key: UUID, item_id: UUID, warehouse_id: UUID, kind: str,
     quantity: Decimal, movement_date: date, reason: str,
-    treatment_item_id: UUID | None,
+    treatment_item_id: UUID | None, actor_id: int,
 ) -> InventoryMovement | None:
     existing = InventoryMovement.objects.filter(idempotency_key=key).first()
     if existing is None:
@@ -55,6 +55,7 @@ def _idempotent_result(
         and existing.movement_date == movement_date
         and existing.reason == reason
         and existing.treatment_item_id == treatment_item_id
+        and existing.actor_id == actor_id
     )
     if not same:
         raise InventoryStateConflict("Idempotency key was already used for a different movement.")
@@ -276,6 +277,7 @@ def record_stock_movement(
         movement_date=movement_date,
         reason=reason,
         treatment_item_id=treatment_item_id,
+        actor_id=actor.pk,
     )
     if existing is not None:
         return existing
