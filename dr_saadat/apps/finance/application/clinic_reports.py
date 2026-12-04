@@ -9,7 +9,7 @@ from io import StringIO
 from typing import Any
 
 from django.core.exceptions import PermissionDenied
-from django.db.models import Count, Q, Sum
+from django.db.models import Count, F, Q, Sum
 from django.http import HttpResponse
 
 from dr_saadat.apps.appointments.models import Appointment
@@ -113,6 +113,8 @@ def build_clinic_report(
             items = TreatmentItem.objects.filter(session__in=sessions)
             can_view_mode_d = actor.has_perm("treatments.insurance_only.read")
             if not can_view_mode_d:
+                # A session containing only Mode D items must not affect reception aggregates.
+                sessions = sessions.filter(items__insurance_only=False).distinct()
                 items = items.filter(insurance_only=False)
             item_totals = items.aggregate(
                 count=Count("pk"),
@@ -121,6 +123,11 @@ def build_clinic_report(
                 discount=Sum("discount_amount"),
                 patient_share=Sum("patient_share"),
                 insurance_share=Sum("insurance_share"),
+                waiver=Sum("insurance_only_waiver_amount"),
+                net_snapshot=Sum(F("treatment_price_snapshot") - F("discount_amount")),
+                allocated_snapshot=Sum(
+                    F("patient_share") + F("insurance_share") + F("insurance_only_waiver_amount")
+                ),
             )
             result["sections"][section] = {
                 "session_count": sessions.count(),
@@ -130,6 +137,14 @@ def build_clinic_report(
                 "discount_snapshot_rial": _whole_rial(item_totals["discount"]),
                 "patient_share_snapshot_rial": _whole_rial(item_totals["patient_share"]),
                 "insurance_share_snapshot_rial": _whole_rial(item_totals["insurance_share"]),
+                "snapshot_allocation_difference_rial": (
+                    _whole_rial(item_totals["net_snapshot"])
+                    - _whole_rial(item_totals["allocated_snapshot"])
+                ),
+                "is_snapshot_reconciled": (
+                    _whole_rial(item_totals["net_snapshot"])
+                    == _whole_rial(item_totals["allocated_snapshot"])
+                ),
                 "mode_d_included": can_view_mode_d,
             }
 
