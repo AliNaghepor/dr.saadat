@@ -358,6 +358,13 @@ def close_workday(
         )
     latest_version = workday.snapshots.aggregate(latest=Max("version"))["latest"] or 0
     version = latest_version + 1
+    snapshot = WorkdayCloseSnapshot.objects.create(
+        workday=workday,
+        version=version,
+        totals=totals,
+        totals_sha256="",
+        captured_by=actor,
+    )
     workday.state = Workday.State.CLOSED
     workday.closed_at = timezone.now()
     workday.closed_by = actor
@@ -374,13 +381,6 @@ def close_workday(
             "reopen_reason",
             "updated_at",
         )
-    )
-    snapshot = WorkdayCloseSnapshot.objects.create(
-        workday=workday,
-        version=version,
-        totals=totals,
-        totals_sha256="",
-        captured_by=actor,
     )
     _append_event(
         workday=workday,
