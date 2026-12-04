@@ -263,9 +263,7 @@ def link_temporary_patient(
     *, appointment_id: UUID, patient_id: UUID, actor: Any, note: str = ""
 ) -> Appointment | None:
     snapshot = (
-        Appointment.objects.filter(pk=appointment_id)
-        .only("doctor_id", "appointment_date")
-        .first()
+        Appointment.objects.filter(pk=appointment_id).only("doctor_id", "appointment_date").first()
     )
     if snapshot is None:
         return None
@@ -401,9 +399,7 @@ def reschedule_appointment(
 @transaction.atomic
 def cancel_appointment(*, appointment_id: UUID, actor: Any) -> tuple[Appointment, str] | None:
     snapshot = (
-        Appointment.objects.filter(pk=appointment_id)
-        .only("doctor_id", "appointment_date")
-        .first()
+        Appointment.objects.filter(pk=appointment_id).only("doctor_id", "appointment_date").first()
     )
     if snapshot is None:
         return None
