@@ -1,7 +1,7 @@
 """Input and read serializers for the inventory API."""
 
-from typing import Any
 from decimal import Decimal
+from typing import Any
 
 from rest_framework import serializers
 
@@ -85,7 +85,7 @@ class InventoryItemUpdateSerializer(serializers.Serializer):
     unit_id = serializers.UUIDField(required=False)
     reorder_threshold = serializers.DecimalField(max_digits=18, decimal_places=3, min_value=0, required=False)
 
-    def validate(self, attrs):
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         if not attrs:
             raise serializers.ValidationError("At least one metadata field is required.")
         return attrs
@@ -115,7 +115,7 @@ class TreatmentConsumptionCreateSerializer(serializers.Serializer):
     reason = serializers.CharField(min_length=3, max_length=1000)
     idempotency_key = serializers.UUIDField()
 
-    def validate_quantity(self, value):
+    def validate_quantity(self, value: Decimal) -> Decimal:
         if value <= 0:
             raise serializers.ValidationError("Quantity must be greater than zero.")
         return value
