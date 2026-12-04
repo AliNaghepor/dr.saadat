@@ -22,4 +22,8 @@ price and allocation fields.
 Permissions: `workday.date.view`, `workday.close`, and `workday.reopen`.
 Close and reopen additionally require an active manager role (or active superuser).
 Daily mutation commands serialize against the workday row lock so close waits for in-flight
-writes and subsequent writes observe the closed state.
+writes and subsequent writes observe the closed state. The guard is applied to appointment
+changes (future bookings remain allowed), treatment sessions/items and tooth-chart updates,
+inventory openings/movements/transfers/consumption, patient ledger and cashbox postings,
+clinic expenses/reversals, shift attendance and payroll cash operations, and insurer receipts.
+Master-data maintenance and read-only reporting are not blocked by a daily close.
