@@ -292,9 +292,8 @@ def test_treatment_consumption_requires_completed_non_insurance_only_treatment(
     actor, client = _admin()
     _, warehouse, item = _catalog(client, opening="4.000")
     treatment = _completed_treatment(actor, insurance_only=insurance_only)
-    if not insurance_only:
-        treatment.status = TreatmentItem.Status.IN_PROGRESS
-        treatment.save(update_fields=["status"])
+    treatment.status = TreatmentItem.Status.IN_PROGRESS
+    treatment.save(update_fields=["status"])
     response = client.post(
         "/api/v1/inventory/treatment-consumptions/",
         {
