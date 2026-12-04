@@ -16,7 +16,7 @@ class Workday(models.Model):
         CLOSED = "closed", "Closed"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    business_date = models.DateField(unique=True, db_index=True)
+    business_date = models.DateField(unique=True)
     state = models.CharField(max_length=8, choices=State.choices, default=State.OPEN)
     opened_at = models.DateTimeField()
     opened_by = models.ForeignKey(
@@ -227,8 +227,9 @@ class TreatmentFinancialSnapshot(models.Model):
                 name="workday_treatment_snapshot_nonnegative",
             ),
             models.CheckConstraint(
-                condition=F("gross_amount")
-                == F("patient_share") + F("insurer_share") + F("insurance_only_waiver_amount"),
+                condition=Q(
+                    gross_amount=F("patient_share") + F("insurer_share") + F("insurance_only_waiver_amount")
+                ),
                 name="workday_treatment_snapshot_balanced",
             ),
         ]
