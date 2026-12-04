@@ -1,9 +1,9 @@
+import pytest
 from uuid import UUID, uuid4
 
 from django.conf import settings
 from django.http import HttpRequest, HttpResponse
 from django.test import RequestFactory
-import pytest
 from rest_framework.test import APIClient
 
 from dr_saadat.apps.core.api.middleware import (
@@ -11,6 +11,7 @@ from dr_saadat.apps.core.api.middleware import (
     RequestIDMiddleware,
 )
 from dr_saadat.apps.core.api.request_context import get_current_request_id
+
 
 def _empty_response(_request: HttpRequest) -> HttpResponse:
     return HttpResponse()

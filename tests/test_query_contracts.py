@@ -1,8 +1,8 @@
+import pytest
 from types import SimpleNamespace
 
 from django.contrib.auth import get_user_model
 from django.test import RequestFactory
-import pytest
 from rest_framework.exceptions import ValidationError
 from rest_framework.request import Request
 
@@ -11,6 +11,7 @@ from dr_saadat.apps.core.api.filters import (
     AllowlistedOrderingFilter,
 )
 from dr_saadat.apps.core.api.pagination import BoundedPageNumberPagination
+
 
 def _request(path: str) -> Request:
     return Request(RequestFactory().get(path))

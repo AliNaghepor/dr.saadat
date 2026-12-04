@@ -1,6 +1,6 @@
+import pytest
 from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
-import pytest
 from rest_framework.test import APIClient
 
 from dr_saadat.apps.audit.application.record import record_event

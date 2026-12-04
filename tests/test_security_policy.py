@@ -3,10 +3,10 @@
 import json
 import logging
 
+import pytest
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.test import Client, override_settings
-import pytest
 from rest_framework.test import APIClient
 
 from dr_saadat.apps.core.api.logging import SafeJSONFormatter

@@ -1,5 +1,5 @@
-from django.core.exceptions import ImproperlyConfigured
 import pytest
+from django.core.exceptions import ImproperlyConfigured
 
 from dr_saadat.config.test_settings import _build_test_database_config
 

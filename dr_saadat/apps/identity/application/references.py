@@ -4,6 +4,7 @@ from django.contrib.auth import get_user_model
 
 from dr_saadat.apps.identity.models import IdentityProfile
 
+
 def is_active_staff_user(user_id: int) -> bool:
     """Return whether a user has an active, unlocked clinic identity profile."""
     return IdentityProfile.objects.filter(
