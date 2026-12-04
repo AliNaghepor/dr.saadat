@@ -1,7 +1,7 @@
 # PostgreSQL connection pool policy
 
-- **Status:** Implemented baseline; production sizing remains deployment-specific
-- **Date:** 2026-11-29
+- **Status:** Implemented timeout and failure policy; production sizing remains deployment-specific
+- **Date:** 2026-12-05
 - **Applies to:** Django 5.2, psycopg 3.3, PostgreSQL 18
 
 ## Connection ownership
@@ -53,6 +53,6 @@ Initial conservative defaults are 1 minimum and 5 maximum connections per proces
 
 ## Verification
 
-- Unit tests validate URL parsing, PostgreSQL-only enforcement, pool bounds, integer parsing, and invalid configurations.
-- PostgreSQL-backed CI exercises a real connection through the pool using the readiness endpoint.
+- Unit tests validate URL parsing, PostgreSQL-only enforcement, pool bounds, integer parsing, timeout overrides, invalid configurations, and sanitized transient-error responses.
+- PostgreSQL-backed tests verify that statement, lock, and idle-in-transaction timeouts are active in a real session; CI also exercises the readiness endpoint through the pool.
 - Before production, run concurrency/load tests with the actual number of backend processes and measure active/idle PostgreSQL connections.
