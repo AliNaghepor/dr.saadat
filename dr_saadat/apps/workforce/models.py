@@ -649,7 +649,7 @@ class DoctorCommissionPayment(models.Model):
                 name="workforce_comm_reversal_reason_valid",
             ),
             models.CheckConstraint(condition=Q(payment_method__in=["cash", "card", "transfer", "other"]), name="workforce_comm_payment_method_valid"),
-            models.CheckConstraint(condition=Q(period_key__regex=r"^\\d{4}-(0[1-9]|1[0-2])$"), name="workforce_comm_payment_period_valid"),
+            models.CheckConstraint(condition=Q(period_key__regex=r"^\d{4}-(0[1-9]|1[0-2])$"), name="workforce_comm_payment_period_valid"),
         ]
         indexes = [models.Index(fields=("doctor", "period_key", "payment_date"), name="workforce_comm_payment_idx")]
 
@@ -678,5 +678,6 @@ class DoctorCommissionPaymentAllocation(models.Model):
                 | Q(accrual__isnull=True, reverses_allocation__isnull=False),
                 name="workforce_comm_alloc_source_valid",
             ),
+            models.CheckConstraint(condition=Q(bucket__in=["free", "franchise", "insurance"]), name="workforce_comm_alloc_bucket_valid"),
         ]
         indexes = [models.Index(fields=("accrual",), name="workforce_comm_alloc_accrual_idx")]
