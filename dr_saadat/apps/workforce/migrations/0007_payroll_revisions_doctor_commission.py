@@ -178,7 +178,7 @@ class Migration(migrations.Migration):
                 ("created_at", models.DateTimeField(auto_now_add=True)),
                 ("created_by", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name="recorded_doctor_commission_payments", to=settings.AUTH_USER_MODEL)),
                 ("doctor", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name="commission_payments", to="workforce.doctor")),
-                ("expense", models.OneToOneField(on_delete=django.db.models.deletion.PROTECT, related_name="doctor_commission_payment", to="finance.clinicexpense")),
+                ("expense", models.OneToOneField(blank=True, null=True, on_delete=django.db.models.deletion.PROTECT, related_name="doctor_commission_payment", to="finance.clinicexpense")),
                 ("reverses_payment", models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.PROTECT, related_name="reversal_payments", to="workforce.doctorcommissionpayment")),
             ],
             options={"ordering": ("payment_date", "created_at")},
