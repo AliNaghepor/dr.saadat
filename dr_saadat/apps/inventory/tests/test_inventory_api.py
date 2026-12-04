@@ -13,6 +13,7 @@ from django.db import DatabaseError, close_old_connections, connection, transact
 from rest_framework.test import APIClient
 
 from dr_saadat.apps.identity.models import IdentityProfile, PermissionCode, Role
+from dr_saadat.apps.patients.models import Patient
 from dr_saadat.apps.inventory.models import (
     InventoryBalance,
     InventoryItem,
@@ -246,9 +247,18 @@ def test_movement_rows_are_append_only_at_model_and_database_level() -> None:
 
 
 def _completed_treatment(actor: Any) -> TreatmentItem:
+    count = Patient.objects.count() + 1
+    patient = Patient.objects.create(
+        file_number=f"{count:08d}",
+        alternate_identifier=f"INV-{count}",
+        first_name="Inventory",
+        last_name=f"Patient {count}",
+        created_by=actor,
+        updated_by=actor,
+    )
     session = TreatmentSession.objects.create(
         session_number=f"INV-{uuid4().hex[:8].upper()}",
-        patient_id=uuid4(),
+        patient_id=patient.pk,
         session_date=date.today(),
         status=TreatmentSession.Status.COMPLETED,
         created_by=actor,
