@@ -2,6 +2,7 @@
 
 from datetime import date
 from decimal import Decimal
+from typing import Any
 from uuid import uuid4
 
 import pytest
@@ -15,7 +16,6 @@ from dr_saadat.apps.workdays.application.commands import (
     WorkdayStateConflict,
     assert_workday_open,
     capture_treatment_financial_snapshot,
-    reopen_workday,
 )
 from dr_saadat.apps.workdays.models import (
     TreatmentFinancialSnapshot,
@@ -27,7 +27,7 @@ from dr_saadat.apps.workdays.models import (
 User = get_user_model()
 
 
-def _admin() -> tuple[object, APIClient]:
+def _admin() -> tuple[Any, APIClient]:
     count = User.objects.count() + 1
     user = User.objects.create_superuser(
         username=f"workday-admin-{count}",
@@ -40,7 +40,7 @@ def _admin() -> tuple[object, APIClient]:
     return user, client
 
 
-def _manager_with_permissions(*codes: str) -> tuple[object, APIClient]:
+def _manager_with_permissions(*codes: str) -> tuple[Any, APIClient]:
     count = User.objects.count() + 1
     user = User.objects.create_user(
         username=f"workday-manager-{count}",
@@ -63,7 +63,7 @@ def _manager_with_permissions(*codes: str) -> tuple[object, APIClient]:
     return user, client
 
 
-def _completed_treatment(actor: object, *, service_date: date) -> TreatmentItem:
+def _completed_treatment(actor: Any, *, service_date: date) -> TreatmentItem:
     session = TreatmentSession.objects.create(
         session_number=f"WD{TreatmentSession.objects.count() + 1:010d}",
         patient_id=uuid4(),
