@@ -19,6 +19,7 @@ from dr_saadat.apps.core.api.request_context import (
     reset_current_request_id,
     set_current_request_id,
 )
+
 def test_validation_error_uses_stable_envelope_and_preserves_codes() -> None:
     exc = exceptions.ValidationError(
         {
