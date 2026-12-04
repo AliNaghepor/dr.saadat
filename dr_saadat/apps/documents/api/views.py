@@ -14,6 +14,8 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from dr_saadat.apps.core.api.pagination import BoundedPageNumberPagination
+
 from dr_saadat.apps.audit.application.record import record_event
 from dr_saadat.apps.documents.api.permissions import HasDocumentPermissions
 from dr_saadat.apps.documents.api.serializers import (
@@ -77,7 +79,11 @@ class PatientDocumentListCreateView(APIView):
     def get(self, request: Request, patient_id: UUID) -> Response:
         patient = get_object_or_404(Patient, pk=patient_id)
         documents = _patient_documents_for_user(patient=patient, user=request.user)
-        return Response(PatientDocumentReadSerializer(documents, many=True).data)
+        paginator = BoundedPageNumberPagination()
+        page = paginator.paginate_queryset(documents, request, view=self)
+        page_items = page if page is not None else []
+        serializer = PatientDocumentReadSerializer(page_items, many=True)
+        return paginator.get_paginated_response(serializer.data)
 
     def post(self, request: Request, patient_id: UUID) -> Response:
         patient = get_object_or_404(Patient, pk=patient_id)
