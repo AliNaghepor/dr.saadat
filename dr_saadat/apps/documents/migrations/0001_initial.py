@@ -7,7 +7,8 @@ from django.db import migrations, models
 
 
 PERMISSIONS = [
-    ("documents.read", "Can view and download patient documents"),
+    ("documents.read", "Can view patient document metadata"),
+    ("documents.download", "Can download patient documents"),
     ("documents.create", "Can upload patient documents"),
 ]
 
