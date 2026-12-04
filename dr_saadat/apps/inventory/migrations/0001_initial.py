@@ -155,7 +155,7 @@ DECLARE
     transfer_to uuid;
     transfer_quantity numeric(18,3);
     transfer_actor bigint;
-    transfer_date date;
+    transfer_record_date date;
     transfer_reason varchar(1000);
 BEGIN
     SELECT i.is_active, u.decimal_places INTO active_item, unit_precision
@@ -186,13 +186,13 @@ BEGIN
         SELECT item_id, from_warehouse_id, to_warehouse_id, quantity,
                actor_id, transfer_date, reason
           INTO transfer_item, transfer_from, transfer_to, transfer_quantity,
-               transfer_actor, transfer_date, transfer_reason
+               transfer_actor, transfer_record_date, transfer_reason
           FROM inventory_inventorytransfer
          WHERE id = NEW.transfer_id;
         IF NOT FOUND OR transfer_item <> NEW.item_id
            OR transfer_quantity <> NEW.quantity
            OR transfer_actor <> NEW.actor_id
-           OR transfer_date <> NEW.movement_date
+           OR transfer_record_date <> NEW.movement_date
            OR transfer_reason <> NEW.reason
            OR (NEW.kind = 'transfer_out' AND transfer_from <> NEW.warehouse_id)
            OR (NEW.kind = 'transfer_in' AND transfer_to <> NEW.warehouse_id) THEN
