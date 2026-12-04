@@ -105,6 +105,7 @@ class UserAdminSerializer(serializers.Serializer):
     last_name = serializers.CharField()
     is_active = serializers.BooleanField()
     is_locked = serializers.BooleanField()
+    must_change_password = serializers.BooleanField()
     account_status = serializers.ChoiceField(choices=("active", "inactive", "locked"))
     date_joined = serializers.DateTimeField()
     last_login = serializers.DateTimeField(allow_null=True)

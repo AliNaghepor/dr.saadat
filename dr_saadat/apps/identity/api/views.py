@@ -1,12 +1,22 @@
 """Session-based authentication endpoints for clinic users."""
 
-from typing import Any
+from typing import Any, cast
 
-from django.contrib.auth import authenticate, login, logout
+from django.contrib.auth import (
+    authenticate,
+    login,
+    logout,
+    password_validation,
+    update_session_auth_hash,
+)
+from django.contrib.auth.models import User
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import transaction
 from django.middleware.csrf import get_token
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import ensure_csrf_cookie
 from drf_spectacular.utils import extend_schema
+from rest_framework import serializers
 from rest_framework.authentication import BaseAuthentication, SessionAuthentication
 from rest_framework.exceptions import AuthenticationFailed, Throttled
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -20,6 +30,7 @@ from dr_saadat.apps.identity.api.serializers import (
     CSRFTokenResponseSerializer,
     LoginRequestSerializer,
     LoginResponseSerializer,
+    PasswordChangeRequestSerializer,
     PermissionsResponseSerializer,
 )
 from dr_saadat.apps.identity.infrastructure.login_throttle import (
@@ -65,6 +76,7 @@ def _user_payload(user: Any) -> dict[str, object]:
         "username": user.get_username(),
         "is_superuser": bool(user.is_superuser),
         "account_status": profile.account_status if profile is not None else "active",
+        "must_change_password": bool(profile and profile.must_change_password),
         "roles": roles,
         "permissions": _user_permissions(user),
     }
@@ -145,6 +157,60 @@ class LoginView(APIView):
             request=request._request,
         )
         return Response({"user": _user_payload(user), "csrf_token": get_token(request._request)})
+
+
+class PasswordChangeView(APIView):
+    """Require the current password and clear the first-login restriction."""
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(
+        operation_id="identity_password_change",
+        tags=["Identity"],
+        summary="Change the authenticated user's password",
+        request=PasswordChangeRequestSerializer,
+        responses={204: None, 400: None},
+    )
+    @transaction.atomic
+    def post(self, request: Request) -> Response:
+        serializer = PasswordChangeRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user = cast(User, request.user)
+        current_password = serializer.validated_data["current_password"]
+        new_password = serializer.validated_data["new_password"]
+
+        if not user.check_password(current_password):
+            raise serializers.ValidationError(
+                {"current_password": ["The current password is incorrect."]}
+            )
+        if user.check_password(new_password):
+            raise serializers.ValidationError(
+                {"new_password": ["The new password must be different from the current password."]}
+            )
+
+        try:
+            password_validation.validate_password(new_password, user=user)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError({"new_password": list(exc.messages)}) from exc
+
+        profile = IdentityProfile.objects.select_for_update().filter(user=user).first()
+
+        user.set_password(new_password)
+        user.save(update_fields=["password"])
+        if profile is not None and profile.must_change_password:
+            profile.must_change_password = False
+            profile.save(update_fields=["must_change_password"])
+        update_session_auth_hash(request._request, user)
+        record_event(
+            actor=user,
+            action="identity.password.changed",
+            module="identity",
+            object_type="user",
+            object_id=str(user.pk),
+            after_data={"must_change_password": False},
+            request=request._request,
+        )
+        return Response(status=204)
 
 
 class LogoutView(APIView):

@@ -3,7 +3,7 @@ from typing import Any
 from django.contrib.auth.backends import ModelBackend
 from django.db import models
 from rest_framework.authentication import SessionAuthentication
-from rest_framework.exceptions import AuthenticationFailed
+from rest_framework.exceptions import AuthenticationFailed, PermissionDenied
 from rest_framework.request import Request
 
 from dr_saadat.apps.identity.models import IdentityProfile
@@ -78,5 +78,22 @@ class ClinicSessionAuthentication(SessionAuthentication):
         user, auth = authenticated
         if not user_can_access_clinic(user):
             raise AuthenticationFailed("Invalid session authentication.")
+
+        try:
+            profile = user.identity_profile
+        except IdentityProfile.DoesNotExist:
+            profile = None
+
+        allowed_during_password_change = {
+            "/api/v1/auth/me/",
+            "/api/v1/auth/logout/",
+            "/api/v1/auth/password/change/",
+        }
+        if (
+            profile is not None
+            and profile.must_change_password
+            and request.path_info not in allowed_during_password_change
+        ):
+            raise PermissionDenied("You must change your password before using the clinic API.")
 
         return user, auth
