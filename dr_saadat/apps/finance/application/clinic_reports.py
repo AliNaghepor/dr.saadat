@@ -137,6 +137,7 @@ def build_clinic_report(
                 "discount_snapshot_rial": _whole_rial(item_totals["discount"]),
                 "patient_share_snapshot_rial": _whole_rial(item_totals["patient_share"]),
                 "insurance_share_snapshot_rial": _whole_rial(item_totals["insurance_share"]),
+                "insurance_only_waiver_snapshot_rial": _whole_rial(item_totals["waiver"]),
                 "snapshot_allocation_difference_rial": (
                     _whole_rial(item_totals["net_snapshot"])
                     - _whole_rial(item_totals["allocated_snapshot"])
