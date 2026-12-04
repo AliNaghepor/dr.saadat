@@ -6,6 +6,7 @@ from typing import Any
 from uuid import UUID, uuid4
 
 from django.db import IntegrityError, transaction
+from django.db.models import F, QuerySet
 
 from dr_saadat.apps.audit.application.record import record_event
 from dr_saadat.apps.inventory.models import (
@@ -515,7 +516,7 @@ def consume_material_for_treatment(
 def list_inventory_balances(
     *, item_id: UUID | None = None, warehouse_id: UUID | None = None,
     low_stock_only: bool = False,
-):
+) -> QuerySet[InventoryBalance]:
     balances = InventoryBalance.objects.select_related("item", "item__unit", "warehouse").filter(
         item__is_active=True,
         warehouse__is_active=True,
@@ -535,7 +536,7 @@ def list_inventory_balances(
 def list_inventory_movements(
     *, item_id: UUID | None = None, warehouse_id: UUID | None = None,
     kind: str | None = None,
-):
+) -> QuerySet[InventoryMovement]:
     movements = InventoryMovement.objects.select_related(
         "item", "warehouse", "actor", "treatment_item"
     )
