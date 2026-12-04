@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any, Iterator, cast
 from unittest.mock import patch
 from uuid import uuid4
 
 import pytest
 from django.conf import settings
+from django.http import StreamingHttpResponse
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
@@ -22,7 +24,7 @@ PDF_BYTES = b"%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n"
 
 
 @pytest.fixture
-def private_document_storage(tmp_path: Path):
+def private_document_storage(tmp_path: Path) -> Iterator[Path]:
     root = tmp_path / "private-documents"
     with override_settings(
         DOCUMENT_STORAGE_ROOT=root,
@@ -32,14 +34,14 @@ def private_document_storage(tmp_path: Path):
         yield root
 
 
-def _superuser(username: str = "documents-admin"):
+def _superuser(username: str = "documents-admin") -> Any:
     return User.objects.create_superuser(
         username=username,
         password="Strong-test-password-123",
     )
 
 
-def _patient(actor, number: int = 1) -> Patient:
+def _patient(actor: Any, number: int = 1) -> Patient:
     return Patient.objects.create(
         file_number=f"{number:08d}",
         alternate_identifier=f"DOC-ALT-{number}",
@@ -50,13 +52,13 @@ def _patient(actor, number: int = 1) -> Patient:
     )
 
 
-def _client(user) -> APIClient:
+def _client(user: Any) -> APIClient:
     client = APIClient()
     client.force_authenticate(user=user)
     return client
 
 
-def _upload(filename: str = "consent.pdf", content: bytes = PDF_BYTES):
+def _upload(filename: str = "consent.pdf", content: bytes = PDF_BYTES) -> SimpleUploadedFile:
     return SimpleUploadedFile(filename, content, content_type="application/pdf")
 
 
@@ -64,7 +66,7 @@ def _url(patient: Patient) -> str:
     return f"/api/v1/patients/{patient.pk}/documents/"
 
 
-def _user_with_permissions(*codes: str):
+def _user_with_permissions(*codes: str) -> Any:
     user = User.objects.create_user(
         username=f"document-user-{User.objects.count()}",
         password="Strong-test-password-123",
@@ -80,7 +82,7 @@ def _user_with_permissions(*codes: str):
 
 
 @pytest.mark.django_db
-def test_upload_list_and_download_are_private_and_audited(private_document_storage: Path):
+def test_upload_list_and_download_are_private_and_audited(private_document_storage: Path) -> None:
     user = _superuser()
     patient = _patient(user)
     client = _client(user)
@@ -109,13 +111,13 @@ def test_upload_list_and_download_are_private_and_audited(private_document_stora
 
     downloaded = client.get(f"{_url(patient)}{document.pk}/download/")
     assert downloaded.status_code == 200
-    assert b"".join(downloaded.streaming_content) == PDF_BYTES
+    assert b"".join(cast(StreamingHttpResponse, downloaded).streaming_content) == PDF_BYTES
     assert downloaded["X-Content-Type-Options"] == "nosniff"
     assert "attachment" in downloaded["Content-Disposition"]
 
 
 @pytest.mark.django_db
-def test_upload_rejects_source_that_belongs_to_another_patient(private_document_storage: Path):
+def test_upload_rejects_source_that_belongs_to_another_patient(private_document_storage: Path) -> None:
     user = _superuser("documents-source-admin")
     patient = _patient(user, 1)
     other_patient = _patient(user, 2)
@@ -142,7 +144,7 @@ def test_upload_rejects_source_that_belongs_to_another_patient(private_document_
 
 
 @pytest.mark.django_db
-def test_patient_source_rejects_unexpected_source_id(private_document_storage: Path):
+def test_patient_source_rejects_unexpected_source_id(private_document_storage: Path) -> None:
     user = _superuser("documents-source-id-admin")
     patient = _patient(user)
 
@@ -163,7 +165,7 @@ def test_patient_source_rejects_unexpected_source_id(private_document_storage: P
 @pytest.mark.django_db
 def test_upload_requires_document_create_and_patient_read_permissions(
     private_document_storage: Path,
-):
+) -> None:
     user = _user_with_permissions("patients.read")
     patient = _patient(_superuser("documents-permission-patient-admin"))
 
@@ -211,7 +213,7 @@ def test_listing_and_download_enforce_source_specific_read_permissions(
 
 
 @pytest.mark.django_db
-def test_user_cannot_download_another_patient_document(private_document_storage: Path):
+def test_user_cannot_download_another_patient_document(private_document_storage: Path) -> None:
     admin = _superuser("documents-patient-boundary-admin")
     owner = _patient(admin, 1)
     other = _patient(admin, 2)
@@ -240,7 +242,7 @@ def test_upload_rejects_unsupported_or_mismatched_file_content(
     private_document_storage: Path,
     filename: str,
     content: bytes,
-):
+) -> None:
     user = _superuser(f"documents-invalid-{filename.replace('.', '-')}")
     patient = _patient(user)
 
@@ -256,7 +258,7 @@ def test_upload_rejects_unsupported_or_mismatched_file_content(
 
 
 @pytest.mark.django_db
-def test_upload_rejects_empty_and_oversized_files(private_document_storage: Path):
+def test_upload_rejects_empty_and_oversized_files(private_document_storage: Path) -> None:
     user = _superuser("documents-size-admin")
     patient = _patient(user)
 
@@ -279,7 +281,7 @@ def test_upload_rejects_empty_and_oversized_files(private_document_storage: Path
 
 
 @pytest.mark.django_db
-def test_required_antivirus_outage_fails_closed(private_document_storage: Path):
+def test_required_antivirus_outage_fails_closed(private_document_storage: Path) -> None:
     user = _superuser("documents-av-outage-admin")
     patient = _patient(user)
 
@@ -300,7 +302,7 @@ def test_required_antivirus_outage_fails_closed(private_document_storage: Path):
 
 
 @pytest.mark.django_db
-def test_antivirus_rejection_does_not_store_file(private_document_storage: Path):
+def test_antivirus_rejection_does_not_store_file(private_document_storage: Path) -> None:
     user = _superuser("documents-infected-admin")
     patient = _patient(user)
 
@@ -321,7 +323,7 @@ def test_antivirus_rejection_does_not_store_file(private_document_storage: Path)
 
 
 @pytest.mark.django_db
-def test_metadata_read_permission_does_not_grant_file_download(private_document_storage: Path):
+def test_metadata_read_permission_does_not_grant_file_download(private_document_storage: Path) -> None:
     admin = _superuser("documents-download-grant-admin")
     patient = _patient(admin)
     uploaded = _client(admin).post(
