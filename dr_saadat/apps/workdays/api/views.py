@@ -178,7 +178,12 @@ class WorkdayReopenView(APIView):
                 business_date=values["business_date"],
                 reason=values["reason"],
             )
-        except (WorkdayInputInvalid, WorkdayStateConflict, WorkdayNotFound, PermissionDenied) as exc:
+        except (
+            WorkdayInputInvalid,
+            WorkdayStateConflict,
+            WorkdayNotFound,
+            PermissionDenied,
+        ) as exc:
             _handle_workday_error(exc)
         record_event(
             action="workday.reopened",
