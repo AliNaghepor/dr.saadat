@@ -1051,7 +1051,7 @@ test('payment projection combines today receipts with historical payroll-only de
   ] as unknown as import('../types').PaymentRecord[];
 
   const dailyAndPayroll = projectPaymentRecordsForPermission(
-    { role: 'receptionist', permissions: ['view_payments', 'view_payroll'] },
+    { role: 'accountant', permissions: ['view_payments', 'view_payroll'] },
     rows,
     '۱۴۰۵/۰۸/۲۹',
   );
