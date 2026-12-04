@@ -76,7 +76,9 @@ def build_clinic_report(
         raise ClinicReportInputInvalid("Select one or more distinct report sections.")
     unknown = set(requested) - set(REPORT_SECTIONS)
     if unknown:
-        raise ClinicReportInputInvalid(f"Unsupported report sections: {', '.join(sorted(unknown))}.")
+        raise ClinicReportInputInvalid(
+            f"Unsupported report sections: {', '.join(sorted(unknown))}."
+        )
 
     result: dict[str, Any] = {
         "date_from": date_from,
@@ -106,7 +108,9 @@ def build_clinic_report(
             }
 
         elif section == "treatments":
-            sessions = _date_scope(TreatmentSession.objects.all(), "session_date", date_from, date_to)
+            sessions = _date_scope(
+                TreatmentSession.objects.all(), "session_date", date_from, date_to
+            )
             items = TreatmentItem.objects.filter(session__in=sessions)
             can_view_mode_d = actor.has_perm("treatments.insurance_only.read")
             if not can_view_mode_d:
@@ -137,7 +141,9 @@ def build_clinic_report(
                 "completed_treatment_price_snapshot_rial": _whole_rial(item_totals["price"]),
                 "completed_discount_snapshot_rial": _whole_rial(item_totals["discount"]),
                 "completed_patient_share_snapshot_rial": _whole_rial(item_totals["patient_share"]),
-                "completed_insurance_share_snapshot_rial": _whole_rial(item_totals["insurance_share"]),
+                "completed_insurance_share_snapshot_rial": _whole_rial(
+                    item_totals["insurance_share"]
+                ),
                 "completed_insurance_only_waiver_snapshot_rial": _whole_rial(item_totals["waiver"]),
                 "snapshot_allocation_difference_rial": (
                     _whole_rial(item_totals["net_snapshot"])
@@ -178,7 +184,9 @@ def build_clinic_report(
                     "ledger_account_count": ledger_accounts,
                     "projection_account_count": projected_accounts,
                     "unledgered_nonzero_account_count": unledgered_nonzero_accounts,
-                    "is_reconciled": projected_balance == ledger_delta and unledgered_nonzero_accounts == 0,
+                    "is_reconciled": (
+                        projected_balance == ledger_delta and unledgered_nonzero_accounts == 0
+                    ),
                 },
             }
 
