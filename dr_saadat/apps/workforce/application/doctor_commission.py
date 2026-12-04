@@ -105,7 +105,7 @@ def create_doctor_commission_rate(
 ) -> DoctorCommissionRate:
     if effective_to is not None and effective_to < effective_from:
         raise ValueError("effective_to cannot precede effective_from.")
-    rates = []
+    rates: list[Decimal] = []
     for value in (free_rate, franchise_rate, insurance_rate):
         try:
             rate = Decimal(str(value))
@@ -394,7 +394,7 @@ def reverse_doctor_commission_payment(
         raise Conflict("The original commission payment has no linked expense to reverse.")
     if not isinstance(allocation_items, list) or not allocation_items or len(allocation_items) > 100:
         raise ValueError("At least one reversal allocation is required.")
-    normalized = []
+    normalized: list[tuple[DoctorCommissionPaymentAllocation, int]] = []
     total = 0
     seen: set[UUID] = set()
     for entry in allocation_items:
