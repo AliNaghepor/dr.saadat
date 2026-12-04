@@ -54,10 +54,7 @@ class PatientDocument(models.Model):
             models.CheckConstraint(
                 condition=(
                     models.Q(source_type="patient", source_id__isnull=True)
-                    | (
-                        ~models.Q(source_type="patient")
-                        & models.Q(source_id__isnull=False)
-                    )
+                    | (~models.Q(source_type="patient") & models.Q(source_id__isnull=False))
                 ),
                 name="documents_source_reference_valid",
             ),
