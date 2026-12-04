@@ -82,9 +82,9 @@ class InventoryItemCreateSerializer(StrictSerializer):
     name = serializers.CharField(min_length=2, max_length=200, trim_whitespace=True)
     category_code = serializers.CharField(min_length=1, max_length=80)
     category_label = serializers.CharField(max_length=120, required=False, allow_blank=True, default="")
-    unit_id = serializers.UUIDField()
+    unit_id = serializers.IntegerField(min_value=1)
     reorder_threshold = serializers.DecimalField(max_digits=18, decimal_places=3, min_value=0, default=0)
-    opening_warehouse_id = serializers.UUIDField(required=False)
+    opening_warehouse_id = serializers.IntegerField(min_value=1, required=False)
     opening_quantity = serializers.DecimalField(
         max_digits=18, decimal_places=3, min_value=0, required=False, default=0
     )
@@ -117,7 +117,7 @@ class InventoryItemUpdateSerializer(StrictSerializer):
     name = serializers.CharField(min_length=2, max_length=200, required=False)
     category_code = serializers.CharField(min_length=1, max_length=80, required=False)
     category_label = serializers.CharField(max_length=120, allow_blank=True, required=False)
-    unit_id = serializers.UUIDField(required=False)
+    unit_id = serializers.IntegerField(min_value=1, required=False)
     reorder_threshold = serializers.DecimalField(max_digits=18, decimal_places=3, min_value=0, required=False)
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
@@ -127,8 +127,8 @@ class InventoryItemUpdateSerializer(StrictSerializer):
 
 
 class InventoryMovementCreateSerializer(StrictSerializer):
-    item_id = serializers.UUIDField()
-    warehouse_id = serializers.UUIDField()
+    item_id = serializers.IntegerField(min_value=1)
+    warehouse_id = serializers.IntegerField(min_value=1)
     kind = serializers.ChoiceField(choices=(InventoryMovement.Kind.INBOUND, InventoryMovement.Kind.OUTBOUND))
     quantity = serializers.DecimalField(max_digits=18, decimal_places=3, min_value=0, max_value=None)
     movement_date = serializers.DateField()
@@ -143,8 +143,8 @@ class InventoryMovementCreateSerializer(StrictSerializer):
 
 class InventoryTransferCreateSerializer(StrictSerializer):
     item_id = serializers.UUIDField()
-    from_warehouse_id = serializers.UUIDField()
-    to_warehouse_id = serializers.UUIDField()
+    from_warehouse_id = serializers.IntegerField(min_value=1)
+    to_warehouse_id = serializers.IntegerField(min_value=1)
     quantity = serializers.DecimalField(max_digits=18, decimal_places=3, min_value=0)
     transfer_date = serializers.DateField()
     reason = serializers.CharField(min_length=3, max_length=1000)
