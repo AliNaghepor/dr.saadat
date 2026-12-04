@@ -11,6 +11,7 @@ from dr_saadat.apps.core.api.middleware import (
     RequestIDMiddleware,
 )
 from dr_saadat.apps.core.api.request_context import get_current_request_id
+
 def _empty_response(_request: HttpRequest) -> HttpResponse:
     return HttpResponse()
 
