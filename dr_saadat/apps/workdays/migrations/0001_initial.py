@@ -3,7 +3,6 @@
 import uuid
 from typing import Any
 
-import django.db.models.deletion
 from django.conf import settings
 from django.db import migrations, models
 
@@ -397,7 +396,7 @@ class Migration(migrations.Migration):
                     models.ForeignKey(
                         blank=True,
                         null=True,
-                        on_delete=django.db.models.deletion.PROTECT,
+                        on_delete=models.PROTECT,
                         related_name="closed_workdays",
                         to=settings.AUTH_USER_MODEL,
                     ),
@@ -407,7 +406,7 @@ class Migration(migrations.Migration):
                     models.ForeignKey(
                         blank=True,
                         null=True,
-                        on_delete=django.db.models.deletion.PROTECT,
+                        on_delete=models.PROTECT,
                         related_name="opened_workdays",
                         to=settings.AUTH_USER_MODEL,
                     ),
@@ -417,7 +416,7 @@ class Migration(migrations.Migration):
                     models.ForeignKey(
                         blank=True,
                         null=True,
-                        on_delete=django.db.models.deletion.PROTECT,
+                        on_delete=models.PROTECT,
                         related_name="reopened_workdays",
                         to=settings.AUTH_USER_MODEL,
                     ),
@@ -461,7 +460,7 @@ class Migration(migrations.Migration):
                     models.ForeignKey(
                         blank=True,
                         null=True,
-                        on_delete=django.db.models.deletion.PROTECT,
+                        on_delete=models.PROTECT,
                         related_name="workday_events",
                         to=settings.AUTH_USER_MODEL,
                     ),
@@ -469,7 +468,7 @@ class Migration(migrations.Migration):
                 (
                     "workday",
                     models.ForeignKey(
-                        on_delete=django.db.models.deletion.PROTECT,
+                        on_delete=models.PROTECT,
                         related_name="events",
                         to="workdays.workday",
                     ),
@@ -496,7 +495,7 @@ class Migration(migrations.Migration):
                 (
                     "captured_by",
                     models.ForeignKey(
-                        on_delete=django.db.models.deletion.PROTECT,
+                        on_delete=models.PROTECT,
                         related_name="workday_close_snapshots",
                         to=settings.AUTH_USER_MODEL,
                     ),
@@ -504,7 +503,7 @@ class Migration(migrations.Migration):
                 (
                     "workday",
                     models.ForeignKey(
-                        on_delete=django.db.models.deletion.PROTECT,
+                        on_delete=models.PROTECT,
                         related_name="snapshots",
                         to="workdays.workday",
                     ),
@@ -542,7 +541,7 @@ class Migration(migrations.Migration):
                 (
                     "captured_by",
                     models.ForeignKey(
-                        on_delete=django.db.models.deletion.PROTECT,
+                        on_delete=models.PROTECT,
                         related_name="captured_treatment_financial_snapshots",
                         to=settings.AUTH_USER_MODEL,
                     ),
@@ -550,7 +549,7 @@ class Migration(migrations.Migration):
                 (
                     "treatment_item",
                     models.OneToOneField(
-                        on_delete=django.db.models.deletion.PROTECT,
+                        on_delete=models.PROTECT,
                         related_name="workday_financial_snapshot",
                         to="treatments.treatmentitem",
                     ),
@@ -558,7 +557,7 @@ class Migration(migrations.Migration):
                 (
                     "treatment_session",
                     models.ForeignKey(
-                        on_delete=django.db.models.deletion.PROTECT,
+                        on_delete=models.PROTECT,
                         related_name="financial_snapshots",
                         to="treatments.treatmentsession",
                     ),
