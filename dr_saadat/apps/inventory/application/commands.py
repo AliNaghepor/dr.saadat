@@ -19,6 +19,11 @@ from dr_saadat.apps.inventory.models import (
 from dr_saadat.apps.treatments.models import TreatmentItem
 
 
+def _actor_label(actor: Any) -> str:
+    full_name = actor.get_full_name().strip()
+    return (full_name or actor.get_username())[:200]
+
+
 class InventoryInputInvalid(Exception):
     """Inventory command payload is invalid."""
 
@@ -158,6 +163,7 @@ def create_inventory_item(
                     movement_date=opening_date,
                     reason=opening_reason.strip(),
                     idempotency_key=opening_idempotency_key,
+                    actor_label_snapshot=_actor_label(actor),
                     actor=actor,
                 )
         except IntegrityError as exc:
@@ -310,6 +316,7 @@ def record_stock_movement(
                 movement_date=movement_date,
                 reason=reason.strip(),
                 idempotency_key=idempotency_key,
+                actor_label_snapshot=_actor_label(actor),
                 treatment_item_id=treatment_item_id,
                 actor=actor,
             )
@@ -411,6 +418,7 @@ def transfer_stock_between_warehouses(
                 transfer_date=transfer_date,
                 reason=reason.strip(),
                 idempotency_key=idempotency_key,
+                actor_label_snapshot=_actor_label(actor),
                 actor=actor,
             )
     except IntegrityError as exc:
@@ -441,6 +449,7 @@ def transfer_stock_between_warehouses(
         movement_date=transfer_date,
         reason=reason.strip(),
         idempotency_key=uuid4(),
+        actor_label_snapshot=_actor_label(actor),
         transfer=transfer,
         actor=actor,
     )
