@@ -563,8 +563,10 @@ def record_staff_payroll_expense(
     payee: str,
     payment_channel_id: UUID | None = None,
     payment_reference: str = "",
+    expense_category: str = "Staff payroll",
+    expense_description: str = "Staff payroll payment installment",
 ) -> tuple[ClinicExpense, CashboxMovement | None]:
-    """Create the expense leg of an already-authorized staff payroll payment.
+    """Create the expense leg of an already-authorized payroll payment.
 
     This is an internal part of the payroll.payment.record command, not a
     separate finance.expense.create action. The caller owns authorization and
@@ -607,9 +609,9 @@ def record_staff_payroll_expense(
     try:
         expense = ClinicExpense.objects.create(
             expense_date=normalized_date,
-            category_label="Staff payroll",
+            category_label=_required_text(expense_category, minimum=2, maximum=100, label="Expense category"),
             payee_label=normalized_payee,
-            description="Staff payroll payment installment",
+            description=_required_text(expense_description, minimum=2, maximum=500, label="Expense description"),
             amount_rial=amount,
             payment_method=method,
             payment_channel=channel,
