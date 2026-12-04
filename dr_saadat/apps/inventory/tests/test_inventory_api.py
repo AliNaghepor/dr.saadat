@@ -235,7 +235,7 @@ def test_movement_rows_are_append_only_at_model_and_database_level() -> None:
     assert actor.pk == movement.actor_id
 
 
-def _completed_treatment(actor, *, insurance_only: bool = False) -> TreatmentItem:
+def _completed_treatment(actor: Any, *, insurance_only: bool = False) -> TreatmentItem:
     session = TreatmentSession.objects.create(
         session_number=f"INV-{uuid4().hex[:8].upper()}",
         patient_id=uuid4(),
@@ -317,7 +317,7 @@ def test_concurrent_outbound_movements_cannot_overdraw_one_warehouse() -> None:
     _, warehouse, item = _catalog(client, opening="10.000")
     barrier = Barrier(2)
 
-    def issue():
+    def issue() -> str:
         close_old_connections()
         from dr_saadat.apps.inventory.application.commands import (
             InventoryStateConflict,
