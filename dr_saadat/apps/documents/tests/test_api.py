@@ -7,8 +7,8 @@ from uuid import uuid4
 
 import pytest
 from django.conf import settings
-from django.http import StreamingHttpResponse
 from django.contrib.auth import get_user_model
+from django.http import StreamingHttpResponse
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
 from rest_framework.test import APIClient
@@ -182,7 +182,7 @@ def test_upload_requires_document_create_and_patient_read_permissions(
 @pytest.mark.django_db
 def test_listing_and_download_enforce_source_specific_read_permissions(
     private_document_storage: Path,
-):
+) -> None:
     admin = _superuser("documents-source-access-admin")
     patient = _patient(admin)
     session = TreatmentSession.objects.create(
