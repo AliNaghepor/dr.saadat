@@ -461,6 +461,8 @@ def record_payment(
     statement = PayrollStatement.objects.select_for_update().filter(pk=statement_id).first()
     if statement is None:
         raise ValueError("Payroll statement not found.")
+    if PayrollStatement.objects.filter(supersedes=statement).exists():
+        raise Conflict("A superseded payroll statement cannot receive payments; use the latest revision.")
     if payment_date < statement.issued_at.date():
         raise ValueError("Payment date cannot precede the payroll statement issue date.")
     paid = statement.payments.aggregate(total=Sum("amount_rial"))["total"] or 0
