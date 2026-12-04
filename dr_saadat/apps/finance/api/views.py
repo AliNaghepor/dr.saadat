@@ -5,7 +5,7 @@ from datetime import date
 from typing import Any
 from uuid import UUID
 
-from django.http import Http404
+from django.http import Http404, HttpResponse
 from django.utils.dateparse import parse_date
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema
@@ -667,7 +667,7 @@ class ClinicReportView(APIView):
             403: OpenApiTypes.OBJECT,
         },
     )
-    def get(self, request: Request) -> Response:
+    def get(self, request: Request) -> Response | HttpResponse:
         allowed = {"date_from", "date_to", "sections", "format"}
         unknown = set(request.query_params) - allowed
         if unknown:
