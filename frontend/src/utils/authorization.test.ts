@@ -1072,7 +1072,7 @@ test('payment projection combines today receipts with historical payroll-only de
   );
   assert.deepEqual(allHistory, rows);
   const deleteOnly = projectPaymentRecordsForPermission(
-    { role: 'receptionist', permissions: ['delete_payments'] }, rows, '۱۴۰۵/۰۸/۲۹',
+    { role: 'accountant', permissions: ['delete_payments'] }, rows, '۱۴۰۵/۰۸/۲۹',
   );
   assert.deepEqual(deleteOnly.map(item => item.id), ['today-receipt']);
 });
