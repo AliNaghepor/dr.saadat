@@ -12,6 +12,7 @@ class PatientDocumentUploadSerializer(serializers.Serializer):
 
 class PatientDocumentReadSerializer(serializers.ModelSerializer):
     uploaded_by_id = serializers.IntegerField(read_only=True)
+
     class Meta:
         model = PatientDocument
         fields = (
