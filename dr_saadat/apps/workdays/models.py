@@ -182,6 +182,9 @@ class WorkdayCloseSnapshot(models.Model):
             ),
         ]
 
+    def __str__(self) -> str:
+        return f"{self.workday.business_date} snapshot v{self.version}"
+
     def save(self, *args: Any, **kwargs: Any) -> None:
         if not self._state.adding:
             raise ValueError("Workday close snapshots are immutable.")
@@ -196,9 +199,6 @@ class WorkdayCloseSnapshot(models.Model):
 
     def delete(self, *args: Any, **kwargs: Any) -> tuple[int, dict[str, int]]:
         raise ValueError("Workday close snapshots are immutable.")
-
-    def __str__(self) -> str:
-        return f"{self.workday.business_date} snapshot v{self.version}"
 
 
 class TreatmentFinancialSnapshot(models.Model):
@@ -245,9 +245,7 @@ class TreatmentFinancialSnapshot(models.Model):
             models.CheckConstraint(
                 condition=Q(
                     gross_amount=(
-                        F("patient_share")
-                        + F("insurer_share")
-                        + F("insurance_only_waiver_amount")
+                        F("patient_share") + F("insurer_share") + F("insurance_only_waiver_amount")
                     )
                 ),
                 name="workday_treatment_snapshot_balanced",
@@ -257,6 +255,9 @@ class TreatmentFinancialSnapshot(models.Model):
             models.Index(fields=("service_date",), name="workday_treatment_date_idx"),
         ]
 
+    def __str__(self) -> str:
+        return f"{self.service_date}: {self.treatment_name_snapshot}"
+
     def save(self, *args: Any, **kwargs: Any) -> None:
         if not self._state.adding:
             raise ValueError("Treatment financial snapshots are immutable.")
@@ -264,6 +265,3 @@ class TreatmentFinancialSnapshot(models.Model):
 
     def delete(self, *args: Any, **kwargs: Any) -> tuple[int, dict[str, int]]:
         raise ValueError("Treatment financial snapshots are immutable.")
-
-    def __str__(self) -> str:
-        return f"{self.service_date}: {self.treatment_name_snapshot}"
