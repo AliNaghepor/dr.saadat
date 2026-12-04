@@ -2,11 +2,11 @@ from django.urls import path
 
 from dr_saadat.apps.finance.api.views import (
     CashboxAdjustmentCreateView,
-    ClinicReportView,
     CashboxMovementListView,
     CashboxSummaryView,
     ClinicExpenseListCreateView,
     ClinicExpenseReversalCreateView,
+    ClinicReportView,
     PatientPaymentListCreateView,
     PaymentBreakdownReportView,
     PaymentChannelDeactivateView,
