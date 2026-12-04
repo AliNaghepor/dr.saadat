@@ -178,6 +178,12 @@ def update_inventory_item(item_id: UUID, *, values: dict, actor) -> InventoryIte
     for field in ("code", "name", "category_code", "category_label", "reorder_threshold"):
         if field in values:
             setattr(item, field, values[field])
+    if "code" in values:
+        item.code = item.code.strip().upper()
+    if "name" in values:
+        item.name = item.name.strip()
+    if "category_code" in values:
+        item.category_code = item.category_code.strip().lower()
     if "unit_id" in values:
         unit = InventoryUnit.objects.filter(pk=values["unit_id"], is_active=True).first()
         if unit is None:
@@ -344,7 +350,10 @@ def list_inventory_balances(*, item_id=None, warehouse_id=None, low_stock_only=F
     if warehouse_id:
         balances = balances.filter(warehouse_id=warehouse_id)
     if low_stock_only:
-        balances = balances.filter(current_quantity__lte=F("item__reorder_threshold"))
+        balances = balances.filter(
+            item__reorder_threshold__gt=0,
+            current_quantity__lte=F("item__reorder_threshold"),
+        )
     return balances.order_by("warehouse__code", "item__name", "pk")
 
 
