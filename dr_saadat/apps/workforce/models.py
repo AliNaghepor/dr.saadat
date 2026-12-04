@@ -509,6 +509,9 @@ class PayrollStatementRevisionEvent(models.Model):
 
     class Meta:
         ordering = ("created_at", "pk")
+        constraints = [
+            models.CheckConstraint(condition=Q(reason__gt=""), name="workforce_stmt_revision_reason_required"),
+        ]
 
     def __str__(self) -> str:
         return f"Statement revision {self.previous_statement_id} -> {self.replacement_statement_id}"
