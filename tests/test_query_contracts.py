@@ -1,17 +1,16 @@
 from types import SimpleNamespace
 
-import pytest
 from django.contrib.auth import get_user_model
 from django.test import RequestFactory
+import pytest
+from rest_framework.exceptions import ValidationError
+from rest_framework.request import Request
+
 from dr_saadat.apps.core.api.filters import (
     AllowlistedFilterBackend,
     AllowlistedOrderingFilter,
 )
 from dr_saadat.apps.core.api.pagination import BoundedPageNumberPagination
-from rest_framework.exceptions import ValidationError
-from rest_framework.request import Request
-
-
 def _request(path: str) -> Request:
     return Request(RequestFactory().get(path))
 
