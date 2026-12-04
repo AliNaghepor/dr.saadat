@@ -111,6 +111,9 @@ class InventoryBalance(models.Model):
             models.Index(fields=("warehouse", "current_quantity"), name="inv_balance_wh_qty_idx"),
         ]
 
+    def __str__(self) -> str:
+        return f"{self.item.code} @ {self.warehouse.code}: {self.current_quantity}"
+
 
 class InventoryTransfer(models.Model):
     """Atomic paired movement between two warehouses for one inventory item."""
@@ -157,6 +160,9 @@ class InventoryTransfer(models.Model):
 
     def delete(self, *args: Any, **kwargs: Any) -> tuple[int, dict[str, int]]:
         raise ValueError("Inventory transfers are append-only.")
+
+    def __str__(self) -> str:
+        return f"{self.item.code}: {self.quantity} ({self.from_warehouse.code} → {self.to_warehouse.code})"
 
 
 class InventoryMovement(models.Model):
@@ -266,3 +272,6 @@ class InventoryMovement(models.Model):
 
     def delete(self, *args: Any, **kwargs: Any) -> tuple[int, dict[str, int]]:
         raise ValueError("Inventory movements are append-only.")
+
+    def __str__(self) -> str:
+        return f"{self.kind}: {self.item.code} {self.signed_quantity} @ {self.warehouse.code}"
