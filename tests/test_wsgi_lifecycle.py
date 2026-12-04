@@ -15,22 +15,24 @@ import pytest
 
 
 def test_waitress_serves_liveness_and_stops_on_control_signal() -> None:
-    """Exercise the actual WSGI entry point in a child process."""
+    """Exercise the actual production WSGI launcher in a child process."""
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
         port = listener.getsockname()[1]
 
-    server_code = (
-        "from waitress import serve\n"
-        "from dr_saadat.config.wsgi import application\n"
-        f"serve(application, host='127.0.0.1', port={port}, threads=2)\n"
-    )
     environment = os.environ.copy()
     environment["DJANGO_SETTINGS_MODULE"] = "dr_saadat.config.test_settings"
     creation_flags = subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0
 
     process = subprocess.Popen(
-        [sys.executable, "-c", server_code],
+        [
+            sys.executable,
+            "-m",
+            "dr_saadat.config.waitress",
+            f"--listen=127.0.0.1:{port}",
+            "--threads=2",
+            "dr_saadat.config.wsgi:application",
+        ],
         env=environment,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
@@ -50,7 +52,7 @@ def test_waitress_serves_liveness_and_stops_on_control_signal() -> None:
                     ready = response.status == 200
                 if ready:
                     break
-            except (OSError, URLError):
+            except OSError, URLError:
                 time.sleep(0.1)
     finally:
         if process.poll() is None:
