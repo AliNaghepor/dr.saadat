@@ -19,6 +19,12 @@ from rest_framework.views import APIView
 from dr_saadat.apps.audit.application.record import record_event
 from dr_saadat.apps.core.api.exceptions import Conflict
 from dr_saadat.apps.core.api.pagination import BoundedPageNumberPagination
+from dr_saadat.apps.workforce.application.doctor_commission import (
+    create_doctor_commission_rate,
+    generate_doctor_commission_accruals,
+    record_doctor_commission_payment,
+    reverse_doctor_commission_payment,
+)
 from dr_saadat.apps.workforce.application.payroll import (
     add_adjustment,
     create_compensation_term,
@@ -31,13 +37,11 @@ from dr_saadat.apps.workforce.application.payroll import (
     void_shift,
     revise_payroll_statement,
 )
-from dr_saadat.apps.workforce.application.doctor_commission import (
-    create_doctor_commission_rate,
-    generate_doctor_commission_accruals,
-    record_doctor_commission_payment,
-    reverse_doctor_commission_payment,
-)
 from dr_saadat.apps.workforce.models import (
+    DoctorCommissionAccrual,
+    DoctorCommissionPayment,
+    DoctorCommissionPaymentAllocation,
+    DoctorCommissionRate,
     PayrollAdjustment,
     PayrollPayment,
     PayrollPeriod,
@@ -45,10 +49,6 @@ from dr_saadat.apps.workforce.models import (
     StaffAdvance,
     StaffCompensationTerm,
     StaffShift,
-    DoctorCommissionRate,
-    DoctorCommissionAccrual,
-    DoctorCommissionPayment,
-    DoctorCommissionPaymentAllocation,
 )
 
 
