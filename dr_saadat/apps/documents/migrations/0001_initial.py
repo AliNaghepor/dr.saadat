@@ -4,7 +4,6 @@ from typing import Any
 from django.conf import settings
 from django.db import migrations, models
 
-
 PERMISSIONS = [
     ("documents.read", "Can view patient document metadata"),
     ("documents.download", "Can download patient documents"),
