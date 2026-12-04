@@ -5,14 +5,14 @@ from typing import Any, NoReturn
 
 from django.core.exceptions import PermissionDenied
 from django.http import Http404
-from django.utils import timezone
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
 from rest_framework.permissions import BasePermission, IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
-from rest_framework.serializers import ValidationError
+from rest_framework.exceptions import ValidationError
 from rest_framework.views import APIView
+from django.db import transaction
 
 from dr_saadat.apps.audit.application.record import record_event
 from dr_saadat.apps.workdays.api.serializers import (
@@ -124,6 +124,7 @@ class WorkdayCloseView(APIView):
     required_permission = "workday.close"
 
     @extend_schema(operation_id="workday_close", request=WorkdayCloseSerializer)
+    @transaction.atomic
     def post(self, request: Request) -> Response:
         serializer = WorkdayCloseSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -162,6 +163,7 @@ class WorkdayReopenView(APIView):
     required_permission = "workday.reopen"
 
     @extend_schema(operation_id="workday_reopen", request=WorkdayReopenSerializer)
+    @transaction.atomic
     def post(self, request: Request) -> Response:
         serializer = WorkdayReopenSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
