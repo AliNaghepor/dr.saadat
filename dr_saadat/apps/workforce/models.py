@@ -569,6 +569,9 @@ class DoctorCommissionRate(models.Model):
             ),
         ]
 
+    def __str__(self) -> str:
+        return f"{self.doctor} commission rates from {self.effective_from}"
+
 
 class DoctorCommissionAccrual(models.Model):
     """Immutable commission earned from a completed treatment source."""
@@ -615,6 +618,9 @@ class DoctorCommissionAccrual(models.Model):
             models.Index(fields=("treatment_item_id",), name="workforce_comm_treatment_idx"),
         ]
 
+    def __str__(self) -> str:
+        return f"{self.doctor} {self.bucket} commission for {self.period_key}"
+
 
 class DoctorCommissionPayment(models.Model):
     class Method(models.TextChoices):
@@ -638,7 +644,7 @@ class DoctorCommissionPayment(models.Model):
         "finance.ClinicExpenseReversal", null=True, blank=True, on_delete=models.PROTECT,
         related_name="doctor_commission_payment_reversal",
     )
-    reversal_reason = models.CharField(max_length=500, null=True, blank=True)
+    reversal_reason = models.CharField(max_length=500, blank=True, default="")
     reverses_payment = models.ForeignKey(
         "self", null=True, blank=True, on_delete=models.PROTECT, related_name="reversal_payments"
     )
@@ -652,7 +658,7 @@ class DoctorCommissionPayment(models.Model):
         constraints = [
             models.CheckConstraint(condition=Q(amount_rial__gt=0), name="workforce_comm_payment_positive"),
             models.CheckConstraint(
-                condition=Q(reverses_payment__isnull=True, reversal_reason__isnull=True, expense__isnull=False, expense_reversal__isnull=True)
+                condition=Q(reverses_payment__isnull=True, reversal_reason="", expense__isnull=False, expense_reversal__isnull=True)
                 | Q(reverses_payment__isnull=False, reversal_reason__gt="", expense__isnull=True, expense_reversal__isnull=False),
                 name="workforce_comm_reversal_reason_valid",
             ),
@@ -660,6 +666,9 @@ class DoctorCommissionPayment(models.Model):
             models.CheckConstraint(condition=Q(period_key__regex=r"^\d{4}-(0[1-9]|1[0-2])$"), name="workforce_comm_payment_period_valid"),
         ]
         indexes = [models.Index(fields=("doctor", "period_key", "payment_date"), name="workforce_comm_payment_idx")]
+
+    def __str__(self) -> str:
+        return f"{self.doctor_name_snapshot} commission payment {self.amount_rial}"
 
 
 class DoctorCommissionPaymentAllocation(models.Model):
@@ -689,3 +698,6 @@ class DoctorCommissionPaymentAllocation(models.Model):
             models.CheckConstraint(condition=Q(bucket__in=["free", "franchise", "insurance"]), name="workforce_comm_alloc_bucket_valid"),
         ]
         indexes = [models.Index(fields=("accrual",), name="workforce_comm_alloc_accrual_idx")]
+
+    def __str__(self) -> str:
+        return f"Commission allocation {self.amount_rial} for payment {self.payment_id}"
