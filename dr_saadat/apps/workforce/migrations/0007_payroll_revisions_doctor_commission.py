@@ -8,7 +8,6 @@ from django.conf import settings
 from django.db import migrations, models
 from django.db.models import F, Q
 
-
 PERMISSIONS = [
     ("payroll.statement.correct", "Can correct an unpaid payroll statement"),
     ("payroll.doctor.commission.view", "Can view doctor commission rates and accruals"),
