@@ -12,7 +12,6 @@ from django.db.models import Max, QuerySet, Sum
 from django.utils import timezone
 
 from dr_saadat.apps.core.api.exceptions import Conflict
-
 from dr_saadat.apps.identity.models import IdentityProfile
 from dr_saadat.apps.workdays.models import (
     TreatmentFinancialSnapshot,
@@ -279,9 +278,7 @@ def capture_workday_totals(business_date: date) -> dict[str, int | str]:
         "appointment_cancelled_count": appointments.filter(
             status=Appointment.Status.CANCELLED
         ).count(),
-        "appointment_no_show_count": appointments.filter(
-            status=Appointment.Status.NO_SHOW
-        ).count(),
+        "appointment_no_show_count": appointments.filter(status=Appointment.Status.NO_SHOW).count(),
         "appointment_rescheduled_count": appointments.filter(
             status=Appointment.Status.RESCHEDULED
         ).count(),
@@ -301,15 +298,9 @@ def capture_workday_totals(business_date: date) -> dict[str, int | str]:
         "staff_shift_holiday_count": shifts.filter(
             attendance_state=StaffShift.AttendanceState.HOLIDAY
         ).count(),
-        "staff_shift_approved_count": shifts.filter(
-            status=StaffShift.Status.APPROVED
-        ).count(),
-        "staff_shift_pending_count": shifts.filter(
-            status=StaffShift.Status.PENDING
-        ).count(),
-        "staff_shift_rejected_count": shifts.filter(
-            status=StaffShift.Status.REJECTED
-        ).count(),
+        "staff_shift_approved_count": shifts.filter(status=StaffShift.Status.APPROVED).count(),
+        "staff_shift_pending_count": shifts.filter(status=StaffShift.Status.PENDING).count(),
+        "staff_shift_rejected_count": shifts.filter(status=StaffShift.Status.REJECTED).count(),
         "staff_shift_voided_count": voided_shifts.count(),
         "staff_shift_overtime_minutes": int(_sum(shifts, "overtime_minutes")),
         "staff_doctor_assignment_count": doctor_assignments.count(),
@@ -318,9 +309,7 @@ def capture_workday_totals(business_date: date) -> dict[str, int | str]:
         "staff_advance_count": advances.count(),
         "staff_advance_amount_rial": int(_sum(advances, "amount_rial")),
         "staff_advance_repayment_count": advance_repayments.count(),
-        "staff_advance_repayment_amount_rial": int(
-            _sum(advance_repayments, "amount_rial")
-        ),
+        "staff_advance_repayment_amount_rial": int(_sum(advance_repayments, "amount_rial")),
         "performed_treatment_count": completed.count(),
         "performed_treatment_without_financial_snapshot_count": completed.filter(
             workday_financial_snapshot__isnull=True
