@@ -46,6 +46,8 @@ def _source_permission(source_type: str) -> str | None:
         return "treatments.read"
     if source_type == PatientDocument.SourceType.APPOINTMENT:
         return "appointments.read"
+    if source_type == PatientDocument.SourceType.INSURANCE_REFERRAL:
+        return "insurance.referrals.read"
     return None
 
 
@@ -61,6 +63,8 @@ def _patient_documents_for_user(*, patient: Patient, user: Any) -> Any:
         queryset = queryset.exclude(source_type=PatientDocument.SourceType.TREATMENT_SESSION)
     if not user.has_perm("appointments.read"):
         queryset = queryset.exclude(source_type=PatientDocument.SourceType.APPOINTMENT)
+    if not user.has_perm("insurance.referrals.read"):
+        queryset = queryset.exclude(source_type=PatientDocument.SourceType.INSURANCE_REFERRAL)
     return queryset
 
 
