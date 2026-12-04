@@ -29,6 +29,14 @@ class InventoryStateConflict(Exception):
     """The requested inventory transition conflicts with current state."""
 
 
+def _validate_unit_precision(quantity: Decimal, unit: InventoryUnit) -> None:
+    quantum = Decimal(1).scaleb(-unit.decimal_places)
+    if quantity.quantize(quantum) != quantity:
+        raise InventoryInputInvalid(
+            f"Quantity supports at most {unit.decimal_places} decimal places for this unit."
+        )
+
+
 def _idempotent_result(
     *, key: UUID, item_id: UUID, warehouse_id: UUID, kind: str,
     quantity: Decimal, movement_date, reason: str, treatment_item_id: UUID | None,
@@ -97,6 +105,8 @@ def create_inventory_item(
     unit = InventoryUnit.objects.filter(pk=unit_id, is_active=True).first()
     if unit is None:
         raise InventoryReferenceUnavailable("Active inventory unit was not found.")
+    _validate_unit_precision(reorder_threshold, unit)
+    _validate_unit_precision(opening_quantity, unit)
     if opening_quantity > 0 and not opening_warehouse_id:
         raise InventoryInputInvalid("An opening warehouse is required for a positive opening balance.")
     try:
@@ -119,17 +129,23 @@ def create_inventory_item(
         if warehouse is None:
             raise InventoryReferenceUnavailable("Active opening warehouse was not found.")
         InventoryBalance.objects.create(item=item, warehouse=warehouse)
-        InventoryMovement.objects.create(
-            item=item,
-            warehouse=warehouse,
-            kind=InventoryMovement.Kind.OPENING,
-            quantity=opening_quantity,
-            signed_quantity=opening_quantity,
-            movement_date=opening_date,
-            reason=opening_reason.strip(),
-            idempotency_key=opening_idempotency_key,
-            actor=actor,
-        )
+        try:
+            with transaction.atomic():
+                InventoryMovement.objects.create(
+                    item=item,
+                    warehouse=warehouse,
+                    kind=InventoryMovement.Kind.OPENING,
+                    quantity=opening_quantity,
+                    signed_quantity=opening_quantity,
+                    movement_date=opening_date,
+                    reason=opening_reason.strip(),
+                    idempotency_key=opening_idempotency_key,
+                    actor=actor,
+                )
+        except IntegrityError as exc:
+            raise InventoryStateConflict(
+                "The opening movement conflicts with an existing ledger record."
+            ) from exc
     record_event(
         action="inventory.item.created",
         module="inventory",
@@ -237,6 +253,7 @@ def record_stock_movement(
     item = InventoryItem.objects.select_for_update().filter(pk=item_id, is_active=True).first()
     if item is None:
         raise InventoryReferenceUnavailable("Active inventory item was not found.")
+    _validate_unit_precision(quantity, item.unit)
     warehouse = InventoryWarehouse.objects.select_for_update().filter(
         pk=warehouse_id, is_active=True
     ).first()
