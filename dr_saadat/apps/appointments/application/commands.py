@@ -398,9 +398,10 @@ def reschedule_appointment(
 
 @transaction.atomic
 def cancel_appointment(*, appointment_id: UUID, actor: Any) -> tuple[Appointment, str] | None:
-    snapshot = Appointment.objects.filter(pk=appointment_id).only("doctor_id").first()
+    snapshot = Appointment.objects.filter(pk=appointment_id).only("doctor_id", "appointment_date").first()
     if snapshot is None:
         return None
+    assert_workdays_open_or_future([snapshot.appointment_date])
     if not lock_doctor(snapshot.doctor_id):
         return None
     appointment = Appointment.objects.select_for_update().filter(pk=appointment_id).first()
