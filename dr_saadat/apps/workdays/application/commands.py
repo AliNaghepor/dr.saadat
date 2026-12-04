@@ -128,6 +128,17 @@ def get_or_create_workday(*, business_date: date | None = None) -> Workday:
     return workday
 
 
+def prepare_workday_close(*, actor: Any, business_date: date | None = None) -> Workday:
+    """Authorize and persist the open workday before the close transaction begins."""
+    _require_manager(actor, "workday.close")
+    target_date = business_date or timezone.localdate()
+    if isinstance(target_date, datetime) or not isinstance(target_date, date):
+        raise WorkdayInputInvalid("A valid business date is required.")
+    if target_date > timezone.localdate():
+        raise WorkdayDateFuture("A future workday cannot be closed.")
+    return get_or_create_workday(business_date=target_date)
+
+
 @transaction.atomic
 def assert_workday_open(
     business_date: date | None = None, *, allow_future: bool = False
