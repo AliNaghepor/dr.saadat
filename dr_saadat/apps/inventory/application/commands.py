@@ -196,7 +196,12 @@ def update_inventory_item(
         unit = InventoryUnit.objects.filter(pk=values["unit_id"], is_active=True).first()
         if unit is None:
             raise InventoryReferenceUnavailable("Active inventory unit was not found.")
+        if unit.pk != item.unit_id and item.movements.exists():
+            raise InventoryStateConflict(
+                "An inventory item's unit cannot change after its first stock movement."
+            )
         item.unit = unit
+    _validate_unit_precision(item.reorder_threshold, item.unit)
     try:
         item.save()
     except IntegrityError as exc:
@@ -388,7 +393,20 @@ def transfer_stock_between_warehouses(
     except IntegrityError as exc:
         existing = InventoryTransfer.objects.filter(idempotency_key=idempotency_key).first()
         if existing is not None:
-            return existing
+            same = (
+                existing.item_id == item_id
+                and existing.from_warehouse_id == from_warehouse_id
+                and existing.to_warehouse_id == to_warehouse_id
+                and existing.quantity == quantity
+                and existing.transfer_date == transfer_date
+                and existing.reason == reason
+                and existing.actor_id == actor.pk
+            )
+            if same:
+                return existing
+            raise InventoryStateConflict(
+                "Idempotency key was already used for a different transfer."
+            ) from exc
         raise InventoryStateConflict("The transfer conflicts with an existing ledger record.") from exc
 
     InventoryMovement.objects.create(
