@@ -20,7 +20,8 @@ price and allocation fields.
 - `POST /api/v1/workdays/reopen/` — reopen a closed date with `business_date` and a mandatory reason.
 
 Permissions: `workday.date.view`, `workday.close`, and `workday.reopen`.
-Close and reopen additionally require an active manager role (or active superuser).
+Close and reopen additionally require an active manager role (or active superuser); grant
+`workday.close` and `workday.reopen` to the manager role in the role-permission matrix.
 Daily mutation commands serialize against the workday row lock so close waits for in-flight
 writes and subsequent writes observe the closed state. The guard is applied to appointment
 changes (future bookings remain allowed), treatment sessions/items and tooth-chart updates,
