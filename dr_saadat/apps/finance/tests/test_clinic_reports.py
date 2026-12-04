@@ -1,5 +1,6 @@
 """Permission, Mode D isolation, reconciliation and export tests for clinic reports."""
 
+from datetime import date
 from decimal import Decimal
 from typing import Any
 from uuid import uuid4
@@ -158,6 +159,7 @@ def test_clinic_report_api_scopes_sections_and_csv_to_the_same_permissions() -> 
 
     json_response = client.get("/api/v1/finance/reports/clinic/")
     assert json_response.status_code == 200, json_response.data
+    assert json_response["Cache-Control"] == "private, no-store"
     assert set(json_response.data["sections"]) == {"patients"}
 
     csv_response = client.get("/api/v1/finance/reports/clinic/", {"format": "csv"})
@@ -179,8 +181,6 @@ def test_clinic_report_api_scopes_sections_and_csv_to_the_same_permissions() -> 
 @pytest.mark.django_db
 def test_clinic_report_rejects_reversed_date_range_and_unknown_sections() -> None:
     actor = _report_user("patients.read")
-    from datetime import date
-
     with pytest.raises(ValueError, match="cannot be after"):
         build_clinic_report(
             actor=actor,
