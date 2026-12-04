@@ -189,7 +189,7 @@ class Migration(migrations.Migration):
         migrations.AddConstraint(model_name="doctorcommissionpayment", constraint=models.CheckConstraint(condition=Q(amount_rial__gt=0), name="workforce_comm_payment_positive")),
         migrations.AddConstraint(model_name="doctorcommissionpayment", constraint=models.CheckConstraint(condition=Q(reverses_payment__isnull=True, reversal_reason__isnull=True, expense__isnull=False, expense_reversal__isnull=True) | Q(reverses_payment__isnull=False, reversal_reason__gt="", expense__isnull=True, expense_reversal__isnull=False), name="workforce_comm_reversal_reason_valid")),
         migrations.AddConstraint(model_name="doctorcommissionpayment", constraint=models.CheckConstraint(condition=Q(payment_method__in=["cash", "card", "transfer", "other"]), name="workforce_comm_payment_method_valid")),
-        migrations.AddConstraint(model_name="doctorcommissionpayment", constraint=models.CheckConstraint(condition=Q(period_key__regex=r"^\\d{4}-(0[1-9]|1[0-2])$"), name="workforce_comm_payment_period_valid")),
+        migrations.AddConstraint(model_name="doctorcommissionpayment", constraint=models.CheckConstraint(condition=Q(period_key__regex=r"^\d{4}-(0[1-9]|1[0-2])$"), name="workforce_comm_payment_period_valid")),
         migrations.AddIndex(model_name="doctorcommissionpayment", index=models.Index(fields=["doctor", "period_key", "payment_date"], name="workforce_comm_payment_idx")),
         migrations.CreateModel(
             name="DoctorCommissionPaymentAllocation",
