@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 import calendar
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal, ROUND_HALF_UP
 from typing import Any
 from uuid import UUID, uuid4
 
 from django.db import IntegrityError, transaction
-from django.db.models import Sum
+from django.db.models import Q, Sum
 from django.utils import timezone
 
 from dr_saadat.apps.core.api.exceptions import Conflict
@@ -49,7 +49,12 @@ def _rial(value: Any, *, allow_zero: bool = False) -> int:
     if isinstance(value, bool):
         raise ValueError("Amounts must be whole Rial integers.")
     try:
-        amount = int(value)
+        if isinstance(value, Decimal):
+            if value != value.to_integral_value():
+                raise ValueError
+            amount = int(value)
+        else:
+            amount = int(value)
     except (TypeError, ValueError) as exc:
         raise ValueError("Amounts must be whole Rial integers.") from exc
     if str(amount) != str(value).strip() or amount < (0 if allow_zero else 1) or amount > MAX_RIAL:
@@ -110,8 +115,6 @@ def create_doctor_commission_rate(
         rates.append(rate)
     if insurance_basis not in DoctorCommissionRate.InsuranceBasis.values:
         raise ValueError("Unsupported insurance commission basis.")
-    if insurance_basis == DoctorCommissionRate.InsuranceBasis.PATIENT_RECEIVED:
-        raise ValueError("Patient-received commission cannot yet be attributed to an individual treatment in the current patient ledger.")
     cadences = (free_payout_cadence, franchise_payout_cadence, insurance_payout_cadence)
     if any(value not in DoctorCommissionRate.Cadence.values for value in cadences):
         raise ValueError("Unsupported commission payout cadence.")
@@ -240,9 +243,7 @@ def generate_doctor_commission_accruals(
     }
 
 
-def models_q_rate_end(on_date: date):
-    from django.db.models import Q
-
+def models_q_rate_end(on_date: date) -> Q:
     return Q(effective_to__isnull=True) | Q(effective_to__gte=on_date)
 
 
@@ -305,8 +306,11 @@ def record_doctor_commission_payment(
             raise Conflict("A commission allocation exceeds its outstanding balance.")
         buckets.add(accrual.bucket)
         cadences.add(accrual.payout_cadence)
-        if accrual.payout_cadence == DoctorCommissionRate.Cadence.MONTHLY and accrual.period_key != key:
-            raise Conflict("Monthly commission allocations must match the payment period.")
+        if accrual.payout_cadence == DoctorCommissionRate.Cadence.MONTHLY:
+            if accrual.period_key != key:
+                raise Conflict("Monthly commission allocations must match the payment period.")
+            if payment_date < _month_bounds(key)[1] + timedelta(days=1):
+                raise Conflict("Monthly commission is payable after the month has closed.")
         if accrual.payout_cadence == DoctorCommissionRate.Cadence.QUARTERLY:
             if _quarter_start(accrual.period_key) != key or _quarter_start(key) != key:
                 raise Conflict("Quarterly commission allocations must use the quarter start period.")
