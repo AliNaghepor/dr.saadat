@@ -173,8 +173,6 @@ def _statement_data(statement: PayrollStatement) -> dict:
         "revision": statement.revision,
         "supersedes_statement_id": str(statement.supersedes_id) if statement.supersedes_id else None,
         "is_superseded": statement.revisions.exists(),
-        "supersedes_statement_id": str(statement.supersedes_id) if statement.supersedes_id else None,
-        "is_superseded": statement.revisions.exists(),
         "compensation": statement.compensation_snapshot,
         "attendance": statement.attendance_snapshot,
         "lines": statement.lines_snapshot,
@@ -994,7 +992,7 @@ class DoctorCommissionPaymentCreateView(APIView):
             except ValueError as exc:
                 raise ValidationError({"doctor_id": "Invalid UUID."}) from exc
         if period_key:
-            if not re.fullmatch(r"^\\d{4}-(0[1-9]|1[0-2])$", period_key):
+            if not re.fullmatch(r"^\d{4}-(0[1-9]|1[0-2])$", period_key):
                 raise ValidationError({"period_key": "Invalid period key."})
             queryset = queryset.filter(period_key=period_key)
         paginator = BoundedPageNumberPagination()
