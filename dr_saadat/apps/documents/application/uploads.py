@@ -10,13 +10,13 @@ from django.db import transaction
 from dr_saadat.apps.appointments.models import Appointment
 from dr_saadat.apps.audit.application.record import record_event
 from dr_saadat.apps.documents.models import PatientDocument
-from dr_saadat.apps.insurance.models import InsuranceReferral
 from dr_saadat.apps.documents.storage import (
     build_storage_key,
     document_storage,
     inspect_upload,
     scan_upload,
 )
+from dr_saadat.apps.insurance.models import InsuranceReferral
 from dr_saadat.apps.patients.models import Patient
 from dr_saadat.apps.treatments.models import TreatmentSession
 
