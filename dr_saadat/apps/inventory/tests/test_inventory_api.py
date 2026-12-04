@@ -18,6 +18,7 @@ from dr_saadat.apps.inventory.models import (
     InventoryItem,
     InventoryMovement,
     InventoryTransfer,
+    InventoryUnit,
 )
 from dr_saadat.apps.treatments.models import TreatmentItem, TreatmentSession
 
