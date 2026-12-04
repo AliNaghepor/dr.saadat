@@ -2,8 +2,9 @@
 
 import pytest
 from django.contrib.auth import get_user_model
-from dr_saadat.apps.identity.models import IdentityProfile, PermissionCode, Role
 from rest_framework.test import APIClient
+
+from dr_saadat.apps.identity.models import IdentityProfile, PermissionCode, Role
 
 User = get_user_model()
 

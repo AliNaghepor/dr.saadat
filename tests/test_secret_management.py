@@ -1,5 +1,6 @@
 import pytest
 from django.core.exceptions import ImproperlyConfigured
+
 from dr_saadat.config.settings import (
     _required_secret_key,
     _secret_key_fallbacks,

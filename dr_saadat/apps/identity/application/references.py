@@ -1,6 +1,7 @@
 """Read and lock contracts for active clinic staff identities."""
 
 from django.contrib.auth import get_user_model
+
 from dr_saadat.apps.identity.models import IdentityProfile
 
 

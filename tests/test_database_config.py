@@ -1,5 +1,6 @@
 import pytest
 from django.core.exceptions import ImproperlyConfigured
+
 from dr_saadat.config.settings import _allowed_hosts, _boolean, _database_config
 
 

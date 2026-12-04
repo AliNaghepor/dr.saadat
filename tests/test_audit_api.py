@@ -1,10 +1,11 @@
 import pytest
 from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
+from rest_framework.test import APIClient
+
 from dr_saadat.apps.audit.application.record import record_event
 from dr_saadat.apps.audit.models import AuditEvent
 from dr_saadat.apps.identity.models import IdentityProfile, PermissionCode, Role
-from rest_framework.test import APIClient
 
 User = get_user_model()
 

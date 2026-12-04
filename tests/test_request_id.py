@@ -4,12 +4,13 @@ import pytest
 from django.conf import settings
 from django.http import HttpRequest, HttpResponse
 from django.test import RequestFactory
+from rest_framework.test import APIClient
+
 from dr_saadat.apps.core.api.middleware import (
     REQUEST_ID_HEADER,
     RequestIDMiddleware,
 )
 from dr_saadat.apps.core.api.request_context import get_current_request_id
-from rest_framework.test import APIClient
 
 
 def _empty_response(_request: HttpRequest) -> HttpResponse:

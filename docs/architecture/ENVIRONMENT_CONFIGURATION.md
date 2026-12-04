@@ -19,13 +19,16 @@ Configuration is parsed while Django settings are imported. Missing or malformed
 | `DB_POOL_MAX_SIZE` | `5` | Positive integer and greater than or equal to the minimum pool size. |
 | `DB_POOL_TIMEOUT` | `10` | Positive integer seconds. |
 | `DB_POOL_MAX_LIFETIME` | `3600` | Positive integer seconds. |
+| `DB_STATEMENT_TIMEOUT_MS` | `30000` | Non-negative integer milliseconds for PostgreSQL statement timeout; zero disables it. |
+| `DB_LOCK_TIMEOUT_MS` | `5000` | Non-negative integer milliseconds for PostgreSQL lock acquisition timeout; zero disables it. |
+| `DB_IDLE_IN_TRANSACTION_SESSION_TIMEOUT_MS` | `60000` | Non-negative integer milliseconds before PostgreSQL terminates an idle-in-transaction session; zero disables it. |
 | `DJANGO_CSRF_TRUSTED_ORIGINS` | empty | Optional comma-separated plain origins; production requires HTTPS, while HTTP is accepted only with DEBUG enabled. Paths, credentials, query strings, fragments, invalid ports, and empty entries are rejected. Keep empty for same-origin clients. |
 | `DJANGO_SECURE_SSL_REDIRECT` | `1` when DEBUG is false, otherwise `0` | Strict boolean controlling Django's HTTP-to-HTTPS redirect. Disable only when TLS termination is enforced by a trusted upstream boundary. |
 | `DJANGO_SECURE_HSTS_SECONDS` | `31536000` when DEBUG is false, otherwise `0` | Non-negative integer. HSTS is sent only on HTTPS responses. |
 | `DJANGO_SECURE_HSTS_INCLUDE_SUBDOMAINS` | `0` | Strict boolean; opt in only when every subdomain is HTTPS-capable. |
 | `DJANGO_SECURE_HSTS_PRELOAD` | `0` | Strict boolean; opt in only after deliberate preload review. |
 
-PostgreSQL connection pooling is process-local. Capacity planning must account for `DB_POOL_MAX_SIZE × backend process count`, in addition to administrative and maintenance connections. Pool values are controlled by their dedicated environment variables; a `pool` query parameter in `DATABASE_URL` cannot override them. `connect_timeout` defaults to 5 seconds and, when supplied in the URL query, must be a positive integer.
+PostgreSQL connection pooling is process-local. Capacity planning must account for `DB_POOL_MAX_SIZE × backend process count`, in addition to administrative and maintenance connections. Pool values are controlled by their dedicated environment variables; a `pool` query parameter in `DATABASE_URL` cannot override them. `connect_timeout` defaults to 5 seconds and, when supplied in the URL query, must be a positive integer. PostgreSQL statement, lock, and idle-in-transaction timeouts are applied through libpq startup options and are controlled by the three `DB_*_TIMEOUT_MS` variables above. Invalid or negative values fail startup. Zero disables an individual timeout.
 
 ## Startup and deployment rules
 
@@ -50,6 +53,9 @@ $env:DB_POOL_MIN_SIZE = "1"
 $env:DB_POOL_MAX_SIZE = "5"
 $env:DB_POOL_TIMEOUT = "10"
 $env:DB_POOL_MAX_LIFETIME = "3600"
+$env:DB_STATEMENT_TIMEOUT_MS = "30000"
+$env:DB_LOCK_TIMEOUT_MS = "5000"
+$env:DB_IDLE_IN_TRANSACTION_SESSION_TIMEOUT_MS = "60000"
 python manage.py check
 ```
 
