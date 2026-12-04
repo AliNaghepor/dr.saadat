@@ -18,7 +18,7 @@ from dr_saadat.apps.patients.models import Patient
 from dr_saadat.apps.treatments.models import TreatmentSession
 
 User = get_user_model()
-PDF_BYTES = b"%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n"
+PDF_BYTES = b"%PDF-1.7\\n1 0 obj\\n<< /Type /Catalog >>\\nendobj\\n%%EOF\\n"
 
 
 @pytest.fixture
@@ -206,9 +206,7 @@ def test_listing_and_download_enforce_source_specific_read_permissions(
     assert listed.status_code == 200
     assert listed.data == []
 
-    downloaded = reader_client.get(
-        f"{_url(patient)}{upload_response.data['id']}/download/"
-    )
+    downloaded = reader_client.get(f"{_url(patient)}{upload_response.data['id']}/download/")
     assert downloaded.status_code == 403
 
 
@@ -235,7 +233,7 @@ def test_user_cannot_download_another_patient_document(private_document_storage:
     [
         ("payload.exe", b"MZ" + b"x" * 64),
         ("fake.pdf", b"<html><script>alert(1)</script></html>"),
-        ("image.png", b"%PDF-1.7\nnot-a-png"),
+        ("image.png", b"%PDF-1.7\\nnot-a-png"),
     ],
 )
 def test_upload_rejects_unsupported_or_mismatched_file_content(
@@ -339,7 +337,5 @@ def test_metadata_read_permission_does_not_grant_file_download(private_document_
     assert listed.status_code == 200
     assert len(listed.data["results"]) == 1
 
-    downloaded = reader_client.get(
-        f"{_url(patient)}{uploaded.data['id']}/download/"
-    )
+    downloaded = reader_client.get(f"{_url(patient)}{uploaded.data['id']}/download/")
     assert downloaded.status_code == 403
