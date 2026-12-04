@@ -111,7 +111,14 @@ def create_doctor_commission_rate(
             rate = Decimal(str(value))
         except Exception as exc:
             raise ValueError("Commission rates must be decimal percentages.") from exc
-        if not rate.is_finite() or rate < 0 or rate > 100 or rate.as_tuple().exponent < -2:
+        exponent = rate.as_tuple().exponent
+        if (
+            not rate.is_finite()
+            or rate < 0
+            or rate > 100
+            or not isinstance(exponent, int)
+            or exponent < -2
+        ):
             raise ValueError("Commission rates must be between 0 and 100 with at most 2 decimals.")
         rates.append(rate)
     if insurance_basis not in DoctorCommissionRate.InsuranceBasis.values:
