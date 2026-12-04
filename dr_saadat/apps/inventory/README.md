@@ -26,4 +26,4 @@ The inventory module keeps the catalogue separate from stock movements. Units an
 
 Read, catalogue management, warehouse management, stock receipt, stock issue, and treatment consumption use separate permission codes registered by migration 0001_initial.
 
-The current implementation intentionally does not expose a stock-correction endpoint or workday-close restriction. The reference analysis marked correction workflow and workday policy as owner decisions; neither is inferred here.
+The current implementation intentionally does not expose a stock-correction endpoint. The reference analysis leaves the compensating correction workflow and its permission for owner approval; movement rows remain immutable and cannot be edited or deleted. The target Django project also has no authoritative workday aggregate yet, so inventory writes are not currently blocked by day-close state; wire that guard only after the DAY workday model and policy are implemented.
