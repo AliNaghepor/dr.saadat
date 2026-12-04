@@ -8,7 +8,6 @@ from django.conf import settings
 from django.db import migrations, models
 from django.db.models import F, Q
 
-
 PERMISSIONS = [
     ("inventory.unit.view", "Can view inventory units"),
     ("inventory.unit.manage", "Can create inventory units"),
@@ -20,7 +19,10 @@ PERMISSIONS = [
     ("inventory.stock.receive", "Can record inbound inventory movements"),
     ("inventory.stock.issue", "Can record outbound inventory movements"),
     ("inventory.stock.transfer", "Can transfer stock between warehouses"),
-    ("inventory.stock.consume_for_treatment", "Can record material consumption for completed treatments"),
+    (
+        "inventory.stock.consume_for_treatment",
+        "Can record material consumption for completed treatments",
+    ),
 ]
 
 
@@ -292,7 +294,12 @@ class Migration(migrations.Migration):
         migrations.CreateModel(
             name="InventoryUnit",
             fields=[
-                ("id", models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name="ID")),
+                (
+                    "id",
+                    models.BigAutoField(
+                        auto_created=True, primary_key=True, serialize=False, verbose_name="ID"
+                    ),
+                ),
                 ("code", models.CharField(max_length=32, unique=True)),
                 ("name", models.CharField(max_length=80)),
                 ("decimal_places", models.PositiveSmallIntegerField(default=3)),
@@ -304,68 +311,175 @@ class Migration(migrations.Migration):
         migrations.CreateModel(
             name="InventoryWarehouse",
             fields=[
-                ("id", models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name="ID")),
+                (
+                    "id",
+                    models.BigAutoField(
+                        auto_created=True, primary_key=True, serialize=False, verbose_name="ID"
+                    ),
+                ),
                 ("code", models.CharField(max_length=32, unique=True)),
                 ("name", models.CharField(max_length=120)),
                 ("description", models.CharField(blank=True, default="", max_length=500)),
                 ("is_active", models.BooleanField(default=True)),
                 ("created_at", models.DateTimeField(auto_now_add=True)),
                 ("updated_at", models.DateTimeField(auto_now=True)),
-                ("created_by", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name="created_inventory_warehouses", to=settings.AUTH_USER_MODEL)),
+                (
+                    "created_by",
+                    models.ForeignKey(
+                        on_delete=django.db.models.deletion.PROTECT,
+                        related_name="created_inventory_warehouses",
+                        to=settings.AUTH_USER_MODEL,
+                    ),
+                ),
             ],
             options={"ordering": ("code",)},
         ),
         migrations.CreateModel(
             name="InventoryItem",
             fields=[
-                ("id", models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name="ID")),
+                (
+                    "id",
+                    models.BigAutoField(
+                        auto_created=True, primary_key=True, serialize=False, verbose_name="ID"
+                    ),
+                ),
                 ("code", models.CharField(max_length=80, unique=True)),
                 ("name", models.CharField(max_length=200)),
                 ("category_code", models.CharField(max_length=80)),
                 ("category_label", models.CharField(blank=True, default="", max_length=120)),
-                ("reorder_threshold", models.DecimalField(decimal_places=3, default=0, max_digits=18)),
+                (
+                    "reorder_threshold",
+                    models.DecimalField(decimal_places=3, default=0, max_digits=18),
+                ),
                 ("is_active", models.BooleanField(default=True)),
                 ("created_at", models.DateTimeField(auto_now_add=True)),
                 ("updated_at", models.DateTimeField(auto_now=True)),
-                ("created_by", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name="created_inventory_items", to=settings.AUTH_USER_MODEL)),
-                ("unit", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name="items", to="inventory.inventoryunit")),
+                (
+                    "created_by",
+                    models.ForeignKey(
+                        on_delete=django.db.models.deletion.PROTECT,
+                        related_name="created_inventory_items",
+                        to=settings.AUTH_USER_MODEL,
+                    ),
+                ),
+                (
+                    "unit",
+                    models.ForeignKey(
+                        on_delete=django.db.models.deletion.PROTECT,
+                        related_name="items",
+                        to="inventory.inventoryunit",
+                    ),
+                ),
             ],
             options={"ordering": ("name", "pk")},
         ),
         migrations.CreateModel(
             name="InventoryBalance",
             fields=[
-                ("id", models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name="ID")),
-                ("current_quantity", models.DecimalField(decimal_places=3, default=0, max_digits=18)),
+                (
+                    "id",
+                    models.BigAutoField(
+                        auto_created=True, primary_key=True, serialize=False, verbose_name="ID"
+                    ),
+                ),
+                (
+                    "current_quantity",
+                    models.DecimalField(decimal_places=3, default=0, max_digits=18),
+                ),
                 ("source_movement_version", models.PositiveBigIntegerField(default=0)),
                 ("updated_at", models.DateTimeField(auto_now=True)),
-                ("item", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name="balances", to="inventory.inventoryitem")),
-                ("warehouse", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name="balances", to="inventory.inventorywarehouse")),
+                (
+                    "item",
+                    models.ForeignKey(
+                        on_delete=django.db.models.deletion.PROTECT,
+                        related_name="balances",
+                        to="inventory.inventoryitem",
+                    ),
+                ),
+                (
+                    "warehouse",
+                    models.ForeignKey(
+                        on_delete=django.db.models.deletion.PROTECT,
+                        related_name="balances",
+                        to="inventory.inventorywarehouse",
+                    ),
+                ),
             ],
             options={"ordering": ("warehouse__code", "item__code")},
         ),
         migrations.CreateModel(
             name="InventoryTransfer",
             fields=[
-                ("id", models.UUIDField(default=uuid.uuid4, editable=False, primary_key=True, serialize=False)),
+                (
+                    "id",
+                    models.UUIDField(
+                        default=uuid.uuid4, editable=False, primary_key=True, serialize=False
+                    ),
+                ),
                 ("quantity", models.DecimalField(decimal_places=3, max_digits=18)),
                 ("transfer_date", models.DateField()),
                 ("reason", models.CharField(max_length=1000)),
                 ("idempotency_key", models.UUIDField(unique=True)),
                 ("actor_label_snapshot", models.CharField(max_length=200)),
                 ("created_at", models.DateTimeField(auto_now_add=True)),
-                ("actor", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name="inventory_transfers", to=settings.AUTH_USER_MODEL)),
-                ("from_warehouse", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name="outgoing_transfers", to="inventory.inventorywarehouse")),
-                ("item", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name="transfers", to="inventory.inventoryitem")),
-                ("to_warehouse", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name="incoming_transfers", to="inventory.inventorywarehouse")),
+                (
+                    "actor",
+                    models.ForeignKey(
+                        on_delete=django.db.models.deletion.PROTECT,
+                        related_name="inventory_transfers",
+                        to=settings.AUTH_USER_MODEL,
+                    ),
+                ),
+                (
+                    "from_warehouse",
+                    models.ForeignKey(
+                        on_delete=django.db.models.deletion.PROTECT,
+                        related_name="outgoing_transfers",
+                        to="inventory.inventorywarehouse",
+                    ),
+                ),
+                (
+                    "item",
+                    models.ForeignKey(
+                        on_delete=django.db.models.deletion.PROTECT,
+                        related_name="transfers",
+                        to="inventory.inventoryitem",
+                    ),
+                ),
+                (
+                    "to_warehouse",
+                    models.ForeignKey(
+                        on_delete=django.db.models.deletion.PROTECT,
+                        related_name="incoming_transfers",
+                        to="inventory.inventorywarehouse",
+                    ),
+                ),
             ],
             options={"ordering": ("-transfer_date", "-created_at", "-pk")},
         ),
         migrations.CreateModel(
             name="InventoryMovement",
             fields=[
-                ("id", models.UUIDField(default=uuid.uuid4, editable=False, primary_key=True, serialize=False)),
-                ("kind", models.CharField(choices=[("opening", "Opening balance"), ("inbound", "Inbound"), ("outbound", "Outbound"), ("consumption", "Treatment consumption"), ("transfer_out", "Transfer out"), ("transfer_in", "Transfer in")], max_length=16)),
+                (
+                    "id",
+                    models.UUIDField(
+                        default=uuid.uuid4, editable=False, primary_key=True, serialize=False
+                    ),
+                ),
+                (
+                    "kind",
+                    models.CharField(
+                        choices=[
+                            ("opening", "Opening balance"),
+                            ("inbound", "Inbound"),
+                            ("outbound", "Outbound"),
+                            ("consumption", "Treatment consumption"),
+                            ("transfer_out", "Transfer out"),
+                            ("transfer_in", "Transfer in"),
+                        ],
+                        max_length=16,
+                    ),
+                ),
                 ("quantity", models.DecimalField(decimal_places=3, max_digits=18)),
                 ("signed_quantity", models.DecimalField(decimal_places=3, max_digits=18)),
                 ("movement_date", models.DateField()),
@@ -373,21 +487,65 @@ class Migration(migrations.Migration):
                 ("idempotency_key", models.UUIDField(unique=True)),
                 ("actor_label_snapshot", models.CharField(max_length=200)),
                 ("created_at", models.DateTimeField(auto_now_add=True)),
-                ("actor", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name="inventory_movements", to=settings.AUTH_USER_MODEL)),
-                ("item", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name="movements", to="inventory.inventoryitem")),
-                ("treatment_item", models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.PROTECT, related_name="inventory_consumptions", to="treatments.treatmentitem")),
-                ("transfer", models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.PROTECT, related_name="movements", to="inventory.inventorytransfer")),
-                ("warehouse", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name="movements", to="inventory.inventorywarehouse")),
+                (
+                    "actor",
+                    models.ForeignKey(
+                        on_delete=django.db.models.deletion.PROTECT,
+                        related_name="inventory_movements",
+                        to=settings.AUTH_USER_MODEL,
+                    ),
+                ),
+                (
+                    "item",
+                    models.ForeignKey(
+                        on_delete=django.db.models.deletion.PROTECT,
+                        related_name="movements",
+                        to="inventory.inventoryitem",
+                    ),
+                ),
+                (
+                    "treatment_item",
+                    models.ForeignKey(
+                        blank=True,
+                        null=True,
+                        on_delete=django.db.models.deletion.PROTECT,
+                        related_name="inventory_consumptions",
+                        to="treatments.treatmentitem",
+                    ),
+                ),
+                (
+                    "transfer",
+                    models.ForeignKey(
+                        blank=True,
+                        null=True,
+                        on_delete=django.db.models.deletion.PROTECT,
+                        related_name="movements",
+                        to="inventory.inventorytransfer",
+                    ),
+                ),
+                (
+                    "warehouse",
+                    models.ForeignKey(
+                        on_delete=django.db.models.deletion.PROTECT,
+                        related_name="movements",
+                        to="inventory.inventorywarehouse",
+                    ),
+                ),
             ],
             options={"ordering": ("-movement_date", "-created_at", "-pk")},
         ),
         migrations.AddConstraint(
             model_name="inventoryunit",
-            constraint=models.CheckConstraint(condition=Q(decimal_places__gte=0, decimal_places__lte=3), name="inv_unit_decimal_places_valid"),
+            constraint=models.CheckConstraint(
+                condition=Q(decimal_places__gte=0, decimal_places__lte=3),
+                name="inv_unit_decimal_places_valid",
+            ),
         ),
         migrations.AddConstraint(
             model_name="inventoryitem",
-            constraint=models.CheckConstraint(condition=Q(reorder_threshold__gte=0), name="inv_item_reorder_threshold_nonnegative"),
+            constraint=models.CheckConstraint(
+                condition=Q(reorder_threshold__gte=0), name="inv_item_reorder_threshold_nonnegative"
+            ),
         ),
         migrations.AddIndex(
             model_name="inventoryitem",
@@ -399,37 +557,53 @@ class Migration(migrations.Migration):
         ),
         migrations.AddConstraint(
             model_name="inventorybalance",
-            constraint=models.UniqueConstraint(fields=("item", "warehouse"), name="inv_balance_item_warehouse_uniq"),
+            constraint=models.UniqueConstraint(
+                fields=("item", "warehouse"), name="inv_balance_item_warehouse_uniq"
+            ),
         ),
         migrations.AddConstraint(
             model_name="inventorybalance",
-            constraint=models.CheckConstraint(condition=Q(current_quantity__gte=0), name="inv_balance_quantity_nonnegative"),
+            constraint=models.CheckConstraint(
+                condition=Q(current_quantity__gte=0), name="inv_balance_quantity_nonnegative"
+            ),
         ),
         migrations.AddIndex(
             model_name="inventorybalance",
-            index=models.Index(fields=["warehouse", "current_quantity"], name="inv_balance_wh_qty_idx"),
+            index=models.Index(
+                fields=["warehouse", "current_quantity"], name="inv_balance_wh_qty_idx"
+            ),
         ),
         migrations.AddConstraint(
             model_name="inventorymovement",
-            constraint=models.CheckConstraint(condition=Q(quantity__gt=0), name="inv_movement_quantity_positive"),
+            constraint=models.CheckConstraint(
+                condition=Q(quantity__gt=0), name="inv_movement_quantity_positive"
+            ),
         ),
         migrations.AddConstraint(
             model_name="inventorymovement",
             constraint=models.CheckConstraint(
                 condition=(
                     Q(kind__in=["opening", "inbound", "transfer_in"], signed_quantity=F("quantity"))
-                    | Q(kind__in=["outbound", "consumption", "transfer_out"], signed_quantity=-F("quantity"))
+                    | Q(
+                        kind__in=["outbound", "consumption", "transfer_out"],
+                        signed_quantity=-F("quantity"),
+                    )
                 ),
                 name="inv_movement_signed_quantity_matches_kind",
             ),
         ),
         migrations.AddConstraint(
             model_name="inventorytransfer",
-            constraint=models.CheckConstraint(condition=Q(quantity__gt=0), name="inv_transfer_quantity_positive"),
+            constraint=models.CheckConstraint(
+                condition=Q(quantity__gt=0), name="inv_transfer_quantity_positive"
+            ),
         ),
         migrations.AddConstraint(
             model_name="inventorytransfer",
-            constraint=models.CheckConstraint(condition=~Q(from_warehouse=F("to_warehouse")), name="inv_transfer_warehouses_distinct"),
+            constraint=models.CheckConstraint(
+                condition=~Q(from_warehouse=F("to_warehouse")),
+                name="inv_transfer_warehouses_distinct",
+            ),
         ),
         migrations.AddConstraint(
             model_name="inventorymovement",
@@ -469,11 +643,15 @@ class Migration(migrations.Migration):
         ),
         migrations.AddIndex(
             model_name="inventorymovement",
-            index=models.Index(fields=["item", "-movement_date", "-created_at"], name="inv_move_item_date_idx"),
+            index=models.Index(
+                fields=["item", "-movement_date", "-created_at"], name="inv_move_item_date_idx"
+            ),
         ),
         migrations.AddIndex(
             model_name="inventorymovement",
-            index=models.Index(fields=["warehouse", "-movement_date", "-created_at"], name="inv_move_wh_date_idx"),
+            index=models.Index(
+                fields=["warehouse", "-movement_date", "-created_at"], name="inv_move_wh_date_idx"
+            ),
         ),
         migrations.RunSQL(INVENTORY_GUARDS_SQL, REVERSE_INVENTORY_GUARDS_SQL),
         migrations.RunPython(add_permissions, remove_permissions),

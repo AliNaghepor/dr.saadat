@@ -463,16 +463,12 @@ def test_warehouse_transfer_posts_paired_movements_atomically_and_idempotently()
     assert len(replay.data) == 2
     assert {row["kind"] for row in first.data} == {"transfer_in", "transfer_out"}
     assert len(InventoryTransfer.objects.filter(idempotency_key=key)) == 1
-    assert (
-        InventoryBalance.objects.get(item_id=item["id"], warehouse_id=source["id"]).current_quantity
-        == Decimal("6.000")
-    )
-    assert (
-        InventoryBalance.objects.get(
-            item_id=item["id"], warehouse_id=destination["id"]
-        ).current_quantity
-        == Decimal("4.000")
-    )
+    assert InventoryBalance.objects.get(
+        item_id=item["id"], warehouse_id=source["id"]
+    ).current_quantity == Decimal("6.000")
+    assert InventoryBalance.objects.get(
+        item_id=item["id"], warehouse_id=destination["id"]
+    ).current_quantity == Decimal("4.000")
     assert InventoryMovement.objects.filter(transfer__id=first.data[0]["transfer_id"]).count() == 2
 
 

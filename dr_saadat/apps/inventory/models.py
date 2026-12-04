@@ -53,9 +53,7 @@ class InventoryItem(models.Model):
     name = models.CharField(max_length=200)
     category_code = models.CharField(max_length=80)
     category_label = models.CharField(max_length=120, blank=True, default="")
-    unit = models.ForeignKey(
-        InventoryUnit, on_delete=models.PROTECT, related_name="items"
-    )
+    unit = models.ForeignKey(InventoryUnit, on_delete=models.PROTECT, related_name="items")
     reorder_threshold = models.DecimalField(max_digits=18, decimal_places=3, default=0)
     is_active = models.BooleanField(default=True)
     created_by = models.ForeignKey(
@@ -86,9 +84,7 @@ class InventoryItem(models.Model):
 class InventoryBalance(models.Model):
     """Rebuildable quantity projection, advanced only by the movement trigger."""
 
-    item = models.ForeignKey(
-        InventoryItem, on_delete=models.PROTECT, related_name="balances"
-    )
+    item = models.ForeignKey(InventoryItem, on_delete=models.PROTECT, related_name="balances")
     warehouse = models.ForeignKey(
         InventoryWarehouse, on_delete=models.PROTECT, related_name="balances"
     )
@@ -119,9 +115,7 @@ class InventoryTransfer(models.Model):
     """Atomic paired movement between two warehouses for one inventory item."""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    item = models.ForeignKey(
-        InventoryItem, on_delete=models.PROTECT, related_name="transfers"
-    )
+    item = models.ForeignKey(InventoryItem, on_delete=models.PROTECT, related_name="transfers")
     from_warehouse = models.ForeignKey(
         InventoryWarehouse, on_delete=models.PROTECT, related_name="outgoing_transfers"
     )
@@ -175,9 +169,7 @@ class InventoryMovement(models.Model):
         TRANSFER_IN = "transfer_in", "Transfer in"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    item = models.ForeignKey(
-        InventoryItem, on_delete=models.PROTECT, related_name="movements"
-    )
+    item = models.ForeignKey(InventoryItem, on_delete=models.PROTECT, related_name="movements")
     warehouse = models.ForeignKey(
         InventoryWarehouse, on_delete=models.PROTECT, related_name="movements"
     )

@@ -43,7 +43,6 @@ class StrictModelSerializer(serializers.ModelSerializer):
         return super().to_internal_value(data)
 
 
-
 class InventoryUnitSerializer(StrictModelSerializer):
     code = serializers.RegexField(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$", max_length=32)
     decimal_places = serializers.IntegerField(min_value=0, max_value=3)
@@ -70,9 +69,18 @@ class InventoryItemReadSerializer(StrictModelSerializer):
     class Meta:
         model = InventoryItem
         fields = (
-            "id", "code", "name", "category_code", "category_label",
-            "unit", "unit_code", "unit_name", "reorder_threshold",
-            "is_active", "created_at", "updated_at",
+            "id",
+            "code",
+            "name",
+            "category_code",
+            "category_label",
+            "unit",
+            "unit_code",
+            "unit_name",
+            "reorder_threshold",
+            "is_active",
+            "created_at",
+            "updated_at",
         )
         read_only_fields = fields
 
@@ -81,15 +89,21 @@ class InventoryItemCreateSerializer(StrictSerializer):
     code = serializers.RegexField(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,79}$", max_length=80)
     name = serializers.CharField(min_length=2, max_length=200, trim_whitespace=True)
     category_code = serializers.CharField(min_length=1, max_length=80)
-    category_label = serializers.CharField(max_length=120, required=False, allow_blank=True, default="")
+    category_label = serializers.CharField(
+        max_length=120, required=False, allow_blank=True, default=""
+    )
     unit_id = serializers.IntegerField(min_value=1)
-    reorder_threshold = serializers.DecimalField(max_digits=18, decimal_places=3, min_value=0, default=Decimal("0"))
+    reorder_threshold = serializers.DecimalField(
+        max_digits=18, decimal_places=3, min_value=0, default=Decimal("0")
+    )
     opening_warehouse_id = serializers.IntegerField(min_value=1, required=False)
     opening_quantity = serializers.DecimalField(
         max_digits=18, decimal_places=3, min_value=0, required=False, default=Decimal("0")
     )
     opening_date = serializers.DateField(required=False)
-    opening_reason = serializers.CharField(max_length=1000, required=False, allow_blank=True, default="")
+    opening_reason = serializers.CharField(
+        max_length=1000, required=False, allow_blank=True, default=""
+    )
     opening_idempotency_key = serializers.UUIDField(required=False)
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
@@ -98,14 +112,22 @@ class InventoryItemCreateSerializer(StrictSerializer):
             missing = [field for field in required if field not in attrs]
             if missing:
                 raise serializers.ValidationError(
-                    {field: "This field is required when opening_quantity is positive." for field in missing}
+                    {
+                        field: "This field is required when opening_quantity is positive."
+                        for field in missing
+                    }
                 )
             if len(attrs["opening_reason"].strip()) < 3:
-                raise serializers.ValidationError({"opening_reason": "A reason of at least 3 characters is required."})
-        elif any(
-            field in attrs
-            for field in ("opening_warehouse_id", "opening_date", "opening_idempotency_key")
-        ) or attrs["opening_reason"]:
+                raise serializers.ValidationError(
+                    {"opening_reason": "A reason of at least 3 characters is required."}
+                )
+        elif (
+            any(
+                field in attrs
+                for field in ("opening_warehouse_id", "opening_date", "opening_idempotency_key")
+            )
+            or attrs["opening_reason"]
+        ):
             raise serializers.ValidationError(
                 {"opening_quantity": "Opening details require a positive opening quantity."}
             )
@@ -113,12 +135,16 @@ class InventoryItemCreateSerializer(StrictSerializer):
 
 
 class InventoryItemUpdateSerializer(StrictSerializer):
-    code = serializers.RegexField(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,79}$", max_length=80, required=False)
+    code = serializers.RegexField(
+        r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,79}$", max_length=80, required=False
+    )
     name = serializers.CharField(min_length=2, max_length=200, required=False)
     category_code = serializers.CharField(min_length=1, max_length=80, required=False)
     category_label = serializers.CharField(max_length=120, allow_blank=True, required=False)
     unit_id = serializers.IntegerField(min_value=1, required=False)
-    reorder_threshold = serializers.DecimalField(max_digits=18, decimal_places=3, min_value=0, required=False)
+    reorder_threshold = serializers.DecimalField(
+        max_digits=18, decimal_places=3, min_value=0, required=False
+    )
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         if not attrs:
@@ -129,8 +155,12 @@ class InventoryItemUpdateSerializer(StrictSerializer):
 class InventoryMovementCreateSerializer(StrictSerializer):
     item_id = serializers.IntegerField(min_value=1)
     warehouse_id = serializers.IntegerField(min_value=1)
-    kind = serializers.ChoiceField(choices=(InventoryMovement.Kind.INBOUND, InventoryMovement.Kind.OUTBOUND))
-    quantity = serializers.DecimalField(max_digits=18, decimal_places=3, min_value=0, max_value=None)
+    kind = serializers.ChoiceField(
+        choices=(InventoryMovement.Kind.INBOUND, InventoryMovement.Kind.OUTBOUND)
+    )
+    quantity = serializers.DecimalField(
+        max_digits=18, decimal_places=3, min_value=0, max_value=None
+    )
     movement_date = serializers.DateField()
     reason = serializers.CharField(min_length=3, max_length=1000)
     idempotency_key = serializers.UUIDField()
@@ -181,16 +211,21 @@ class InventoryBalanceSerializer(StrictModelSerializer):
     class Meta:
         model = InventoryBalance
         fields = (
-            "id", "item", "item_code", "item_name", "unit_code", "warehouse",
-            "warehouse_code", "current_quantity", "source_movement_version",
-            "below_reorder_threshold", "updated_at",
+            "id",
+            "item",
+            "item_code",
+            "item_name",
+            "unit_code",
+            "warehouse",
+            "warehouse_code",
+            "current_quantity",
+            "source_movement_version",
+            "below_reorder_threshold",
+            "updated_at",
         )
 
     def get_below_reorder_threshold(self, obj: InventoryBalance) -> bool:
-        return (
-            obj.item.reorder_threshold > 0
-            and obj.current_quantity <= obj.item.reorder_threshold
-        )
+        return obj.item.reorder_threshold > 0 and obj.current_quantity <= obj.item.reorder_threshold
 
 
 class InventoryMovementReadSerializer(StrictModelSerializer):
@@ -205,9 +240,22 @@ class InventoryMovementReadSerializer(StrictModelSerializer):
     class Meta:
         model = InventoryMovement
         fields = (
-            "id", "item", "item_code", "item_name", "warehouse", "warehouse_code",
-            "kind", "quantity", "signed_quantity", "movement_date", "reason",
-            "idempotency_key", "treatment_item_id", "transfer_id",
-            "actor_username", "actor_label_snapshot", "created_at",
+            "id",
+            "item",
+            "item_code",
+            "item_name",
+            "warehouse",
+            "warehouse_code",
+            "kind",
+            "quantity",
+            "signed_quantity",
+            "movement_date",
+            "reason",
+            "idempotency_key",
+            "treatment_item_id",
+            "transfer_id",
+            "actor_username",
+            "actor_label_snapshot",
+            "created_at",
         )
         read_only_fields = fields

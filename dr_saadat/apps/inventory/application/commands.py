@@ -47,9 +47,16 @@ def _validate_unit_precision(quantity: Decimal, unit: InventoryUnit) -> None:
 
 
 def _idempotent_result(
-    *, key: UUID, item_id: int, warehouse_id: int, kind: str,
-    quantity: Decimal, movement_date: date, reason: str,
-    treatment_item_id: UUID | None, actor_id: int,
+    *,
+    key: UUID,
+    item_id: int,
+    warehouse_id: int,
+    kind: str,
+    quantity: Decimal,
+    movement_date: date,
+    reason: str,
+    treatment_item_id: UUID | None,
+    actor_id: int,
 ) -> InventoryMovement | None:
     existing = InventoryMovement.objects.filter(idempotency_key=key).first()
     if existing is None:
@@ -118,11 +125,18 @@ def create_inventory_warehouse(
 
 @transaction.atomic
 def create_inventory_item(
-    *, code: str, name: str, category_code: str, category_label: str,
-    unit_id: int, reorder_threshold: Decimal, actor: Any,
+    *,
+    code: str,
+    name: str,
+    category_code: str,
+    category_label: str,
+    unit_id: int,
+    reorder_threshold: Decimal,
+    actor: Any,
     opening_warehouse_id: int | None = None,
     opening_quantity: Decimal = Decimal("0"),
-    opening_date: date | None = None, opening_reason: str = "",
+    opening_date: date | None = None,
+    opening_reason: str = "",
     opening_idempotency_key: UUID | None = None,
 ) -> InventoryItem:
     unit = InventoryUnit.objects.filter(pk=unit_id, is_active=True).first()
@@ -131,7 +145,9 @@ def create_inventory_item(
     _validate_unit_precision(reorder_threshold, unit)
     _validate_unit_precision(opening_quantity, unit)
     if opening_quantity > 0 and opening_warehouse_id is None:
-        raise InventoryInputInvalid("An opening warehouse is required for a positive opening balance.")
+        raise InventoryInputInvalid(
+            "An opening warehouse is required for a positive opening balance."
+        )
     try:
         item = InventoryItem.objects.create(
             code=code.strip().upper(),
@@ -191,9 +207,7 @@ def create_inventory_item(
 
 
 @transaction.atomic
-def update_inventory_item(
-    item_id: int, *, values: dict[str, Any], actor: Any
-) -> InventoryItem:
+def update_inventory_item(item_id: int, *, values: dict[str, Any], actor: Any) -> InventoryItem:
     item = InventoryItem.objects.select_for_update().filter(pk=item_id, is_active=True).first()
     if item is None:
         raise InventoryReferenceUnavailable("Active inventory item was not found.")
@@ -267,8 +281,15 @@ def deactivate_inventory_item(item_id: int, *, actor: Any) -> InventoryItem:
 
 @transaction.atomic
 def record_stock_movement(
-    *, item_id: int, warehouse_id: int, kind: str, quantity: Decimal,
-    movement_date: date, reason: str, idempotency_key: UUID, actor: Any,
+    *,
+    item_id: int,
+    warehouse_id: int,
+    kind: str,
+    quantity: Decimal,
+    movement_date: date,
+    reason: str,
+    idempotency_key: UUID,
+    actor: Any,
     treatment_item_id: UUID | None = None,
 ) -> InventoryMovement:
     if kind not in {
@@ -276,7 +297,9 @@ def record_stock_movement(
         InventoryMovement.Kind.OUTBOUND,
         InventoryMovement.Kind.CONSUMPTION,
     }:
-        raise InventoryInputInvalid("Only inbound, outbound, or treatment consumption movements are allowed.")
+        raise InventoryInputInvalid(
+            "Only inbound, outbound, or treatment consumption movements are allowed."
+        )
     existing = _idempotent_result(
         key=idempotency_key,
         item_id=item_id,
@@ -295,9 +318,11 @@ def record_stock_movement(
     if item is None:
         raise InventoryReferenceUnavailable("Active inventory item was not found.")
     _validate_unit_precision(quantity, item.unit)
-    warehouse = InventoryWarehouse.objects.select_for_update().filter(
-        pk=warehouse_id, is_active=True
-    ).first()
+    warehouse = (
+        InventoryWarehouse.objects.select_for_update()
+        .filter(pk=warehouse_id, is_active=True)
+        .first()
+    )
     if warehouse is None:
         raise InventoryReferenceUnavailable("Active inventory warehouse was not found.")
 
@@ -337,11 +362,18 @@ def record_stock_movement(
         )
         if existing is not None:
             return existing
-        if treatment_item_id and InventoryMovement.objects.filter(
-            item=item, treatment_item_id=treatment_item_id
-        ).exists():
-            raise InventoryStateConflict("This material has already been consumed for the treatment item.") from exc
-        raise InventoryStateConflict("The stock movement conflicts with an existing ledger record.") from exc
+        if (
+            treatment_item_id
+            and InventoryMovement.objects.filter(
+                item=item, treatment_item_id=treatment_item_id
+            ).exists()
+        ):
+            raise InventoryStateConflict(
+                "This material has already been consumed for the treatment item."
+            ) from exc
+        raise InventoryStateConflict(
+            "The stock movement conflicts with an existing ledger record."
+        ) from exc
 
     record_event(
         action="inventory.stock_movement.recorded",
@@ -363,9 +395,15 @@ def record_stock_movement(
 
 @transaction.atomic
 def transfer_stock_between_warehouses(
-    *, item_id: int, from_warehouse_id: int, to_warehouse_id: int,
-    quantity: Decimal, transfer_date: date, reason: str,
-    idempotency_key: UUID, actor: Any,
+    *,
+    item_id: int,
+    from_warehouse_id: int,
+    to_warehouse_id: int,
+    quantity: Decimal,
+    transfer_date: date,
+    reason: str,
+    idempotency_key: UUID,
+    actor: Any,
 ) -> InventoryTransfer:
     if from_warehouse_id == to_warehouse_id:
         raise InventoryInputInvalid("Source and destination warehouses must be different.")
@@ -382,7 +420,9 @@ def transfer_stock_between_warehouses(
             and existing.actor_id == actor.pk
         )
         if not same:
-            raise InventoryStateConflict("Idempotency key was already used for a different transfer.")
+            raise InventoryStateConflict(
+                "Idempotency key was already used for a different transfer."
+            )
         return existing
 
     item = InventoryItem.objects.select_for_update().filter(pk=item_id, is_active=True).first()
@@ -441,7 +481,9 @@ def transfer_stock_between_warehouses(
             raise InventoryStateConflict(
                 "Idempotency key was already used for a different transfer."
             ) from exc
-        raise InventoryStateConflict("The transfer conflicts with an existing ledger record.") from exc
+        raise InventoryStateConflict(
+            "The transfer conflicts with an existing ledger record."
+        ) from exc
 
     InventoryMovement.objects.create(
         item=item,
@@ -488,9 +530,15 @@ def transfer_stock_between_warehouses(
 
 @transaction.atomic
 def consume_material_for_treatment(
-    *, treatment_item_id: UUID, item_id: int, warehouse_id: int,
-    quantity: Decimal, movement_date: date, reason: str,
-    idempotency_key: UUID, actor: Any,
+    *,
+    treatment_item_id: UUID,
+    item_id: int,
+    warehouse_id: int,
+    quantity: Decimal,
+    movement_date: date,
+    reason: str,
+    idempotency_key: UUID,
+    actor: Any,
 ) -> InventoryMovement:
     treatment = TreatmentItem.objects.select_for_update().filter(pk=treatment_item_id).first()
     if treatment is None:
@@ -515,7 +563,9 @@ def consume_material_for_treatment(
 
 
 def list_inventory_balances(
-    *, item_id: int | None = None, warehouse_id: int | None = None,
+    *,
+    item_id: int | None = None,
+    warehouse_id: int | None = None,
     low_stock_only: bool = False,
 ) -> QuerySet[InventoryBalance]:
     balances = InventoryBalance.objects.select_related("item", "item__unit", "warehouse").filter(
@@ -535,7 +585,9 @@ def list_inventory_balances(
 
 
 def list_inventory_movements(
-    *, item_id: int | None = None, warehouse_id: int | None = None,
+    *,
+    item_id: int | None = None,
+    warehouse_id: int | None = None,
     kind: str | None = None,
 ) -> QuerySet[InventoryMovement]:
     movements = InventoryMovement.objects.select_related(

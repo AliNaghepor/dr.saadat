@@ -90,17 +90,21 @@ class InventoryUnitListCreateView(APIView):
 
     def get_permissions(self) -> Sequence[Any]:
         self.required_permission = (
-            "inventory.unit.manage"
-            if self.request.method == "POST"
-            else "inventory.unit.view"
+            "inventory.unit.manage" if self.request.method == "POST" else "inventory.unit.view"
         )
         return super().get_permissions()
 
-    @extend_schema(operation_id="inventory_units_list", responses=InventoryUnitSerializer(many=True))
+    @extend_schema(
+        operation_id="inventory_units_list", responses=InventoryUnitSerializer(many=True)
+    )
     def get(self, request: Request) -> Response:
         return Response(InventoryUnitSerializer(InventoryUnit.objects.all(), many=True).data)
 
-    @extend_schema(operation_id="inventory_units_create", request=InventoryUnitSerializer, responses=InventoryUnitSerializer)
+    @extend_schema(
+        operation_id="inventory_units_create",
+        request=InventoryUnitSerializer,
+        responses=InventoryUnitSerializer,
+    )
     def post(self, request: Request) -> Response:
         serializer = InventoryUnitSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -128,7 +132,9 @@ class InventoryWarehouseListCreateView(APIView):
         )
         return super().get_permissions()
 
-    @extend_schema(operation_id="inventory_warehouses_list", responses=InventoryWarehouseSerializer(many=True))
+    @extend_schema(
+        operation_id="inventory_warehouses_list", responses=InventoryWarehouseSerializer(many=True)
+    )
     def get(self, request: Request) -> Response:
         allowed = {"include_inactive"}
         if set(request.query_params) - allowed:
@@ -141,7 +147,11 @@ class InventoryWarehouseListCreateView(APIView):
             queryset = queryset.filter(is_active=True)
         return Response(InventoryWarehouseSerializer(queryset, many=True).data)
 
-    @extend_schema(operation_id="inventory_warehouses_create", request=InventoryWarehouseSerializer, responses=InventoryWarehouseSerializer)
+    @extend_schema(
+        operation_id="inventory_warehouses_create",
+        request=InventoryWarehouseSerializer,
+        responses=InventoryWarehouseSerializer,
+    )
     def post(self, request: Request) -> Response:
         serializer = InventoryWarehouseSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -166,13 +176,13 @@ class InventoryItemListCreateView(APIView):
 
     def get_permissions(self) -> Sequence[Any]:
         self.required_permission = (
-            "inventory.item.manage"
-            if self.request.method == "POST"
-            else "inventory.catalog.view"
+            "inventory.item.manage" if self.request.method == "POST" else "inventory.catalog.view"
         )
         return super().get_permissions()
 
-    @extend_schema(operation_id="inventory_items_list", responses=InventoryItemReadSerializer(many=True))
+    @extend_schema(
+        operation_id="inventory_items_list", responses=InventoryItemReadSerializer(many=True)
+    )
     def get(self, request: Request) -> Response:
         allowed = {"search", "category_code", "include_inactive", "page", "page_size"}
         unknown = set(request.query_params) - allowed
@@ -195,7 +205,11 @@ class InventoryItemListCreateView(APIView):
         page = paginator.paginate_queryset(queryset.distinct(), request, view=self)
         return paginator.get_paginated_response(InventoryItemReadSerializer(page, many=True).data)
 
-    @extend_schema(operation_id="inventory_items_create", request=InventoryItemCreateSerializer, responses=InventoryItemReadSerializer)
+    @extend_schema(
+        operation_id="inventory_items_create",
+        request=InventoryItemCreateSerializer,
+        responses=InventoryItemReadSerializer,
+    )
     def post(self, request: Request) -> Response:
         serializer = InventoryItemCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -215,7 +229,11 @@ class InventoryItemListCreateView(APIView):
                 opening_reason=values.get("opening_reason", ""),
                 opening_idempotency_key=values.get("opening_idempotency_key"),
             )
-        except (InventoryInputInvalid, InventoryReferenceUnavailable, InventoryStateConflict) as exc:
+        except (
+            InventoryInputInvalid,
+            InventoryReferenceUnavailable,
+            InventoryStateConflict,
+        ) as exc:
             _handle_command_error(exc)
         return Response(InventoryItemReadSerializer(item).data, status=status.HTTP_201_CREATED)
 
@@ -227,12 +245,18 @@ class InventoryItemDetailView(APIView):
         self.required_permission = "inventory.item.manage"
         return super().get_permissions()
 
-    @extend_schema(operation_id="inventory_item_update", request=InventoryItemUpdateSerializer, responses=InventoryItemReadSerializer)
+    @extend_schema(
+        operation_id="inventory_item_update",
+        request=InventoryItemUpdateSerializer,
+        responses=InventoryItemReadSerializer,
+    )
     def patch(self, request: Request, item_id: int) -> Response:
         serializer = InventoryItemUpdateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:
-            item = update_inventory_item(item_id, values=serializer.validated_data, actor=request.user)
+            item = update_inventory_item(
+                item_id, values=serializer.validated_data, actor=request.user
+            )
         except (InventoryReferenceUnavailable, InventoryStateConflict) as exc:
             _handle_command_error(exc)
         return Response(InventoryItemReadSerializer(item).data)
@@ -252,7 +276,9 @@ class InventoryBalanceListView(APIView):
     permission_classes = (IsAuthenticated, HasInventoryPermission)
     required_permission = "inventory.stock.view"
 
-    @extend_schema(operation_id="inventory_balances_list", responses=InventoryBalanceSerializer(many=True))
+    @extend_schema(
+        operation_id="inventory_balances_list", responses=InventoryBalanceSerializer(many=True)
+    )
     def get(self, request: Request) -> Response:
         allowed = {"item_id", "warehouse_id", "low_stock_only", "page", "page_size"}
         unknown = set(request.query_params) - allowed
@@ -287,7 +313,10 @@ class InventoryMovementListCreateView(APIView):
             self.required_permission = "inventory.stock.view"
         return super().get_permissions()
 
-    @extend_schema(operation_id="inventory_movements_list", responses=InventoryMovementReadSerializer(many=True))
+    @extend_schema(
+        operation_id="inventory_movements_list",
+        responses=InventoryMovementReadSerializer(many=True),
+    )
     def get(self, request: Request) -> Response:
         allowed = {"item_id", "warehouse_id", "kind", "page", "page_size"}
         unknown = set(request.query_params) - allowed
@@ -303,9 +332,15 @@ class InventoryMovementListCreateView(APIView):
         )
         paginator = BoundedPageNumberPagination()
         page = paginator.paginate_queryset(queryset, request, view=self)
-        return paginator.get_paginated_response(InventoryMovementReadSerializer(page, many=True).data)
+        return paginator.get_paginated_response(
+            InventoryMovementReadSerializer(page, many=True).data
+        )
 
-    @extend_schema(operation_id="inventory_movements_create", request=InventoryMovementCreateSerializer, responses=InventoryMovementReadSerializer)
+    @extend_schema(
+        operation_id="inventory_movements_create",
+        request=InventoryMovementCreateSerializer,
+        responses=InventoryMovementReadSerializer,
+    )
     def post(self, request: Request) -> Response:
         serializer = InventoryMovementCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -321,7 +356,11 @@ class InventoryMovementListCreateView(APIView):
                 idempotency_key=values["idempotency_key"],
                 actor=request.user,
             )
-        except (InventoryInputInvalid, InventoryReferenceUnavailable, InventoryStateConflict) as exc:
+        except (
+            InventoryInputInvalid,
+            InventoryReferenceUnavailable,
+            InventoryStateConflict,
+        ) as exc:
             _handle_command_error(exc)
         return Response(
             InventoryMovementReadSerializer(movement).data,
@@ -353,7 +392,11 @@ class InventoryTransferCreateView(APIView):
                 idempotency_key=values["idempotency_key"],
                 actor=request.user,
             )
-        except (InventoryInputInvalid, InventoryReferenceUnavailable, InventoryStateConflict) as exc:
+        except (
+            InventoryInputInvalid,
+            InventoryReferenceUnavailable,
+            InventoryStateConflict,
+        ) as exc:
             _handle_command_error(exc)
         movements = transfer.movements.select_related(
             "item", "warehouse", "actor", "treatment_item"
@@ -389,7 +432,11 @@ class TreatmentMaterialConsumptionCreateView(APIView):
                 idempotency_key=values["idempotency_key"],
                 actor=request.user,
             )
-        except (InventoryInputInvalid, InventoryReferenceUnavailable, InventoryStateConflict) as exc:
+        except (
+            InventoryInputInvalid,
+            InventoryReferenceUnavailable,
+            InventoryStateConflict,
+        ) as exc:
             _handle_command_error(exc)
         return Response(
             InventoryMovementReadSerializer(movement).data,
