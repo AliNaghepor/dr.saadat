@@ -43,7 +43,6 @@ def refund_patient_credit(
     """Refund only the patient's unallocated positive credit; never reverse settled debt."""
     _require_permission(actor, "payments.refund")
     assert_workday_open()
-    assert_workday_open()
     amount = _positive_rial_amount(amount_rial)
     normalized_reason = reason.strip() if isinstance(reason, str) else ""
     if not normalized_reason:
@@ -113,6 +112,7 @@ def post_patient_entry(
     metadata: dict[str, Any] | None = None,
 ) -> PatientLedgerEntry:
     """Append one event and update the patient's balance projection atomically."""
+    assert_workday_open()
     amount = _positive_rial_amount(amount_rial)
     try:
         normalized_type = PatientLedgerEntry.EntryType(entry_type)
@@ -198,6 +198,7 @@ def issue_patient_zero_receipt(
 ) -> PatientZeroReceipt:
     """Record a reasoned zero-value receipt without creating a ledger credit."""
     _require_permission(actor, "finance.create_zero_receipt")
+    assert_workday_open()
     normalized_reason = reason.strip() if isinstance(reason, str) else ""
     if not normalized_reason:
         raise ZeroReceiptInputInvalid("A zero receipt reason is required.")
@@ -241,6 +242,7 @@ def allocate_patient_credit(
 
     Allocation is a settlement relationship, not a second balance movement.
     """
+    assert_workday_open()
     amount = _positive_rial_amount(amount_rial)
     if source_key and PatientLedgerAllocation.objects.filter(source_key=source_key).exists():
         raise LedgerDuplicateSource("This allocation source has already been recorded.")
