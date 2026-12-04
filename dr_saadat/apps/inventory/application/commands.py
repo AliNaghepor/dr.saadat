@@ -3,7 +3,7 @@
 from datetime import date
 from decimal import Decimal
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from django.db import IntegrityError, transaction
 
@@ -12,6 +12,7 @@ from dr_saadat.apps.inventory.models import (
     InventoryBalance,
     InventoryItem,
     InventoryMovement,
+    InventoryTransfer,
     InventoryUnit,
     InventoryWarehouse,
 )
@@ -320,6 +321,115 @@ def record_stock_movement(
         },
     )
     return movement
+
+
+@transaction.atomic
+def transfer_stock_between_warehouses(
+    *, item_id: UUID, from_warehouse_id: UUID, to_warehouse_id: UUID,
+    quantity: Decimal, transfer_date: date, reason: str,
+    idempotency_key: UUID, actor: Any,
+) -> InventoryTransfer:
+    if from_warehouse_id == to_warehouse_id:
+        raise InventoryInputInvalid("Source and destination warehouses must be different.")
+
+    existing = InventoryTransfer.objects.filter(idempotency_key=idempotency_key).first()
+    if existing is not None:
+        same = (
+            existing.item_id == item_id
+            and existing.from_warehouse_id == from_warehouse_id
+            and existing.to_warehouse_id == to_warehouse_id
+            and existing.quantity == quantity
+            and existing.transfer_date == transfer_date
+            and existing.reason == reason
+            and existing.actor_id == actor.pk
+        )
+        if not same:
+            raise InventoryStateConflict("Idempotency key was already used for a different transfer.")
+        return existing
+
+    item = InventoryItem.objects.select_for_update().filter(pk=item_id, is_active=True).first()
+    if item is None:
+        raise InventoryReferenceUnavailable("Active inventory item was not found.")
+    _validate_unit_precision(quantity, item.unit)
+
+    warehouse_ids = sorted((from_warehouse_id, to_warehouse_id), key=str)
+    warehouses = list(
+        InventoryWarehouse.objects.select_for_update()
+        .filter(pk__in=warehouse_ids, is_active=True)
+        .order_by("pk")
+    )
+    if len(warehouses) != 2:
+        raise InventoryReferenceUnavailable("Both warehouses must exist and be active.")
+
+    for warehouse in warehouses:
+        InventoryBalance.objects.get_or_create(item=item, warehouse=warehouse)
+    balances = {
+        balance.warehouse_id: balance
+        for balance in InventoryBalance.objects.select_for_update()
+        .filter(item=item, warehouse_id__in=warehouse_ids)
+        .order_by("warehouse_id")
+    }
+    source_balance = balances[from_warehouse_id]
+    if source_balance.current_quantity < quantity:
+        raise InventoryStateConflict("Insufficient stock in the source warehouse.")
+
+    try:
+        with transaction.atomic():
+            transfer = InventoryTransfer.objects.create(
+                item=item,
+                from_warehouse_id=from_warehouse_id,
+                to_warehouse_id=to_warehouse_id,
+                quantity=quantity,
+                transfer_date=transfer_date,
+                reason=reason.strip(),
+                idempotency_key=idempotency_key,
+                actor=actor,
+            )
+    except IntegrityError as exc:
+        existing = InventoryTransfer.objects.filter(idempotency_key=idempotency_key).first()
+        if existing is not None:
+            return existing
+        raise InventoryStateConflict("The transfer conflicts with an existing ledger record.") from exc
+
+    InventoryMovement.objects.create(
+        item=item,
+        warehouse_id=from_warehouse_id,
+        kind=InventoryMovement.Kind.TRANSFER_OUT,
+        quantity=quantity,
+        signed_quantity=-quantity,
+        movement_date=transfer_date,
+        reason=reason.strip(),
+        idempotency_key=uuid4(),
+        transfer=transfer,
+        actor=actor,
+    )
+    InventoryMovement.objects.create(
+        item=item,
+        warehouse_id=to_warehouse_id,
+        kind=InventoryMovement.Kind.TRANSFER_IN,
+        quantity=quantity,
+        signed_quantity=quantity,
+        movement_date=transfer_date,
+        reason=reason.strip(),
+        idempotency_key=uuid4(),
+        transfer=transfer,
+        actor=actor,
+    )
+    record_event(
+        action="inventory.stock.transferred",
+        module="inventory",
+        actor=actor,
+        object_type="InventoryTransfer",
+        object_id=str(transfer.pk),
+        after_data={
+            "item_id": str(item.pk),
+            "from_warehouse_id": str(from_warehouse_id),
+            "to_warehouse_id": str(to_warehouse_id),
+            "quantity": str(quantity),
+            "idempotency_key": str(idempotency_key),
+        },
+    )
+    return transfer
 
 
 @transaction.atomic
