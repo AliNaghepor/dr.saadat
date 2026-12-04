@@ -969,7 +969,64 @@ class DoctorCommissionPaymentInputSerializer(StrictInputSerializer):
 
 class DoctorCommissionPaymentCreateView(APIView):
     permission_classes = [IsAuthenticated, HasWorkforcePermission]
-    permission_code = "payroll.doctor.commission.pay"
+
+    def get_permissions(self) -> list[BasePermission]:
+        self.permission_code = (
+            "payroll.doctor.commission.view"
+            if self.request.method in {"GET", "HEAD"}
+            else "payroll.doctor.commission.pay"
+        )
+        return [IsAuthenticated(), HasWorkforcePermission()]
+
+    def get(self, request: Request) -> Response:
+        allowed = {"doctor_id", "period_key", "page", "page_size"}
+        unknown = set(request.query_params) - allowed
+        if unknown:
+            raise ValidationError({"query": f"Unsupported parameters: {', '.join(sorted(unknown))}."})
+        queryset = DoctorCommissionPayment.objects.select_related(
+            "doctor", "expense", "expense_reversal", "reverses_payment"
+        ).prefetch_related("allocations")
+        doctor_id = request.query_params.get("doctor_id")
+        period_key = request.query_params.get("period_key")
+        if doctor_id:
+            try:
+                queryset = queryset.filter(doctor_id=UUID(doctor_id))
+            except ValueError as exc:
+                raise ValidationError({"doctor_id": "Invalid UUID."}) from exc
+        if period_key:
+            if not re.fullmatch(r"^\\d{4}-(0[1-9]|1[0-2])$", period_key):
+                raise ValidationError({"period_key": "Invalid period key."})
+            queryset = queryset.filter(period_key=period_key)
+        paginator = BoundedPageNumberPagination()
+        page = paginator.paginate_queryset(queryset, request, view=self)
+        return paginator.get_paginated_response([
+            {
+                "id": str(item.pk),
+                "doctor_id": str(item.doctor_id),
+                "doctor_name": item.doctor_name_snapshot,
+                "period_key": item.period_key,
+                "payment_date": item.payment_date,
+                "amount_rial": item.amount_rial,
+                "payment_method": item.payment_method,
+                "tracking_reference": item.tracking_reference,
+                "expense_id": str(item.expense_id) if item.expense_id else None,
+                "expense_reversal_id": str(item.expense_reversal_id) if item.expense_reversal_id else None,
+                "reverses_payment_id": str(item.reverses_payment_id) if item.reverses_payment_id else None,
+                "reversal_reason": item.reversal_reason,
+                "allocations": [
+                    {
+                        "id": str(allocation.pk),
+                        "accrual_id": str(allocation.accrual_id) if allocation.accrual_id else None,
+                        "bucket": allocation.bucket,
+                        "amount_rial": allocation.amount_rial,
+                        "reverses_allocation_id": str(allocation.reverses_allocation_id) if allocation.reverses_allocation_id else None,
+                    }
+                    for allocation in item.allocations.all()
+                ],
+                "created_at": item.created_at,
+            } for item in (page or [])
+        ])
+
 
     @transaction.atomic
     def post(self, request: Request) -> Response:
