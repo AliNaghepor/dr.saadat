@@ -4,14 +4,14 @@ The documents module stores private patient-owned attachments. It is intentional
 
 ## Ownership and sources
 
-Every document has one authoritative Patient owner. An optional source reference may identify a treatment session or appointment, but the referenced row must belong to that same patient. Source references are UUIDs rather than cross-module foreign keys, matching the existing bounded-context boundary.
+Every document has one authoritative Patient owner. An optional source reference may identify a treatment session, appointment or insurance referral, but the referenced row must belong to that same patient. Source references are UUIDs rather than cross-module foreign keys, matching the existing bounded-context boundary.
 
 ## API
 
 - GET/POST /api/v1/patients/{patient_id}/documents/
 - GET /api/v1/patients/{patient_id}/documents/{document_id}/download/
 
-Upload requires patients.read and documents.create. Listing and downloading require patients.read and documents.read. Treatment-session and appointment documents additionally require the corresponding treatments.read or appointments.read permission. A user without source permission cannot discover or download those documents.
+Upload requires patients.read and documents.create. Listing and downloading require patients.read and documents.read. Treatment-session, appointment and insurance-referral documents additionally require treatments.read, appointments.read or insurance.referrals.read, respectively. A user without source permission cannot discover or download those documents.
 
 There is no public media URL and no delete endpoint. Downloads are authorized on every request and are always sent as attachments with nosniff.
 
