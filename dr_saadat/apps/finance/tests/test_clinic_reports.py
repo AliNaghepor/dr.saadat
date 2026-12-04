@@ -13,8 +13,8 @@ from rest_framework.test import APIClient
 
 from dr_saadat.apps.appointments.models import Appointment
 from dr_saadat.apps.finance.application.clinic_reports import build_clinic_report
-from dr_saadat.apps.finance.models import PatientAccount, PatientLedgerEntry
 from dr_saadat.apps.finance.application.reports import get_payment_breakdown_report
+from dr_saadat.apps.finance.models import PatientAccount, PatientLedgerEntry
 from dr_saadat.apps.identity.models import IdentityProfile, PermissionCode, Role
 from dr_saadat.apps.insurance.models import InsuranceReferral, Insurer
 from dr_saadat.apps.patients.models import Patient
