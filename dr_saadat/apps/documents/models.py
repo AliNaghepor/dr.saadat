@@ -11,6 +11,7 @@ class PatientDocument(models.Model):
         PATIENT = "patient", "Patient"
         TREATMENT_SESSION = "treatment_session", "Treatment session"
         APPOINTMENT = "appointment", "Appointment"
+        INSURANCE_REFERRAL = "insurance_referral", "Insurance referral"
 
     class Category(models.TextChoices):
         CLINICAL_PHOTO = "clinical_photo", "Clinical photo"
