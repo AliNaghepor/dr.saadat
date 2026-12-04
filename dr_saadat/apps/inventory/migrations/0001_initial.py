@@ -49,37 +49,54 @@ CREATE TRIGGER inventory_movement_append_only
 BEFORE UPDATE OR DELETE ON inventory_inventorymovement
 FOR EACH ROW EXECUTE FUNCTION inventory_reject_movement_mutation();
 
-CREATE OR REPLACE FUNCTION inventory_reject_balance_direct_update()
-RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE OR REPLACE FUNCTION inventory_guard_balance_write()
+RETURNS trigger LANGUAGE plpgsql AS $
 BEGIN
-    IF pg_trigger_depth() < 2 THEN
+    IF TG_OP = 'DELETE' THEN
+        RAISE EXCEPTION 'Inventory balance projections cannot be deleted.'
+            USING ERRCODE = '55000';
+    END IF;
+    IF TG_OP = 'INSERT' AND (
+        NEW.current_quantity <> 0 OR NEW.source_movement_version <> 0
+    ) THEN
+        RAISE EXCEPTION 'Inventory balance projections must start at zero.'
+            USING ERRCODE = '55000';
+    END IF;
+    IF TG_OP = 'UPDATE' AND pg_trigger_depth() < 2 THEN
         RAISE EXCEPTION 'Inventory balances are derived from the movement ledger.'
             USING ERRCODE = '55000';
     END IF;
     RETURN NEW;
 END;
-$$;
+$;
 
 CREATE TRIGGER inventory_balance_derived_only
-BEFORE UPDATE ON inventory_inventorybalance
-FOR EACH ROW EXECUTE FUNCTION inventory_reject_balance_direct_update();
+BEFORE INSERT OR UPDATE OR DELETE ON inventory_inventorybalance
+FOR EACH ROW EXECUTE FUNCTION inventory_guard_balance_write();
 
 CREATE OR REPLACE FUNCTION inventory_apply_movement_to_balance()
 RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
     active_item boolean;
+    unit_precision smallint;
     current_balance numeric(18,3);
     current_version bigint;
     next_balance numeric;
 BEGIN
-    SELECT is_active INTO active_item
-      FROM inventory_inventoryitem
-     WHERE id = NEW.item_id
-     FOR NO KEY UPDATE;
+    SELECT i.is_active, u.decimal_places INTO active_item, unit_precision
+      FROM inventory_inventoryitem i
+      JOIN inventory_inventoryunit u ON u.id = i.unit_id
+     WHERE i.id = NEW.item_id
+     FOR NO KEY UPDATE OF i;
 
     IF NOT FOUND OR active_item IS NOT TRUE THEN
         RAISE EXCEPTION 'Inventory item is missing or inactive.'
             USING ERRCODE = '23503', CONSTRAINT = 'inventory_movement_active_item_guard';
+    END IF;
+
+    IF NEW.quantity <> trunc(NEW.quantity, unit_precision) THEN
+        RAISE EXCEPTION 'Movement quantity exceeds the precision allowed by the inventory unit.'
+            USING ERRCODE = '23514', CONSTRAINT = 'inventory_movement_unit_precision_guard';
     END IF;
 
     PERFORM id
@@ -141,7 +158,7 @@ DROP TRIGGER IF EXISTS inventory_movement_updates_balance ON inventory_inventory
 DROP TRIGGER IF EXISTS inventory_balance_derived_only ON inventory_inventorybalance;
 DROP TRIGGER IF EXISTS inventory_movement_append_only ON inventory_inventorymovement;
 DROP FUNCTION IF EXISTS inventory_apply_movement_to_balance();
-DROP FUNCTION IF EXISTS inventory_reject_balance_direct_update();
+DROP FUNCTION IF EXISTS inventory_guard_balance_write();
 DROP FUNCTION IF EXISTS inventory_reject_movement_mutation();
 """
 
