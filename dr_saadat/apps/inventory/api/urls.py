@@ -22,7 +22,7 @@ urlpatterns = [
     ),
     path("items/", InventoryItemListCreateView.as_view(), name="inventory-item-list-create"),
     path(
-        "items/<uuid:item_id>/",
+        "items/<int:item_id>/",
         InventoryItemDetailView.as_view(),
         name="inventory-item-detail",
     ),
