@@ -89,6 +89,29 @@ def test_treatment_and_finance_reports_exclude_mode_d_without_explicit_permissio
         franchise_percent=Decimal("10.00"),
         created_by=actor,
     )
+    mode_d_only_session = TreatmentSession.objects.create(
+        session_number=f"CR{TreatmentSession.objects.count() + 1:010d}",
+        patient_id=patient.pk,
+        session_date=timezone.localdate(),
+        created_by=actor,
+        updated_by=actor,
+    )
+    TreatmentItem.objects.create(
+        session=mode_d_only_session,
+        insurance_referral=referral,
+        treatment_name_snapshot="Mode D-only session",
+        treatment_code_snapshot="RPT-MODE-D-ONLY",
+        treatment_price_snapshot=Decimal("300.00"),
+        insurance_only=True,
+        insurance_only_waiver_amount=Decimal("30.00"),
+        doctor_id=uuid4(),
+        discount_amount=Decimal("0.00"),
+        insurance_share=Decimal("270.00"),
+        patient_share=Decimal("0.00"),
+        status=TreatmentItem.Status.COMPLETED,
+        created_by=actor,
+        updated_by=actor,
+    )
     TreatmentItem.objects.create(
         session=session,
         insurance_referral=referral,
@@ -108,6 +131,7 @@ def test_treatment_and_finance_reports_exclude_mode_d_without_explicit_permissio
 
     payload = build_clinic_report(actor=actor, sections=("treatments", "finance"))
     treatment_report = payload["sections"]["treatments"]
+    assert treatment_report["session_count"] == 1
     assert treatment_report["item_count"] == 1
     assert treatment_report["completed_item_count"] == 1
     assert treatment_report["discount_snapshot_rial"] == 20
@@ -115,6 +139,12 @@ def test_treatment_and_finance_reports_exclude_mode_d_without_explicit_permissio
 
     finance_report = get_payment_breakdown_report(actor=actor)
     assert finance_report["insurance_only_waivers"] == {"count": 0, "amount_rial": 0}
+    assert finance_report["insurance_receipts"] == {
+        "count": 0,
+        "amount_rial": 0,
+        "allocated_amount_rial": 0,
+        "unallocated_amount_rial": 0,
+    }
 
 
 @pytest.mark.django_db
