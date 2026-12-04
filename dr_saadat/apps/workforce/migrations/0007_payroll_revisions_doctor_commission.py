@@ -120,6 +120,7 @@ BEGIN
     IF EXISTS (
         SELECT 1 FROM workforce_payrollstatement
          WHERE supersedes_id = NEW.previous_statement_id
+           AND id <> NEW.replacement_statement_id
     ) THEN
         RAISE EXCEPTION 'PAYROLL_STATEMENT_ALREADY_SUPERSEDED' USING ERRCODE = '23514';
     END IF;
