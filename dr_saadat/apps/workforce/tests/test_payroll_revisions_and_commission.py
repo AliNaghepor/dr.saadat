@@ -290,3 +290,62 @@ def test_doctor_commission_payment_and_partial_reversal_preserve_allocation_hist
     assert reversal.reverses_payment_id == payment.pk
     assert reversal.allocations.get().reverses_allocation_id == allocation.pk
     assert DoctorCommissionPayment.objects.filter(reverses_payment=payment).count() == 1
+
+
+
+@pytest.mark.django_db
+def test_doctor_commission_rate_history_is_effective_dated_and_append_only(
+    payroll_owner: Any,
+) -> None:
+    from django.db import IntegrityError, transaction
+
+    doctor = Doctor.objects.create(
+        first_name="Rate",
+        last_name="History",
+        created_by=payroll_owner,
+        updated_by=payroll_owner,
+    )
+    first = create_doctor_commission_rate(
+        actor=payroll_owner,
+        doctor_id=doctor.pk,
+        effective_from=date(2027, 1, 1),
+        effective_to=None,
+        free_rate="10",
+        franchise_rate="10",
+        insurance_rate="10",
+        insurance_basis="performed_value",
+        free_payout_cadence="monthly",
+        franchise_payout_cadence="monthly",
+        insurance_payout_cadence="monthly",
+    )
+    second = create_doctor_commission_rate(
+        actor=payroll_owner,
+        doctor_id=doctor.pk,
+        effective_from=date(2027, 6, 1),
+        effective_to=None,
+        free_rate="15",
+        franchise_rate="15",
+        insurance_rate="15",
+        insurance_basis="performed_value",
+        free_payout_cadence="quarterly",
+        franchise_payout_cadence="quarterly",
+        insurance_payout_cadence="quarterly",
+    )
+
+    assert first.pk != second.pk
+    with pytest.raises(Conflict):
+        create_doctor_commission_rate(
+            actor=payroll_owner,
+            doctor_id=doctor.pk,
+            effective_from=date(2027, 5, 1),
+            effective_to=date(2027, 7, 1),
+            free_rate="20",
+            franchise_rate="20",
+            insurance_rate="20",
+            insurance_basis="performed_value",
+            free_payout_cadence="monthly",
+            franchise_payout_cadence="monthly",
+            insurance_payout_cadence="monthly",
+        )
+    with pytest.raises(IntegrityError), transaction.atomic():
+        type(first).objects.filter(pk=first.pk).update(free_rate=Decimal("99.00"))
