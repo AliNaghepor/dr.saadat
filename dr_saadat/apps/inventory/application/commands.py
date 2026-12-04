@@ -6,7 +6,6 @@ from typing import Any
 from uuid import UUID
 
 from django.db import IntegrityError, transaction
-from django.db.models import Sum
 
 from dr_saadat.apps.audit.application.record import record_event
 from dr_saadat.apps.inventory.models import (
@@ -41,8 +40,9 @@ def _validate_unit_precision(quantity: Decimal, unit: InventoryUnit) -> None:
 
 def _idempotent_result(
     *, key: UUID, item_id: UUID, warehouse_id: UUID, kind: str,
-    quantity: Decimal, movement_date, reason: str, treatment_item_id: UUID | None,
-):
+    quantity: Decimal, movement_date: date, reason: str,
+    treatment_item_id: UUID | None,
+) -> InventoryMovement | None:
     existing = InventoryMovement.objects.filter(idempotency_key=key).first()
     if existing is None:
         return None
@@ -99,7 +99,7 @@ def create_inventory_warehouse(
 @transaction.atomic
 def create_inventory_item(
     *, code: str, name: str, category_code: str, category_label: str,
-    unit_id: UUID, reorder_threshold: Decimal, actor,
+    unit_id: UUID, reorder_threshold: Decimal, actor: Any,
     opening_warehouse_id: UUID | None = None,
     opening_quantity: Decimal = Decimal("0"),
     opening_date: date | None = None, opening_reason: str = "",
