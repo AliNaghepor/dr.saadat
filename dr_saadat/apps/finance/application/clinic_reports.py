@@ -125,9 +125,9 @@ def build_clinic_report(
             item_totals = completed_items.aggregate(
                 price=Sum("treatment_price_snapshot"),
                 discount=Sum("discount_amount"),
-                patient_share=Sum("patient_share"),
-                insurance_share=Sum("insurance_share"),
-                waiver=Sum("insurance_only_waiver_amount"),
+                patient_share_total=Sum("patient_share"),
+                insurance_share_total=Sum("insurance_share"),
+                waiver_total=Sum("insurance_only_waiver_amount"),
                 net_snapshot=Sum(F("treatment_price_snapshot") - F("discount_amount")),
                 allocated_snapshot=Sum(
                     F("patient_share") + F("insurance_share") + F("insurance_only_waiver_amount")
@@ -140,11 +140,11 @@ def build_clinic_report(
                 "items_by_status": status_counts,
                 "completed_treatment_price_snapshot_rial": _whole_rial(item_totals["price"]),
                 "completed_discount_snapshot_rial": _whole_rial(item_totals["discount"]),
-                "completed_patient_share_snapshot_rial": _whole_rial(item_totals["patient_share"]),
+                "completed_patient_share_snapshot_rial": _whole_rial(item_totals["patient_share_total"]),
                 "completed_insurance_share_snapshot_rial": _whole_rial(
-                    item_totals["insurance_share"]
+                    item_totals["insurance_share_total"]
                 ),
-                "completed_insurance_only_waiver_snapshot_rial": _whole_rial(item_totals["waiver"]),
+                "completed_insurance_only_waiver_snapshot_rial": _whole_rial(item_totals["waiver_total"]),
                 "snapshot_allocation_difference_rial": (
                     _whole_rial(item_totals["net_snapshot"])
                     - _whole_rial(item_totals["allocated_snapshot"])
