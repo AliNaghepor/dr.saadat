@@ -1,7 +1,6 @@
 import uuid
 from typing import Any
 
-import django.db.models.deletion
 from django.conf import settings
 from django.db import migrations, models
 
@@ -100,7 +99,7 @@ class Migration(migrations.Migration):
                 (
                     "patient",
                     models.ForeignKey(
-                        on_delete=django.db.models.deletion.PROTECT,
+                        on_delete=models.PROTECT,
                         related_name="documents",
                         to="patients.patient",
                     ),
@@ -108,7 +107,7 @@ class Migration(migrations.Migration):
                 (
                     "uploaded_by",
                     models.ForeignKey(
-                        on_delete=django.db.models.deletion.PROTECT,
+                        on_delete=models.PROTECT,
                         related_name="uploaded_patient_documents",
                         to=settings.AUTH_USER_MODEL,
                     ),
