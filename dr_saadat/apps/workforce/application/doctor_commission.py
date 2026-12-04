@@ -55,9 +55,11 @@ def _rial(value: Any, *, allow_zero: bool = False) -> int:
             amount = int(value)
         else:
             amount = int(value)
+            if str(amount) != str(value).strip():
+                raise ValueError
     except (TypeError, ValueError) as exc:
         raise ValueError("Amounts must be whole Rial integers.") from exc
-    if str(amount) != str(value).strip() or amount < (0 if allow_zero else 1) or amount > MAX_RIAL:
+    if amount < (0 if allow_zero else 1) or amount > MAX_RIAL:
         raise ValueError("Amounts must be whole Rial integers within the supported range.")
     return amount
 
