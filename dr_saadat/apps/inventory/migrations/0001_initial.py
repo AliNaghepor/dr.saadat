@@ -18,6 +18,7 @@ PERMISSIONS = [
     ("inventory.stock.view", "Can view inventory balances and movements"),
     ("inventory.stock.receive", "Can record inbound inventory movements"),
     ("inventory.stock.issue", "Can record outbound inventory movements"),
+    ("inventory.stock.transfer", "Can transfer stock between warehouses"),
     ("inventory.stock.consume_for_treatment", "Can record material consumption for completed treatments"),
 ]
 
@@ -37,6 +38,47 @@ def remove_permissions(apps, schema_editor):
 
 
 INVENTORY_GUARDS_SQL = """
+CREATE OR REPLACE FUNCTION inventory_reject_transfer_mutation()
+RETURNS trigger LANGUAGE plpgsql AS $
+BEGIN
+    RAISE EXCEPTION 'Inventory transfers are append-only.'
+        USING ERRCODE = '55000';
+END;
+$;
+
+CREATE TRIGGER inventory_transfer_append_only
+BEFORE UPDATE OR DELETE ON inventory_inventorytransfer
+FOR EACH ROW EXECUTE FUNCTION inventory_reject_transfer_mutation();
+
+CREATE OR REPLACE FUNCTION inventory_assert_transfer_pair()
+RETURNS trigger LANGUAGE plpgsql AS $
+DECLARE
+    movement_count integer;
+BEGIN
+    SELECT count(*) INTO movement_count
+      FROM inventory_inventorymovement
+     WHERE transfer_id = NEW.id;
+    IF movement_count <> 2
+       OR NOT EXISTS (
+            SELECT 1 FROM inventory_inventorymovement
+             WHERE transfer_id = NEW.id AND kind = 'transfer_out'
+       )
+       OR NOT EXISTS (
+            SELECT 1 FROM inventory_inventorymovement
+             WHERE transfer_id = NEW.id AND kind = 'transfer_in'
+       ) THEN
+        RAISE EXCEPTION 'An inventory transfer requires exactly one outbound and one inbound movement.'
+            USING ERRCODE = '23514', CONSTRAINT = 'inventory_transfer_pair_required';
+    END IF;
+    RETURN NULL;
+END;
+$;
+
+CREATE CONSTRAINT TRIGGER inventory_transfer_pair_required
+AFTER INSERT ON inventory_inventorytransfer
+DEFERRABLE INITIALLY DEFERRED
+FOR EACH ROW EXECUTE FUNCTION inventory_assert_transfer_pair();
+
 CREATE OR REPLACE FUNCTION inventory_reject_movement_mutation()
 RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
@@ -82,6 +124,10 @@ DECLARE
     current_balance numeric(18,3);
     current_version bigint;
     next_balance numeric;
+    transfer_item uuid;
+    transfer_from uuid;
+    transfer_to uuid;
+    transfer_quantity numeric(18,3);
 BEGIN
     SELECT i.is_active, u.decimal_places INTO active_item, unit_precision
       FROM inventory_inventoryitem i
@@ -92,6 +138,20 @@ BEGIN
     IF NOT FOUND OR active_item IS NOT TRUE THEN
         RAISE EXCEPTION 'Inventory item is missing or inactive.'
             USING ERRCODE = '23503', CONSTRAINT = 'inventory_movement_active_item_guard';
+    END IF;
+
+    IF NEW.kind IN ('transfer_out', 'transfer_in') THEN
+        SELECT item_id, from_warehouse_id, to_warehouse_id, quantity
+          INTO transfer_item, transfer_from, transfer_to, transfer_quantity
+          FROM inventory_inventorytransfer
+         WHERE id = NEW.transfer_id;
+        IF NOT FOUND OR transfer_item <> NEW.item_id
+           OR transfer_quantity <> NEW.quantity
+           OR (NEW.kind = 'transfer_out' AND transfer_from <> NEW.warehouse_id)
+           OR (NEW.kind = 'transfer_in' AND transfer_to <> NEW.warehouse_id) THEN
+            RAISE EXCEPTION 'Inventory transfer movement does not match its transfer record.'
+                USING ERRCODE = '23514', CONSTRAINT = 'inventory_transfer_movement_matches_guard';
+        END IF;
     END IF;
 
     IF NEW.quantity <> trunc(NEW.quantity, unit_precision) THEN
@@ -155,9 +215,13 @@ FOR EACH ROW EXECUTE FUNCTION inventory_apply_movement_to_balance();
 
 REVERSE_INVENTORY_GUARDS_SQL = """
 DROP TRIGGER IF EXISTS inventory_movement_updates_balance ON inventory_inventorymovement;
+DROP TRIGGER IF EXISTS inventory_transfer_pair_required ON inventory_inventorytransfer;
+DROP TRIGGER IF EXISTS inventory_transfer_append_only ON inventory_inventorytransfer;
 DROP TRIGGER IF EXISTS inventory_balance_derived_only ON inventory_inventorybalance;
 DROP TRIGGER IF EXISTS inventory_movement_append_only ON inventory_inventorymovement;
 DROP FUNCTION IF EXISTS inventory_apply_movement_to_balance();
+DROP FUNCTION IF EXISTS inventory_assert_transfer_pair();
+DROP FUNCTION IF EXISTS inventory_reject_transfer_mutation();
 DROP FUNCTION IF EXISTS inventory_guard_balance_write();
 DROP FUNCTION IF EXISTS inventory_reject_movement_mutation();
 """
@@ -229,10 +293,26 @@ class Migration(migrations.Migration):
             options={"ordering": ("warehouse__code", "item__code")},
         ),
         migrations.CreateModel(
+            name="InventoryTransfer",
+            fields=[
+                ("id", models.UUIDField(default=uuid.uuid4, editable=False, primary_key=True, serialize=False)),
+                ("quantity", models.DecimalField(decimal_places=3, max_digits=18)),
+                ("transfer_date", models.DateField()),
+                ("reason", models.CharField(max_length=1000)),
+                ("idempotency_key", models.UUIDField(unique=True)),
+                ("created_at", models.DateTimeField(auto_now_add=True)),
+                ("actor", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name="inventory_transfers", to=settings.AUTH_USER_MODEL)),
+                ("from_warehouse", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name="outgoing_transfers", to="inventory.inventorywarehouse")),
+                ("item", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name="transfers", to="inventory.inventoryitem")),
+                ("to_warehouse", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name="incoming_transfers", to="inventory.inventorywarehouse")),
+            ],
+            options={"ordering": ("-transfer_date", "-created_at", "-pk")},
+        ),
+        migrations.CreateModel(
             name="InventoryMovement",
             fields=[
                 ("id", models.UUIDField(default=uuid.uuid4, editable=False, primary_key=True, serialize=False)),
-                ("kind", models.CharField(choices=[("opening", "Opening balance"), ("inbound", "Inbound"), ("outbound", "Outbound"), ("consumption", "Treatment consumption")], max_length=16)),
+                ("kind", models.CharField(choices=[("opening", "Opening balance"), ("inbound", "Inbound"), ("outbound", "Outbound"), ("consumption", "Treatment consumption"), ("transfer_out", "Transfer out"), ("transfer_in", "Transfer in")], max_length=16)),
                 ("quantity", models.DecimalField(decimal_places=3, max_digits=18)),
                 ("signed_quantity", models.DecimalField(decimal_places=3, max_digits=18)),
                 ("movement_date", models.DateField()),
@@ -242,6 +322,7 @@ class Migration(migrations.Migration):
                 ("actor", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name="inventory_movements", to=settings.AUTH_USER_MODEL)),
                 ("item", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name="movements", to="inventory.inventoryitem")),
                 ("treatment_item", models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.PROTECT, related_name="inventory_consumptions", to="treatments.treatmentitem")),
+                ("transfer", models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.PROTECT, related_name="movements", to="inventory.inventorytransfer")),
                 ("warehouse", models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name="movements", to="inventory.inventorywarehouse")),
             ],
             options={"ordering": ("-movement_date", "-created_at", "-pk")},
@@ -282,11 +363,19 @@ class Migration(migrations.Migration):
             model_name="inventorymovement",
             constraint=models.CheckConstraint(
                 condition=(
-                    Q(kind__in=["opening", "inbound"], signed_quantity=F("quantity"))
-                    | Q(kind__in=["outbound", "consumption"], signed_quantity=-F("quantity"))
+                    Q(kind__in=["opening", "inbound", "transfer_in"], signed_quantity=F("quantity"))
+                    | Q(kind__in=["outbound", "consumption", "transfer_out"], signed_quantity=-F("quantity"))
                 ),
                 name="inv_movement_signed_quantity_matches_kind",
             ),
+        ),
+        migrations.AddConstraint(
+            model_name="inventorytransfer",
+            constraint=models.CheckConstraint(condition=Q(quantity__gt=0), name="inv_transfer_quantity_positive"),
+        ),
+        migrations.AddConstraint(
+            model_name="inventorytransfer",
+            constraint=models.CheckConstraint(condition=~Q(from_warehouse=F("to_warehouse")), name="inv_transfer_warehouses_distinct"),
         ),
         migrations.AddConstraint(
             model_name="inventorymovement",
@@ -296,6 +385,24 @@ class Migration(migrations.Migration):
                     | (~Q(kind="consumption") & Q(treatment_item__isnull=True))
                 ),
                 name="inv_movement_treatment_link_matches_kind",
+            ),
+        ),
+        migrations.AddConstraint(
+            model_name="inventorymovement",
+            constraint=models.CheckConstraint(
+                condition=(
+                    Q(kind__in=["transfer_in", "transfer_out"], transfer__isnull=False)
+                    | (~Q(kind__in=["transfer_in", "transfer_out"]) & Q(transfer__isnull=True))
+                ),
+                name="inv_movement_transfer_link_matches_kind",
+            ),
+        ),
+        migrations.AddConstraint(
+            model_name="inventorymovement",
+            constraint=models.UniqueConstraint(
+                fields=("transfer", "kind"),
+                condition=Q(transfer__isnull=False),
+                name="inv_transfer_movement_kind_uniq",
             ),
         ),
         migrations.AddConstraint(
