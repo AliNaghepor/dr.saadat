@@ -314,7 +314,17 @@ def record_stock_movement(
                 actor=actor,
             )
     except IntegrityError as exc:
-        existing = InventoryMovement.objects.filter(idempotency_key=idempotency_key).first()
+        existing = _idempotent_result(
+            key=idempotency_key,
+            item_id=item_id,
+            warehouse_id=warehouse_id,
+            kind=kind,
+            quantity=quantity,
+            movement_date=movement_date,
+            reason=reason,
+            treatment_item_id=treatment_item_id,
+            actor_id=actor.pk,
+        )
         if existing is not None:
             return existing
         if treatment_item_id and InventoryMovement.objects.filter(
