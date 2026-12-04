@@ -3,8 +3,8 @@
 import uuid
 from typing import Any
 
-import django.db.models.deletion
 from django.conf import settings
+import django.db.models.deletion
 from django.db import migrations, models
 from django.db.models import F, Q
 
