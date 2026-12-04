@@ -11,6 +11,7 @@ from dr_saadat.apps.core.api.filters import (
     AllowlistedOrderingFilter,
 )
 from dr_saadat.apps.core.api.pagination import BoundedPageNumberPagination
+
 def _request(path: str) -> Request:
     return Request(RequestFactory().get(path))
 
