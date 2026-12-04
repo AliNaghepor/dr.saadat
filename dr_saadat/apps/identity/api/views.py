@@ -184,7 +184,11 @@ class PasswordChangeView(APIView):
             )
         if user.check_password(new_password):
             raise serializers.ValidationError(
-                {"new_password": ["The new password must be different from the current password."]}
+                {
+                    "new_password": [
+                        "The new password must be different from the current password."
+                    ]
+                }
             )
 
         try:
@@ -192,15 +196,13 @@ class PasswordChangeView(APIView):
         except DjangoValidationError as exc:
             raise serializers.ValidationError({"new_password": list(exc.messages)}) from exc
 
-        try:
-            profile = IdentityProfile.objects.select_for_update().get(user=user)
-        except IdentityProfile.DoesNotExist as exc:
-            raise AuthenticationFailed("Invalid session authentication.") from exc
+        profile = IdentityProfile.objects.select_for_update().filter(user=user).first()
 
         user.set_password(new_password)
         user.save(update_fields=["password"])
-        profile.must_change_password = False
-        profile.save(update_fields=["must_change_password"])
+        if profile is not None and profile.must_change_password:
+            profile.must_change_password = False
+            profile.save(update_fields=["must_change_password"])
         update_session_auth_hash(request._request, user)
         record_event(
             actor=user,
@@ -212,6 +214,7 @@ class PasswordChangeView(APIView):
             request=request._request,
         )
         return Response(status=204)
+
 
 class LogoutView(APIView):
     """Invalidate the current server-side session."""
