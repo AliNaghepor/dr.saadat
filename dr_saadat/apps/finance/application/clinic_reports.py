@@ -18,7 +18,6 @@ from dr_saadat.apps.finance.models import PatientAccount, PatientLedgerEntry
 from dr_saadat.apps.patients.models import Patient
 from dr_saadat.apps.treatments.models import TreatmentItem, TreatmentSession
 
-
 SECTION_PERMISSIONS = {
     "patients": ("patients.read",),
     "appointments": ("appointments.read",),
