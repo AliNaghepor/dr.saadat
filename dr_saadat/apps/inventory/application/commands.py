@@ -462,6 +462,7 @@ def transfer_stock_between_warehouses(
         movement_date=transfer_date,
         reason=reason.strip(),
         idempotency_key=uuid4(),
+        actor_label_snapshot=_actor_label(actor),
         transfer=transfer,
         actor=actor,
     )
