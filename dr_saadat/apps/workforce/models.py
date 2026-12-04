@@ -630,6 +630,10 @@ class DoctorCommissionPayment(models.Model):
     expense = models.OneToOneField(
         "finance.ClinicExpense", null=True, blank=True, on_delete=models.PROTECT, related_name="doctor_commission_payment"
     )
+    expense_reversal = models.OneToOneField(
+        "finance.ClinicExpenseReversal", null=True, blank=True, on_delete=models.PROTECT,
+        related_name="doctor_commission_payment_reversal",
+    )
     reversal_reason = models.CharField(max_length=500, null=True, blank=True)
     reverses_payment = models.ForeignKey(
         "self", null=True, blank=True, on_delete=models.PROTECT, related_name="reversal_payments"
@@ -644,8 +648,8 @@ class DoctorCommissionPayment(models.Model):
         constraints = [
             models.CheckConstraint(condition=Q(amount_rial__gt=0), name="workforce_comm_payment_positive"),
             models.CheckConstraint(
-                condition=Q(reverses_payment__isnull=True, reversal_reason__isnull=True, expense__isnull=False)
-                | Q(reverses_payment__isnull=False, reversal_reason__gt="", expense__isnull=True),
+                condition=Q(reverses_payment__isnull=True, reversal_reason__isnull=True, expense__isnull=False, expense_reversal__isnull=True)
+                | Q(reverses_payment__isnull=False, reversal_reason__gt="", expense__isnull=True, expense_reversal__isnull=False),
                 name="workforce_comm_reversal_reason_valid",
             ),
             models.CheckConstraint(condition=Q(payment_method__in=["cash", "card", "transfer", "other"]), name="workforce_comm_payment_method_valid"),
