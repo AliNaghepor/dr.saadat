@@ -172,7 +172,7 @@ class InventoryItemListCreateView(APIView):
 
     @extend_schema(operation_id="inventory_items_list", responses=InventoryItemReadSerializer(many=True))
     def get(self, request: Request) -> Response:
-        allowed = {"search", "category_code", "include_inactive"}
+        allowed = {"search", "category_code", "include_inactive", "page", "page_size"}
         unknown = set(request.query_params) - allowed
         if unknown:
             raise ValidationError({"query": f"Unsupported filters: {', '.join(sorted(unknown))}."})
