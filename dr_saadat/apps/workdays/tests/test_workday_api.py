@@ -44,7 +44,7 @@ def _admin() -> tuple[Any, APIClient]:
 def _operator_with_permissions(*codes: str) -> tuple[Any, APIClient]:
     count = User.objects.count() + 1
     user = User.objects.create_user(
-        username=f"workday-manager-{count}",
+        username=f"workday-operator-{count}",
         password="Strong-test-password-123",
     )
     profile = IdentityProfile.objects.create(user=user)
@@ -198,7 +198,7 @@ def test_closed_workday_rejects_business_mutation_until_reopened() -> None:
 
 @pytest.mark.django_db
 def test_workday_close_requires_manager_role_even_with_permission_code() -> None:
-    _, client = _manager_with_permissions("workday.close")
+    _, client = _operator_with_permissions("workday.close")
     response = client.post("/api/v1/workdays/close/", {}, format="json")
 
     assert response.status_code == 403
@@ -214,7 +214,6 @@ def test_reopening_unknown_workday_returns_not_found() -> None:
         format="json",
     )
     assert response.status_code == 404
-
 
 
 @pytest.mark.django_db
