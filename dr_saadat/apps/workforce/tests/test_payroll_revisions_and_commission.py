@@ -5,9 +5,9 @@ from decimal import Decimal
 from typing import Any
 from uuid import uuid4
 
-import pytest
-
 from django.utils import timezone
+
+import pytest
 
 from dr_saadat.apps.core.api.exceptions import Conflict
 from dr_saadat.apps.insurance.models import (
