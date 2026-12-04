@@ -13,7 +13,6 @@ from django.db import DatabaseError, close_old_connections, connection, transact
 from rest_framework.test import APIClient
 
 from dr_saadat.apps.identity.models import IdentityProfile, PermissionCode, Role
-from dr_saadat.apps.patients.models import Patient
 from dr_saadat.apps.inventory.models import (
     InventoryBalance,
     InventoryItem,
@@ -21,6 +20,7 @@ from dr_saadat.apps.inventory.models import (
     InventoryTransfer,
     InventoryUnit,
 )
+from dr_saadat.apps.patients.models import Patient
 from dr_saadat.apps.treatments.models import TreatmentItem, TreatmentSession
 
 User = get_user_model()
