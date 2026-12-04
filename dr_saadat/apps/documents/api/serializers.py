@@ -1,0 +1,29 @@
+from rest_framework import serializers
+
+from dr_saadat.apps.documents.models import PatientDocument
+
+
+class PatientDocumentUploadSerializer(serializers.Serializer):
+    file = serializers.FileField()
+    category = serializers.ChoiceField(choices=PatientDocument.Category.choices, default="other")
+    source_type = serializers.ChoiceField(choices=PatientDocument.SourceType.choices)
+    source_id = serializers.UUIDField(required=False, allow_null=True)
+
+
+class PatientDocumentReadSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = PatientDocument
+        fields = (
+            "id",
+            "source_type",
+            "source_id",
+            "category",
+            "original_filename",
+            "content_type",
+            "size_bytes",
+            "sha256",
+            "scan_status",
+            "uploaded_by_id",
+            "uploaded_at",
+        )
+        read_only_fields = fields
