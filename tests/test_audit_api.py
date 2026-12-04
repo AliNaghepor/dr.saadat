@@ -6,6 +6,7 @@ from rest_framework.test import APIClient
 from dr_saadat.apps.audit.application.record import record_event
 from dr_saadat.apps.audit.models import AuditEvent
 from dr_saadat.apps.identity.models import IdentityProfile, PermissionCode, Role
+
 User = get_user_model()
 
 
