@@ -232,6 +232,7 @@ def review_claim_batch(
 
 @transaction.atomic
 def record_insurance_receipt(*, values: dict[str, Any], actor: Any) -> InsuranceReceipt:
+    assert_workday_open(values["received_date"])
     insurer = Insurer.objects.select_for_update().filter(pk=values["insurer_id"]).first()
     if insurer is None:
         raise ClaimReferenceUnavailable("The selected insurer does not exist.")
