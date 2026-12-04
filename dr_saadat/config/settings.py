@@ -235,6 +235,7 @@ INSTALLED_APPS = [
     "dr_saadat.apps.treatments.apps.TreatmentsConfig",
     "dr_saadat.apps.insurance.apps.InsuranceConfig",
     "dr_saadat.apps.finance.apps.FinanceConfig",
+    "dr_saadat.apps.inventory.apps.InventoryConfig",
 ]
 
 MIDDLEWARE = [
