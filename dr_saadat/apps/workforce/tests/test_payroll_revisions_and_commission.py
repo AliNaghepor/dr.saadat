@@ -170,6 +170,7 @@ def test_doctor_commission_accruals_are_idempotent_and_bucketed(
         treatment_name_snapshot="Franchise procedure",
         treatment_price_snapshot=Decimal("10000"),
         discount_amount=Decimal("2000"),
+        discount_reason="Promotional discount",
         patient_share=Decimal("8000"),
         insurance_share=Decimal("0"),
         doctor_id=doctor.pk,
@@ -206,14 +207,14 @@ def test_doctor_commission_accruals_are_idempotent_and_bucketed(
     first = generate_doctor_commission_accruals(actor=payroll_owner, period_key="2027-04")
     second = generate_doctor_commission_accruals(actor=payroll_owner, period_key="2027-04")
 
-    assert first["inserted_count"] == 3
+    assert first["inserted_count"] == 4
     assert second["inserted_count"] == 0
-    assert second["already_generated_count"] == 3
+    assert second["already_generated_count"] == 4
     totals = {
         row.bucket: row.calculated_amount_rial
         for row in DoctorCommissionAccrual.objects.filter(period_key="2027-04")
     }
-    assert totals == {"free": 1_000, "franchise": 1_600, "insurance": 2_400}
+    assert totals == {"free": 1_000, "franchise": 2_000, "insurance": 2_400}
 
 
 @pytest.mark.django_db
