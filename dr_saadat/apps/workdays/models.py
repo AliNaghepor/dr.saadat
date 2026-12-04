@@ -264,3 +264,6 @@ class TreatmentFinancialSnapshot(models.Model):
 
     def delete(self, *args: Any, **kwargs: Any) -> tuple[int, dict[str, int]]:
         raise ValueError("Treatment financial snapshots are immutable.")
+
+    def __str__(self) -> str:
+        return f"{self.service_date}: {self.treatment_name_snapshot}"
