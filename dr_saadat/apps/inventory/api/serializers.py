@@ -83,10 +83,10 @@ class InventoryItemCreateSerializer(StrictSerializer):
     category_code = serializers.CharField(min_length=1, max_length=80)
     category_label = serializers.CharField(max_length=120, required=False, allow_blank=True, default="")
     unit_id = serializers.IntegerField(min_value=1)
-    reorder_threshold = serializers.DecimalField(max_digits=18, decimal_places=3, min_value=0, default=0)
+    reorder_threshold = serializers.DecimalField(max_digits=18, decimal_places=3, min_value=0, default=Decimal("0"))
     opening_warehouse_id = serializers.IntegerField(min_value=1, required=False)
     opening_quantity = serializers.DecimalField(
-        max_digits=18, decimal_places=3, min_value=0, required=False, default=0
+        max_digits=18, decimal_places=3, min_value=0, required=False, default=Decimal("0")
     )
     opening_date = serializers.DateField(required=False)
     opening_reason = serializers.CharField(max_length=1000, required=False, allow_blank=True, default="")
