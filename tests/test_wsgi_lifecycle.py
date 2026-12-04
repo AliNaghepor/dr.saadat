@@ -43,23 +43,22 @@ def test_waitress_serves_liveness_and_stops_on_control_signal() -> None:
             if process.poll() is not None:
                 break
             try:
-                with urlopen(f"http://127.0.0.1:{port}/api/v1/health/live/", timeout=0.5) as response:
+                with urlopen(
+                    f"http://127.0.0.1:{port}/api/v1/health/live/",
+                    timeout=0.5,
+                ) as response:
                     ready = response.status == 200
                 if ready:
                     break
             except (OSError, URLError):
                 time.sleep(0.1)
-
-        if not ready:
-            output, _ = process.communicate(timeout=2)
-            pytest.fail(
-                "Waitress did not serve the liveness endpoint. "
-                f"Process output: {output.decode(errors='replace')}"
-            )
     finally:
         if process.poll() is None:
             stop_signal = signal.CTRL_BREAK_EVENT if os.name == "nt" else signal.SIGINT
-            process.send_signal(stop_signal)
+            try:
+                process.send_signal(stop_signal)
+            except OSError:
+                pass
         try:
             output, _ = process.communicate(timeout=15)
         except subprocess.TimeoutExpired:
@@ -67,7 +66,9 @@ def test_waitress_serves_liveness_and_stops_on_control_signal() -> None:
             output, _ = process.communicate()
             pytest.fail(
                 "Waitress did not stop after the graceful control signal. "
-                f"Process output: {output.decode(errors='replace')}"
+                f"Process output: {(output or b'').decode(errors='replace')}"
             )
 
-    assert process.returncode == 0, output.decode(errors="replace")
+    output_text = (output or b"").decode(errors="replace")
+    assert ready, f"Waitress did not serve the liveness endpoint. Process output: {output_text}"
+    assert process.returncode == 0, output_text
