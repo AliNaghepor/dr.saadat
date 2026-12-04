@@ -4,6 +4,7 @@ from rest_framework.test import APIClient
 
 from dr_saadat.apps.audit.models import AuditEvent
 from dr_saadat.apps.identity.models import IdentityProfile, LoginThrottle
+
 User = get_user_model()
 
 
