@@ -230,7 +230,7 @@ def test_doctor_commission_accruals_are_idempotent_and_bucketed(
     assert second["already_generated_count"] == 4
     totals = {
         row.bucket: row.calculated_amount_rial
-        for row in DoctorCommissionAccrual.objects.filter(period_key="2027-04")
+        for row in DoctorCommissionAccrual.objects.filter(period_key="2027-04", doctor=doctor)
     }
     assert totals == {"free": 1_000, "franchise": 1_600, "insurance": 2_400}
 
