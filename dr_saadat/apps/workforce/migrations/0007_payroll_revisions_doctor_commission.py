@@ -69,6 +69,7 @@ BEGIN
         WHERE r.doctor_id = NEW.doctor_id
           AND (r.effective_to IS NULL OR r.effective_to >= NEW.effective_from)
           AND (NEW.effective_to IS NULL OR r.effective_from <= NEW.effective_to)
+          AND NOT (r.effective_to IS NULL AND NEW.effective_to IS NULL AND r.effective_from < NEW.effective_from)
     ) THEN
         RAISE EXCEPTION 'DOCTOR_COMMISSION_RATE_OVERLAP' USING ERRCODE = '23P01';
     END IF;
@@ -126,7 +127,7 @@ class Migration(migrations.Migration):
                 ("free_rate", models.DecimalField(decimal_places=2, max_digits=5)),
                 ("franchise_rate", models.DecimalField(decimal_places=2, max_digits=5)),
                 ("insurance_rate", models.DecimalField(decimal_places=2, max_digits=5)),
-                ("insurance_basis", models.CharField(choices=[("performed_value", "Performed insurance value"), ("patient_received", "Patient received"), ("insurer_received", "Insurer received")], max_length=24)),
+                ("insurance_basis", models.CharField(choices=[("performed_value", "Performed insurance value"), ("insurer_received", "Insurer received")], max_length=24)),
                 ("free_payout_cadence", models.CharField(choices=[("monthly", "Monthly"), ("quarterly", "Quarterly"), ("manual", "Manual")], max_length=12)),
                 ("franchise_payout_cadence", models.CharField(choices=[("monthly", "Monthly"), ("quarterly", "Quarterly"), ("manual", "Manual")], max_length=12)),
                 ("insurance_payout_cadence", models.CharField(choices=[("monthly", "Monthly"), ("quarterly", "Quarterly"), ("manual", "Manual")], max_length=12)),
@@ -137,9 +138,10 @@ class Migration(migrations.Migration):
             options={"ordering": ("doctor_id", "-effective_from", "pk")},
         ),
         migrations.AddIndex(model_name="doctorcommissionrate", index=models.Index(fields=["doctor", "-effective_from"], name="workforce_comm_rate_eff_idx")),
+        migrations.AddConstraint(model_name="doctorcommissionrate", constraint=models.UniqueConstraint(fields=("doctor", "effective_from"), name="workforce_comm_rate_doctor_start_uniq")),
         migrations.AddConstraint(model_name="doctorcommissionrate", constraint=models.CheckConstraint(condition=Q(effective_to__isnull=True) | Q(effective_to__gte=F("effective_from")), name="workforce_comm_rate_dates_valid")),
         migrations.AddConstraint(model_name="doctorcommissionrate", constraint=models.CheckConstraint(condition=Q(free_rate__gte=0, free_rate__lte=100) & Q(franchise_rate__gte=0, franchise_rate__lte=100) & Q(insurance_rate__gte=0, insurance_rate__lte=100), name="workforce_comm_rates_valid")),
-        migrations.AddConstraint(model_name="doctorcommissionrate", constraint=models.CheckConstraint(condition=Q(insurance_basis__in=["performed_value", "patient_received", "insurer_received"]) & Q(free_payout_cadence__in=["monthly", "quarterly", "manual"]) & Q(franchise_payout_cadence__in=["monthly", "quarterly", "manual"]) & Q(insurance_payout_cadence__in=["monthly", "quarterly", "manual"]), name="workforce_comm_rate_options_valid")),
+        migrations.AddConstraint(model_name="doctorcommissionrate", constraint=models.CheckConstraint(condition=Q(insurance_basis__in=["performed_value", "insurer_received"]) & Q(free_payout_cadence__in=["monthly", "quarterly", "manual"]) & Q(franchise_payout_cadence__in=["monthly", "quarterly", "manual"]) & Q(insurance_payout_cadence__in=["monthly", "quarterly", "manual"]), name="workforce_comm_rate_options_valid")),
         migrations.CreateModel(
             name="DoctorCommissionAccrual",
             fields=[
