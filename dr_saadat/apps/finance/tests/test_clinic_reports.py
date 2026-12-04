@@ -134,7 +134,8 @@ def test_treatment_and_finance_reports_exclude_mode_d_without_explicit_permissio
     assert treatment_report["session_count"] == 1
     assert treatment_report["item_count"] == 1
     assert treatment_report["completed_item_count"] == 1
-    assert treatment_report["discount_snapshot_rial"] == 20
+    assert treatment_report["items_by_status"] == {"completed": 1}
+    assert treatment_report["completed_discount_snapshot_rial"] == 20
     assert treatment_report["snapshot_allocation_difference_rial"] == 0
     assert treatment_report["is_snapshot_reconciled"] is True
     assert treatment_report["mode_d_included"] is False
