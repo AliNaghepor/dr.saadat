@@ -110,6 +110,8 @@ def create_doctor_commission_rate(
         rates.append(rate)
     if insurance_basis not in DoctorCommissionRate.InsuranceBasis.values:
         raise ValueError("Unsupported insurance commission basis.")
+    if insurance_basis == DoctorCommissionRate.InsuranceBasis.PATIENT_RECEIVED:
+        raise ValueError("Patient-received commission cannot yet be attributed to an individual treatment in the current patient ledger.")
     cadences = (free_payout_cadence, franchise_payout_cadence, insurance_payout_cadence)
     if any(value not in DoctorCommissionRate.Cadence.values for value in cadences):
         raise ValueError("Unsupported commission payout cadence.")
@@ -142,7 +144,7 @@ def generate_doctor_commission_accruals(
     start, end = _month_bounds(key)
     treatments = TreatmentItem.objects.select_related("session").filter(
         status=TreatmentItem.Status.COMPLETED,
-        session__session_date__range=(start, end),
+        session__session_date__lte=end,
         insurance_only=False,
     ).order_by("doctor_id", "pk")
     if doctor_id is not None:
@@ -165,18 +167,15 @@ def generate_doctor_commission_accruals(
         patient_share = Decimal(item.patient_share)
         insurance_share = Decimal(item.insurance_share)
         candidates: list[tuple[str, int, Decimal, str, str]] = []
-        if price > 0 and discount >= price:
+        service_period = item.session.session_date.strftime("%Y-%m")
+        if service_period == key and price > 0 and discount >= price:
             candidates.append(("free", _rial(price, allow_zero=True), rate.free_rate,
                                rate.free_payout_cadence, f"treatment:{item.pk}:full-discount"))
-        if patient_share > 0:
+        if service_period == key and patient_share > 0:
             candidates.append(("franchise", _rial(patient_share), rate.franchise_rate,
                                rate.franchise_payout_cadence, f"treatment:{item.pk}:patient-share"))
         if insurance_share > 0:
-            if rate.insurance_basis == DoctorCommissionRate.InsuranceBasis.PATIENT_RECEIVED:
-                raise Conflict(
-                    "Patient-received commission basis is not yet traceable per treatment in the current patient ledger; use performed_value or insurer_received."
-                )
-            if rate.insurance_basis == DoctorCommissionRate.InsuranceBasis.PERFORMED_VALUE:
+            if rate.insurance_basis == DoctorCommissionRate.InsuranceBasis.PERFORMED_VALUE and service_period == key:
                 candidates.append(("insurance", _rial(insurance_share), rate.insurance_rate,
                                    rate.insurance_payout_cadence, f"treatment:{item.pk}:performed-insurance"))
             else:
