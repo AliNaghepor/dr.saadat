@@ -1,6 +1,7 @@
 """Inventory catalogue, warehouse balances, and immutable stock ledger."""
 
 import uuid
+from typing import Any
 
 from django.conf import settings
 from django.db import models
@@ -186,10 +187,10 @@ class InventoryMovement(models.Model):
             ),
         ]
 
-    def save(self, *args, **kwargs):
+    def save(self, *args: Any, **kwargs: Any) -> None:
         if not self._state.adding:
             raise ValueError("Inventory movements are append-only.")
-        return super().save(*args, **kwargs)
+        super().save(*args, **kwargs)
 
-    def delete(self, *args, **kwargs):
+    def delete(self, *args: Any, **kwargs: Any) -> tuple[int, dict[str, int]]:
         raise ValueError("Inventory movements are append-only.")
