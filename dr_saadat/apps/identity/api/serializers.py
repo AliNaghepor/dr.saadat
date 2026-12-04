@@ -27,15 +27,28 @@ class LoginRequestSerializer(serializers.Serializer):
 
 
 class PasswordChangeRequestSerializer(serializers.Serializer):
-    current_password = serializers.CharField(max_length=128, trim_whitespace=False, write_only=True, style={"input_type": "password"})
-    new_password = serializers.CharField(max_length=128, min_length=8, trim_whitespace=False, write_only=True, style={"input_type": "password"})
+    current_password = serializers.CharField(
+        max_length=128,
+        trim_whitespace=False,
+        write_only=True,
+        style={"input_type": "password"},
+    )
+    new_password = serializers.CharField(
+        max_length=128,
+        min_length=8,
+        trim_whitespace=False,
+        write_only=True,
+        style={"input_type": "password"},
+    )
 
     def to_internal_value(self, data: Any) -> dict[str, Any]:
         if not isinstance(data, Mapping):
             return super().to_internal_value(data)
         unknown_fields = set(data) - set(self.fields)
         if unknown_fields:
-            raise serializers.ValidationError({field: ["Unknown field."] for field in sorted(unknown_fields)})
+            raise serializers.ValidationError(
+                {field: ["Unknown field."] for field in sorted(unknown_fields)}
+            )
         return super().to_internal_value(data)
 
 
