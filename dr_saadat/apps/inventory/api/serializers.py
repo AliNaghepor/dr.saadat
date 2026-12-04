@@ -134,7 +134,10 @@ class InventoryBalanceSerializer(serializers.ModelSerializer):
         )
 
     def get_below_reorder_threshold(self, obj):
-        return obj.current_quantity <= obj.item.reorder_threshold
+        return (
+            obj.item.reorder_threshold > 0
+            and obj.current_quantity <= obj.item.reorder_threshold
+        )
 
 
 class InventoryMovementReadSerializer(serializers.ModelSerializer):
