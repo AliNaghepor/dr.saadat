@@ -6,6 +6,7 @@ from uuid import uuid4
 
 import pytest
 from django.contrib.auth import get_user_model
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from dr_saadat.apps.finance.application.clinic_reports import build_clinic_report
@@ -55,7 +56,7 @@ def test_treatment_and_finance_reports_exclude_mode_d_without_explicit_permissio
     session = TreatmentSession.objects.create(
         session_number=f"CR{TreatmentSession.objects.count() + 1:010d}",
         patient_id=patient.pk,
-        session_date=__import__("django.utils.timezone", fromlist=["localdate"]).localdate(),
+        session_date=timezone.localdate(),
         created_by=actor,
         updated_by=actor,
     )
