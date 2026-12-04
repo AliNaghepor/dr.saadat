@@ -7,6 +7,7 @@ from dr_saadat.apps.inventory.api.views import (
     InventoryItemDetailView,
     InventoryItemListCreateView,
     InventoryMovementListCreateView,
+    InventoryStockAdjustmentCreateView,
     InventoryTransferCreateView,
     InventoryUnitListCreateView,
     InventoryWarehouseListCreateView,
@@ -32,6 +33,7 @@ urlpatterns = [
         InventoryMovementListCreateView.as_view(),
         name="inventory-movement-list-create",
     ),
+    path("adjustments/", InventoryStockAdjustmentCreateView.as_view(), name="inventory-stock-adjustment-create"),
     path("transfers/", InventoryTransferCreateView.as_view(), name="inventory-transfer-create"),
     path(
         "treatment-consumptions/",
