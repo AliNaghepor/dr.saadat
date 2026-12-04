@@ -196,7 +196,7 @@ def test_doctor_commission_accruals_are_idempotent_and_bucketed(
         free_rate="10.00",
         franchise_rate="20.00",
         insurance_rate="30.00",
-        insurance_basis=DoctorCommissionAccrual.Bucket.INSURANCE if False else "performed_value",
+        insurance_basis="performed_value",
         free_payout_cadence="monthly",
         franchise_payout_cadence="monthly",
         insurance_payout_cadence="monthly",
