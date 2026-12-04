@@ -33,6 +33,7 @@ from dr_saadat.apps.treatments.models import (
     TreatmentSessionHistory,
     TreatmentSessionSequence,
 )
+from dr_saadat.apps.workdays.models import TreatmentFinancialSnapshot
 from dr_saadat.apps.workdays.application.commands import (
     assert_workday_open,
     capture_treatment_financial_snapshot,
@@ -694,6 +695,20 @@ def update_treatment_item(
     item = TreatmentItem.objects.select_for_update().get(pk=item_id)
     if item.updated_at != snapshot.updated_at:
         raise TreatmentStateConflict("The treatment item changed concurrently. Reload and retry.")
+
+    if TreatmentFinancialSnapshot.objects.filter(treatment_item_id=item.pk).exists():
+        financial_fields = {
+            "discount_amount",
+            "discount_reason",
+            "insurance_share",
+            "patient_share",
+            "insurance_only",
+        }
+        if values.keys() & financial_fields:
+            raise TreatmentStateConflict(
+                "A completed treatment's financial allocation is immutable; "
+                "use a separate financial correction."
+            )
 
     if item.insurance_only and requested_insurance_only is False:
         raise TreatmentStateConflict(
