@@ -29,3 +29,10 @@ class PatientDocumentReadSerializer(serializers.ModelSerializer):
             "uploaded_at",
         )
         read_only_fields = fields
+
+
+class PatientDocumentPageSerializer(serializers.Serializer):
+    count = serializers.IntegerField()
+    next = serializers.URLField(allow_null=True)
+    previous = serializers.URLField(allow_null=True)
+    results = PatientDocumentReadSerializer(many=True)
