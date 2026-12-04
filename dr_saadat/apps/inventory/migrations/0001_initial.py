@@ -39,19 +39,19 @@ def remove_permissions(apps, schema_editor):
 
 INVENTORY_GUARDS_SQL = """
 CREATE OR REPLACE FUNCTION inventory_reject_transfer_mutation()
-RETURNS trigger LANGUAGE plpgsql AS $
+RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     RAISE EXCEPTION 'Inventory transfers are append-only.'
         USING ERRCODE = '55000';
 END;
-$;
+$$;
 
 CREATE TRIGGER inventory_transfer_append_only
 BEFORE UPDATE OR DELETE ON inventory_inventorytransfer
 FOR EACH ROW EXECUTE FUNCTION inventory_reject_transfer_mutation();
 
 CREATE OR REPLACE FUNCTION inventory_assert_transfer_pair()
-RETURNS trigger LANGUAGE plpgsql AS $
+RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
     movement_count integer;
 BEGIN
@@ -72,7 +72,7 @@ BEGIN
     END IF;
     RETURN NULL;
 END;
-$;
+$$;
 
 CREATE CONSTRAINT TRIGGER inventory_transfer_pair_required
 AFTER INSERT ON inventory_inventorytransfer
@@ -92,7 +92,7 @@ BEFORE UPDATE OR DELETE ON inventory_inventorymovement
 FOR EACH ROW EXECUTE FUNCTION inventory_reject_movement_mutation();
 
 CREATE OR REPLACE FUNCTION inventory_guard_balance_write()
-RETURNS trigger LANGUAGE plpgsql AS $
+RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     IF TG_OP = 'DELETE' THEN
         RAISE EXCEPTION 'Inventory balance projections cannot be deleted.'
@@ -110,7 +110,7 @@ BEGIN
     END IF;
     RETURN NEW;
 END;
-$;
+$$;
 
 CREATE TRIGGER inventory_balance_derived_only
 BEFORE INSERT OR UPDATE OR DELETE ON inventory_inventorybalance
