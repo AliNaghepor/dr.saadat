@@ -7,9 +7,9 @@ from dr_saadat.apps.inventory.api.views import (
     InventoryItemDetailView,
     InventoryItemListCreateView,
     InventoryMovementListCreateView,
+    InventoryTransferCreateView,
     InventoryUnitListCreateView,
     InventoryWarehouseListCreateView,
-    InventoryTransferCreateView,
     TreatmentMaterialConsumptionCreateView,
 )
 
