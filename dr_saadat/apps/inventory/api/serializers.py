@@ -142,7 +142,7 @@ class InventoryMovementCreateSerializer(StrictSerializer):
 
 
 class InventoryTransferCreateSerializer(StrictSerializer):
-    item_id = serializers.UUIDField()
+    item_id = serializers.IntegerField(min_value=1)
     from_warehouse_id = serializers.IntegerField(min_value=1)
     to_warehouse_id = serializers.IntegerField(min_value=1)
     quantity = serializers.DecimalField(max_digits=18, decimal_places=3, min_value=0)
@@ -158,8 +158,8 @@ class InventoryTransferCreateSerializer(StrictSerializer):
 
 class TreatmentConsumptionCreateSerializer(StrictSerializer):
     treatment_item_id = serializers.UUIDField()
-    item_id = serializers.UUIDField()
-    warehouse_id = serializers.UUIDField()
+    item_id = serializers.IntegerField(min_value=1)
+    warehouse_id = serializers.IntegerField(min_value=1)
     quantity = serializers.DecimalField(max_digits=18, decimal_places=3, min_value=0)
     movement_date = serializers.DateField()
     reason = serializers.CharField(min_length=3, max_length=1000)
