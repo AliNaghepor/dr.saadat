@@ -274,9 +274,11 @@ class InventoryMovementListCreateView(APIView):
 
     def get_permissions(self) -> Sequence[Any]:
         if self.request.method == "POST":
+            payload = self.request.data
+            kind = payload.get("kind") if isinstance(payload, dict) else None
             self.required_permission = (
                 "inventory.stock.receive"
-                if self.request.data.get("kind") == InventoryMovement.Kind.INBOUND
+                if kind == InventoryMovement.Kind.INBOUND
                 else "inventory.stock.issue"
             )
         else:
