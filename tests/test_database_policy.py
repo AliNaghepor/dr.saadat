@@ -1,7 +1,8 @@
+import os
+
 import pytest
 from django.core.exceptions import ImproperlyConfigured
-from django.db import InterfaceError, OperationalError
-from rest_framework.views import APIView
+from django.db import InterfaceError, OperationalError, connection
 
 from dr_saadat.apps.core.api.exceptions import api_exception_handler
 from dr_saadat.config.settings import _database_config
@@ -87,7 +88,7 @@ def test_database_connection_errors_return_sanitized_service_unavailable(
 
     response = api_exception_handler(
         error_type(sensitive_detail),
-        {"request": None, "view": APIView()},
+        {"request": None, "view": None},
     )
 
     assert response.status_code == 503
@@ -100,3 +101,30 @@ def test_database_connection_errors_return_sanitized_service_unavailable(
     }
     assert sensitive_detail not in str(response.data)
     assert sensitive_detail not in caplog.text
+
+
+
+@pytest.mark.django_db
+def test_postgresql_session_enforces_configured_timeout_values() -> None:
+    expected = (
+        int(os.environ.get("DB_STATEMENT_TIMEOUT_MS", "30000")),
+        int(os.environ.get("DB_LOCK_TIMEOUT_MS", "5000")),
+        int(os.environ.get("DB_IDLE_IN_TRANSACTION_SESSION_TIMEOUT_MS", "60000")),
+    )
+
+    with connection.cursor() as cursor:
+        cursor.execute(
+            """
+            SELECT
+                (EXTRACT(EPOCH FROM current_setting('statement_timeout')::interval) * 1000)::bigint,
+                (EXTRACT(EPOCH FROM current_setting('lock_timeout')::interval) * 1000)::bigint,
+                (
+                    EXTRACT(
+                        EPOCH FROM current_setting('idle_in_transaction_session_timeout')::interval
+                    ) * 1000
+                )::bigint
+            """
+        )
+        actual = cursor.fetchone()
+
+    assert actual == expected
