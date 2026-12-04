@@ -8,6 +8,7 @@ from uuid import uuid4
 
 import pytest
 from django.contrib.auth import get_user_model
+from django.core.exceptions import PermissionDenied
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -216,6 +217,10 @@ def test_clinic_report_rejects_reversed_date_range_and_unknown_sections() -> Non
         )
     with pytest.raises(ValueError, match="Unsupported report sections"):
         build_clinic_report(actor=actor, sections=("secrets",))
+
+    treatment_only_actor = _report_user("treatments.read")
+    with pytest.raises(PermissionDenied, match="patients.read"):
+        build_clinic_report(actor=treatment_only_actor, sections=("treatments",))
 
 
 @pytest.mark.django_db
