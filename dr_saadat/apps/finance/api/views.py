@@ -32,8 +32,8 @@ from dr_saadat.apps.finance.api.serializers import (
     PatientPaymentCreateSerializer,
     PatientPaymentListResponseSerializer,
     PatientPaymentReadSerializer,
-    PaymentBreakdownReportSerializer,
     ClinicReportResponseSerializer,
+    PaymentBreakdownReportSerializer,
     PaymentChannelCreateSerializer,
     PaymentChannelListResponseSerializer,
     PaymentChannelReadSerializer,
@@ -59,15 +59,15 @@ from dr_saadat.apps.finance.application.ledger import (
     LedgerInputInvalid,
     LedgerReferenceUnavailable,
 )
-from dr_saadat.apps.finance.application.reports import (
-    FinanceReportInputInvalid,
-    get_payment_breakdown_report,
-)
 from dr_saadat.apps.finance.application.clinic_reports import (
     REPORT_SECTIONS,
     ClinicReportInputInvalid,
     build_clinic_report,
     clinic_report_csv,
+)
+from dr_saadat.apps.finance.application.reports import (
+    FinanceReportInputInvalid,
+    get_payment_breakdown_report,
 )
 from dr_saadat.apps.finance.models import ClinicExpense
 
@@ -621,7 +621,9 @@ class PaymentBreakdownReportView(APIView):
             )
         except FinanceReportInputInvalid as exc:
             raise ValidationError({"date_range": str(exc)}) from exc
-        return Response(PaymentBreakdownReportSerializer(payload).data)
+        response = Response(PaymentBreakdownReportSerializer(payload).data)
+        response["Cache-Control"] = "private, no-store"
+        return response
 
 
 class ClinicReportView(APIView):
@@ -709,4 +711,6 @@ class ClinicReportView(APIView):
 
         if output_format == "csv":
             return clinic_report_csv(payload)
-        return Response(ClinicReportResponseSerializer(payload).data)
+        response = Response(ClinicReportResponseSerializer(payload).data)
+        response["Cache-Control"] = "private, no-store"
+        return response
