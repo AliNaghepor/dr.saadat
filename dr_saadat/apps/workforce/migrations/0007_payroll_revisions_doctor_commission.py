@@ -186,6 +186,7 @@ class Migration(migrations.Migration):
             ],
             options={"ordering": ("created_at", "pk")},
         ),
+        migrations.AddConstraint(model_name="payrollstatementrevisionevent", constraint=models.CheckConstraint(condition=Q(reason__gt=""), name="workforce_stmt_revision_reason_required")),
         migrations.CreateModel(
             name="DoctorCommissionRate",
             fields=[
