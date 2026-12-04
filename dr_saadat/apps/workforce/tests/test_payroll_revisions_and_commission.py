@@ -5,9 +5,9 @@ from decimal import Decimal
 from typing import Any
 from uuid import uuid4
 
-from django.utils import timezone
-
 import pytest
+
+from django.utils import timezone
 
 from dr_saadat.apps.core.api.exceptions import Conflict
 from dr_saadat.apps.insurance.models import (
@@ -20,11 +20,11 @@ from dr_saadat.apps.insurance.models import (
 )
 from dr_saadat.apps.treatments.models import TreatmentItem, TreatmentSession
 from dr_saadat.apps.workforce.application.doctor_commission import (
+    _accrual_paid,
     create_doctor_commission_rate,
     generate_doctor_commission_accruals,
     record_doctor_commission_payment,
     reverse_doctor_commission_payment,
-    _accrual_paid,
 )
 from dr_saadat.apps.workforce.application.payroll import (
     create_period,
