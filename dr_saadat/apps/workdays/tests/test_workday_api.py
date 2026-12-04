@@ -11,6 +11,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from dr_saadat.apps.identity.models import IdentityProfile, PermissionCode, Role
+from dr_saadat.apps.inventory.models import InventoryMovement
 from dr_saadat.apps.treatments.models import TreatmentItem, TreatmentSession
 from dr_saadat.apps.workdays.application.commands import (
     WorkdayStateConflict,
@@ -213,3 +214,59 @@ def test_reopening_unknown_workday_returns_not_found() -> None:
         format="json",
     )
     assert response.status_code == 404
+
+
+
+@pytest.mark.django_db
+def test_inventory_posting_is_rejected_after_workday_close() -> None:
+    _, client = _admin()
+    unit = client.post(
+        "/api/v1/inventory/units/",
+        {"code": "wd-g", "name": "Gram", "decimal_places": 3},
+        format="json",
+    )
+    assert unit.status_code == 201, unit.data
+    warehouse = client.post(
+        "/api/v1/inventory/warehouses/",
+        {"code": "wd-main", "name": "Workday test warehouse"},
+        format="json",
+    )
+    assert warehouse.status_code == 201, warehouse.data
+    item = client.post(
+        "/api/v1/inventory/items/",
+        {
+            "code": "WD-ITEM-01",
+            "name": "Workday test material",
+            "category_code": "materials",
+            "unit_id": unit.data["id"],
+            "reorder_threshold": "1.000",
+            "opening_quantity": "5.000",
+            "opening_warehouse_id": warehouse.data["id"],
+            "opening_date": timezone.localdate().isoformat(),
+            "opening_reason": "Initial verified stock",
+            "opening_idempotency_key": str(uuid4()),
+        },
+        format="json",
+    )
+    assert item.status_code == 201, item.data
+    movement_count = InventoryMovement.objects.count()
+
+    closed = client.post("/api/v1/workdays/close/", {}, format="json")
+    assert closed.status_code == 200, closed.data
+
+    blocked = client.post(
+        "/api/v1/inventory/movements/",
+        {
+            "item_id": item.data["id"],
+            "warehouse_id": warehouse.data["id"],
+            "kind": "inbound",
+            "quantity": "1.000",
+            "movement_date": timezone.localdate().isoformat(),
+            "reason": "Supplier delivery after close",
+            "idempotency_key": str(uuid4()),
+        },
+        format="json",
+    )
+
+    assert blocked.status_code == 409, blocked.data
+    assert InventoryMovement.objects.count() == movement_count
