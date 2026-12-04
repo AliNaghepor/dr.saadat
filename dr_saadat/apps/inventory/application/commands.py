@@ -16,6 +16,7 @@ from dr_saadat.apps.inventory.models import (
     InventoryUnit,
     InventoryWarehouse,
 )
+from dr_saadat.apps.patients.application.references import is_visible_patient
 from dr_saadat.apps.treatments.models import TreatmentItem
 
 
@@ -492,6 +493,8 @@ def consume_material_for_treatment(
     treatment = TreatmentItem.objects.select_for_update().filter(pk=treatment_item_id).first()
     if treatment is None:
         raise InventoryReferenceUnavailable("Treatment item was not found.")
+    if not is_visible_patient(treatment.session.patient_id):
+        raise InventoryReferenceUnavailable("Treatment patient was not found.")
     if treatment.status != TreatmentItem.Status.COMPLETED or treatment.insurance_only:
         raise InventoryStateConflict(
             "Material consumption requires a completed, non-insurance-only treatment item."
