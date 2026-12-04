@@ -116,9 +116,12 @@ def build_clinic_report(
                 # A session containing only Mode D items must not affect reception aggregates.
                 sessions = sessions.filter(items__insurance_only=False).distinct()
                 items = items.filter(insurance_only=False)
-            item_totals = items.aggregate(
-                count=Count("pk"),
-                completed_count=Count("pk", filter=Q(status=TreatmentItem.Status.COMPLETED)),
+            status_counts = {
+                row["status"]: row["count"]
+                for row in items.values("status").annotate(count=Count("pk"))
+            }
+            completed_items = items.filter(status=TreatmentItem.Status.COMPLETED)
+            item_totals = completed_items.aggregate(
                 price=Sum("treatment_price_snapshot"),
                 discount=Sum("discount_amount"),
                 patient_share=Sum("patient_share"),
@@ -131,13 +134,14 @@ def build_clinic_report(
             )
             result["sections"][section] = {
                 "session_count": sessions.count(),
-                "item_count": item_totals["count"] or 0,
-                "completed_item_count": item_totals["completed_count"] or 0,
-                "treatment_price_snapshot_rial": _whole_rial(item_totals["price"]),
-                "discount_snapshot_rial": _whole_rial(item_totals["discount"]),
-                "patient_share_snapshot_rial": _whole_rial(item_totals["patient_share"]),
-                "insurance_share_snapshot_rial": _whole_rial(item_totals["insurance_share"]),
-                "insurance_only_waiver_snapshot_rial": _whole_rial(item_totals["waiver"]),
+                "item_count": sum(status_counts.values()),
+                "completed_item_count": status_counts.get(TreatmentItem.Status.COMPLETED, 0),
+                "items_by_status": status_counts,
+                "completed_treatment_price_snapshot_rial": _whole_rial(item_totals["price"]),
+                "completed_discount_snapshot_rial": _whole_rial(item_totals["discount"]),
+                "completed_patient_share_snapshot_rial": _whole_rial(item_totals["patient_share"]),
+                "completed_insurance_share_snapshot_rial": _whole_rial(item_totals["insurance_share"]),
+                "completed_insurance_only_waiver_snapshot_rial": _whole_rial(item_totals["waiver"]),
                 "snapshot_allocation_difference_rial": (
                     _whole_rial(item_totals["net_snapshot"])
                     - _whole_rial(item_totals["allocated_snapshot"])
