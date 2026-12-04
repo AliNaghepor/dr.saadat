@@ -31,7 +31,13 @@ from dr_saadat.apps.workforce.application.payroll import (
     void_shift,
     revise_payroll_statement,
 )
-from dr_saadat.apps.workforce.application.doctor_commission import (\n    create_doctor_commission_rate,\n    generate_doctor_commission_accruals,\n    record_doctor_commission_payment,\n    reverse_doctor_commission_payment,\n)\nfrom dr_saadat.apps.workforce.models import (
+from dr_saadat.apps.workforce.application.doctor_commission import (
+    create_doctor_commission_rate,
+    generate_doctor_commission_accruals,
+    record_doctor_commission_payment,
+    reverse_doctor_commission_payment,
+)
+from dr_saadat.apps.workforce.models import (
     PayrollAdjustment,
     PayrollPayment,
     PayrollPeriod,
