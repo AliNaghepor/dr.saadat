@@ -86,6 +86,74 @@ DROP TRIGGER IF EXISTS workforce_doctor_commission_rate_insert_guard ON workforc
 DROP FUNCTION IF EXISTS workforce_doctor_commission_rate_insert_guard();
 """
 
+REVISION_GUARD_SQL = """
+CREATE FUNCTION workforce_payroll_statement_revision_event_guard() RETURNS trigger
+LANGUAGE plpgsql AS $
+DECLARE
+    previous_row RECORD;
+    replacement_row RECORD;
+BEGIN
+    SELECT period_id, staff_id, revision
+      INTO previous_row
+      FROM workforce_payrollstatement
+     WHERE id = NEW.previous_statement_id;
+    SELECT period_id, staff_id, revision, supersedes_id
+      INTO replacement_row
+      FROM workforce_payrollstatement
+     WHERE id = NEW.replacement_statement_id;
+    IF previous_row IS NULL OR replacement_row IS NULL
+       OR replacement_row.supersedes_id IS DISTINCT FROM NEW.previous_statement_id
+       OR replacement_row.period_id IS DISTINCT FROM previous_row.period_id
+       OR replacement_row.staff_id IS DISTINCT FROM previous_row.staff_id
+       OR replacement_row.revision <> previous_row.revision + 1 THEN
+        RAISE EXCEPTION 'INVALID_PAYROLL_STATEMENT_REVISION_LINK' USING ERRCODE = '23514';
+    END IF;
+    IF EXISTS (
+        SELECT 1
+          FROM workforce_payrollstatement s
+          JOIN workforce_payrollpayment p ON p.statement_id = s.id
+         WHERE s.period_id = previous_row.period_id
+           AND s.staff_id = previous_row.staff_id
+    ) THEN
+        RAISE EXCEPTION 'PAID_PAYROLL_STATEMENT_CANNOT_BE_REVISED' USING ERRCODE = '23514';
+    END IF;
+    IF EXISTS (
+        SELECT 1 FROM workforce_payrollstatement
+         WHERE supersedes_id = NEW.previous_statement_id
+    ) THEN
+        RAISE EXCEPTION 'PAYROLL_STATEMENT_ALREADY_SUPERSEDED' USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END;
+$;
+CREATE TRIGGER workforce_payroll_statement_revision_event_guard
+BEFORE INSERT ON workforce_payrollstatementrevisionevent
+FOR EACH ROW EXECUTE FUNCTION workforce_payroll_statement_revision_event_guard();
+
+CREATE FUNCTION workforce_payroll_payment_current_revision_guard() RETURNS trigger
+LANGUAGE plpgsql AS $
+BEGIN
+    IF EXISTS (
+        SELECT 1 FROM workforce_payrollstatement
+         WHERE supersedes_id = NEW.statement_id
+    ) THEN
+        RAISE EXCEPTION 'PAYMENT_FOR_SUPERSEDED_PAYROLL_STATEMENT' USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END;
+$;
+CREATE TRIGGER workforce_payroll_payment_current_revision_guard
+BEFORE INSERT ON workforce_payrollpayment
+FOR EACH ROW EXECUTE FUNCTION workforce_payroll_payment_current_revision_guard();
+"""
+
+REVERSE_REVISION_GUARD_SQL = """
+DROP TRIGGER IF EXISTS workforce_payroll_payment_current_revision_guard ON workforce_payrollpayment;
+DROP FUNCTION IF EXISTS workforce_payroll_payment_current_revision_guard();
+DROP TRIGGER IF EXISTS workforce_payroll_statement_revision_event_guard ON workforce_payrollstatementrevisionevent;
+DROP FUNCTION IF EXISTS workforce_payroll_statement_revision_event_guard();
+"""
+
 
 class Migration(migrations.Migration):
     dependencies = [
@@ -212,5 +280,6 @@ class Migration(migrations.Migration):
         migrations.AddIndex(model_name="doctorcommissionpaymentallocation", index=models.Index(fields=["accrual"], name="workforce_comm_alloc_accrual_idx")),
         migrations.RunPython(add_permissions, remove_permissions),
         migrations.RunSQL(APPEND_ONLY_SQL, REVERSE_APPEND_ONLY_SQL),
+        migrations.RunSQL(REVISION_GUARD_SQL, REVERSE_REVISION_GUARD_SQL),
         migrations.RunSQL(RATE_GUARD_SQL, REVERSE_RATE_GUARD_SQL),
     ]
