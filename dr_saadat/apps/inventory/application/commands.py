@@ -534,7 +534,7 @@ def list_inventory_balances(
 
 
 def list_inventory_movements(
-    *, item_id: UUID | None = None, warehouse_id: UUID | None = None,
+    *, item_id: int | None = None, warehouse_id: int | None = None,
     kind: str | None = None,
 ) -> QuerySet[InventoryMovement]:
     movements = InventoryMovement.objects.select_related(
