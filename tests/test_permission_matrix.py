@@ -28,6 +28,13 @@ PROTECTED_OPERATIONS = [
     ("POST", "/api/v1/patients/"),
     ("GET", "/api/v1/patients/00000000-0000-4000-8000-000000000001/"),
     ("PATCH", "/api/v1/patients/00000000-0000-4000-8000-000000000001/"),
+    ("GET", "/api/v1/patients/00000000-0000-4000-8000-000000000001/documents/"),
+    ("POST", "/api/v1/patients/00000000-0000-4000-8000-000000000001/documents/"),
+    (
+        "GET",
+        "/api/v1/patients/00000000-0000-4000-8000-000000000001/documents/"
+        "00000000-0000-4000-8000-000000000002/download/",
+    ),
     ("GET", "/api/v1/patients/00000000-0000-4000-8000-000000000001/medical/"),
     ("PUT", "/api/v1/patients/00000000-0000-4000-8000-000000000001/medical/"),
     ("GET", "/api/v1/patients/options/"),

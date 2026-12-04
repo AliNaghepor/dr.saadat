@@ -38,6 +38,9 @@ Status: in progress. This matrix covers the API surface currently implemented on
 | Patient options | /api/v1/patients/options/ | POST; /{id}/ PATCH | settings.manage |
 | Patient history | /api/v1/patients/{uuid}/organization-history/ | GET | patients.read |
 | Patient history | /api/v1/patients/{uuid}/primary-doctor-history/ | GET | patients.read AND doctors.read |
+| Patient documents | /api/v1/patients/{uuid}/documents/ | GET | patients.read AND documents.read; source-specific read permission also applies |
+| Patient documents | /api/v1/patients/{uuid}/documents/ | POST | patients.read AND documents.create; source-specific read permission also applies |
+| Patient documents | /api/v1/patients/{uuid}/documents/{document_uuid}/download/ | GET | patients.read AND documents.download; source-specific read permission also applies |
 | Organizations | /api/v1/organizations/ and /{id}/ | GET | patients.read OR patients.create OR organizations.manage; inactive records additionally require organizations.manage |
 | Organizations | /api/v1/organizations/ | POST; /{id}/ PATCH | organizations.manage |
 | Workforce | /api/v1/doctors/ and /{uuid}/ | GET | doctors.read OR workforce.manage; inactive records additionally require workforce.manage |
@@ -57,3 +60,10 @@ The audit found that `RoleDetailView.patch` enforced the delegation ceiling only
 The fix now evaluates the role's resulting active state and effective permission set before saving. Reactivating an inactive role requires the actor to hold every permission that would become effective, just like explicitly replacing the permission set. A regression test verifies the request is rejected and the role remains inactive.
 
 Status: fix implemented on `security/SEC-09-permission-matrix`; local verification pending.
+
+
+## Patient document authorization
+
+- A document is always owned by exactly one patient. Optional treatment-session and appointment source UUIDs are validated against that same patient.
+- Listing filters out documents whose source-read permission the caller lacks. Download rechecks the patient and source permission on every request.
+- Upload and download do not expose a public media URL or filesystem path. Downloads are attachment-only, private/no-store, and audited.
