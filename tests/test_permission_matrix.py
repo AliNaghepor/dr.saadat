@@ -1,10 +1,10 @@
 """Cross-module deny-by-default permission matrix regression tests."""
 
-import pytest
 from django.contrib.auth import get_user_model
-from dr_saadat.apps.identity.models import IdentityProfile
+import pytest
 from rest_framework.test import APIClient
 
+from dr_saadat.apps.identity.models import IdentityProfile
 User = get_user_model()
 
 # Exercise every currently implemented protected route with a valid HTTP method.
