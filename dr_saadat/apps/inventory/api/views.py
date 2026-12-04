@@ -1,9 +1,10 @@
 """Permission-checked inventory catalogue, balances, and movement endpoints."""
 
 from collections.abc import Sequence
-from typing import Any
+from typing import Any, NoReturn
 from uuid import UUID
 
+from django.db.models import Q
 from django.http import Http404
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
@@ -65,7 +66,7 @@ def _uuid_filter(request: Request, name: str) -> UUID | None:
         raise ValidationError({name: "A valid UUID is required."}) from exc
 
 
-def _handle_command_error(exc: Exception) -> None:
+def _handle_command_error(exc: Exception) -> NoReturn:
     if isinstance(exc, InventoryReferenceUnavailable):
         raise Http404 from exc
     if isinstance(exc, InventoryStateConflict):
@@ -186,7 +187,7 @@ class InventoryItemListCreateView(APIView):
             search = request.query_params["search"].strip()
             if len(search) > 120:
                 raise ValidationError({"search": "Search must be at most 120 characters."})
-            queryset = queryset.filter(name__icontains=search) | queryset.filter(code__icontains=search)
+            queryset = queryset.filter(Q(name__icontains=search) | Q(code__icontains=search))
         if request.query_params.get("category_code"):
             queryset = queryset.filter(category_code=request.query_params["category_code"])
         paginator = BoundedPageNumberPagination()
