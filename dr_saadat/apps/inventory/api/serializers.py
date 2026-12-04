@@ -198,6 +198,7 @@ class InventoryMovementReadSerializer(StrictModelSerializer):
     item_name = serializers.CharField(source="item.name", read_only=True)
     warehouse_code = serializers.CharField(source="warehouse.code", read_only=True)
     actor_username = serializers.CharField(source="actor.username", read_only=True)
+    actor_label_snapshot = serializers.CharField(read_only=True)
     treatment_item_id = serializers.UUIDField(read_only=True)
     transfer_id = serializers.UUIDField(read_only=True)
 
@@ -206,6 +207,7 @@ class InventoryMovementReadSerializer(StrictModelSerializer):
         fields = (
             "id", "item", "item_code", "item_name", "warehouse", "warehouse_code",
             "kind", "quantity", "signed_quantity", "movement_date", "reason",
-            "idempotency_key", "treatment_item_id", "transfer_id", "actor_username", "created_at",
+            "idempotency_key", "treatment_item_id", "transfer_id",
+            "actor_username", "actor_label_snapshot", "created_at",
         )
         read_only_fields = fields
