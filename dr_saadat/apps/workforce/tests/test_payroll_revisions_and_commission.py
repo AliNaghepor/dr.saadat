@@ -7,7 +7,17 @@ from uuid import uuid4
 
 import pytest
 
+from django.utils import timezone
+
 from dr_saadat.apps.core.api.exceptions import Conflict
+from dr_saadat.apps.insurance.models import (
+    InsuranceClaimBatch,
+    InsuranceClaimLine,
+    InsuranceReceipt,
+    InsuranceReceiptAllocation,
+    InsuranceReferral,
+    Insurer,
+)
 from dr_saadat.apps.treatments.models import TreatmentItem, TreatmentSession
 from dr_saadat.apps.workforce.application.doctor_commission import (
     create_doctor_commission_rate,
@@ -361,3 +371,106 @@ def test_doctor_commission_rate_history_is_effective_dated_and_append_only(
         )
     with pytest.raises(IntegrityError), transaction.atomic():
         type(first).objects.filter(pk=first.pk).update(free_rate=Decimal("99.00"))
+
+
+
+@pytest.mark.django_db
+def test_insurer_received_commission_uses_receipt_month_and_allocated_amount(
+    payroll_owner: Any,
+) -> None:
+    doctor = Doctor.objects.create(
+        first_name="Insurance",
+        last_name="Doctor",
+        created_by=payroll_owner,
+        updated_by=payroll_owner,
+    )
+    patient_id = uuid4()
+    insurer = Insurer.objects.create(
+        code=f"INS-{uuid4().hex[:8]}",
+        name=f"Insurer {uuid4().hex[:8]}",
+        created_by=payroll_owner,
+        updated_by=payroll_owner,
+    )
+    referral = InsuranceReferral.objects.create(
+        patient_id=patient_id,
+        insurer=insurer,
+        referral_number=f"REF-{uuid4().hex[:8]}",
+        cap_amount_rial=100_000,
+        franchise_percent=Decimal("20.00"),
+        created_by=payroll_owner,
+    )
+    session = TreatmentSession.objects.create(
+        session_number=f"TR-{uuid4().hex[:8]}",
+        patient_id=patient_id,
+        session_date=date(2027, 1, 15),
+        created_by=payroll_owner,
+        updated_by=payroll_owner,
+    )
+    item = TreatmentItem.objects.create(
+        session=session,
+        insurance_referral=referral,
+        treatment_name_snapshot="Insured treatment",
+        treatment_price_snapshot=Decimal("10000"),
+        patient_share=Decimal("2000"),
+        insurance_share=Decimal("8000"),
+        doctor_id=doctor.pk,
+        status=TreatmentItem.Status.COMPLETED,
+        created_by=payroll_owner,
+        updated_by=payroll_owner,
+    )
+    batch = InsuranceClaimBatch.objects.create(
+        batch_number=f"CLM-{uuid4().hex[:8]}",
+        insurer=insurer,
+        submitted_at=timezone.now(),
+        submitted_by=payroll_owner,
+        created_by=payroll_owner,
+    )
+    claim_line = InsuranceClaimLine.objects.create(
+        batch=batch,
+        referral=referral,
+        treatment_item_id=item.pk,
+        patient_id=patient_id,
+        treatment_date=session.session_date,
+        claimed_amount_rial=8_000,
+        approved_amount_rial=8_000,
+        received_amount_rial=8_000,
+        status=InsuranceClaimLine.Status.PAID,
+    )
+    receipt = InsuranceReceipt.objects.create(
+        insurer=insurer,
+        receipt_number=f"REC-{uuid4().hex[:8]}",
+        received_date=date(2027, 3, 10),
+        amount_rial=8_000,
+        recorded_by=payroll_owner,
+    )
+    allocation = InsuranceReceiptAllocation.objects.create(
+        receipt=receipt,
+        claim_line=claim_line,
+        amount_rial=5_000,
+        allocated_by=payroll_owner,
+    )
+    create_doctor_commission_rate(
+        actor=payroll_owner,
+        doctor_id=doctor.pk,
+        effective_from=date(2027, 1, 1),
+        effective_to=None,
+        free_rate="0",
+        franchise_rate="0",
+        insurance_rate="20",
+        insurance_basis="insurer_received",
+        free_payout_cadence="monthly",
+        franchise_payout_cadence="monthly",
+        insurance_payout_cadence="monthly",
+    )
+
+    result = generate_doctor_commission_accruals(
+        actor=payroll_owner, period_key="2027-03"
+    )
+    accrual = DoctorCommissionAccrual.objects.get(period_key="2027-03")
+
+    assert result["inserted_count"] == 1
+    assert accrual.bucket == DoctorCommissionAccrual.Bucket.INSURANCE
+    assert accrual.treatment_item_id == item.pk
+    assert accrual.basis_amount_rial == allocation.amount_rial == 5_000
+    assert accrual.calculated_amount_rial == 1_000
+    assert accrual.source_snapshot["treatment_date"] == "2027-01-15"
