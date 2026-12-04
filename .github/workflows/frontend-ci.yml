@@ -1,18 +1,16 @@
 name: Frontend CI
 
 on:
+  # Automatic validation only after changes reach main.
   push:
-    branches:
-      - feature/frontend-django-integration
-    paths:
-      - "frontend/**"
-      - ".github/workflows/frontend-ci.yml"
-  pull_request:
     branches:
       - main
     paths:
       - "frontend/**"
       - ".github/workflows/frontend-ci.yml"
+
+  # Manual runs are initiated only after explicit user authorization.
+  workflow_dispatch:
 
 permissions:
   contents: read
