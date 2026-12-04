@@ -33,6 +33,7 @@ from dr_saadat.apps.finance.api.serializers import (
     PatientPaymentListResponseSerializer,
     PatientPaymentReadSerializer,
     PaymentBreakdownReportSerializer,
+    ClinicReportResponseSerializer,
     PaymentChannelCreateSerializer,
     PaymentChannelListResponseSerializer,
     PaymentChannelReadSerializer,
@@ -61,6 +62,12 @@ from dr_saadat.apps.finance.application.ledger import (
 from dr_saadat.apps.finance.application.reports import (
     FinanceReportInputInvalid,
     get_payment_breakdown_report,
+)
+from dr_saadat.apps.finance.application.clinic_reports import (
+    REPORT_SECTIONS,
+    ClinicReportInputInvalid,
+    build_clinic_report,
+    clinic_report_csv,
 )
 from dr_saadat.apps.finance.models import ClinicExpense
 
