@@ -54,7 +54,13 @@ from dr_saadat.apps.inventory.models import (
 class HasInventoryPermission(BasePermission):
     def has_permission(self, request: Request, view: APIView) -> bool:
         required = getattr(view, "required_permission", "")
-        return bool(required) and request.user.has_perm(required)
+        if not required or not request.user.has_perm(required):
+            return False
+        if getattr(view, "requires_treatment_access", False):
+            return request.user.has_perm("patients.read") and request.user.has_perm(
+                "treatments.read"
+            )
+        return True
 
 
 def _uuid_filter(request: Request, name: str) -> UUID | None:
@@ -357,6 +363,7 @@ class InventoryTransferCreateView(APIView):
 class TreatmentMaterialConsumptionCreateView(APIView):
     permission_classes = (IsAuthenticated, HasInventoryPermission)
     required_permission = "inventory.stock.consume_for_treatment"
+    requires_treatment_access = True
 
     @extend_schema(
         operation_id="inventory_treatment_consumption_create",
