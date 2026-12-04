@@ -175,17 +175,34 @@ def generate_doctor_commission_accruals(
             candidates.append(("franchise", _rial(patient_share), rate.franchise_rate,
                                rate.franchise_payout_cadence, f"treatment:{item.pk}:patient-share"))
         if insurance_share > 0:
-            if rate.insurance_basis == DoctorCommissionRate.InsuranceBasis.PERFORMED_VALUE and service_period == key:
-                candidates.append(("insurance", _rial(insurance_share), rate.insurance_rate,
-                                   rate.insurance_payout_cadence, f"treatment:{item.pk}:performed-insurance"))
-            else:
+            if rate.insurance_basis == DoctorCommissionRate.InsuranceBasis.PERFORMED_VALUE:
+                if service_period == key:
+                    candidates.append(
+                        (
+                            "insurance",
+                            _rial(insurance_share),
+                            rate.insurance_rate,
+                            rate.insurance_payout_cadence,
+                            f"treatment:{item.pk}:performed-insurance",
+                        )
+                    )
+            elif rate.insurance_basis == DoctorCommissionRate.InsuranceBasis.INSURER_RECEIVED:
                 allocations = InsuranceReceiptAllocation.objects.select_related("receipt").filter(
                     claim_line__treatment_item_id=item.pk,
                     receipt__received_date__range=(start, end),
                 ).order_by("receipt__received_date", "pk")
                 for allocation in allocations:
-                    candidates.append(("insurance", allocation.amount_rial, rate.insurance_rate,
-                                       rate.insurance_payout_cadence, f"receipt-allocation:{allocation.pk}"))
+                    candidates.append(
+                        (
+                            "insurance",
+                            allocation.amount_rial,
+                            rate.insurance_rate,
+                            rate.insurance_payout_cadence,
+                            f"receipt-allocation:{allocation.pk}",
+                        )
+                    )
+            else:
+                raise Conflict("Unsupported insurance commission basis for this clinic ledger.")
 
         for bucket, basis, applied_rate, cadence, source_ref in candidates:
             source_version = f"commission-v1:{item.pk}:{rate.pk}:{source_ref}"
