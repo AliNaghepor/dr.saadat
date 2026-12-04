@@ -221,7 +221,10 @@ def capture_workday_totals(business_date: date) -> dict[str, int | str]:
         session__session_date=business_date,
         status=TreatmentItem.Status.COMPLETED,
     )
-    financial = TreatmentFinancialSnapshot.objects.filter(service_date=business_date)
+    financial = TreatmentFinancialSnapshot.objects.filter(
+        service_date=business_date,
+        treatment_item__status=TreatmentItem.Status.COMPLETED,
+    )
     ledger = PatientLedgerEntry.objects.filter(created_at__date=business_date)
     tenders = PatientPaymentTender.objects.filter(created_at__date=business_date)
     cashbox = CashboxMovement.objects.filter(created_at__date=business_date)
