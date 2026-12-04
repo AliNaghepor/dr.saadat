@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Sequence
 from uuid import UUID
 
 from django.http import FileResponse, Http404
@@ -83,7 +83,7 @@ class PatientDocumentListCreateView(APIView):
         patient = get_object_or_404(Patient, pk=patient_id)
         documents = _patient_documents_for_user(patient=patient, user=request.user)
         paginator = BoundedPageNumberPagination()
-        page = paginator.paginate_queryset(documents, request, view=self)
+        page: Sequence[Any] | None = paginator.paginate_queryset(documents, request, view=self)
         page_items = page if page is not None else []
         serializer = PatientDocumentReadSerializer(page_items, many=True)
         return paginator.get_paginated_response(serializer.data)
