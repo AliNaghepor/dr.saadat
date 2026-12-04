@@ -229,6 +229,13 @@ def test_admin_password_reset_requires_password_change_on_existing_session() -> 
     )
 
     assert reset.status_code == 204
+    # Password reset invalidates existing sessions; the user must sign in again.
+    assert target_client.get("/api/v1/auth/me/").status_code == 401
+
+    assert target_client.login(
+        username="staff",
+        password="Replacement-Strong-password-789",
+    )
     identity = target_client.get("/api/v1/auth/me/")
     assert identity.status_code == 200
     assert identity.data["must_change_password"] is True
