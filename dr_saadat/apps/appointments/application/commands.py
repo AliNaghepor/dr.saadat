@@ -262,7 +262,11 @@ def update_appointment(
 def link_temporary_patient(
     *, appointment_id: UUID, patient_id: UUID, actor: Any, note: str = ""
 ) -> Appointment | None:
-    snapshot = Appointment.objects.filter(pk=appointment_id).only("doctor_id", "appointment_date").first()
+    snapshot = (
+        Appointment.objects.filter(pk=appointment_id)
+        .only("doctor_id", "appointment_date")
+        .first()
+    )
     if snapshot is None:
         return None
     assert_workdays_open_or_future([snapshot.appointment_date])
