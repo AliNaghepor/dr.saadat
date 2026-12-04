@@ -16,6 +16,7 @@ from rest_framework.views import APIView
 from dr_saadat.apps.core.api.exceptions import Conflict
 from dr_saadat.apps.core.api.pagination import BoundedPageNumberPagination
 from dr_saadat.apps.inventory.api.serializers import (
+    InventoryAdjustmentCreateSerializer,
     InventoryBalanceSerializer,
     InventoryItemCreateSerializer,
     InventoryItemReadSerializer,
@@ -355,6 +356,43 @@ class InventoryMovementListCreateView(APIView):
                 reason=values["reason"],
                 idempotency_key=values["idempotency_key"],
                 actor=request.user,
+            )
+        except (
+            InventoryInputInvalid,
+            InventoryReferenceUnavailable,
+            InventoryStateConflict,
+        ) as exc:
+            _handle_command_error(exc)
+        return Response(
+            InventoryMovementReadSerializer(movement).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class InventoryStockAdjustmentCreateView(APIView):
+    permission_classes = (IsAuthenticated, HasInventoryPermission)
+    required_permission = "inventory.stock.adjust"
+
+    @extend_schema(
+        operation_id="inventory_stock_adjustment_create",
+        request=InventoryAdjustmentCreateSerializer,
+        responses=InventoryMovementReadSerializer,
+    )
+    def post(self, request: Request) -> Response:
+        serializer = InventoryAdjustmentCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        values = serializer.validated_data
+        try:
+            movement = record_stock_movement(
+                item_id=values["item_id"],
+                warehouse_id=values["warehouse_id"],
+                kind=InventoryMovement.Kind.ADJUSTMENT,
+                quantity=values["quantity"],
+                movement_date=values["movement_date"],
+                reason=values["reason"],
+                idempotency_key=values["idempotency_key"],
+                actor=request.user,
+                adjustment_direction=values["direction"],
             )
         except (
             InventoryInputInvalid,
