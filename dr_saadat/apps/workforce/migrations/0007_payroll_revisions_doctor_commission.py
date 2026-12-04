@@ -88,7 +88,7 @@ DROP FUNCTION IF EXISTS workforce_doctor_commission_rate_insert_guard();
 
 REVISION_GUARD_SQL = """
 CREATE FUNCTION workforce_payroll_statement_revision_event_guard() RETURNS trigger
-LANGUAGE plpgsql AS $
+LANGUAGE plpgsql AS $$
 DECLARE
     previous_row RECORD;
     replacement_row RECORD;
@@ -125,13 +125,13 @@ BEGIN
     END IF;
     RETURN NEW;
 END;
-$;
+$$;
 CREATE TRIGGER workforce_payroll_statement_revision_event_guard
 BEFORE INSERT ON workforce_payrollstatementrevisionevent
 FOR EACH ROW EXECUTE FUNCTION workforce_payroll_statement_revision_event_guard();
 
 CREATE FUNCTION workforce_payroll_payment_current_revision_guard() RETURNS trigger
-LANGUAGE plpgsql AS $
+LANGUAGE plpgsql AS $$
 BEGIN
     IF EXISTS (
         SELECT 1 FROM workforce_payrollstatement
@@ -141,7 +141,7 @@ BEGIN
     END IF;
     RETURN NEW;
 END;
-$;
+$$;
 CREATE TRIGGER workforce_payroll_payment_current_revision_guard
 BEFORE INSERT ON workforce_payrollpayment
 FOR EACH ROW EXECUTE FUNCTION workforce_payroll_payment_current_revision_guard();
