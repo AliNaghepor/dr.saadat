@@ -9,6 +9,7 @@ The approved backend is a modular monolith built with Django REST Framework and 
 Read these documents for the architecture and database rules:
 
 - `docs/architecture/ADR-001-backend-architecture.md`
+- `docs/architecture/ADR-003-postgresql-timeout-and-failure-policy.md`
 - `docs/architecture/MODULE_BOUNDARIES.md`
 - `docs/architecture/POSTGRESQL_CONNECTION_POOL.md`
 - `docs/architecture/DJANGO_MIGRATIONS.md`
