@@ -1,5 +1,8 @@
 """Input and read serializers for the inventory API."""
 
+from typing import Any
+from decimal import Decimal
+
 from rest_framework import serializers
 
 from dr_saadat.apps.inventory.models import (
@@ -54,7 +57,7 @@ class InventoryItemCreateSerializer(serializers.Serializer):
     opening_reason = serializers.CharField(max_length=1000, required=False, allow_blank=True, default="")
     opening_idempotency_key = serializers.UUIDField(required=False)
 
-    def validate(self, attrs):
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         if attrs["opening_quantity"] > 0:
             required = ("opening_warehouse_id", "opening_date", "opening_idempotency_key")
             missing = [field for field in required if field not in attrs]
@@ -97,7 +100,7 @@ class InventoryMovementCreateSerializer(serializers.Serializer):
     reason = serializers.CharField(min_length=3, max_length=1000)
     idempotency_key = serializers.UUIDField()
 
-    def validate_quantity(self, value):
+    def validate_quantity(self, value: Decimal) -> Decimal:
         if value <= 0:
             raise serializers.ValidationError("Quantity must be greater than zero.")
         return value
@@ -133,7 +136,7 @@ class InventoryBalanceSerializer(serializers.ModelSerializer):
             "below_reorder_threshold", "updated_at",
         )
 
-    def get_below_reorder_threshold(self, obj):
+    def get_below_reorder_threshold(self, obj: InventoryBalance) -> bool:
         return (
             obj.item.reorder_threshold > 0
             and obj.current_quantity <= obj.item.reorder_threshold
