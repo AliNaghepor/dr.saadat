@@ -589,6 +589,8 @@ def revise_payroll_statement(
         raise ValueError("Payroll statement not found.")
     if PayrollStatement.objects.filter(supersedes=previous).exists():
         raise Conflict("Only the latest payroll statement revision can be corrected.")
+    if previous.revision >= 32767:
+        raise Conflict("The payroll statement revision limit has been reached.")
     if PayrollPayment.objects.filter(statement__period_id=previous.period_id, statement__staff_id=previous.staff_id).exists():
         raise Conflict("A payroll statement with any recorded payment cannot be corrected.")
     gross = previous.gross_amount_rial
