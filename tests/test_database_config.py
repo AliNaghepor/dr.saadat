@@ -1,8 +1,7 @@
-import pytest
 from django.core.exceptions import ImproperlyConfigured
+import pytest
+
 from dr_saadat.config.settings import _allowed_hosts, _boolean, _database_config
-
-
 def _set_database_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv(
         "DATABASE_URL",
