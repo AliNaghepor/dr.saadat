@@ -129,6 +129,7 @@ class InventoryTransfer(models.Model):
     transfer_date = models.DateField()
     reason = models.CharField(max_length=1000)
     idempotency_key = models.UUIDField(unique=True)
+    actor_label_snapshot = models.CharField(max_length=200)
     actor = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
@@ -180,6 +181,7 @@ class InventoryMovement(models.Model):
     movement_date = models.DateField()
     reason = models.CharField(max_length=1000)
     idempotency_key = models.UUIDField(unique=True)
+    actor_label_snapshot = models.CharField(max_length=200)
     transfer = models.ForeignKey(
         InventoryTransfer,
         null=True,
