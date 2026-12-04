@@ -39,7 +39,7 @@ def remove_permissions(apps, schema_editor):
 
 INVENTORY_GUARDS_SQL = """
 CREATE OR REPLACE FUNCTION inventory_guard_item_unit_change()
-RETURNS trigger LANGUAGE plpgsql AS $
+RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
     unit_precision smallint;
 BEGIN
@@ -58,7 +58,7 @@ BEGIN
     END IF;
     RETURN NEW;
 END;
-$;
+$$;
 
 CREATE TRIGGER inventory_item_unit_precision_guard
 BEFORE INSERT OR UPDATE OF unit_id, reorder_threshold ON inventory_inventoryitem
