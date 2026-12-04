@@ -622,3 +622,91 @@ class PaymentBreakdownReportView(APIView):
         except FinanceReportInputInvalid as exc:
             raise ValidationError({"date_range": str(exc)}) from exc
         return Response(PaymentBreakdownReportSerializer(payload).data)
+
+
+class ClinicReportView(APIView):
+    """Permission-aware aggregate reports and CSV exports for clinic operations."""
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(
+        operation_id="clinic_reports_summary",
+        parameters=[
+            OpenApiParameter(
+                name="date_from",
+                type=OpenApiTypes.DATE,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                description="Inclusive start date (YYYY-MM-DD).",
+            ),
+            OpenApiParameter(
+                name="date_to",
+                type=OpenApiTypes.DATE,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                description="Inclusive end date (YYYY-MM-DD).",
+            ),
+            OpenApiParameter(
+                name="sections",
+                type=OpenApiTypes.STR,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                description="Comma-separated sections: patients,appointments,treatments,finance.",
+            ),
+            OpenApiParameter(
+                name="format",
+                type=OpenApiTypes.STR,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                enum=["json", "csv"],
+            ),
+        ],
+        responses={
+            200: ClinicReportResponseSerializer,
+            400: OpenApiTypes.OBJECT,
+            403: OpenApiTypes.OBJECT,
+        },
+    )
+    def get(self, request: Request) -> Response:
+        allowed = {"date_from", "date_to", "sections", "format"}
+        unknown = set(request.query_params) - allowed
+        if unknown:
+            raise ValidationError({"query": f"Unsupported filters: {', '.join(sorted(unknown))}."})
+
+        output_format = request.query_params.get("format", "json")
+        if output_format not in {"json", "csv"}:
+            raise ValidationError({"format": "Use json or csv."})
+
+        raw_sections = request.query_params.get("sections")
+        if raw_sections is None:
+            permission_by_section = {
+                "patients": "patients.read",
+                "appointments": "appointments.read",
+                "treatments": "treatments.read",
+                "finance": "finance.reports",
+            }
+            sections = tuple(
+                section
+                for section in REPORT_SECTIONS
+                if request.user.has_perm(permission_by_section[section])
+            )
+            if not sections:
+                raise PermissionDenied("No clinic report permissions are assigned.")
+        else:
+            sections = tuple(part.strip() for part in raw_sections.split(",") if part.strip())
+
+        try:
+            payload = build_clinic_report(
+                actor=request.user,
+                date_from=_parse_date_query(request, name="date_from"),
+                date_to=_parse_date_query(request, name="date_to"),
+                sections=sections,
+            )
+        except ClinicReportInputInvalid as exc:
+            raise ValidationError({"report": str(exc)}) from exc
+        except FinanceReportInputInvalid as exc:
+            raise ValidationError({"finance": str(exc)}) from exc
+
+        if output_format == "csv":
+            return clinic_report_csv(payload)
+        return Response(ClinicReportResponseSerializer(payload).data)
