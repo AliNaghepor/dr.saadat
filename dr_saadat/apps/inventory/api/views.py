@@ -238,7 +238,7 @@ class InventoryItemDetailView(APIView):
         return Response(InventoryItemReadSerializer(item).data)
 
     @extend_schema(operation_id="inventory_item_deactivate", responses=InventoryItemReadSerializer)
-    def post(self, request: Request, item_id: UUID) -> Response:
+    def post(self, request: Request, item_id: int) -> Response:
         if request.data:
             raise ValidationError({"body": "This operation does not accept a request body."})
         try:
@@ -263,7 +263,7 @@ class InventoryBalanceListView(APIView):
             raise ValidationError({"low_stock_only": "Use true or false."})
         queryset = list_inventory_balances(
             item_id=_int_filter(request, "item_id"),
-            warehouse_id=_uuid_filter(request, "warehouse_id"),
+            warehouse_id=_int_filter(request, "warehouse_id"),
             low_stock_only=low_stock == "true",
         )
         paginator = BoundedPageNumberPagination()
@@ -297,8 +297,8 @@ class InventoryMovementListCreateView(APIView):
         if kind and kind not in InventoryMovement.Kind.values:
             raise ValidationError({"kind": "Unsupported movement kind."})
         queryset = list_inventory_movements(
-            item_id=_uuid_filter(request, "item_id"),
-            warehouse_id=_uuid_filter(request, "warehouse_id"),
+            item_id=_int_filter(request, "item_id"),
+            warehouse_id=_int_filter(request, "warehouse_id"),
             kind=kind,
         )
         paginator = BoundedPageNumberPagination()
