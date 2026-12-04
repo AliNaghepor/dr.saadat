@@ -469,3 +469,23 @@ def test_warehouse_transfer_rejects_insufficient_source_stock() -> None:
     assert response.status_code == 409
     assert InventoryTransfer.objects.count() == 0
     assert InventoryMovement.objects.filter(kind__startswith="transfer_").count() == 0
+
+
+@pytest.mark.django_db
+def test_inventory_unit_cannot_change_after_ledger_activity() -> None:
+    _, client = _admin()
+    unit, _, item = _catalog(client, opening="2.000")
+    alternate_unit = client.post(
+        "/api/v1/inventory/units/",
+        {"code": "gram", "name": "Gram", "decimal_places": 3},
+        format="json",
+    )
+    assert alternate_unit.status_code == 201
+    response = client.patch(
+        f"/api/v1/inventory/items/{item['id']}/",
+        {"unit_id": alternate_unit.data["id"]},
+        format="json",
+    )
+    assert response.status_code == 409
+    unchanged = InventoryItem.objects.get(pk=item["id"])
+    assert unchanged.unit_id == UUID(unit["id"])
