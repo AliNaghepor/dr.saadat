@@ -256,7 +256,15 @@ class Migration(migrations.Migration):
         migrations.CreateModel(
             name="WorkdayEvent",
             fields=[
-                ("id", models.UUIDField(default=uuid.uuid4, editable=False, primary_key=True, serialize=False)),
+                (
+                    "id",
+                    models.UUIDField(
+                        default=uuid.uuid4,
+                        editable=False,
+                        primary_key=True,
+                        serialize=False,
+                    ),
+                ),
                 (
                     "event_kind",
                     models.CharField(
@@ -300,7 +308,15 @@ class Migration(migrations.Migration):
         migrations.CreateModel(
             name="WorkdayCloseSnapshot",
             fields=[
-                ("id", models.UUIDField(default=uuid.uuid4, editable=False, primary_key=True, serialize=False)),
+                (
+                    "id",
+                    models.UUIDField(
+                        default=uuid.uuid4,
+                        editable=False,
+                        primary_key=True,
+                        serialize=False,
+                    ),
+                ),
                 ("version", models.PositiveIntegerField()),
                 ("totals", models.JSONField()),
                 ("totals_sha256", models.CharField(max_length=64)),
@@ -327,7 +343,15 @@ class Migration(migrations.Migration):
         migrations.CreateModel(
             name="TreatmentFinancialSnapshot",
             fields=[
-                ("id", models.UUIDField(default=uuid.uuid4, editable=False, primary_key=True, serialize=False)),
+                (
+                    "id",
+                    models.UUIDField(
+                        default=uuid.uuid4,
+                        editable=False,
+                        primary_key=True,
+                        serialize=False,
+                    ),
+                ),
                 ("service_date", models.DateField(db_index=True)),
                 ("treatment_name_snapshot", models.CharField(max_length=250)),
                 (
