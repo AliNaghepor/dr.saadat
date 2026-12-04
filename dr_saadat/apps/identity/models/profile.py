@@ -17,6 +17,7 @@ class IdentityProfile(models.Model):
     )
     is_locked = models.BooleanField(default=False)
     locked_at = models.DateTimeField(null=True, blank=True)
+    must_change_password = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
     roles = models.ManyToManyField(
         "identity.Role",
