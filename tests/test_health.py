@@ -5,6 +5,7 @@ import pytest
 from rest_framework.test import APIClient
 
 from dr_saadat.apps.clinic.models import ClinicProfile, Installation
+
 def test_liveness_endpoint_is_public() -> None:
     response = APIClient().get("/api/v1/health/live/")
 
