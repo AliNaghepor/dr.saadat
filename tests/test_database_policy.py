@@ -103,7 +103,6 @@ def test_database_connection_errors_return_sanitized_service_unavailable(
     assert sensitive_detail not in caplog.text
 
 
-
 @pytest.mark.django_db
 def test_postgresql_session_enforces_configured_timeout_values() -> None:
     expected = (
