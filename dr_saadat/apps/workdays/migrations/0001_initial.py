@@ -6,7 +6,6 @@ from typing import Any
 from django.conf import settings
 from django.db import migrations, models
 
-
 WORKDAY_GUARD_SQL = """
 CREATE OR REPLACE FUNCTION workdays_validate_transition()
 RETURNS trigger LANGUAGE plpgsql AS $$
