@@ -33,6 +33,10 @@ from dr_saadat.apps.treatments.models import (
     TreatmentSessionHistory,
     TreatmentSessionSequence,
 )
+from dr_saadat.apps.workdays.application.commands import (
+    assert_workday_open,
+    capture_treatment_financial_snapshot,
+)
 from dr_saadat.apps.workforce.application.doctors import (
     lock_active_doctor,
     lock_doctor,
@@ -218,6 +222,7 @@ def create_treatment_session(
     note: str,
     actor: Any,
 ) -> TreatmentSession:
+    assert_workday_open(session_date)
     if not lock_patient(patient_id):
         raise TreatmentReferenceUnavailable("The patient does not exist.")
     if appointment_id and not appointment_matches_patient(appointment_id, patient_id):
@@ -249,10 +254,11 @@ def update_treatment_session(
     session_id: UUID, *, values: dict[str, Any], actor: Any
 ) -> TreatmentSession | None:
     snapshot = (
-        TreatmentSession.objects.filter(pk=session_id).only("patient_id", "updated_at").first()
+        TreatmentSession.objects.filter(pk=session_id).only("patient_id", "updated_at", "session_date").first()
     )
     if snapshot is None:
         return None
+    assert_workday_open(snapshot.session_date)
     if not lock_patient(snapshot.patient_id):
         raise TreatmentReferenceUnavailable("The patient does not exist.")
 
@@ -308,9 +314,10 @@ def update_treatment_session(
 def create_treatment_item(
     session_id: UUID, *, values: dict[str, Any], actor: Any
 ) -> TreatmentItem | None:
-    session_snapshot = TreatmentSession.objects.filter(pk=session_id).only("patient_id").first()
+    session_snapshot = TreatmentSession.objects.filter(pk=session_id).only("patient_id", "session_date").first()
     if session_snapshot is None:
         return None
+    assert_workday_open(session_snapshot.session_date)
 
     doctor_id = values["doctor_id"]
     if not lock_active_doctor(doctor_id):
@@ -617,6 +624,7 @@ def update_treatment_item(
         .only(
             "session_id",
             "session__patient_id",
+            "session__session_date",
             "doctor_id",
             "assistant_user_id",
             "updated_at",
@@ -626,6 +634,7 @@ def update_treatment_item(
     )
     if snapshot is None:
         return None
+    assert_workday_open(snapshot.session.session_date)
 
     old_doctor_id = snapshot.doctor_id
     new_doctor_id = values.get("doctor_id", old_doctor_id)
@@ -828,6 +837,8 @@ def update_treatment_item(
         note=values.get("note", ""),
         changed_by=actor,
     )
+    if item.status == TreatmentItem.Status.COMPLETED and old_status != item.status:
+        capture_treatment_financial_snapshot(treatment_item=item, actor=actor)
     return item
 
 
