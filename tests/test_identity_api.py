@@ -283,6 +283,7 @@ def test_password_change_rejects_wrong_current_password() -> None:
     assert user.check_password("Temporary-Strong-123")
     assert user.identity_profile.must_change_password is True
 
+
 @pytest.mark.django_db
 def test_locking_account_revokes_access_for_existing_session() -> None:
     user = User.objects.create_user(username="doctor", password="Strong-test-password-123")
