@@ -150,9 +150,9 @@ DECLARE
     current_balance numeric(18,3);
     current_version bigint;
     next_balance numeric;
-    transfer_item uuid;
-    transfer_from uuid;
-    transfer_to uuid;
+    transfer_item bigint;
+    transfer_from bigint;
+    transfer_to bigint;
     transfer_quantity numeric(18,3);
     transfer_actor bigint;
     transfer_record_date date;
