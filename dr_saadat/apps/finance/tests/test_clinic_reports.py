@@ -13,6 +13,8 @@ from rest_framework.test import APIClient
 
 from dr_saadat.apps.appointments.models import Appointment
 from dr_saadat.apps.finance.application.clinic_reports import build_clinic_report
+from dr_saadat.apps.finance.application.ledger import post_patient_entry
+from dr_saadat.apps.finance.models import PatientAccount, PatientLedgerEntry
 from dr_saadat.apps.finance.application.reports import get_payment_breakdown_report
 from dr_saadat.apps.identity.models import IdentityProfile, PermissionCode, Role
 from dr_saadat.apps.insurance.models import InsuranceReferral, Insurer
@@ -244,3 +246,30 @@ def test_patient_and_appointment_reports_use_their_own_read_permissions_and_date
         "total_count": 1,
         "by_status": {"scheduled": 1},
     }
+
+
+@pytest.mark.django_db
+def test_finance_report_reconciles_append_only_ledger_to_account_projection() -> None:
+    actor = _report_user("patients.read", "finance.reports")
+    patient = _patient(actor)
+    post_patient_entry(
+        patient_id=patient.pk,
+        entry_type=PatientLedgerEntry.EntryType.OBLIGATION,
+        amount_rial=1_000,
+        actor=actor,
+        source_key=f"rpt:ledger-reconciliation:{patient.pk}",
+    )
+
+    reconciled = build_clinic_report(actor=actor, sections=("finance",))
+    ledger_report = reconciled["sections"]["finance"]["ledger_reconciliation"]
+    assert ledger_report["scope"] == "all_time_current_projection"
+    assert ledger_report["ledger_balance_delta_rial"] == 1_000
+    assert ledger_report["account_projection_balance_rial"] == 1_000
+    assert ledger_report["difference_rial"] == 0
+    assert ledger_report["is_reconciled"] is True
+
+    PatientAccount.objects.filter(patient=patient).update(balance_rial=999)
+    inconsistent = build_clinic_report(actor=actor, sections=("finance",))
+    ledger_report = inconsistent["sections"]["finance"]["ledger_reconciliation"]
+    assert ledger_report["difference_rial"] == -1
+    assert ledger_report["is_reconciled"] is False
