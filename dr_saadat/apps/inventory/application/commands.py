@@ -1,0 +1,344 @@
+"""Transactional inventory commands with immutable movements and locked balances."""
+
+from decimal import Decimal
+from uuid import UUID
+
+from django.db import IntegrityError, transaction
+from django.db.models import Sum
+
+from dr_saadat.apps.audit.application.record import record_event
+from dr_saadat.apps.inventory.models import (
+    InventoryBalance,
+    InventoryItem,
+    InventoryMovement,
+    InventoryUnit,
+    InventoryWarehouse,
+)
+from dr_saadat.apps.treatments.models import TreatmentItem
+
+
+class InventoryInputInvalid(Exception):
+    """Inventory command payload is invalid."""
+
+
+class InventoryReferenceUnavailable(Exception):
+    """An inventory or treatment reference is unavailable."""
+
+
+class InventoryStateConflict(Exception):
+    """The requested inventory transition conflicts with current state."""
+
+
+def _idempotent_result(
+    *, key: UUID, item_id: UUID, warehouse_id: UUID, kind: str,
+    quantity: Decimal, movement_date, reason: str, treatment_item_id: UUID | None,
+):
+    existing = InventoryMovement.objects.filter(idempotency_key=key).first()
+    if existing is None:
+        return None
+    same = (
+        existing.item_id == item_id
+        and existing.warehouse_id == warehouse_id
+        and existing.kind == kind
+        and existing.quantity == quantity
+        and existing.movement_date == movement_date
+        and existing.reason == reason
+        and existing.treatment_item_id == treatment_item_id
+    )
+    if not same:
+        raise InventoryStateConflict("Idempotency key was already used for a different movement.")
+    return existing
+
+
+@transaction.atomic
+def create_inventory_unit(*, code: str, name: str, decimal_places: int) -> InventoryUnit:
+    try:
+        return InventoryUnit.objects.create(
+            code=code.strip().lower(),
+            name=name.strip(),
+            decimal_places=decimal_places,
+        )
+    except IntegrityError as exc:
+        raise InventoryStateConflict("Unit code already exists.") from exc
+
+
+@transaction.atomic
+def create_inventory_warehouse(
+    *, code: str, name: str, description: str, actor
+) -> InventoryWarehouse:
+    try:
+        warehouse = InventoryWarehouse.objects.create(
+            code=code.strip().lower(),
+            name=name.strip(),
+            description=description.strip(),
+            created_by=actor,
+        )
+    except IntegrityError as exc:
+        raise InventoryStateConflict("Warehouse code already exists.") from exc
+    record_event(
+        action="inventory.warehouse.created",
+        module="inventory",
+        actor=actor,
+        object_type="InventoryWarehouse",
+        object_id=str(warehouse.pk),
+        after_data={"code": warehouse.code, "name": warehouse.name},
+    )
+    return warehouse
+
+
+@transaction.atomic
+def create_inventory_item(
+    *, code: str, name: str, category_code: str, category_label: str,
+    unit_id: UUID, reorder_threshold: Decimal, actor,
+    opening_warehouse_id: UUID | None = None,
+    opening_quantity: Decimal = Decimal("0"),
+    opening_date=None, opening_reason: str = "", opening_idempotency_key: UUID | None = None,
+) -> InventoryItem:
+    unit = InventoryUnit.objects.filter(pk=unit_id, is_active=True).first()
+    if unit is None:
+        raise InventoryReferenceUnavailable("Active inventory unit was not found.")
+    if opening_quantity > 0 and not opening_warehouse_id:
+        raise InventoryInputInvalid("An opening warehouse is required for a positive opening balance.")
+    try:
+        item = InventoryItem.objects.create(
+            code=code.strip().upper(),
+            name=name.strip(),
+            category_code=category_code.strip().lower(),
+            category_label=category_label.strip(),
+            unit=unit,
+            reorder_threshold=reorder_threshold,
+            created_by=actor,
+        )
+    except IntegrityError as exc:
+        raise InventoryStateConflict("Inventory item code already exists.") from exc
+
+    if opening_quantity > 0:
+        warehouse = InventoryWarehouse.objects.filter(
+            pk=opening_warehouse_id, is_active=True
+        ).first()
+        if warehouse is None:
+            raise InventoryReferenceUnavailable("Active opening warehouse was not found.")
+        InventoryBalance.objects.create(item=item, warehouse=warehouse)
+        InventoryMovement.objects.create(
+            item=item,
+            warehouse=warehouse,
+            kind=InventoryMovement.Kind.OPENING,
+            quantity=opening_quantity,
+            signed_quantity=opening_quantity,
+            movement_date=opening_date,
+            reason=opening_reason.strip(),
+            idempotency_key=opening_idempotency_key,
+            actor=actor,
+        )
+    record_event(
+        action="inventory.item.created",
+        module="inventory",
+        actor=actor,
+        object_type="InventoryItem",
+        object_id=str(item.pk),
+        after_data={
+            "code": item.code,
+            "name": item.name,
+            "unit": unit.code,
+            "opening_quantity": str(opening_quantity),
+            "opening_warehouse_id": str(opening_warehouse_id) if opening_warehouse_id else None,
+        },
+    )
+    return item
+
+
+@transaction.atomic
+def update_inventory_item(item_id: UUID, *, values: dict, actor) -> InventoryItem:
+    item = InventoryItem.objects.select_for_update().filter(pk=item_id, is_active=True).first()
+    if item is None:
+        raise InventoryReferenceUnavailable("Active inventory item was not found.")
+    before = {
+        "code": item.code,
+        "name": item.name,
+        "category_code": item.category_code,
+        "unit_id": str(item.unit_id),
+        "reorder_threshold": str(item.reorder_threshold),
+    }
+    for field in ("code", "name", "category_code", "category_label", "reorder_threshold"):
+        if field in values:
+            setattr(item, field, values[field])
+    if "unit_id" in values:
+        unit = InventoryUnit.objects.filter(pk=values["unit_id"], is_active=True).first()
+        if unit is None:
+            raise InventoryReferenceUnavailable("Active inventory unit was not found.")
+        item.unit = unit
+    try:
+        item.save()
+    except IntegrityError as exc:
+        raise InventoryStateConflict("Inventory item code already exists.") from exc
+    record_event(
+        action="inventory.item.updated",
+        module="inventory",
+        actor=actor,
+        object_type="InventoryItem",
+        object_id=str(item.pk),
+        before_data=before,
+        after_data={
+            "code": item.code,
+            "name": item.name,
+            "category_code": item.category_code,
+            "unit_id": str(item.unit_id),
+            "reorder_threshold": str(item.reorder_threshold),
+        },
+    )
+    return item
+
+
+@transaction.atomic
+def deactivate_inventory_item(item_id: UUID, *, actor) -> InventoryItem:
+    item = InventoryItem.objects.select_for_update().filter(pk=item_id, is_active=True).first()
+    if item is None:
+        raise InventoryReferenceUnavailable("Active inventory item was not found.")
+    if item.balances.filter(current_quantity__gt=0).exists():
+        raise InventoryStateConflict("An item with stock cannot be deactivated.")
+    item.is_active = False
+    item.save(update_fields=["is_active", "updated_at"])
+    record_event(
+        action="inventory.item.deactivated",
+        module="inventory",
+        actor=actor,
+        object_type="InventoryItem",
+        object_id=str(item.pk),
+        after_data={"code": item.code},
+    )
+    return item
+
+
+@transaction.atomic
+def record_stock_movement(
+    *, item_id: UUID, warehouse_id: UUID, kind: str, quantity: Decimal,
+    movement_date, reason: str, idempotency_key: UUID, actor,
+    treatment_item_id: UUID | None = None,
+) -> InventoryMovement:
+    if kind not in {
+        InventoryMovement.Kind.INBOUND,
+        InventoryMovement.Kind.OUTBOUND,
+        InventoryMovement.Kind.CONSUMPTION,
+    }:
+        raise InventoryInputInvalid("Only inbound, outbound, or treatment consumption movements are allowed.")
+    existing = _idempotent_result(
+        key=idempotency_key,
+        item_id=item_id,
+        warehouse_id=warehouse_id,
+        kind=kind,
+        quantity=quantity,
+        movement_date=movement_date,
+        reason=reason,
+        treatment_item_id=treatment_item_id,
+    )
+    if existing is not None:
+        return existing
+
+    item = InventoryItem.objects.select_for_update().filter(pk=item_id, is_active=True).first()
+    if item is None:
+        raise InventoryReferenceUnavailable("Active inventory item was not found.")
+    warehouse = InventoryWarehouse.objects.select_for_update().filter(
+        pk=warehouse_id, is_active=True
+    ).first()
+    if warehouse is None:
+        raise InventoryReferenceUnavailable("Active inventory warehouse was not found.")
+
+    balance, _ = InventoryBalance.objects.get_or_create(item=item, warehouse=warehouse)
+    balance = InventoryBalance.objects.select_for_update().get(pk=balance.pk)
+    if kind in {InventoryMovement.Kind.OUTBOUND, InventoryMovement.Kind.CONSUMPTION}:
+        if balance.current_quantity < quantity:
+            raise InventoryStateConflict("Insufficient stock; negative inventory is not allowed.")
+
+    signed = quantity if kind == InventoryMovement.Kind.INBOUND else -quantity
+    try:
+        with transaction.atomic():
+            movement = InventoryMovement.objects.create(
+                item=item,
+                warehouse=warehouse,
+                kind=kind,
+                quantity=quantity,
+                signed_quantity=signed,
+                movement_date=movement_date,
+                reason=reason.strip(),
+                idempotency_key=idempotency_key,
+                treatment_item_id=treatment_item_id,
+                actor=actor,
+            )
+    except IntegrityError as exc:
+        existing = InventoryMovement.objects.filter(idempotency_key=idempotency_key).first()
+        if existing is not None:
+            return existing
+        if treatment_item_id and InventoryMovement.objects.filter(
+            item=item, treatment_item_id=treatment_item_id
+        ).exists():
+            raise InventoryStateConflict("This material has already been consumed for the treatment item.") from exc
+        raise InventoryStateConflict("The stock movement conflicts with an existing ledger record.") from exc
+
+    record_event(
+        action="inventory.stock_movement.recorded",
+        module="inventory",
+        actor=actor,
+        object_type="InventoryMovement",
+        object_id=str(movement.pk),
+        after_data={
+            "item_id": str(item.pk),
+            "warehouse_id": str(warehouse.pk),
+            "kind": kind,
+            "quantity": str(quantity),
+            "treatment_item_id": str(treatment_item_id) if treatment_item_id else None,
+            "idempotency_key": str(idempotency_key),
+        },
+    )
+    return movement
+
+
+@transaction.atomic
+def consume_material_for_treatment(
+    *, treatment_item_id: UUID, item_id: UUID, warehouse_id: UUID,
+    quantity: Decimal, movement_date, reason: str, idempotency_key: UUID, actor,
+) -> InventoryMovement:
+    treatment = TreatmentItem.objects.select_for_update().filter(pk=treatment_item_id).first()
+    if treatment is None:
+        raise InventoryReferenceUnavailable("Treatment item was not found.")
+    if treatment.status != TreatmentItem.Status.COMPLETED or treatment.insurance_only:
+        raise InventoryStateConflict(
+            "Material consumption requires a completed, non-insurance-only treatment item."
+        )
+    return record_stock_movement(
+        item_id=item_id,
+        warehouse_id=warehouse_id,
+        kind=InventoryMovement.Kind.CONSUMPTION,
+        quantity=quantity,
+        movement_date=movement_date,
+        reason=reason,
+        idempotency_key=idempotency_key,
+        actor=actor,
+        treatment_item_id=treatment_item_id,
+    )
+
+
+def list_inventory_balances(*, item_id=None, warehouse_id=None, low_stock_only=False):
+    balances = InventoryBalance.objects.select_related("item", "item__unit", "warehouse").filter(
+        item__is_active=True,
+        warehouse__is_active=True,
+    )
+    if item_id:
+        balances = balances.filter(item_id=item_id)
+    if warehouse_id:
+        balances = balances.filter(warehouse_id=warehouse_id)
+    if low_stock_only:
+        balances = balances.filter(current_quantity__lte=F("item__reorder_threshold"))
+    return balances.order_by("warehouse__code", "item__name", "pk")
+
+
+def list_inventory_movements(*, item_id=None, warehouse_id=None, kind=None):
+    movements = InventoryMovement.objects.select_related(
+        "item", "warehouse", "actor", "treatment_item"
+    )
+    if item_id:
+        movements = movements.filter(item_id=item_id)
+    if warehouse_id:
+        movements = movements.filter(warehouse_id=warehouse_id)
+    if kind:
+        movements = movements.filter(kind=kind)
+    return movements
