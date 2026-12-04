@@ -209,6 +209,7 @@ def capture_workday_totals(business_date: date) -> dict[str, int | str]:
         CashboxMovement,
         ClinicExpense,
         ClinicExpenseReversal,
+        PatientPaymentTender,
     )
     from dr_saadat.apps.finance.models import PatientLedgerEntry
     from dr_saadat.apps.insurance.models import InsuranceReceipt
@@ -222,27 +223,25 @@ def capture_workday_totals(business_date: date) -> dict[str, int | str]:
     )
     financial = TreatmentFinancialSnapshot.objects.filter(service_date=business_date)
     ledger = PatientLedgerEntry.objects.filter(created_at__date=business_date)
+    tenders = PatientPaymentTender.objects.filter(created_at__date=business_date)
     cashbox = CashboxMovement.objects.filter(created_at__date=business_date)
     receipts = InsuranceReceipt.objects.filter(received_date=business_date)
     expenses = ClinicExpense.objects.filter(expense_date=business_date)
     reversals = ClinicExpenseReversal.objects.filter(reversal_date=business_date)
     movements = InventoryMovement.objects.filter(movement_date=business_date)
 
-    inbound = movements.filter(
-        kind__in=(
-            InventoryMovement.Kind.OPENING,
-            InventoryMovement.Kind.INBOUND,
-            InventoryMovement.Kind.TRANSFER_IN,
-        )
-    )
+    opening = movements.filter(kind=InventoryMovement.Kind.OPENING)
+    inbound = movements.filter(kind=InventoryMovement.Kind.INBOUND)
     outbound = movements.filter(
-        kind__in=(
-            InventoryMovement.Kind.OUTBOUND,
-            InventoryMovement.Kind.CONSUMPTION,
-            InventoryMovement.Kind.TRANSFER_OUT,
-        )
+        kind__in=(InventoryMovement.Kind.OUTBOUND, InventoryMovement.Kind.CONSUMPTION)
     )
+    transfer_in = movements.filter(kind=InventoryMovement.Kind.TRANSFER_IN)
+    transfer_out = movements.filter(kind=InventoryMovement.Kind.TRANSFER_OUT)
     adjustment = movements.filter(kind=InventoryMovement.Kind.ADJUSTMENT)
+    expenses_cash = expenses.filter(payment_method=ClinicExpense.PaymentMethod.CASH)
+    expenses_card = expenses.filter(payment_method=ClinicExpense.PaymentMethod.CARD)
+    expenses_transfer = expenses.filter(payment_method=ClinicExpense.PaymentMethod.TRANSFER)
+    expenses_other = expenses.filter(payment_method=ClinicExpense.PaymentMethod.OTHER)
 
     totals: dict[str, int | str] = {
         "appointment_count": appointments.count(),
@@ -278,6 +277,15 @@ def capture_workday_totals(business_date: date) -> dict[str, int | str]:
                 "amount_rial",
             )
         ),
+        "patient_payment_count": tenders.count(),
+        "patient_payment_cash_rial": int(_sum(tenders, "cash_amount_rial")),
+        "patient_payment_card_rial": int(_sum(tenders, "card_amount_rial")),
+        "patient_payment_transfer_rial": int(_sum(tenders, "transfer_amount_rial")),
+        "patient_payment_amount_rial": int(
+            _sum(tenders, "cash_amount_rial")
+            + _sum(tenders, "card_amount_rial")
+            + _sum(tenders, "transfer_amount_rial")
+        ),
         "cashbox_in_rial": int(
             _sum(cashbox.filter(direction=CashboxMovement.Direction.IN), "amount_rial")
         ),
@@ -288,11 +296,24 @@ def capture_workday_totals(business_date: date) -> dict[str, int | str]:
         "insurance_receipt_amount_rial": int(_sum(receipts, "amount_rial")),
         "expense_count": expenses.count(),
         "expense_amount_rial": int(_sum(expenses, "amount_rial")),
+        "expense_cash_rial": int(_sum(expenses_cash, "amount_rial")),
+        "expense_card_rial": int(_sum(expenses_card, "amount_rial")),
+        "expense_transfer_rial": int(_sum(expenses_transfer, "amount_rial")),
+        "expense_other_rial": int(_sum(expenses_other, "amount_rial")),
         "expense_reversal_count": reversals.count(),
         "expense_reversal_amount_rial": int(_sum(reversals, "amount_rial")),
         "inventory_movement_count": movements.count(),
-        "inventory_opening_inbound_quantity": str(_sum(inbound, "quantity")),
+        "inventory_opening_quantity": str(_sum(opening, "quantity")),
+        "inventory_inbound_quantity": str(_sum(inbound, "quantity")),
         "inventory_outbound_quantity": str(_sum(outbound, "quantity")),
+        "inventory_transfer_in_quantity": str(_sum(transfer_in, "quantity")),
+        "inventory_transfer_out_quantity": str(_sum(transfer_out, "quantity")),
+        "inventory_adjustment_in_quantity": str(
+            _sum(adjustment.filter(signed_quantity__gt=0), "quantity")
+        ),
+        "inventory_adjustment_out_quantity": str(
+            _sum(adjustment.filter(signed_quantity__lt=0), "quantity")
+        ),
         "inventory_adjustment_signed_quantity": str(_sum(adjustment, "signed_quantity")),
     }
     return totals
