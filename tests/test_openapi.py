@@ -13,6 +13,8 @@ def test_openapi_endpoint_is_public_and_documents_health_contracts() -> None:
     assert schema["openapi"] == "3.0.3"
     assert schema["info"]["title"] == "DR Saadat Clinic API"
     assert schema["info"]["version"] == "1.0.0"
+    assert schema["paths"]
+    assert all(path.startswith("/api/v1/") for path in schema["paths"])
 
     live_operation = schema["paths"]["/api/v1/health/live/"]["get"]
     assert live_operation["operationId"] == "health_live"

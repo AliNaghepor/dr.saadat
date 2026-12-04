@@ -10,6 +10,9 @@ Read these documents for the architecture and database rules:
 
 - `docs/architecture/ADR-001-backend-architecture.md`
 - `docs/architecture/ADR-003-postgresql-timeout-and-failure-policy.md`
+- `docs/architecture/ADR-004-production-wsgi-runtime.md`
+- `docs/architecture/ADR-005-api-versioning-and-compatibility.md`
+- `docs/architecture/API_VERSIONING.md`
 - `docs/architecture/MODULE_BOUNDARIES.md`
 - `docs/architecture/POSTGRESQL_CONNECTION_POOL.md`
 - `docs/architecture/DJANGO_MIGRATIONS.md`
@@ -27,6 +30,7 @@ Pinned baseline:
 - Django REST Framework 3.18.3
 - PostgreSQL 18.7
 - Psycopg 3.3.9 with psycopg-pool support
+- Waitress 3.0.2 as the initial synchronous WSGI production server
 
 Install Python 3.14.10 and PostgreSQL 18.7, then from PowerShell:
 
@@ -51,7 +55,16 @@ Set environment variables before running the service. .env.example documents the
     $env:DB_IDLE_IN_TRANSACTION_SESSION_TIMEOUT_MS = "60000"
     python manage.py check
     python manage.py migrate --noinput
+
+For local development only, use Django's development server:
+
     python manage.py runserver 127.0.0.1:8000
+
+For a production-like local run, use the repository's Waitress launcher:
+
+    python -m dr_saadat.config.waitress --listen=127.0.0.1:8000 --threads=4 dr_saadat.config.wsgi:application
+
+Waitress is the production WSGI server; `runserver` is never used in production. The repository launcher maps Windows Ctrl+Break to Python's graceful interrupt handling before Waitress starts, so the server can close its listeners and worker threads normally. On POSIX, the normal SIGINT/Ctrl+C path is retained. The initial Waitress process uses four request threads and one process, matching the default five-connection process-local PostgreSQL pool with one spare connection. Revisit both values together after load testing. Waitress binds to loopback in the example. A LAN deployment must place it behind a TLS-terminating reverse proxy and restrict direct access to the Waitress listener; Waitress does not provide TLS itself. Wait for the process to exit after a graceful stop; do not force-kill it during normal shutdown.
 
 The psycopg pool is bounded per backend process. The total possible PostgreSQL connections is approximately `DB_POOL_MAX_SIZE × backend process count`, plus maintenance/admin connections. Size the process count and pool together against PostgreSQL's `max_connections`; do not increase the pool independently.
 
@@ -74,7 +87,7 @@ Do not edit or delete migrations that have been shared or applied to an installa
 ## Initial endpoints
 
 - GET /api/v1/health/live/ — process liveness
-- GET /api/v1/health/ready/ — PostgreSQL readiness
+- GET /api/v1/health/ready/ — PostgreSQL and clinic readiness
 - GET /api/schema/ — OpenAPI schema
 - GET /api/docs/ — Swagger UI
 
