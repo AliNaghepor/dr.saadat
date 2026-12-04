@@ -11,7 +11,6 @@ from django.db import IntegrityError, transaction
 from django.db.models import Q, QuerySet, Sum
 
 from dr_saadat.apps.audit.application.record import record_event
-from dr_saadat.apps.workdays.application.commands import assert_workday_open
 from dr_saadat.apps.finance.application.ledger import (
     LedgerDuplicateSource,
     post_patient_entry,
@@ -25,6 +24,7 @@ from dr_saadat.apps.finance.models import (
     PaymentChannel,
 )
 from dr_saadat.apps.identity.models import IdentityProfile
+from dr_saadat.apps.workdays.application.commands import assert_workday_open
 
 
 class CashboxInputInvalid(ValueError):
