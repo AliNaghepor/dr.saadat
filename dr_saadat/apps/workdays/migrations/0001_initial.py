@@ -1,7 +1,7 @@
 """Create workday lifecycle and immutable financial snapshots."""
 
-import uuid
 from typing import Any
+import uuid
 
 from django.conf import settings
 from django.db import migrations, models
