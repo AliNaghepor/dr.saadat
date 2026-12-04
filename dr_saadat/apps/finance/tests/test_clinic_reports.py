@@ -188,7 +188,7 @@ def test_clinic_report_api_scopes_sections_and_csv_to_the_same_permissions() -> 
     assert json_response["Cache-Control"] == "private, no-store"
     assert set(json_response.data["sections"]) == {"patients"}
 
-    csv_response = client.get("/api/v1/finance/reports/clinic/", {"format": "csv"})
+    csv_response = client.get("/api/v1/finance/reports/clinic/", {"export_format": "csv"})
     assert csv_response.status_code == 200
     assert csv_response["Content-Type"].startswith("text/csv")
     assert csv_response["Cache-Control"] == "private, no-store"
@@ -202,11 +202,11 @@ def test_clinic_report_api_scopes_sections_and_csv_to_the_same_permissions() -> 
     assert denied.status_code == 403
     denied_csv = client.get(
         "/api/v1/finance/reports/clinic/",
-        {"sections": "patients,finance", "format": "csv"},
+        {"sections": "patients,finance", "export_format": "csv"},
     )
     assert denied_csv.status_code == 403
 
-    invalid_format = client.get("/api/v1/finance/reports/clinic/", {"format": "xlsx"})
+    invalid_format = client.get("/api/v1/finance/reports/clinic/", {"export_format": "xlsx"})
     assert invalid_format.status_code == 400
 
 
