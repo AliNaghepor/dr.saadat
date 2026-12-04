@@ -6,6 +6,7 @@ from dr_saadat.config.settings import (
     _secret_key_fallbacks,
     _validate_secret,
 )
+
 VALID_SECRET = "xK9mP2vR7qW4nT8zB5cH1jL6sD3fG0aY9uE2iO7pA4kM8wN5Q7"
 
 
