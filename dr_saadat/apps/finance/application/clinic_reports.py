@@ -9,7 +9,7 @@ from io import StringIO
 from typing import Any
 
 from django.core.exceptions import PermissionDenied
-from django.db.models import Count, F, Q, Sum
+from django.db.models import Count, F, Sum
 from django.http import HttpResponse
 
 from dr_saadat.apps.appointments.models import Appointment
