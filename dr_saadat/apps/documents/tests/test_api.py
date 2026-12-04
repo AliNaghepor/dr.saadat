@@ -161,7 +161,9 @@ def test_patient_source_rejects_unexpected_source_id(private_document_storage: P
 
 
 @pytest.mark.django_db
-def test_upload_requires_document_create_and_patient_read_permissions(private_document_storage: Path):
+def test_upload_requires_document_create_and_patient_read_permissions(
+    private_document_storage: Path,
+):
     user = _user_with_permissions("patients.read")
     patient = _patient(_superuser("documents-permission-patient-admin"))
 
@@ -176,7 +178,9 @@ def test_upload_requires_document_create_and_patient_read_permissions(private_do
 
 
 @pytest.mark.django_db
-def test_listing_and_download_enforce_source_specific_read_permissions(private_document_storage: Path):
+def test_listing_and_download_enforce_source_specific_read_permissions(
+    private_document_storage: Path,
+):
     admin = _superuser("documents-source-access-admin")
     patient = _patient(admin)
     session = TreatmentSession.objects.create(
