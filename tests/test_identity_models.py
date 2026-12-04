@@ -5,6 +5,7 @@ from django.db import IntegrityError, transaction
 import pytest
 
 from dr_saadat.apps.identity.models import IdentityProfile, PermissionCode, Role
+
 User = get_user_model()
 
 
