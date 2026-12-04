@@ -130,7 +130,7 @@ def create_inventory_item(
         raise InventoryReferenceUnavailable("Active inventory unit was not found.")
     _validate_unit_precision(reorder_threshold, unit)
     _validate_unit_precision(opening_quantity, unit)
-    if opening_quantity > 0 and not opening_warehouse_id:
+    if opening_quantity > 0 and opening_warehouse_id is None:
         raise InventoryInputInvalid("An opening warehouse is required for a positive opening balance.")
     try:
         item = InventoryItem.objects.create(
