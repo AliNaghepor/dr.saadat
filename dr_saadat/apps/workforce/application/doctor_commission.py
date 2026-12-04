@@ -390,6 +390,8 @@ def reverse_doctor_commission_payment(
         raise ValueError("Original commission payment not found.")
     if reversal_date < original.payment_date:
         raise ValueError("A reversal date cannot precede the original payment.")
+    if original.expense_id is None:
+        raise Conflict("The original commission payment has no linked expense to reverse.")
     if not isinstance(allocation_items, list) or not allocation_items or len(allocation_items) > 100:
         raise ValueError("At least one reversal allocation is required.")
     normalized = []
