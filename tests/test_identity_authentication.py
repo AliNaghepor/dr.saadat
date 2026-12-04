@@ -1,6 +1,7 @@
-import pytest
 from typing import Any
 from unittest.mock import patch
+
+import pytest
 
 from django.contrib.auth import get_user_model
 from rest_framework.exceptions import AuthenticationFailed, PermissionDenied
