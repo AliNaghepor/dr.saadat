@@ -166,6 +166,11 @@ def test_stock_adjustments_support_increase_decrease_and_idempotent_replay() -> 
     assert increased.data["id"] == replay.data["id"]
     assert increased.data["kind"] == InventoryMovement.Kind.ADJUSTMENT
     assert increased.data["signed_quantity"] == "2.500"
+    opposite_direction = {**payload, "direction": "decrease"}
+    conflict = client.post(
+        "/api/v1/inventory/adjustments/", opposite_direction, format="json"
+    )
+    assert conflict.status_code == 409
 
     payload.update(
         {
