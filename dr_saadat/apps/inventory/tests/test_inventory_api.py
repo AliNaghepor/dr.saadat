@@ -409,6 +409,13 @@ def test_inventory_permissions_are_separated_by_operation() -> None:
         ).status_code
         == 403
     )
+    treatment_limited = _limited_client("inventory.stock.consume_for_treatment")
+    assert (
+        treatment_limited.post(
+            "/api/v1/inventory/treatment-consumptions/", {}, format="json"
+        ).status_code
+        == 403
+    )
 
 
 @pytest.mark.django_db
