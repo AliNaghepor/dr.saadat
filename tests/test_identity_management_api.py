@@ -51,8 +51,10 @@ def test_user_creation_hashes_password_and_creates_identity_profile() -> None:
     created = User.objects.get(username="new_staff")
     assert created.check_password("Another-Strong-password-456")
     assert created.password != "Another-Strong-password-456"
-    assert IdentityProfile.objects.filter(user=created).exists()
+    created_profile = IdentityProfile.objects.get(user=created)
+    assert created_profile.must_change_password is True
     assert response.data["is_active"] is True
+    assert response.data["must_change_password"] is True
 
 
 @pytest.mark.django_db
@@ -213,7 +215,7 @@ def test_role_manager_cannot_escalate_own_role() -> None:
 
 
 @pytest.mark.django_db
-def test_admin_password_reset_invalidates_existing_user_session() -> None:
+def test_admin_password_reset_requires_password_change_on_existing_session() -> None:
     _, admin_client = _manager("users.manage")
     target = User.objects.create_user(username="staff", password="Strong-test-password-123")
     IdentityProfile.objects.create(user=target)
@@ -227,7 +229,13 @@ def test_admin_password_reset_invalidates_existing_user_session() -> None:
     )
 
     assert reset.status_code == 204
-    assert target_client.get("/api/v1/auth/me/").status_code == 401
+    identity = target_client.get("/api/v1/auth/me/")
+    assert identity.status_code == 200
+    assert identity.data["must_change_password"] is True
+    assert target_client.get("/api/v1/auth/permissions/").status_code == 403
+    target.refresh_from_db()
+    assert target.check_password("Replacement-Strong-password-789")
+    assert target.identity_profile.must_change_password is True
 
 
 @pytest.mark.django_db
