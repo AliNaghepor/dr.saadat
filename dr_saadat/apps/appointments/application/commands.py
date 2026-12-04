@@ -147,8 +147,7 @@ def update_appointment(
         .first()
     )
     if snapshot is None:
-        return None
-    assert_workdays_open_or_future(
+        return None    assert_workdays_open_or_future(
         [snapshot.appointment_date, values.get("appointment_date", snapshot.appointment_date)]
     )
     target_doctor_id = values.get("doctor_id", snapshot.doctor_id)
@@ -262,7 +261,11 @@ def update_appointment(
 def link_temporary_patient(
     *, appointment_id: UUID, patient_id: UUID, actor: Any, note: str = ""
 ) -> Appointment | None:
-    snapshot = Appointment.objects.filter(pk=appointment_id).only("doctor_id", "appointment_date").first()
+    snapshot = (
+        Appointment.objects.filter(pk=appointment_id)
+        .only("doctor_id", "appointment_date")
+        .first()
+    )
     if snapshot is None:
         return None
     assert_workdays_open_or_future([snapshot.appointment_date])
@@ -297,8 +300,7 @@ def link_temporary_patient(
     appointment.save(
         update_fields=["patient_id", "temporary_patient_info", "updated_by", "updated_at"]
     )
-    AppointmentHistory.objects.create(
-        appointment=appointment,
+    AppointmentHistory.objects.create(        appointment=appointment,
         change_type=AppointmentHistory.ChangeType.PATIENT_LINK,
         old_value="temporary",
         new_value=str(patient_id),
@@ -396,7 +398,11 @@ def reschedule_appointment(
 
 @transaction.atomic
 def cancel_appointment(*, appointment_id: UUID, actor: Any) -> tuple[Appointment, str] | None:
-    snapshot = Appointment.objects.filter(pk=appointment_id).only("doctor_id", "appointment_date").first()
+    snapshot = (
+        Appointment.objects.filter(pk=appointment_id)
+        .only("doctor_id", "appointment_date")
+        .first()
+    )
     if snapshot is None:
         return None
     assert_workdays_open_or_future([snapshot.appointment_date])
