@@ -12,6 +12,7 @@ from dr_saadat.apps.identity.infrastructure.authentication import (
     ClinicSessionAuthentication,
 )
 from dr_saadat.apps.identity.models import IdentityProfile
+
 User = get_user_model()
 
 
