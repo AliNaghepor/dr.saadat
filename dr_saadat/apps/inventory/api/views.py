@@ -2,7 +2,6 @@
 
 from collections.abc import Mapping, Sequence
 from typing import Any, NoReturn
-from uuid import UUID
 
 from django.db.models import Q
 from django.http import Http404
@@ -63,14 +62,17 @@ class HasInventoryPermission(BasePermission):
         return True
 
 
-def _uuid_filter(request: Request, name: str) -> UUID | None:
+def _int_filter(request: Request, name: str) -> int | None:
     raw = request.query_params.get(name)
     if raw is None:
         return None
     try:
-        return UUID(raw)
+        value = int(raw)
     except ValueError as exc:
-        raise ValidationError({name: "A valid UUID is required."}) from exc
+        raise ValidationError({name: "A positive integer is required."}) from exc
+    if value < 1:
+        raise ValidationError({name: "A positive integer is required."})
+    return value
 
 
 def _handle_command_error(exc: Exception) -> NoReturn:
@@ -226,7 +228,7 @@ class InventoryItemDetailView(APIView):
         return super().get_permissions()
 
     @extend_schema(operation_id="inventory_item_update", request=InventoryItemUpdateSerializer, responses=InventoryItemReadSerializer)
-    def patch(self, request: Request, item_id: UUID) -> Response:
+    def patch(self, request: Request, item_id: int) -> Response:
         serializer = InventoryItemUpdateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:
@@ -260,7 +262,7 @@ class InventoryBalanceListView(APIView):
         if low_stock not in {"true", "false"}:
             raise ValidationError({"low_stock_only": "Use true or false."})
         queryset = list_inventory_balances(
-            item_id=_uuid_filter(request, "item_id"),
+            item_id=_int_filter(request, "item_id"),
             warehouse_id=_uuid_filter(request, "warehouse_id"),
             low_stock_only=low_stock == "true",
         )
