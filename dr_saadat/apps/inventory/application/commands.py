@@ -47,7 +47,7 @@ def _validate_unit_precision(quantity: Decimal, unit: InventoryUnit) -> None:
 
 
 def _idempotent_result(
-    *, key: UUID, item_id: UUID, warehouse_id: UUID, kind: str,
+    *, key: UUID, item_id: int, warehouse_id: int, kind: str,
     quantity: Decimal, movement_date: date, reason: str,
     treatment_item_id: UUID | None, actor_id: int,
 ) -> InventoryMovement | None:
@@ -119,8 +119,8 @@ def create_inventory_warehouse(
 @transaction.atomic
 def create_inventory_item(
     *, code: str, name: str, category_code: str, category_label: str,
-    unit_id: UUID, reorder_threshold: Decimal, actor: Any,
-    opening_warehouse_id: UUID | None = None,
+    unit_id: int, reorder_threshold: Decimal, actor: Any,
+    opening_warehouse_id: int | None = None,
     opening_quantity: Decimal = Decimal("0"),
     opening_date: date | None = None, opening_reason: str = "",
     opening_idempotency_key: UUID | None = None,
@@ -191,7 +191,7 @@ def create_inventory_item(
 
 @transaction.atomic
 def update_inventory_item(
-    item_id: UUID, *, values: dict[str, Any], actor: Any
+    item_id: int, *, values: dict[str, Any], actor: Any
 ) -> InventoryItem:
     item = InventoryItem.objects.select_for_update().filter(pk=item_id, is_active=True).first()
     if item is None:
@@ -245,7 +245,7 @@ def update_inventory_item(
 
 
 @transaction.atomic
-def deactivate_inventory_item(item_id: UUID, *, actor: Any) -> InventoryItem:
+def deactivate_inventory_item(item_id: int, *, actor: Any) -> InventoryItem:
     item = InventoryItem.objects.select_for_update().filter(pk=item_id, is_active=True).first()
     if item is None:
         raise InventoryReferenceUnavailable("Active inventory item was not found.")
@@ -266,7 +266,7 @@ def deactivate_inventory_item(item_id: UUID, *, actor: Any) -> InventoryItem:
 
 @transaction.atomic
 def record_stock_movement(
-    *, item_id: UUID, warehouse_id: UUID, kind: str, quantity: Decimal,
+    *, item_id: int, warehouse_id: int, kind: str, quantity: Decimal,
     movement_date: date, reason: str, idempotency_key: UUID, actor: Any,
     treatment_item_id: UUID | None = None,
 ) -> InventoryMovement:
@@ -362,7 +362,7 @@ def record_stock_movement(
 
 @transaction.atomic
 def transfer_stock_between_warehouses(
-    *, item_id: UUID, from_warehouse_id: UUID, to_warehouse_id: UUID,
+    *, item_id: int, from_warehouse_id: int, to_warehouse_id: int,
     quantity: Decimal, transfer_date: date, reason: str,
     idempotency_key: UUID, actor: Any,
 ) -> InventoryTransfer:
@@ -487,7 +487,7 @@ def transfer_stock_between_warehouses(
 
 @transaction.atomic
 def consume_material_for_treatment(
-    *, treatment_item_id: UUID, item_id: UUID, warehouse_id: UUID,
+    *, treatment_item_id: UUID, item_id: int, warehouse_id: int,
     quantity: Decimal, movement_date: date, reason: str,
     idempotency_key: UUID, actor: Any,
 ) -> InventoryMovement:
@@ -514,7 +514,7 @@ def consume_material_for_treatment(
 
 
 def list_inventory_balances(
-    *, item_id: UUID | None = None, warehouse_id: UUID | None = None,
+    *, item_id: int | None = None, warehouse_id: int | None = None,
     low_stock_only: bool = False,
 ) -> QuerySet[InventoryBalance]:
     balances = InventoryBalance.objects.select_related("item", "item__unit", "warehouse").filter(
