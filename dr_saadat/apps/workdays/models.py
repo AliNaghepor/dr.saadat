@@ -229,11 +229,11 @@ class TreatmentFinancialSnapshot(models.Model):
         ordering = ("service_date", "captured_at", "pk")
         constraints = [
             models.CheckConstraint(
-                condition=(
-                    Q(gross_amount__gte=0)
-                    & Q(patient_share__gte=0)
-                    & Q(insurer_share__gte=0)
-                    & Q(insurance_only_waiver_amount__gte=0)
+                condition=Q(
+                    gross_amount__gte=0,
+                    insurance_only_waiver_amount__gte=0,
+                    insurer_share__gte=0,
+                    patient_share__gte=0,
                 ),
                 name="workday_treatment_snapshot_nonnegative",
             ),
