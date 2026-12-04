@@ -167,14 +167,25 @@ class WorkdayCloseSnapshot(models.Model):
     class Meta:
         ordering = ("workday", "version")
         constraints = [
-            models.UniqueConstraint(fields=("workday", "version"), name="workday_snapshot_version_uniq"),
-            models.CheckConstraint(condition=Q(version__gt=0), name="workday_snapshot_version_positive"),
+            models.UniqueConstraint(
+                fields=("workday", "version"),
+                name="workday_snapshot_version_uniq",
+            ),
+            models.CheckConstraint(
+                condition=Q(version__gt=0),
+                name="workday_snapshot_version_positive",
+            ),
         ]
 
     def save(self, *args: Any, **kwargs: Any) -> None:
         if not self._state.adding:
             raise ValueError("Workday close snapshots are immutable.")
-        canonical = json.dumps(self.totals, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        canonical = json.dumps(
+            self.totals,
+            ensure_ascii=False,
+            sort_keys=True,
+            separators=(",", ":"),
+        )
         self.totals_sha256 = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
         super().save(*args, **kwargs)
 
@@ -228,7 +239,11 @@ class TreatmentFinancialSnapshot(models.Model):
             ),
             models.CheckConstraint(
                 condition=Q(
-                    gross_amount=F("patient_share") + F("insurer_share") + F("insurance_only_waiver_amount")
+                    gross_amount=(
+                        F("patient_share")
+                        + F("insurer_share")
+                        + F("insurance_only_waiver_amount")
+                    )
                 ),
                 name="workday_treatment_snapshot_balanced",
             ),
