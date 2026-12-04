@@ -6,7 +6,6 @@ from uuid import uuid4
 
 import pytest
 from django.contrib.auth import get_user_model
-from django.core.exceptions import PermissionDenied
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -16,8 +15,6 @@ from dr_saadat.apps.workdays.application.commands import (
     WorkdayStateConflict,
     assert_workday_open,
     capture_treatment_financial_snapshot,
-    close_workday,
-    get_or_create_workday,
     reopen_workday,
 )
 from dr_saadat.apps.workdays.models import (
@@ -90,7 +87,7 @@ def _completed_treatment(actor: object, *, service_date: date) -> TreatmentItem:
 
 @pytest.mark.django_db
 def test_current_workday_is_created_with_system_event_and_timezone_date() -> None:
-    user, client = _admin()
+    _, client = _admin()
     response = client.get("/api/v1/workdays/current/")
 
     assert response.status_code == 200
