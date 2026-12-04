@@ -147,7 +147,8 @@ def _item_snapshot(item: TreatmentItem) -> dict[str, Any]:
             str(item.insurance_alternative_tariff_item_id)
             if item.insurance_alternative_tariff_item_id
             else None
-        ),        "insurance_letter_id": str(item.insurance_letter_id) if item.insurance_letter_id else None,
+        ),
+        "insurance_letter_id": str(item.insurance_letter_id) if item.insurance_letter_id else None,
         "insurance_letter_snapshot": item.insurance_letter_snapshot,
         "insurance_only": item.insurance_only,
         "insurance_only_waiver_amount": format(item.insurance_only_waiver_amount, ".2f"),
@@ -296,7 +297,8 @@ def update_treatment_session(
         setattr(session, field, value)
     session.updated_by = actor
     session.save()
-    after = _session_snapshot(session)    TreatmentSessionHistory.objects.create(
+    after = _session_snapshot(session)
+    TreatmentSessionHistory.objects.create(
         session=session,
         change_type=(
             TreatmentSessionHistory.ChangeType.STATUS
@@ -315,11 +317,7 @@ def update_treatment_session(
 def create_treatment_item(
     session_id: UUID, *, values: dict[str, Any], actor: Any
 ) -> TreatmentItem | None:
-    session_snapshot = (
-        TreatmentSession.objects.filter(pk=session_id)
-        .only("patient_id", "session_date")
-        .first()
-    )
+    session_snapshot = TreatmentSession.objects.filter(pk=session_id).only("patient_id", "session_date").first()
     if session_snapshot is None:
         return None
     assert_workday_open(session_snapshot.session_date)
@@ -449,7 +447,8 @@ def create_treatment_item(
                 )
                 .first()
             )
-            if replacement_item is None:                raise TreatmentReferenceUnavailable(
+            if replacement_item is None:
+                raise TreatmentReferenceUnavailable(
                     "The selected insurer tariff item is not in an active tariff version."
                 )
             if referral is None:
@@ -598,7 +597,8 @@ def create_treatment_item(
     )
     TreatmentItemTooth.objects.bulk_create(
         [
-            TreatmentItemTooth(                treatment_item=item,
+            TreatmentItemTooth(
+                treatment_item=item,
                 tooth=tooth,
                 surface_code=surface,
                 note=link_note,
@@ -748,3 +748,178 @@ def update_treatment_item(
         used = TreatmentItem.objects.filter(insurance_referral=referral).exclude(
             status=TreatmentItem.Status.CANCELLED
         ).exclude(pk=item.pk).aggregate(total=Sum("insurance_share"))["total"] or Decimal("0")
+        remaining = max(Decimal(referral.cap_amount_rial) - used, Decimal("0"))
+        claimable_before_cap = min(theoretical_insurance_share, gross_amount)
+        if (
+            claimable_before_cap > remaining
+            and (
+                {"discount_amount", "insurance_share", "patient_share"} & values.keys()
+                or requested_insurance_only is not None
+            )
+            and not confirm_cap_overflow
+        ):
+            raise TreatmentReferenceUnavailable(
+                "The referral cap is insufficient; explicit confirmation is required to allocate "
+                "the excess outside the insurer share."
+            )
+        cap_limited_share = min(claimable_before_cap, remaining)
+        insurance_share = cap_limited_share
+        patient_gross_share = gross_amount - insurance_share
+        if insurance_only and (
+            discount != 0 or values.get("discount_reason", item.discount_reason).strip()
+        ):
+            raise TreatmentReferenceUnavailable(
+                "Insurance-only treatment cannot include a patient discount."
+            )
+        if discount > patient_gross_share:
+            raise TreatmentReferenceUnavailable(
+                "Discount cannot exceed the calculated patient share."
+            )
+        values["insurance_only"] = insurance_only
+        values["insurance_share"] = insurance_share
+        values["patient_share"] = Decimal("0") if insurance_only else patient_gross_share - discount
+        values["insurance_only_waiver_amount"] = (
+            patient_gross_share - discount if insurance_only else Decimal("0")
+        )
+        values["insurance_letter_snapshot"] = {
+            "referral_id": str(referral.pk),
+            "referral_number": referral.referral_number,
+            "policy_number": referral.policy_number,
+            "insurer_id": str(referral.insurer_id),
+            "insurer_name": referral.insurer.name,
+            "contract_id": str(referral.contract_id) if referral.contract_id else None,
+            "issue_date": referral.created_at.date().isoformat(),
+            "expiry_date": referral.expires_at.isoformat() if referral.expires_at else None,
+            "franchise_percent": str(referral.franchise_percent),
+            "total_cap_rial": referral.cap_amount_rial,
+            "remaining_cap_before_rial": int(remaining),
+            "gross_service_amount_rial": int(gross_amount),
+            "actual_service_amount_rial": int(gross_amount),
+            "insurance_base_amount_rial": int(insurance_base_amount),
+            "tariff_difference_patient_rial": max(int(gross_amount - insurance_base_amount), 0),
+            "insurance_alternative_tariff_item_id": (
+                str(replacement_item.pk) if replacement_item is not None else None
+            ),
+            "franchise_amount_rial": int(franchise_amount),
+            "insurance_share_before_cap_rial": int(theoretical_insurance_share),
+            "claimable_before_cap_rial": int(claimable_before_cap),
+            "cap_overage_rial": int(claimable_before_cap - insurance_share),
+            "actual_amount_limit_overage_rial": int(
+                theoretical_insurance_share - claimable_before_cap
+            ),
+            "insurance_share_rial": int(insurance_share),
+            "patient_share_rial": int(values["patient_share"]),
+            "insurance_only_waiver_amount_rial": int(values["insurance_only_waiver_amount"]),
+        }
+    elif {
+        "discount_amount",
+        "insurance_share",
+        "patient_share",
+    } & values.keys() or requested_insurance_only is not None:
+        discount = values.get("discount_amount", item.discount_amount)
+        expected_patient_share = item.treatment_price_snapshot - discount
+        supplied_insurance_share = values.get("insurance_share", item.insurance_share)
+        supplied_patient_share = values.get("patient_share", expected_patient_share)
+        if supplied_insurance_share != 0:
+            raise TreatmentReferenceUnavailable(
+                "A treatment without an insurance referral is Mode A; insurer share must be zero."
+            )
+        if supplied_patient_share != expected_patient_share:
+            raise TreatmentReferenceUnavailable(
+                "A treatment without an insurance referral must be fully assigned to the patient."
+            )
+        if insurance_only:
+            raise TreatmentReferenceUnavailable(
+                "Insurance-only treatment requires a registered insurance referral."
+            )
+        values["insurance_only"] = False
+        values["insurance_only_waiver_amount"] = Decimal("0")
+        values["insurance_share"] = Decimal("0")
+        values["patient_share"] = expected_patient_share
+
+    for field, value in values.items():
+        setattr(item, field, value)
+    item.updated_by = actor
+    item.save()
+    after = _item_snapshot(item)
+    TreatmentItemHistory.objects.create(
+        treatment_item=item,
+        change_type=(
+            TreatmentItemHistory.ChangeType.STATUS
+            if old_status != item.status
+            else TreatmentItemHistory.ChangeType.UPDATED
+        ),
+        before_data=before,
+        after_data=after,
+        note=values.get("note", ""),
+        changed_by=actor,
+    )
+    if item.status == TreatmentItem.Status.COMPLETED and old_status != item.status:
+        capture_treatment_financial_snapshot(treatment_item=item, actor=actor)
+    return item
+
+
+@transaction.atomic
+def update_patient_tooth_status(
+    *,
+    patient_id: UUID,
+    fdi_code: str,
+    status: str,
+    recorded_on: Any,
+    note: str,
+    actor: Any,
+) -> PatientToothStatus:
+    assert_workday_open(recorded_on)
+    if not lock_patient(patient_id):
+        raise TreatmentReferenceUnavailable("The patient does not exist.")
+    tooth = Tooth.objects.filter(fdi_code=fdi_code).first()
+    if tooth is None:
+        raise TreatmentReferenceUnavailable("The FDI tooth code is not in the catalog.")
+
+    record = (
+        PatientToothStatus.objects.select_for_update()
+        .filter(patient_id=patient_id, tooth=tooth)
+        .first()
+    )
+    before = (
+        {
+            "status": record.status,
+            "recorded_on": record.recorded_on.isoformat(),
+            "note": record.note,
+        }
+        if record is not None
+        else None
+    )
+    if record is None:
+        record = PatientToothStatus.objects.create(
+            patient_id=patient_id,
+            tooth=tooth,
+            status=status,
+            recorded_on=recorded_on,
+            note=note,
+            created_by=actor,
+            updated_by=actor,
+        )
+    else:
+        record.status = status
+        record.recorded_on = recorded_on
+        record.note = note
+        record.updated_by = actor
+        record.save()
+
+    after = {
+        "status": record.status,
+        "recorded_on": record.recorded_on.isoformat(),
+        "note": record.note,
+    }
+    PatientToothStatusHistory.objects.create(
+        patient_id=patient_id,
+        tooth=tooth,
+        old_status=before["status"] if before else "",
+        new_status=status,
+        before_data=before,
+        after_data=after,
+        note=note[:250],
+        changed_by=actor,
+    )
+    return record
