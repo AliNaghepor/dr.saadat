@@ -3,6 +3,7 @@ import pytest
 from rest_framework import serializers
 
 from dr_saadat.apps.core.api.serializers import StrictModelSerializer, StrictSerializer
+
 class ExampleSerializer(StrictSerializer):
     name = serializers.CharField()
     server_value = serializers.CharField(read_only=True)
