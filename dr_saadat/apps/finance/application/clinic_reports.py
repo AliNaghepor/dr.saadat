@@ -148,6 +148,9 @@ def build_clinic_report(
             ] or 0
             ledger_accounts = PatientLedgerEntry.objects.values("account_id").distinct().count()
             projected_accounts = PatientAccount.objects.count()
+            unledgered_nonzero_accounts = PatientAccount.objects.exclude(balance_rial=0).exclude(
+                entries__isnull=False
+            ).count()
             result["sections"][section] = {
                 "payment_breakdown": payment_report,
                 "ledger_reconciliation": {
@@ -156,9 +159,8 @@ def build_clinic_report(
                     "difference_rial": projected_balance - ledger_delta,
                     "ledger_account_count": ledger_accounts,
                     "projection_account_count": projected_accounts,
-                    "is_reconciled": (
-                        projected_balance == ledger_delta and ledger_accounts == projected_accounts
-                    ),
+                    "unledgered_nonzero_account_count": unledgered_nonzero_accounts,
+                    "is_reconciled": projected_balance == ledger_delta and unledgered_nonzero_accounts == 0,
                 },
             }
 
@@ -170,6 +172,8 @@ def clinic_report_csv(payload: dict[str, Any]) -> HttpResponse:
     buffer = StringIO()
     writer = csv.writer(buffer)
     writer.writerow(("section", "metric", "value"))
+    writer.writerow(("meta", "date_from", payload["date_from"] or ""))
+    writer.writerow(("meta", "date_to", payload["date_to"] or ""))
     for section, values in payload["sections"].items():
         _write_csv_rows(writer, section, "", values)
     response = HttpResponse(buffer.getvalue(), content_type="text/csv; charset=utf-8")
