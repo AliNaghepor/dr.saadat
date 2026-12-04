@@ -200,7 +200,7 @@ def test_listing_and_download_enforce_source_specific_read_permissions(
     )
     assert upload_response.status_code == 201
 
-    reader = _user_with_permissions("patients.read", "documents.read")
+    reader = _user_with_permissions("patients.read", "documents.read", "documents.download")
     reader_client = _client(reader)
     listed = reader_client.get(_url(patient))
     assert listed.status_code == 200
@@ -320,3 +320,26 @@ def test_antivirus_rejection_does_not_store_file(private_document_storage: Path)
     assert response.status_code == 400
     assert PatientDocument.objects.count() == 0
     assert not private_document_storage.exists()
+
+
+@pytest.mark.django_db
+def test_metadata_read_permission_does_not_grant_file_download(private_document_storage: Path):
+    admin = _superuser("documents-download-grant-admin")
+    patient = _patient(admin)
+    uploaded = _client(admin).post(
+        _url(patient),
+        {"file": _upload(), "source_type": "patient"},
+        format="multipart",
+    )
+    assert uploaded.status_code == 201
+
+    metadata_reader = _user_with_permissions("patients.read", "documents.read")
+    reader_client = _client(metadata_reader)
+    listed = reader_client.get(_url(patient))
+    assert listed.status_code == 200
+    assert len(listed.data["results"]) == 1
+
+    downloaded = reader_client.get(
+        f"{_url(patient)}{uploaded.data['id']}/download/"
+    )
+    assert downloaded.status_code == 403
