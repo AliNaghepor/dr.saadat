@@ -657,7 +657,7 @@ class ClinicReportView(APIView):
                 description="Comma-separated sections: patients,appointments,treatments,finance.",
             ),
             OpenApiParameter(
-                name="format",
+                name="export_format",
                 type=OpenApiTypes.STR,
                 location=OpenApiParameter.QUERY,
                 required=False,
@@ -672,14 +672,14 @@ class ClinicReportView(APIView):
         },
     )
     def get(self, request: Request) -> Response | HttpResponse:
-        allowed = {"date_from", "date_to", "sections", "format"}
+        allowed = {"date_from", "date_to", "sections", "export_format"}
         unknown = set(request.query_params) - allowed
         if unknown:
             raise ValidationError({"query": f"Unsupported filters: {', '.join(sorted(unknown))}."})
 
-        output_format = request.query_params.get("format", "json")
+        output_format = request.query_params.get("export_format", "json")
         if output_format not in {"json", "csv"}:
-            raise ValidationError({"format": "Use json or csv."})
+            raise ValidationError({"export_format": "Use json or csv."})
 
         raw_sections = request.query_params.get("sections")
         if raw_sections is None:
