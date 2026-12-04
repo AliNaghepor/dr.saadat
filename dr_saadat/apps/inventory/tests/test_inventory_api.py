@@ -233,6 +233,15 @@ def test_movement_rows_are_append_only_at_model_and_database_level() -> None:
             with transaction.atomic():
                 InventoryMovement.objects.filter(pk=movement.pk).update(reason="tampered")
     assert InventoryMovement.objects.get(pk=movement.pk).reason == "Initial verified stock"
+    balance = InventoryBalance.objects.get(item_id=item["id"])
+    if connection.vendor == "postgresql":
+        with pytest.raises(DatabaseError):
+            with transaction.atomic():
+                InventoryBalance.objects.filter(pk=balance.pk).update(
+                    current_quantity=Decimal("99.000")
+                )
+    balance.refresh_from_db()
+    assert balance.current_quantity == Decimal("1.000")
     assert actor.pk == movement.actor_id
 
 
