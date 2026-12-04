@@ -56,6 +56,15 @@ urlpatterns = [
         name="payroll-payment-create",
     ),
     path(
+        "payroll/statements/<uuid:statement_id>/corrections/",
+        PayrollStatementCorrectionView.as_view(),
+        name="payroll-statement-correction",
+    ),
+    path("payroll/doctor-commission/rates/", DoctorCommissionRateListCreateView.as_view(), name="doctor-commission-rates"),
+    path("payroll/doctor-commission/accruals/", DoctorCommissionAccrualGenerateView.as_view(), name="doctor-commission-accruals"),
+    path("payroll/doctor-commission/payments/", DoctorCommissionPaymentCreateView.as_view(), name="doctor-commission-payment-create"),
+    path("payroll/doctor-commission/payments/<uuid:payment_id>/reversals/", DoctorCommissionPaymentReversalView.as_view(), name="doctor-commission-payment-reversal"),
+    path(
         "payroll/advances/",
         StaffAdvanceListCreateView.as_view(),
         name="staff-advance-list-create",
