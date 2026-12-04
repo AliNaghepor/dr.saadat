@@ -2,7 +2,6 @@
 
 from typing import Any, cast
 
-from django.contrib.auth.models import AbstractBaseUser
 from django.contrib.auth import (
     authenticate,
     login,
@@ -10,6 +9,7 @@ from django.contrib.auth import (
     password_validation,
     update_session_auth_hash,
 )
+from django.contrib.auth.models import AbstractBaseUser
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.middleware.csrf import get_token
