@@ -83,6 +83,14 @@ def test_unpaid_payroll_statement_correction_creates_immutable_revision(
     assert corrected.net_amount_rial == 115_000
     assert corrected.revision_source_event.reason == "Approved omitted allowance"
     with pytest.raises(Conflict):
+        record_payment(
+            actor=payroll_owner,
+            statement_id=original.pk,
+            amount_rial=1_000,
+            payment_method=PayrollPayment.Method.CASH,
+            payment_date=date(2027, 2, 20),
+        )
+    with pytest.raises(Conflict):
         revise_payroll_statement(
             actor=payroll_owner,
             statement_id=original.pk,
