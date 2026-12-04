@@ -315,10 +315,7 @@ def record_stock_movement(
     signed = (
         quantity
         if kind == InventoryMovement.Kind.INBOUND
-        or (
-            kind == InventoryMovement.Kind.ADJUSTMENT
-            and adjustment_direction == "increase"
-        )
+        or (kind == InventoryMovement.Kind.ADJUSTMENT and adjustment_direction == "increase")
         else -quantity
     )
     existing = _idempotent_result(
