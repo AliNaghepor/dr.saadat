@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { Staff } from '../types';
-import { normalizeAndValidateStaffRecord } from './staffValidation';
+import { normalizeAndValidateStaffRecord } from '../utils/staffValidation';
 
 const validStaff = (overrides: Partial<Omit<Staff, 'id'>> = {}): Omit<Staff, 'id'> => ({
   fullName: 'کارمند آزمایشی',
