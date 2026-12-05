@@ -115,3 +115,16 @@ test('renders an accessible error when the patient API request fails', async () 
     /ارتباط با سرور برقرار نشد/,
   );
 });
+
+test('offers manual retry after a transient patient-list network failure', async () => {
+  listError = new TypeError('ارتباط با سرور برقرار نشد');
+
+  render(<ApiPatientsPage />);
+
+  const retryButton = await screen.findByRole('button', { name: 'تلاش مجدد' });
+  listError = null;
+  fireEvent.click(retryButton);
+
+  assert.ok(await screen.findByText('آزمایشی بیمار'));
+  assert.equal(listCalls.length, 2);
+});
