@@ -5,6 +5,12 @@ import { toApiRequestFailure, type ApiRequestFailure } from '../api/requestState
 import { ApiRequestState } from '../components/common/ApiRequestState';
 import { doctorsApi, type ApiDoctor } from '../api/doctors';
 import { patientsApi, type ApiPatient } from '../api/patients';
+import {
+  DEFAULT_APPOINTMENT_DURATION_MINUTES,
+  MAX_APPOINTMENT_DURATION_MINUTES,
+  MIN_APPOINTMENT_DURATION_MINUTES,
+  parseOptionalAppointmentDuration,
+} from '../utils/appointmentDuration';
 import { gregorianToJalali, jalaliToGregorian, getCurrentJalaliDate, toEnglishDigits, toPersianDigits } from '../utils/jalali';
 
 const FOLLOW_UP_LABELS: Record<ApiAppointmentFollowupStatus, string> = {
@@ -60,7 +66,7 @@ type AppointmentDraft = {
 };
 
 const emptyDraft = (date: string): AppointmentDraft => ({
-  doctor_id: '', appointment_date: date, start_time: '09:00', duration_minutes: '30',
+  doctor_id: '', appointment_date: date, start_time: '09:00', duration_minutes: '',
   reason: '', patient_source: 'temporary', patient_id: '',
   temporary_first_name: '', temporary_last_name: '', temporary_mobile: '', temporary_landline: '',
 });
@@ -93,7 +99,7 @@ export const ApiAppointmentsPage: React.FC = () => {
   const [rescheduleDate, setRescheduleDate] = useState('');
   const [rescheduleTime, setRescheduleTime] = useState('09:00');
   const [rescheduleDoctor, setRescheduleDoctor] = useState('');
-  const [rescheduleDuration, setRescheduleDuration] = useState('30');
+  const [rescheduleDuration, setRescheduleDuration] = useState(String(DEFAULT_APPOINTMENT_DURATION_MINUTES));
   const [rescheduleNote, setRescheduleNote] = useState('');
   const [patientQuery, setPatientQuery] = useState('');
   const [patientResults, setPatientResults] = useState<ApiPatient[]>([]);
@@ -193,16 +199,15 @@ export const ApiAppointmentsPage: React.FC = () => {
     setSaving(true);
     setActionError(null);
     try {
-      const duration = Number(toEnglishDigits(draft.duration_minutes));
-      if (!draft.doctor_id || !draft.appointment_date || !/^\\d{2}:\\d{2}$/.test(draft.start_time) ||
-          !Number.isInteger(duration) || duration < 1 || duration > 480) {
-        throw new Error('پزشک، تاریخ، ساعت و مدت معتبر را وارد کنید.');
+      const duration = parseOptionalAppointmentDuration(draft.duration_minutes);
+      if (!draft.doctor_id || !draft.appointment_date || !/^\\d{2}:\\d{2}$/.test(draft.start_time)) {
+        throw new Error('پزشک، تاریخ و ساعت معتبر را وارد کنید.');
       }
       const common = {
         doctor_id: draft.doctor_id,
         appointment_date: draft.appointment_date,
         start_time: draft.start_time,
-        duration_minutes: duration,
+        ...(duration !== undefined ? { duration_minutes: duration } : {}),
         reason: draft.reason.trim(),
       };
       if (draft.patient_source === 'existing') {
@@ -274,16 +279,15 @@ export const ApiAppointmentsPage: React.FC = () => {
     setSaving(true);
     setActionError(null);
     try {
-      const duration = Number(toEnglishDigits(rescheduleDuration));
-      if (!rescheduleDate || !/^\\d{2}:\\d{2}$/.test(rescheduleTime) ||
-          !Number.isInteger(duration) || duration < 1 || duration > 480) {
-        throw new Error('تاریخ، ساعت و مدت معتبر وارد کنید.');
+      const duration = parseOptionalAppointmentDuration(rescheduleDuration);
+      if (!rescheduleDate || !/^\\d{2}:\\d{2}$/.test(rescheduleTime)) {
+        throw new Error('تاریخ و ساعت معتبر وارد کنید.');
       }
       await appointmentsApi.reschedule(rescheduling.id, {
         appointment_date: rescheduleDate,
         start_time: rescheduleTime,
         doctor_id: rescheduleDoctor || undefined,
-        duration_minutes: duration,
+        ...(duration !== undefined ? { duration_minutes: duration } : {}),
         note: rescheduleNote.trim(),
       });
       setRescheduling(null);
@@ -402,7 +406,7 @@ export const ApiAppointmentsPage: React.FC = () => {
             <label className={labelClass}>پزشک<select required value={draft.doctor_id} onChange={(event) => setDraft({ ...draft, doctor_id: event.target.value })} className={fieldClass}><option value="">انتخاب پزشک</option>{doctors.map((doctor) => <option key={doctor.id} value={doctor.id}>{doctor.first_name} {doctor.last_name}{doctor.specialty ? ` — ${doctor.specialty}` : ''}</option>)}</select></label>
             <label className={labelClass}>تاریخ<input required type="date" value={draft.appointment_date} onChange={(event) => setDraft({ ...draft, appointment_date: event.target.value })} className={fieldClass} /></label>
             <label className={labelClass}>ساعت<input required type="time" value={draft.start_time} onChange={(event) => setDraft({ ...draft, start_time: event.target.value })} className={fieldClass} /></label>
-            <label className={labelClass}>مدت (دقیقه)<input required type="number" min="1" max="480" value={draft.duration_minutes} onChange={(event) => setDraft({ ...draft, duration_minutes: event.target.value })} className={fieldClass} /></label>
+            <label className={labelClass}>مدت (دقیقه)<input type="number" min={MIN_APPOINTMENT_DURATION_MINUTES} max={MAX_APPOINTMENT_DURATION_MINUTES} step="1" placeholder="پیش‌فرض مطب" value={draft.duration_minutes} onChange={(event) => setDraft({ ...draft, duration_minutes: event.target.value })} className={fieldClass} /><span className="mt-1 block text-[10px] text-[#85869A]">در صورت خالی‌گذاشتن، مدت پیش‌فرض تنظیم‌شده برای مطب اعمال می‌شود.</span></label>
             <label className={labelClass}>نوع مراجعه<select value={draft.patient_source} onChange={(event) => { setDraft({ ...draft, patient_source: event.target.value as AppointmentDraft['patient_source'], patient_id: '' }); setPatientQuery(''); }} className={fieldClass}><option value="temporary">مراجع موقت</option>{canReadPatients && <option value="existing">بیمار دارای پرونده</option>}</select></label>
             {draft.patient_source === 'existing' ? <>
               <label className={labelClass + ' sm:col-span-2'}>جست‌وجوی بیمار<input value={patientQuery} onChange={(event) => { setPatientQuery(event.target.value); setDraft({ ...draft, patient_id: '' }); }} placeholder="نام، نام خانوادگی یا شماره پرونده" className={fieldClass} /></label>
@@ -440,7 +444,7 @@ export const ApiAppointmentsPage: React.FC = () => {
             <label className={labelClass}>تاریخ جدید<input required type="date" value={rescheduleDate} onChange={(event) => setRescheduleDate(event.target.value)} className={fieldClass} /></label>
             <label className={labelClass}>ساعت جدید<input required type="time" value={rescheduleTime} onChange={(event) => setRescheduleTime(event.target.value)} className={fieldClass} /></label>
             <label className={labelClass}>پزشک جدید<select value={rescheduleDoctor} onChange={(event) => setRescheduleDoctor(event.target.value)} className={fieldClass}><option value="">حفظ پزشک فعلی</option>{doctors.map((doctor) => <option key={doctor.id} value={doctor.id}>{doctor.first_name} {doctor.last_name}</option>)}</select></label>
-            <label className={labelClass}>مدت (دقیقه)<input required type="number" min="1" max="480" value={rescheduleDuration} onChange={(event) => setRescheduleDuration(event.target.value)} className={fieldClass} /></label>
+            <label className={labelClass}>مدت (دقیقه)<input type="number" min={MIN_APPOINTMENT_DURATION_MINUTES} max={MAX_APPOINTMENT_DURATION_MINUTES} step="1" placeholder="حفظ مدت فعلی" value={rescheduleDuration} onChange={(event) => setRescheduleDuration(event.target.value)} className={fieldClass} /><span className="mt-1 block text-[10px] text-[#85869A]">در صورت خالی‌گذاشتن، مدت فعلی نوبت حفظ می‌شود.</span></label>
             <label className={labelClass + ' sm:col-span-2'}>یادداشت جابجایی<textarea maxLength={250} rows={2} value={rescheduleNote} onChange={(event) => setRescheduleNote(event.target.value)} className="w-full rounded-lg border border-[#3D4050] bg-[#343644] p-3 text-sm text-[#F4F3F8]" /></label>
           </div>
           <ApiRequestState status={actionError?.status ?? 'idle'} message={actionError?.message} />
