@@ -229,7 +229,7 @@ export const ApiAppointmentsPage: React.FC = () => {
     setActionError(null);
     try {
       const duration = Number(toEnglishDigits(draft.duration_minutes));
-      if (!draft.doctor_id || !draft.appointment_date || !/^\\d{2}:\\d{2}$/.test(draft.start_time) ||
+      if (!draft.doctor_id || !draft.appointment_date || !/^\d{2}:\d{2}$/.test(draft.start_time) ||
           !Number.isInteger(duration) || duration < 1 || duration > 480) {
         throw new Error('پزشک، تاریخ، ساعت و مدت معتبر را وارد کنید.');
       }
@@ -316,7 +316,7 @@ export const ApiAppointmentsPage: React.FC = () => {
     setActionError(null);
     try {
       const duration = Number(toEnglishDigits(rescheduleDuration));
-      if (!rescheduleDate || !/^\\d{2}:\\d{2}$/.test(rescheduleTime) ||
+      if (!rescheduleDate || !/^\d{2}:\d{2}$/.test(rescheduleTime) ||
           !Number.isInteger(duration) || duration < 1 || duration > 480) {
         throw new Error('تاریخ، ساعت و مدت معتبر وارد کنید.');
       }
