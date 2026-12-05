@@ -1,0 +1,130 @@
+/* Reference visual system: deep-indigo chrome, pale lavender workspace, and violet actions. */
+:root[data-theme='midnight-lavender'] {
+  color-scheme: light;
+  --app-bg: #E9E8F8;
+  --sidebar-bg: #1B2045;
+  --surface-1: #FCFBFF;
+  --surface-2: #F3F1FC;
+  --surface-3: #ECEAF8;
+  --border: #DED9F3;
+  --border-subtle: #E8E5F5;
+  --text-primary: #24294F;
+  --text-secondary: #59658C;
+  --text-muted: #7882A4;
+  --primary: #6D54D9;
+  --primary-text: #5942BE;
+  --primary-action: #6D54D9;
+  --primary-action-hover: #8068E8;
+  --primary-action-pressed: #5942BE;
+  --primary-hover: #8068E8;
+  --primary-pressed: #5942BE;
+  --primary-soft: #EAE6FC;
+  --info: #4F82D8;
+}
+:root[data-theme='midnight-lavender'] body {
+  background: var(--app-bg) !important;
+  color: var(--text-primary) !important;
+  color-scheme: light;
+}
+:root[data-theme='midnight-lavender'] .app-auth-screen {
+  background:
+    radial-gradient(ellipse at 50% 42%, rgba(255,255,255,.52), transparent 48%),
+    #E9E8F8 !important;
+}
+:root[data-theme='midnight-lavender'] .app-auth-screen > .relative.z-10 {
+  max-width: 472px !important;
+  padding: 36px 34px !important;
+  border: 1px solid #E1DDF3 !important;
+  border-radius: 26px !important;
+  background: #FCFBFF !important;
+  box-shadow: 0 24px 55px rgba(40, 37, 91, .16), 0 5px 16px rgba(40, 37, 91, .06) !important;
+}
+:root[data-theme='midnight-lavender'] .app-auth-screen > .relative.z-10 h2 {
+  color: #24294F !important;
+}
+:root[data-theme='midnight-lavender'] .app-auth-screen > .relative.z-10 label {
+  color: #59658C !important;
+}
+:root[data-theme='midnight-lavender'] .app-auth-screen > .relative.z-10 input,
+:root[data-theme='midnight-lavender'] .app-auth-screen > .relative.z-10 textarea {
+  color: #24294F !important;
+  background: #FCFBFF !important;
+  border-color: #DED9F3 !important;
+}
+:root[data-theme='midnight-lavender'] .app-auth-screen > .relative.z-10 input:focus,
+:root[data-theme='midnight-lavender'] .app-auth-screen > .relative.z-10 textarea:focus {
+  border-color: #6D8FEA !important;
+  box-shadow: 0 0 0 3px rgba(89, 130, 224, .16) !important;
+}
+:root[data-theme='midnight-lavender'] .app-auth-screen > .relative.z-10 button[type='submit'],
+:root[data-theme='midnight-lavender'] .app-auth-screen > .relative.z-10 button:not([type]) {
+  background: linear-gradient(105deg, #765BE7 0%, #6048CF 100%) !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 4px 9px rgba(96, 72, 207, .25) !important;
+}
+:root[data-theme='midnight-lavender'] .app-auth-screen > .relative.z-10 button[type='submit']:hover {
+  background: linear-gradient(105deg, #8068E8 0%, #6D54D9 100%) !important;
+}
+:root[data-theme='midnight-lavender'] .app-auth-screen > .relative.z-10 button:not([type='submit']) {
+  color: #59658C !important;
+}
+:root[data-theme='midnight-lavender'] .app-auth-screen > .relative.z-10 > div:first-child > div {
+  background: #FCFBFF !important;
+  border-color: #DED9F3 !important;
+  color: #6D54D9 !important;
+  box-shadow: 0 8px 18px rgba(109, 84, 217, .14) !important;
+}
+:root[data-theme='midnight-lavender'] .app-shell,
+:root[data-theme='midnight-lavender'] main.app-content {
+  background: linear-gradient(135deg, #F0EFFA 0%, #E8E7F7 100%) !important;
+  color: var(--text-primary) !important;
+}
+:root[data-theme='midnight-lavender'] .app-sidebar {
+  background: linear-gradient(165deg, #171D3B 0%, #1B2045 54%, #28245B 100%) !important;
+  border-color: #34345F !important;
+}
+:root[data-theme='midnight-lavender'] .app-sidebar .app-nav-item {
+  color: #D0D3EA !important;
+}
+:root[data-theme='midnight-lavender'] .app-sidebar .app-nav-item-active {
+  background: linear-gradient(105deg, #765BE7 0%, #5943C0 100%) !important;
+  color: #FFFFFF !important;
+  border-right-color: #B5A5FF !important;
+  box-shadow: 0 7px 18px rgba(91, 67, 195, .28) !important;
+}
+:root[data-theme='midnight-lavender'] .app-header,
+:root[data-theme='midnight-lavender'] .app-window-frame {
+  background: linear-gradient(105deg, #171D3B 0%, #22264D 64%, #2B2659 100%) !important;
+  border-color: #3D426C !important;
+  color: #F9F8FF !important;
+}
+:root[data-theme='midnight-lavender'] .app-footer {
+  background: linear-gradient(100deg, #1B202A 0%, #252E3A 100%) !important;
+  color: #BEC4E1 !important;
+}
+:root[data-theme='midnight-lavender'] main.app-content [class~='bg-[#242631]'] {
+  background: linear-gradient(145deg, #FFFFFF 0%, #FCFBFF 58%, #F7F5FF 100%) !important;
+  border-color: #E0DDF2 !important;
+  box-shadow: 0 9px 26px rgba(47, 42, 102, .075) !important;
+}
+:root[data-theme='midnight-lavender'] main.app-content input:not([type='checkbox']):not([type='radio']),
+:root[data-theme='midnight-lavender'] main.app-content select,
+:root[data-theme='midnight-lavender'] main.app-content textarea {
+  color: #252B50 !important;
+  background: #FBFAFF !important;
+  border-color: #D8D5ED !important;
+}
+:root[data-theme='midnight-lavender'] main.app-content input:focus,
+:root[data-theme='midnight-lavender'] main.app-content select:focus,
+:root[data-theme='midnight-lavender'] main.app-content textarea:focus {
+  border-color: #6D8FEA !important;
+  box-shadow: 0 0 0 3px rgba(89, 130, 224, .16) !important;
+}
+@media (max-width: 640px) {
+  :root[data-theme='midnight-lavender'] .app-auth-screen {
+    padding: 18px !important;
+  }
+  :root[data-theme='midnight-lavender'] .app-auth-screen > .relative.z-10 {
+    padding: 28px 22px !important;
+  }
+}
