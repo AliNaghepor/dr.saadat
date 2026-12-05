@@ -5,6 +5,7 @@
 
 import React, { lazy, Suspense, useLayoutEffect, useState } from 'react';
 import { ClinicProvider, useClinic } from './context/ClinicContext';
+import { ClinicNavigationProvider, useClinicNavigation } from './context/ClinicNavigationContext';
 import { WindowFrame } from './components/layout/WindowFrame';
 import { Header } from './components/layout/Header';
 import { Sidebar } from './components/layout/Sidebar';
