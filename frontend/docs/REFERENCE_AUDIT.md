@@ -37,7 +37,8 @@
 |---|---|---|
 | `DashboardPage.tsx` | KPI cards, selected-day calendar, today's appointments, quick actions, monthly financial summary, system status | Mock-only in demo mode; no invented dashboard endpoint in API mode |
 | `PatientsPage.tsx` | Search/lookup, patient file, tabs for summary/appointments/treatments/payments/edit, referrals, medical history, print, archive/delete permissions | Initial list/search/create and summary detail; clinical tabs and full patient file remain |
-| `AppointmentsPage.tsx` | Jalali calendar, doctor filter, day list, appointment create/edit/cancel/reschedule, patient lookup, print | Initial date list and create; calendar package, schedule rules, editing, cancellation, reschedule and print remain |
+| `AppointmentsPage.tsx` | Legacy Jalali calendar and local appointment workflow | Demo mode only |
+| `ApiAppointmentsPage.tsx` | Django-backed day list, server filters/pagination, create/edit/cancel/reschedule, appointment history and temporary-patient linking | Connected in API mode; broader calendar package/schedule rules/printing remain separate work |
 | `TreatmentsPage.tsx` | Patient lookup, FDI chart, tariff/service search, treatment entry/edit, discount reason and referral-cap confirmation | Planned; treatment endpoints and strict payloads reviewed |
 | `PaymentsPage.tsx` | Patient account lookup, receipts, payment channels, installments, organization dues, tracking numbers, void/reversal flows | Planned; only available finance endpoints are mapped |
 | `InsurancePage.tsx` | Insurers/contracts, tariff versions, claim batches, referrals, receipts, deductions and print | Planned; API route inventory reviewed |
@@ -52,7 +53,7 @@
 
 The latest `drsaadatfast` branch adds `docs/UI_THEME_AUDIT_FA.md` and the `royal-navy` theme. Its current default palette is midnight navy (`#0B1424` app, `#08101E` sidebar, `#142239` primary surface, `#1B2C45` secondary surface), gold accent (`#E0C27F`, action `#80612C`), pale text (`#F2F5FA` / `#C1CCDA`), and semantic success/warning/danger/info colors. The reference Settings page supports eight themes; the latest static theme audit focuses on royal-navy, arctic-silver and graphite. The earlier UI handoff describes midnight-lavender and is superseded for the default visual direction. The destination uses royal-navy/gold, Vazirmatn Variable, FDI dental charting, Jalali dates, RTL navigation, clear action hierarchy and explicit status labels. It increases body text sizing, avoids tiny action targets, and keeps visible keyboard focus.
 
-## Destination API audit (main at 279a361fcfc78bc8e5d6d310f5117ec496fe96f5; 2026-12-05)
+## Destination API audit (main at 72d32d99d13e4ac48fbc2204955fc9b7332f96fb; 2026-12-05)
 
 | Domain | Registered routes verified | Notes |
 |---|---|---|
