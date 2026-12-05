@@ -38,16 +38,16 @@ class Migration(migrations.Migration):
                 validators=[dr_saadat.apps.appointments.constants.validate_appointment_minute_precision]
             ),
         ),
+        migrations.RunPython(
+            ensure_existing_times_are_minute_aligned,
+            migrations.RunPython.noop,
+        ),
         migrations.AddConstraint(
             model_name="appointment",
             constraint=models.CheckConstraint(
                 condition=models.Q(("start_time__second", 0)),
                 name="appt_start_minute_precision",
             ),
-        ),
-        migrations.RunPython(
-            ensure_existing_times_are_minute_aligned,
-            migrations.RunPython.noop,
         ),
         migrations.AlterField(
             model_name="doctorweeklyschedule",
