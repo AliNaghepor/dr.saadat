@@ -1,6 +1,6 @@
 import test, { afterEach, mock } from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 type AppointmentFixture = {
   id: string;
@@ -70,6 +70,7 @@ let rescheduleResult: { appointment: AppointmentFixture; replacement: Appointmen
 let linkCalls: Array<{ id: string; payload: Record<string, unknown> }> = [];
 let updateCalls: Array<{ id: string; payload: Record<string, unknown> }> = [];
 let cancelCalls: string[] = [];
+let rescheduleCalls: Array<{ id: string; payload: Record<string, unknown> }> = [];
 
 class FakeApiError extends Error {
   status: number;
@@ -96,7 +97,10 @@ const appointmentsApi = {
     cancelCalls.push(id);
     return appointment;
   },
-  reschedule: async () => rescheduleResult,
+  reschedule: async (id: string, payload: Record<string, unknown>) => {
+    rescheduleCalls.push({ id, payload });
+    return rescheduleResult;
+  },
   history: async () => historyRows,
   linkPatient: async (id: string, payload: Record<string, unknown>) => {
     linkCalls.push({ id, payload });
@@ -134,6 +138,7 @@ afterEach(() => {
   linkCalls = [];
   updateCalls = [];
   cancelCalls = [];
+  rescheduleCalls = [];
   rescheduleResult = {
     appointment: { ...appointment, status: 'rescheduled', rescheduled_to_id: 'appointment-002' },
     replacement: { ...appointment, id: 'appointment-002', appointment_number: '0002', appointment_date: '2026-12-06' },
@@ -247,7 +252,12 @@ test('keeps the reschedule result and navigates to the replacement appointment d
   fireEvent.change(screen.getByLabelText('تاریخ جدید'), { target: { value: '2026-12-06' } });
   fireEvent.click(screen.getByRole('button', { name: 'ثبت جابجایی' }));
 
-  assert.ok(await screen.findByText(/نوبت جدید با شماره 0002 ثبت شد/));
+  await waitFor(() => assert.equal(rescheduleCalls.length, 1));
+  assert.equal(rescheduleCalls[0].id, 'appointment-001');
+  assert.equal(rescheduleCalls[0].payload.appointment_date, '2026-12-06');
+  assert.equal(rescheduleCalls[0].payload.start_time, '09:00');
+  assert.equal(rescheduleCalls[0].payload.duration_minutes, 30);
+  assert.match((await screen.findByRole('status')).textContent || '', /نوبت جدید با شماره 0002 ثبت شد/);
   await waitFor(() => assert.equal(listCalls.at(-1)?.date, '2026-12-06'));
 });
 
@@ -258,7 +268,9 @@ test('preserves the create form and displays a 409 conflict without a duplicate 
   render(<ApiAppointmentsPage />);
 
   fireEvent.click(await screen.findByRole('button', { name: 'ثبت نوبت جدید' }));
-  fireEvent.change(screen.getByLabelText('پزشک'), { target: { value: 'doctor-001' } });
+  const createForm = screen.getByRole('heading', { name: 'ثبت نوبت جدید' }).closest('form');
+  assert.ok(createForm);
+  fireEvent.change(within(createForm as HTMLFormElement).getByLabelText('پزشک'), { target: { value: 'doctor-001' } });
   fireEvent.change(screen.getByLabelText('نام'), { target: { value: 'کاربر' } });
   fireEvent.change(screen.getByLabelText('نام خانوادگی'), { target: { value: 'آزمایشی' } });
   fireEvent.click(screen.getByRole('button', { name: 'ثبت نوبت' }));
