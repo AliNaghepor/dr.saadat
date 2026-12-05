@@ -490,6 +490,7 @@ def activate_license(envelope: object) -> dict[str, Any]:
     if state is None:
         state = LicenseState(installation=installation)
     previous_status = state.status
+    previous_license_id = state.license_id
     state.license_id = payload["license_id_uuid"]
     state.device_fingerprint = fingerprint
     state.revision = payload["revision"]
@@ -510,7 +511,7 @@ def activate_license(envelope: object) -> dict[str, Any]:
         if is_transfer
         else (
             "license.renewed"
-            if previous_status != LicenseState.Status.UNLICENSED
+            if previous_license_id == payload["license_id_uuid"]
             else "license.activated"
         )
     )
