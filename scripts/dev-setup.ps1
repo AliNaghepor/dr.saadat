@@ -14,9 +14,9 @@ if ($LASTEXITCODE -ne 0) {
     throw "Docker Engine is unavailable. Start Docker Desktop, then rerun this script. $dockerVersion"
 }
 
-$envPath = Join-Path $repoRoot ".env"
+$envPath = Join-Path $repoRoot ".env.docker"
 if (Test-Path $envPath) {
-    Write-Host ".env already exists; preserving your local configuration." -ForegroundColor Yellow
+    Write-Host ".env.docker already exists; preserving your Docker configuration." -ForegroundColor Yellow
     return
 }
 
@@ -32,5 +32,5 @@ $content = Get-Content -LiteralPath $templatePath -Raw
 $content = $content.Replace("GENERATE_WITH_dev-setup.ps1", $secret)
 [System.IO.File]::WriteAllText($envPath, $content, [System.Text.UTF8Encoding]::new($false))
 
-Write-Host "Created .env with a cryptographically random local Django signing key." -ForegroundColor Green
-Write-Host "The file is git-ignored. Never reuse this key in production."
+Write-Host "Created .env.docker with a cryptographically random local Django signing key." -ForegroundColor Green
+Write-Host "The file is git-ignored. Existing .env was not changed. Never reuse this key in production."
