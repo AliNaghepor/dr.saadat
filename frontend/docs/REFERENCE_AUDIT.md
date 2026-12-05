@@ -93,3 +93,78 @@ The first frontend increment creates the independent `frontend/` Vite applicatio
 - UK Parliament form design: https://designsystem.parliament.uk/how-tos/designing-forms — single-column form groups and labels independent from placeholders.
 - MDN CSS logical properties: https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Logical_properties_and_values — direction-relative spacing and positioning for RTL/LTR.
 - MDN direction: https://developer.mozilla.org/en-US/docs/Web/HTML/Global_attributes/dir — use the document `dir` attribute for writing direction.
+
+
+## Current destination runtime baseline — 2026-12-05
+
+- **Destination repository:** `AliNaghepor/dr.saadat`
+- **Inspected branch / revision:** `main` at `72d32d99d13e4ac48fbc2204955fc9b7332f96fb` (PR #80, workday API lifecycle integration).
+- **Reference repository:** `DarkNightmare325/dr`; the earlier reference audit above remains the source for product behavior and visual language. Reference Electron/IPC persistence is not copied into the browser API runtime.
+- **Scope:** static, read-only inspection of the current destination tree, entry point, module routing, page wrappers, API adapters, ClinicContext storage guards, package scripts and README. No local test was run as part of this source inspection.
+
+### Runtime route and data-source matrix
+
+The table describes what the application actually renders when `VITE_DATA_MODE=api`; an adapter existing in the tree is not counted as an integrated workflow by itself.
+
+| Module / route | API-mode render target | Observed data source | Current operational boundary |
+|---|---|---|---|
+| Authentication | `ClinicContext` + `LoginScreen` | Django session bootstrap/login/logout via `api/auth.ts` and CSRF-aware `api/client.ts` | Session boundary is API-backed; password-change and first-run/setup flows still need their own verified backend contracts. |
+| Patients | `ApiPatientsPage` | `patientsApi`; embedded dental chart, treatment session and patient-payment panels call domain adapters | Partial: directory/search, demographic detail/create/update and selected clinical/financial panels exist; full medical history, document and patient-account coverage is not established. |
+| Appointments | `AppointmentsPage` wrapper selects `ApiAppointmentsPage` | `appointmentsApi`, `doctorsApi`, `patientsApi` | API-backed list/create/update/cancel/reschedule flows exist; calendar, schedule, timezone, waitlist and edge-case acceptance still require task-level verification. |
+| Payments | `ApiFinanceOperationsPage` (receipts section) | `financeOperationsApi`, `financeApi` | Partial: patient receipts and payment-channel workflow; not a complete patient ledger/installment/payroll implementation. |
+| Accounting | `ApiFinanceOperationsPage` (cashbox and expenses sections) | `financeOperationsApi` | Partial: cashbox summary/movements/adjustments and expenses/reversal; not the complete accounting domain. |
+| Insurance | `ApiInsuranceClaimsPage` | `insuranceApi`, `insuranceClaimsApi`, `patientsApi` | Partial claims/referrals/receipts workflow; contract administration, full reconciliation and every legacy insurance flow are not yet proven complete. |
+| Staff | `StaffPage` wrapper selects `ApiStaffDirectoryPage` | `staffApi` and doctor APIs where used | Directory only; user/role administration, shifts, attendance, payroll and commissions are separate unfinished workflows. |
+| Reports | `ReportsPage` wrapper selects `ApiPaymentBreakdownReport` | Finance reporting adapter | Only the payment breakdown report is API-backed; no complete dashboard or clinic-wide report aggregation is established. |
+| Workday | `ApiWorkdayModal` in API mode | `workdaysApi` | Server-authoritative current/day lookup, close and reason-required reopen; totals are snapshots from the server, not calculated in the browser. |
+| Dashboard | `DashboardPage` | `ClinicContext` state; no dashboard API adapter imported | Not a live API dashboard. Treat its aggregates as unavailable/unverified in API mode; do not describe them as server data. |
+| Treatments module | `TreatmentsPage` | Legacy `ClinicContext` commands/state; no API adapter in this page | Not API-integrated. The patient page's embedded treatment-session panel does not make the full Treatments module operational. |
+| Inventory | `InventoryPage` | Legacy `ClinicContext` state/commands | No verified inventory API route or API page; not operational in API mode. |
+| Documents | `DocumentsPage` | Local UI/print workflow and `ClinicContext` | No verified document API workflow; do not imply server persistence or secure document storage. |
+| Settings | `SettingsPage` | Legacy `ClinicContext` state/commands | Not API-integrated as a complete clinic settings workflow. |
+| Legacy patients / appointments / staff / payments / accounting / insurance / reports | Demo-mode wrappers or pages only | Local Context and demo data in mock mode | Must not be presented as production-backed data. |
+
+### API adapter inventory (presence, not completion)
+
+Current adapters under `frontend/src/api/` include `auth.ts`, `client.ts`, `config.ts`, `patients.ts`, `appointments.ts`, `doctors.ts`, `staff.ts`, `treatments.ts`, `finance.ts`, `insurance.ts` and `workdays.ts`. The adapter inventory must be reconciled with the actual page route and request-state handling before a domain is accepted.
+
+### Mock, local-state and persistence boundary
+
+- `frontend/src/api/config.ts` selects `api` only when `VITE_DATA_MODE=api`; otherwise it defaults to `mock`. `frontend/README.md` documents the mock mode as synthetic demonstration data and API mode as the Django-backed mode.
+- In API mode, `loadFromStorage()` returns its fallback before reading browser `localStorage` or Electron storage, and `saveManyToStorage()` returns before writing. This prevents ClinicContext's legacy clinic collections from becoming a hidden API-mode persistence layer.
+- This guard does **not** make every page API-backed. Any API-mode route still rendering a legacy Context-driven page (notably Treatments, Dashboard, Inventory, Documents and Settings) must be treated as incomplete/unverified, not as persisted server functionality.
+- `AppointmentsPage`, `StaffPage` and `ReportsPage` are wrappers that select API-specific children in API mode; their mock implementations remain separate.
+- Production deployment must explicitly set `VITE_DATA_MODE=api`. The current default is mock mode, so deployment configuration must be checked rather than inferred from a successful build.
+- The API client uses same-origin requests, `credentials: include`, CSRF bootstrap and `X-CSRFToken` for unsafe methods. Do not store credentials, session IDs or authorization claims in browser storage.
+
+### Baseline findings and follow-up
+
+1. **Critical:** API-mode route parity is incomplete. Treatments, Dashboard, Inventory, Documents and Settings still render legacy/context-driven pages without a corresponding complete API workflow.
+2. **Critical:** the default data mode is `mock`; deployment must explicitly select API mode and verify the resulting built artifact/configuration.
+3. **High:** current patient and finance/insurance integrations are partial slices, not end-to-end domain completion.
+4. **High:** Staff API mode currently exposes a directory surface only; identity, role, shift, attendance and payroll flows must be tracked separately.
+5. **High:** browser/E2E coverage remains a separate outstanding baseline item (DR-00-12); current package scripts cover unit, component and page tests but do not define a browser E2E command.
+6. No Backend file, API contract, migration, shared CI workflow or main-branch file is changed by this audit.
+
+### Reproducible local baseline commands
+
+Run in PowerShell from the repository root after checking out this audit branch:
+
+```powershell
+Set-Location .\frontend
+
+node --version
+npm --version
+
+npm ci
+npm run lint
+npm run typecheck
+npm run test
+npm run test:components
+npm run test:pages
+npm run test:coverage
+npm run build
+npm audit --audit-level=high
+```
+
+Expected toolchain from `frontend/README.md`: Node.js `22.23.5`, npm `10.9.9`. Record each command's exit code and full summary. A successful build or test suite does not change any workflow above to operational without its domain acceptance criteria and API/permission evidence.
