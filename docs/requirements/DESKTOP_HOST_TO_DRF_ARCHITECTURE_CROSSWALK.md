@@ -1,9 +1,9 @@
 # DR-01-05 — Desktop/Host to DRF Architecture Crosswalk
 
-**Status:** Source/target architecture audit; implementation decisions and owner approvals remain open  
-**Source application baseline:** `DarkNightmare325/dr` — `feature/treatment-picker-per-user-permissions-currentbase-20261125` @ `6b0d00ab303bf1d6dd79fdd41510ea0b91cb7b50` (v1.0.18, SQLite schema v26)  
-**Source Host POC:** `implementation/postgresql-production-20261128` @ `20ea6a9e880ca7463098caddd2f995055b8d05cb`  
-**Target baseline:** `AliNaghepor/dr.saadat` — `main` (Django REST Framework modular monolith, PostgreSQL)  
+**Status:** Source/target architecture audit; implementation decisions and owner approvals remain open
+**Source application baseline:** `DarkNightmare325/dr` — `feature/treatment-picker-per-user-permissions-currentbase-20261125` @ `6b0d00ab303bf1d6dd79fdd41510ea0b91cb7b50` (v1.0.18, SQLite schema v26)
+**Source Host POC:** `implementation/postgresql-production-20261128` @ `20ea6a9e880ca7463098caddd2f995055b8d05cb`
+**Target baseline:** `AliNaghepor/dr.saadat` — `main` (Django REST Framework modular monolith, PostgreSQL)
 **Related baseline:** `docs/requirements/FEATURE_PARITY_MATRIX.md`
 
 ## 1. Executive decision
