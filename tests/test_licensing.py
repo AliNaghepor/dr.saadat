@@ -99,7 +99,7 @@ def _license_token(
     )
 
 
-def _control_token(context, license_id, *, revision, action):
+def _control_token(context, license_id, *, revision, action, license_revision=1):
     now = timezone.now()
     payload = {
         "version": 1,
@@ -107,7 +107,7 @@ def _control_token(context, license_id, *, revision, action):
         "license_id": str(license_id),
         "installation_id": str(context["installation"].installation_id),
         "device_fingerprint": context["fingerprint"]["value"],
-        "license_revision": 1,
+        "license_revision": license_revision,
         "revision": revision,
         "action": action,
         "issued_at": now.isoformat().replace("+00:00", "Z"),
@@ -183,6 +183,49 @@ def test_signed_control_supports_suspend_resume_and_irreversible_revoke(licensin
         apply_license_control(
             _control_token(licensing_context, state.license_id, revision=4, action="resume")
         )
+
+
+@pytest.mark.django_db
+def test_old_control_cannot_be_replayed_after_license_renewal(licensing_context):
+    first_token = _license_token(licensing_context)
+    activate_license(first_token)
+    state = LicenseState.objects.get(installation=licensing_context["installation"])
+    old_suspend = _control_token(
+        licensing_context,
+        state.license_id,
+        revision=1,
+        action="suspend",
+        license_revision=1,
+    )
+    apply_license_control(old_suspend)
+    assert get_license_status()["status"] == LicenseState.Status.SUSPENDED
+
+    renewed = _license_token(licensing_context, revision=2)
+    renewed["payload"]["license_id"] = str(state.license_id)
+    renewed["signature"] = base64.urlsafe_b64encode(
+        licensing_context["license_private"].sign(
+            service._canonical_message(
+                LICENSE_DOMAIN,
+                "vendor-2026",
+                renewed["payload"],
+            )
+        )
+    ).rstrip(b"=").decode("ascii")
+    activate_license(renewed)
+    assert get_license_status()["status"] == LicenseState.Status.SUSPENDED
+
+    with pytest.raises(LicensingError):
+        apply_license_control(old_suspend)
+
+    new_resume = _control_token(
+        licensing_context,
+        state.license_id,
+        revision=1,
+        action="resume",
+        license_revision=2,
+    )
+    apply_license_control(new_resume)
+    assert get_license_status()["status"] == LicenseState.Status.ACTIVE
 
 
 @pytest.mark.django_db
