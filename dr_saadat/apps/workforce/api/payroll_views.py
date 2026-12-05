@@ -14,8 +14,8 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import BasePermission, IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
-from rest_framework.views import APIView
 from drf_spectacular.utils import extend_schema
+from rest_framework.views import APIView
 
 from dr_saadat.apps.audit.application.record import record_event
 from dr_saadat.apps.core.api.exceptions import Conflict
@@ -658,7 +658,11 @@ class PayrollPeriodIssueView(APIView):
     permission_classes = [IsAuthenticated, HasWorkforcePermission]
     permission_code = "payroll.period.manage"
 
-    @extend_schema(operation_id="payroll_period_issue", request=None, responses=PayrollPeriodIssueResponseSerializer)
+    @extend_schema(
+        operation_id="payroll_period_issue",
+        request=None,
+        responses=PayrollPeriodIssueResponseSerializer,
+    )
     @transaction.atomic
     def post(self, request: Request, period_id: UUID) -> Response:
         if request.data:
@@ -1084,7 +1088,10 @@ class DoctorCommissionAccrualGenerateView(APIView):
             )
         return paginator.get_paginated_response(data)
 
-    @extend_schema(operation_id="doctor_commission_accruals_generate", responses={201: DoctorCommissionAccrualGenerationResponseSerializer})
+    @extend_schema(
+        operation_id="doctor_commission_accruals_generate",
+        responses={201: DoctorCommissionAccrualGenerationResponseSerializer},
+    )
     @transaction.atomic
     def post(self, request: Request) -> Response:
         serializer = DoctorCommissionAccrualGenerateSerializer(data=request.data)
@@ -1195,7 +1202,10 @@ class DoctorCommissionPaymentCreateView(APIView):
             ]
         )
 
-    @extend_schema(operation_id="doctor_commission_payments_create", responses={201: DoctorCommissionPaymentCreatedResponseSerializer})
+    @extend_schema(
+        operation_id="doctor_commission_payments_create",
+        responses={201: DoctorCommissionPaymentCreatedResponseSerializer},
+    )
     @transaction.atomic
     def post(self, request: Request) -> Response:
         serializer = DoctorCommissionPaymentInputSerializer(data=request.data)
@@ -1243,7 +1253,10 @@ class DoctorCommissionPaymentReversalView(APIView):
     permission_classes = [IsAuthenticated, HasWorkforcePermission]
     permission_code = "payroll.doctor.commission.reverse"
 
-    @extend_schema(operation_id="doctor_commission_payment_reverse", responses={201: DoctorCommissionPaymentReversedResponseSerializer})
+    @extend_schema(
+        operation_id="doctor_commission_payment_reverse",
+        responses={201: DoctorCommissionPaymentReversedResponseSerializer},
+    )
     @transaction.atomic
     def post(self, request: Request, payment_id: UUID) -> Response:
         serializer = DoctorCommissionReversalInputSerializer(data=request.data)
