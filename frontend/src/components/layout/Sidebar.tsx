@@ -33,7 +33,8 @@ interface SidebarItem {
 }
 
 export const Sidebar: React.FC = () => {
-  const { activeModule, setActiveModule, logout, isFeatureLocked, currentUser } = useClinic();
+  const { logout, isFeatureLocked, currentUser } = useClinic();
+  const { activeModule, setActiveModule } = useClinicNavigation();
 
   const allNavItems: SidebarItem[] = [
     {
