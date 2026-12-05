@@ -1,6 +1,7 @@
 import test, { afterEach, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { ApiError } from '../../api/client';
 
 let permissions: string[] = ['workday.date.view'];
 let workday: Record<string, unknown> = {
@@ -27,6 +28,7 @@ let workday: Record<string, unknown> = {
 };
 let currentCalls = 0;
 let closeCalls = 0;
+let closeError: Error | null = null;
 let reopenCalls: Array<{ business_date: string; reason: string }> = [];
 
 const workdaysApi = {
@@ -37,8 +39,16 @@ const workdaysApi = {
   byDate: async () => workday,
   close: async () => {
     closeCalls += 1;
-    workday = { ...workday, state: 'closed' };
-    return { business_date: '2026-12-05', state: 'closed', snapshot: workday.latest_snapshot };
+    if (closeError) throw closeError;
+    const snapshot = {
+      id: 'snapshot-2',
+      version: 2,
+      totals: { appointment_count: 12, patient_payment_amount_rial: 1250000 },
+      sha256: 'b'.repeat(64),
+      captured_at: '2026-12-05T14:00:00Z',
+    };
+    workday = { ...workday, state: 'closed', closed_at: '2026-12-05T14:00:00Z', closed_by_label_snapshot: 'مدیر آزمایشی', latest_snapshot: snapshot };
+    return { business_date: '2026-12-05', state: 'closed', snapshot };
   },
   reopen: async (input: { business_date: string; reason: string }) => {
     reopenCalls.push(input);
@@ -82,6 +92,7 @@ function reset() {
   };
   currentCalls = 0;
   closeCalls = 0;
+  closeError = null;
   reopenCalls = [];
 }
 
@@ -114,8 +125,10 @@ test('closes an open workday only through the server command and reloads status'
 
   render(<ApiWorkdayModal onClose={() => undefined} />);
 
-  const closeButton = await screen.findByRole('button', { name: /بستن روز کاری و ثبت snapshot/ });
-  fireEvent.click(closeButton);
+  const requestCloseButton = await screen.findByRole('button', { name: 'درخواست بستن روز کاری' });
+  fireEvent.click(requestCloseButton);
+  assert.equal(closeCalls, 0);
+  fireEvent.click(screen.getByRole('button', { name: 'تأیید نهایی بستن روز کاری' }));
 
   await waitFor(() => assert.equal(closeCalls, 1));
   assert.ok(await screen.findByText('روز بسته'));
@@ -142,4 +155,19 @@ test('requires a valid reason and sends the exact reopen command', async () => {
     reason: 'اصلاح ثبت دریافت',
   });
   assert.ok(await screen.findByText('روز باز'));
+});
+
+test('preserves the open state and displays a server conflict when close preconditions fail', async () => {
+  permissions = ['workday.date.view', 'workday.close'];
+  workday = { ...workday, state: 'open', closed_at: null, closed_by_label_snapshot: '', latest_snapshot: null };
+  closeError = new ApiError(409, { message: 'درمان تکمیل‌شده فاقد snapshot مالی است.' }, 'Conflict');
+
+  render(<ApiWorkdayModal onClose={() => undefined} />);
+
+  fireEvent.click(await screen.findByRole('button', { name: 'درخواست بستن روز کاری' }));
+  fireEvent.click(screen.getByRole('button', { name: 'تأیید نهایی بستن روز کاری' }));
+
+  assert.match((await screen.findByRole('alert')).textContent || '', /فاقد snapshot مالی/);
+  assert.ok(screen.getByText('روز باز'));
+  assert.equal(screen.queryByRole('button', { name: /تلاش مجدد/ }), null);
 });
