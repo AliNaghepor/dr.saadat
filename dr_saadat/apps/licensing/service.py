@@ -152,7 +152,7 @@ def _windows_identity() -> tuple[str, str]:
             timeout=5,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
-    except (OSError, subprocess.SubprocessError) as exc:
+    except (OSError, UnicodeError, subprocess.SubprocessError) as exc:
         raise LicensingError("Windows machine identity is unavailable.") from exc
     machine_match = re.search(
         r"\bMachineGuid\s+REG_SZ\s+([^\r\n]+)",
@@ -179,7 +179,7 @@ def _windows_identity() -> tuple[str, str]:
             timeout=8,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
-    except (OSError, subprocess.SubprocessError) as exc:
+    except (OSError, UnicodeError, subprocess.SubprocessError) as exc:
         raise LicensingError("Windows hardware identity is unavailable.") from exc
     lines = [line.strip() for line in result.stdout.splitlines() if line.strip()]
     if not lines:
@@ -193,14 +193,14 @@ def _linux_identity() -> tuple[str, str]:
         try:
             with open(path, encoding="ascii") as identity_file:
                 machine_identity = identity_file.read().strip()
-        except OSError:
+        except (OSError, UnicodeError):
             continue
         if machine_identity:
             break
     try:
         with open("/sys/class/dmi/id/product_uuid", encoding="ascii") as identity_file:
             hardware_identity = identity_file.read().strip()
-    except OSError as exc:
+    except (OSError, UnicodeError) as exc:
         raise LicensingError("Linux hardware identity is unavailable.") from exc
     return machine_identity, hardware_identity
 
