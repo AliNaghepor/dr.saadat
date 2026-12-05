@@ -1,6 +1,6 @@
 # Frontend — DR Saadat
 
-React + TypeScript client for the DR Saadat clinic system. The application is isolated under `frontend/`; it does not change Django configuration, backend dependencies, or shared CI workflows.
+React + TypeScript client for the DR Saadat clinic system. The application is isolated under `frontend/`; it does not change Django configuration or backend dependencies. The repository's shared CI workflow contains a dedicated frontend job.
 
 ## Requirements
 
@@ -40,6 +40,7 @@ npm --version   # 10.9.9
 npm run typecheck
 npm run lint
 npm run test
+npm run test:components
 npm run test:coverage
 npm run build
 npm audit --audit-level=high
