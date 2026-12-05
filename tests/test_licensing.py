@@ -145,10 +145,7 @@ def test_macos_device_fingerprint_is_stable_and_rejects_missing_identifiers():
 
 def test_macos_identity_reads_ioreg_and_fails_closed_when_identifiers_are_missing(monkeypatch):
     class Completed:
-        stdout = (
-            '"IOPlatformUUID" = "platform-uuid"\n'
-            '"IOPlatformSerialNumber" = "serial-number"\n'
-        )
+        stdout = '"IOPlatformUUID" = "platform-uuid"\n"IOPlatformSerialNumber" = "serial-number"\n'
 
     def fake_run(command, **kwargs):
         assert command == [
