@@ -37,7 +37,19 @@ The reference Electron implementation has useful primitives for a Windows finger
 - `POST /api/v1/license/support/challenges/`
 - `POST /api/v1/license/support/responses/`
 
-These routes use signature verification rather than browser session authentication so first activation and recovery remain possible before a clinic user can log in. They must be exposed only on the trusted local host/LAN boundary and should be rate-limited at the deployment edge.
+These routes use signature verification rather than browser session authentication so first activation and recovery remain possible before a clinic user can log in. They must be exposed only on the trusted local host/LAN boundary. The public activation and support operations also use scoped request throttles.
+
+## Vendor signing workflow
+
+The vendor-only `tools/vendor_license_signer.py` utility signs a JSON payload using a PEM Ed25519 private key supplied by an external path. It rejects private-key paths inside the repository, requires owner-only file permissions on POSIX, and prompts for a passphrase when the PEM is encrypted. The tool is not included in the Django package. Use separate private-key files for license/control signing and support signing; export only the corresponding raw 32-byte public keys as Base64 into the host's public-key maps.
+
+Example invocation (the payload and key paths must be outside the repository):
+
+```powershell
+python tools/vendor_license_signer.py --kind license --key-id vendor-2026 --private-key "E:\\VendorKeys\\license-ed25519.pem" --payload "E:\\LicenseRequests\\clinic-license.json"
+```
+
+The same tool accepts `--kind control` with the license key or `--kind support` with the separate support key. It writes only the signed envelope to standard output; redirect the result to an external file before delivery.
 
 ## Operational limitations and follow-up
 
