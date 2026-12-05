@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "tsx --test src/context/ClinicContext.test.tsx src/utils/appointmentConflict.test.ts src/utils/authorization.test.ts src/utils/backup.test.ts src/utils/baseDataPackage.test.ts src/utils/financialCalculations.test.ts src/utils/financialValidation.test.ts src/utils/ids.test.ts src/utils/initialData.test.ts src/utils/insurancePrintReport.test.ts src/utils/inventoryManagement.test.ts src/utils/jalali.test.ts src/utils/nationalId.test.ts src/utils/passwordPolicy.test.ts src/utils/patientValidation.test.ts src/utils/toothNotation.test.ts src/utils/workDay.test.ts",
-    "test:coverage": "node --experimental-test-coverage --import tsx --test src/context/ClinicContext.test.tsx src/utils/appointmentConflict.test.ts src/utils/authorization.test.ts src/utils/backup.test.ts src/utils/baseDataPackage.test.ts src/utils/financialCalculations.test.ts src/utils/financialValidation.test.ts src/utils/ids.test.ts src/utils/initialData.test.ts src/utils/insurancePrintReport.test.ts src/utils/inventoryManagement.test.ts src/utils/jalali.test.ts src/utils/nationalId.test.ts src/utils/passwordPolicy.test.ts src/utils/patientValidation.test.ts src/utils/toothNotation.test.ts src/utils/workDay.test.ts"
+    "test:coverage": "node --experimental-test-coverage --import tsx --test src/context/ClinicContext.test.tsx src/utils/appointmentConflict.test.ts src/utils/authorization.test.ts src/utils/backup.test.ts src/utils/baseDataPackage.test.ts src/utils/financialCalculations.test.ts src/utils/financialValidation.test.ts src/utils/ids.test.ts src/utils/initialData.test.ts src/utils/insurancePrintReport.test.ts src/utils/inventoryManagement.test.ts src/utils/jalali.test.ts src/utils/nationalId.test.ts src/utils/passwordPolicy.test.ts src/utils/patientValidation.test.ts src/utils/toothNotation.test.ts src/utils/workDay.test.ts",
+    "test:components": "node --import tsx --import ./src/test/setupDom.ts --test src/components/InsuranceSubmissionPrintPreview.test.tsx"
   },
   "dependencies": {
     "@fontsource-variable/vazirmatn": "5.3.0",
@@ -36,6 +37,8 @@
     "typescript-eslint": "^8.74.0",
     "vite": "8.3.7",
     "autoprefixer": "^10.4.21",
-    "tailwindcss": "^4.3.3"
+    "tailwindcss": "^4.3.3",
+    "@testing-library/react": "^16.3.0",
+    "jsdom": "^26.1.0"
   }
 }
