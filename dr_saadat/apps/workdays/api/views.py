@@ -132,7 +132,11 @@ class WorkdayCloseView(APIView):
     permission_classes = (IsAuthenticated, HasWorkdayPermission)
     required_permission = "workday.close"
 
-    @extend_schema(operation_id="workday_close", request=WorkdayCloseSerializer, responses=WorkdayCloseResponseSerializer)
+    @extend_schema(
+        operation_id="workday_close",
+        request=WorkdayCloseSerializer,
+        responses=WorkdayCloseResponseSerializer,
+    )
     def post(self, request: Request) -> Response:
         serializer = WorkdayCloseSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -173,7 +177,11 @@ class WorkdayReopenView(APIView):
     permission_classes = (IsAuthenticated, HasWorkdayPermission)
     required_permission = "workday.reopen"
 
-    @extend_schema(operation_id="workday_reopen", request=WorkdayReopenSerializer, responses=WorkdayDetailResponseSerializer)
+    @extend_schema(
+        operation_id="workday_reopen",
+        request=WorkdayReopenSerializer,
+        responses=WorkdayDetailResponseSerializer,
+    )
     @transaction.atomic
     def post(self, request: Request) -> Response:
         serializer = WorkdayReopenSerializer(data=request.data)
