@@ -28,7 +28,9 @@ class Migration(migrations.Migration):
             field=models.TimeField(
                 blank=True,
                 null=True,
-                validators=[dr_saadat.apps.appointments.constants.validate_appointment_minute_precision],
+                validators=[
+                    dr_saadat.apps.appointments.constants.validate_appointment_minute_precision
+                ],
             ),
         ),
         migrations.AlterField(
@@ -37,7 +39,9 @@ class Migration(migrations.Migration):
             field=models.TimeField(
                 blank=True,
                 null=True,
-                validators=[dr_saadat.apps.appointments.constants.validate_appointment_minute_precision],
+                validators=[
+                    dr_saadat.apps.appointments.constants.validate_appointment_minute_precision
+                ],
             ),
         ),
         migrations.AlterField(
@@ -46,7 +50,9 @@ class Migration(migrations.Migration):
             field=models.TimeField(
                 blank=True,
                 null=True,
-                validators=[dr_saadat.apps.appointments.constants.validate_appointment_minute_precision],
+                validators=[
+                    dr_saadat.apps.appointments.constants.validate_appointment_minute_precision
+                ],
             ),
         ),
         migrations.AlterField(
@@ -55,7 +61,9 @@ class Migration(migrations.Migration):
             field=models.TimeField(
                 blank=True,
                 null=True,
-                validators=[dr_saadat.apps.appointments.constants.validate_appointment_minute_precision],
+                validators=[
+                    dr_saadat.apps.appointments.constants.validate_appointment_minute_precision
+                ],
             ),
         ),
         migrations.AddConstraint(
@@ -86,7 +94,9 @@ class Migration(migrations.Migration):
             field=models.TimeField(
                 blank=True,
                 null=True,
-                validators=[dr_saadat.apps.appointments.constants.validate_appointment_minute_precision],
+                validators=[
+                    dr_saadat.apps.appointments.constants.validate_appointment_minute_precision
+                ],
             ),
         ),
         migrations.AlterField(
@@ -95,7 +105,9 @@ class Migration(migrations.Migration):
             field=models.TimeField(
                 blank=True,
                 null=True,
-                validators=[dr_saadat.apps.appointments.constants.validate_appointment_minute_precision],
+                validators=[
+                    dr_saadat.apps.appointments.constants.validate_appointment_minute_precision
+                ],
             ),
         ),
         migrations.AlterField(
@@ -104,7 +116,9 @@ class Migration(migrations.Migration):
             field=models.TimeField(
                 blank=True,
                 null=True,
-                validators=[dr_saadat.apps.appointments.constants.validate_appointment_minute_precision],
+                validators=[
+                    dr_saadat.apps.appointments.constants.validate_appointment_minute_precision
+                ],
             ),
         ),
         migrations.AlterField(
@@ -113,7 +127,9 @@ class Migration(migrations.Migration):
             field=models.TimeField(
                 blank=True,
                 null=True,
-                validators=[dr_saadat.apps.appointments.constants.validate_appointment_minute_precision],
+                validators=[
+                    dr_saadat.apps.appointments.constants.validate_appointment_minute_precision
+                ],
             ),
         ),
         migrations.AddConstraint(
