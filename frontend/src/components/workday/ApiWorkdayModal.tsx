@@ -48,6 +48,7 @@ export const ApiWorkdayModal: React.FC<Props> = ({ onClose }) => {
   const [loadFailure, setLoadFailure] = useState<ApiRequestFailure | null>(null);
   const [mutationFailure, setMutationFailure] = useState<ApiRequestFailure | null>(null);
   const [isMutating, setIsMutating] = useState(false);
+  const [showCloseConfirmation, setShowCloseConfirmation] = useState(false);
   const [reopenReason, setReopenReason] = useState('');
   const [reasonError, setReasonError] = useState('');
   const requestSequence = useRef(0);
@@ -219,11 +220,22 @@ export const ApiWorkdayModal: React.FC<Props> = ({ onClose }) => {
                     <p className="rounded-xl border border-sky-400/20 bg-sky-400/5 p-3 text-xs leading-6 text-sky-100">
                       پیش‌نمایش totals قبل از بستن در قرارداد فعلی API وجود ندارد؛ ارقام نهایی فقط پس از ثبت snapshot سرور نمایش داده می‌شوند. مجوز و نقش مدیر در سمت سرور کنترل می‌شود.
                     </p>
-                    {canClose ? (
-                      <button type="button" disabled={isMutating} onClick={() => void handleCloseWorkday()} className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">
-                        {isMutating ? <Loader2 className="animate-spin" size={16} /> : <CheckCircle size={16} />}
-                        بستن روز کاری و ثبت snapshot
+                    {canClose && !showCloseConfirmation ? (
+                      <button type="button" onClick={() => setShowCloseConfirmation(true)} className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white">
+                        <CheckCircle size={16} />
+                        درخواست بستن روز کاری
                       </button>
+                    ) : canClose ? (
+                      <div className="space-y-3 rounded-xl border border-emerald-400/20 bg-emerald-400/5 p-4">
+                        <p className="text-xs leading-6 text-emerald-100">با تأیید نهایی، سرور روز کاری را می‌بندد و snapshot تغییرناپذیر ثبت می‌کند. این عملیات فقط پس از بررسی مجوز و پیش‌شرط‌های مالی سرور انجام می‌شود.</p>
+                        <div className="flex flex-wrap gap-2">
+                          <button type="button" disabled={isMutating} onClick={() => void handleCloseWorkday()} className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">
+                            {isMutating ? <Loader2 className="animate-spin" size={16} /> : <CheckCircle size={16} />}
+                            تأیید نهایی بستن روز کاری
+                          </button>
+                          <button type="button" disabled={isMutating} onClick={() => setShowCloseConfirmation(false)} className="rounded-xl bg-[#343644] px-4 py-2.5 text-xs text-[#F4F3F8] disabled:opacity-50">انصراف</button>
+                        </div>
+                      </div>
                     ) : (
                       <p className="text-xs text-[#A6A7B8]">مجوز بستن روز کاری (workday.close) برای این حساب فعال نیست.</p>
                     )}
