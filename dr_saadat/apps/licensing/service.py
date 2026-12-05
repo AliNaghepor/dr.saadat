@@ -30,7 +30,6 @@ SUPPORT_DOMAIN = "DR-SAADAT-SUPPORT-RESPONSE-V1"
 FINGERPRINT_PATTERN = re.compile(r"^[a-f0-9]{64}$")
 KEY_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 CLOCK_SKEW = timedelta(minutes=5)
-MAX_CONTROL_LIFETIME = timedelta(days=7)
 
 
 class LicensingError(Exception):
@@ -561,17 +560,18 @@ def apply_license_control(envelope: object) -> dict[str, Any]:
     except (ValueError, TypeError, AttributeError) as exc:
         raise LicensingError("License control identifiers are invalid.") from exc
     issued_at = _parse_datetime(payload["issued_at"], "issued_at")
-    expires_at = _parse_datetime(payload["expires_at"], "expires_at")
-    assert issued_at is not None and expires_at is not None
+    expires_at = _parse_datetime(payload["expires_at"], "expires_at", nullable=True)
+    assert issued_at is not None
     now = timezone.now()
     if (
         installation_id != installation.installation_id
         or payload["device_fingerprint"] != fingerprint
         or not _is_fingerprint(payload["device_fingerprint"])
         or issued_at > now + CLOCK_SKEW
-        or expires_at <= now
-        or expires_at <= issued_at
-        or expires_at - issued_at > MAX_CONTROL_LIFETIME
+        or (
+            expires_at is not None
+            and (expires_at <= now or expires_at <= issued_at)
+        )
         or not isinstance(payload["reason"], str)
         or not payload["reason"].strip()
         or len(payload["reason"]) > 200
