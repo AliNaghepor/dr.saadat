@@ -549,6 +549,7 @@ def apply_license_control(envelope: object) -> dict[str, Any]:
     }
     if (
         set(payload) != required
+        or type(payload.get("version")) is not int
         or payload.get("version") != 1
         or payload.get("product") != LICENSE_PRODUCT
     ):
@@ -558,6 +559,11 @@ def apply_license_control(envelope: object) -> dict[str, Any]:
         installation_id = uuid.UUID(str(payload["installation_id"]))
     except (ValueError, TypeError, AttributeError) as exc:
         raise LicensingError("License control identifiers are invalid.") from exc
+    if (
+        str(license_id) != payload["license_id"]
+        or str(installation_id) != payload["installation_id"]
+    ):
+        raise LicensingError("License control identifiers must use canonical UUID notation.")
     issued_at = _parse_datetime(payload["issued_at"], "issued_at")
     expires_at = _parse_datetime(payload["expires_at"], "expires_at", nullable=True)
     assert issued_at is not None
@@ -693,6 +699,7 @@ def apply_support_response(envelope: object) -> dict[str, Any]:
     }
     if (
         set(payload) != required
+        or type(payload.get("version")) is not int
         or payload.get("version") != 1
         or payload.get("product") != LICENSE_PRODUCT
     ):
@@ -703,6 +710,12 @@ def apply_support_response(envelope: object) -> dict[str, Any]:
         license_id = uuid.UUID(str(payload["license_id"]))
     except (ValueError, TypeError, AttributeError) as exc:
         raise LicensingError("Support response identifiers are invalid.") from exc
+    if (
+        str(challenge_uuid) != payload["challenge_id"]
+        or str(installation_id) != payload["installation_id"]
+        or str(license_id) != payload["license_id"]
+    ):
+        raise LicensingError("Support response identifiers must use canonical UUID notation.")
     now = timezone.now()
     issued_at = _parse_datetime(payload["issued_at"], "issued_at")
     expires_at = _parse_datetime(payload["expires_at"], "expires_at")
