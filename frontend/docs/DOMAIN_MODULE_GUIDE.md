@@ -17,7 +17,7 @@ src/
       pages/                    # Domain screens (only when the route is ready)
       tests/                    # Domain hook/component tests and synthetic fixtures
   hooks/
-    useApiRequest.ts            # Shared transport-agnostic request lifecycle
+    useApiRequest.ts            # Shared API request lifecycle
   components/                   # Truly cross-domain UI only
   utils/                        # Pure domain-independent helpers
 ```
