@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import os
 from pathlib import Path
@@ -138,6 +139,34 @@ def _calendar_public_keys() -> dict[str, str]:
     return value
 
 
+def _ed25519_public_keys(name: str) -> dict[str, str]:
+    """Load a key-id map of raw Ed25519 public keys; private keys are never accepted."""
+    raw_value = os.environ.get(name, "{}")
+    try:
+        value = json.loads(raw_value)
+    except json.JSONDecodeError as exc:
+        raise ImproperlyConfigured(f"{name} must be a JSON object.") from exc
+    if not isinstance(value, dict):
+        raise ImproperlyConfigured(f"{name} must map key IDs to Base64 public keys.")
+    decoded_keys: set[bytes] = set()
+    for key_id, encoded_key in value.items():
+        if (
+            not isinstance(key_id, str)
+            or not key_id
+            or len(key_id) > 64
+            or not isinstance(encoded_key, str)
+        ):
+            raise ImproperlyConfigured(f"{name} contains an invalid key entry.")
+        try:
+            decoded = base64.b64decode(encoded_key, validate=True)
+        except (ValueError, base64.binascii.Error) as exc:
+            raise ImproperlyConfigured(f"{name} contains invalid Base64.") from exc
+        if len(decoded) != 32 or decoded in decoded_keys:
+            raise ImproperlyConfigured(f"{name} must contain unique 32-byte Ed25519 public keys.")
+        decoded_keys.add(decoded)
+    return value
+
+
 def _positive_int(name: str, default: int, *, allow_zero: bool = False) -> int:
     raw_value = os.environ.get(name, str(default)).strip()
     try:
@@ -240,6 +269,7 @@ INSTALLED_APPS = [
     "dr_saadat.apps.identity.apps.IdentityConfig",
     "dr_saadat.apps.audit.apps.AuditConfig",
     "dr_saadat.apps.clinic.apps.ClinicConfig",
+    "dr_saadat.apps.licensing.apps.LicensingConfig",
     "dr_saadat.apps.patients.apps.PatientsConfig",
     "dr_saadat.apps.documents.apps.DocumentsConfig",
     "dr_saadat.apps.organizations.apps.OrganizationsConfig",
@@ -254,6 +284,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "dr_saadat.apps.core.api.middleware.RequestIDMiddleware",
+    "dr_saadat.apps.licensing.middleware.LicenseGateMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -301,6 +332,22 @@ AUTH_PASSWORD_VALIDATORS = [
 ]
 
 APPOINTMENT_CALENDAR_PUBLIC_KEYS = _calendar_public_keys()
+LICENSE_PUBLIC_KEYS = _ed25519_public_keys("LICENSE_PUBLIC_KEYS")
+SUPPORT_PUBLIC_KEYS = _ed25519_public_keys("SUPPORT_PUBLIC_KEYS")
+LICENSE_ENFORCEMENT_ENABLED = _boolean("LICENSE_ENFORCEMENT_ENABLED", False)
+LICENSE_SUPPORT_CHALLENGE_TTL_SECONDS = _positive_int(
+    "LICENSE_SUPPORT_CHALLENGE_TTL_SECONDS",
+    1800,
+)
+LICENSE_DEVELOPMENT_IDENTITY = os.environ.get("LICENSE_DEVELOPMENT_IDENTITY", "").strip()
+if LICENSE_DEVELOPMENT_IDENTITY and not DEBUG:
+    raise ImproperlyConfigured("LICENSE_DEVELOPMENT_IDENTITY is allowed only when DJANGO_DEBUG is enabled.")
+if set(LICENSE_PUBLIC_KEYS.values()) & set(SUPPORT_PUBLIC_KEYS.values()):
+    raise ImproperlyConfigured("License-signing and support-signing public keys must be different.")
+if LICENSE_ENFORCEMENT_ENABLED and (not LICENSE_PUBLIC_KEYS or not SUPPORT_PUBLIC_KEYS):
+    raise ImproperlyConfigured(
+        "LICENSE_ENFORCEMENT_ENABLED requires separate LICENSE_PUBLIC_KEYS and SUPPORT_PUBLIC_KEYS."
+    )
 
 
 def _document_storage_root() -> Path:
