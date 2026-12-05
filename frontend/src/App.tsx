@@ -24,6 +24,7 @@ const DashboardPage = lazy(() => import('./pages/DashboardPage').then((module) =
 const PatientsPage = lazy(() => import('./pages/PatientsPage').then((module) => ({ default: module.PatientsPage })));
 const ApiPatientsPage = lazy(() => import('./pages/ApiPatientsPage').then((module) => ({ default: module.ApiPatientsPage })));
 const AppointmentsPage = lazy(() => import('./pages/AppointmentsPage').then((module) => ({ default: module.AppointmentsPage })));
+const ApiAppointmentsPage = lazy(() => import('./pages/ApiAppointmentsPage').then((module) => ({ default: module.ApiAppointmentsPage })));
 const TreatmentsPage = lazy(() => import('./pages/TreatmentsPage').then((module) => ({ default: module.TreatmentsPage })));
 const PaymentsPage = lazy(() => import('./pages/PaymentsPage').then((module) => ({ default: module.PaymentsPage })));
 const ApiFinanceOperationsPage = lazy(() => import('./pages/ApiFinanceOperationsPage').then((module) => ({ default: module.ApiFinanceOperationsPage })));
@@ -251,7 +252,7 @@ const AppContent: React.FC = () => {
       case 'patients':
         return isApiMode ? <ApiPatientsPage /> : <PatientsPage />;
       case 'appointments':
-        return <AppointmentsPage />;
+        return isApiMode ? <ApiAppointmentsPage /> : <AppointmentsPage />;
       case 'treatments':
         return <TreatmentsPage />;
       case 'payments':
