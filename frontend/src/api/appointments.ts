@@ -83,6 +83,22 @@ export type AppointmentRescheduleResult = {
   replacement: ApiAppointment;
 };
 
+export type ApiAppointmentHistory = {
+  id: string;
+  change_type: string;
+  old_value: unknown;
+  new_value: unknown;
+  changed_by_id: number | null;
+  changed_at: string;
+  note: string;
+  temporary_patient_snapshot: ApiTemporaryPatientInfo | Record<string, never>;
+};
+
+export type AppointmentPatientLinkInput = {
+  patient_id: string;
+  note?: string;
+};
+
 export type AppointmentListQuery = {
   date?: string;
   doctor_id?: string;
@@ -123,6 +139,15 @@ export const appointmentsApi = {
   },
   reschedule(appointmentId: string, input: AppointmentRescheduleInput): Promise<AppointmentRescheduleResult> {
     return apiRequest(`api/v1/appointments/${encodeURIComponent(appointmentId)}/reschedule/`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  },
+  history(appointmentId: string): Promise<ApiAppointmentHistory[]> {
+    return apiRequest(`api/v1/appointments/${encodeURIComponent(appointmentId)}/history/`);
+  },
+  linkPatient(appointmentId: string, input: AppointmentPatientLinkInput): Promise<ApiAppointment> {
+    return apiRequest(`api/v1/appointments/${encodeURIComponent(appointmentId)}/link-patient/`, {
       method: 'POST',
       body: JSON.stringify(input),
     });
