@@ -1,13 +1,16 @@
 """Public, signature-authenticated endpoints for offline license operations."""
 
+from django.urls import path
 from drf_spectacular.utils import extend_schema
 from rest_framework import serializers
+from rest_framework.authentication import BaseAuthentication
 from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import AllowAny
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from django.urls import path
+
+from dr_saadat.apps.core.api.serializers import StrictSerializer
 
 from dr_saadat.apps.licensing.service import (
     LicensingError,
@@ -20,21 +23,21 @@ from dr_saadat.apps.licensing.service import (
 )
 
 
-class SignedEnvelopeSerializer(serializers.Serializer):
+class SignedEnvelopeSerializer(StrictSerializer):
     token = serializers.JSONField()
 
 
-class SupportChallengeSerializer(serializers.Serializer):
+class SupportChallengeSerializer(StrictSerializer):
     license_id = serializers.UUIDField()
     source_device_fingerprint = serializers.RegexField(r"^[a-f0-9]{64}$")
 
 
-class SupportResponseSerializer(serializers.Serializer):
+class SupportResponseSerializer(StrictSerializer):
     response = serializers.JSONField()
 
 
 class PublicLicenseView(APIView):
-    authentication_classes: list = []
+    authentication_classes: list[type[BaseAuthentication]] = []
     permission_classes = [AllowAny]
 
 
