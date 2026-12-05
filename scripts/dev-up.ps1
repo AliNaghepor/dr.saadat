@@ -19,7 +19,7 @@ if ($LASTEXITCODE -ne 0) { throw "Docker Compose failed to start the development
 
 Write-Host ""
 Write-Host "Backend: http://127.0.0.1:8000" -ForegroundColor Green
-Write-Host "PostgreSQL: 127.0.0.1:5432 (Docker-managed volume)"
+Write-Host "PostgreSQL: 127.0.0.1:5433 (Docker-managed volume)"
 Write-Host "Logs: docker compose logs -f api"
 Write-Host "Stop: .\scripts\dev-down.ps1"
 Write-Host "No migrations are applied automatically."
