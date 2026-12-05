@@ -125,12 +125,7 @@ def create_device_fingerprint(
     machine = _normalize_identity_component(machine_identity)
     hardware = _normalize_identity_component(hardware_identity)
     material = (
-        "DR-SAADAT-DEVICE-FINGERPRINT-V1\n"
-        + platform_value
-        + "\n"
-        + machine
-        + "\n"
-        + hardware
+        "DR-SAADAT-DEVICE-FINGERPRINT-V1\n" + platform_value + "\n" + machine + "\n" + hardware
     ).encode("utf-8")
     return hashlib.sha256(material).hexdigest()
 
@@ -193,7 +188,7 @@ def _linux_identity() -> tuple[str, str]:
         try:
             with open(path, encoding="ascii") as identity_file:
                 machine_identity = identity_file.read().strip()
-        except (OSError, UnicodeError):
+        except OSError, UnicodeError:
             continue
         if machine_identity:
             break
@@ -328,8 +323,7 @@ def _validate_license_payload(payload: dict[str, Any]) -> dict[str, Any]:
         not isinstance(features, list)
         or len(features) > 100
         or any(
-            not isinstance(item, str)
-            or re.fullmatch(r"[a-z][a-z0-9_.-]{0,63}", item) is None
+            not isinstance(item, str) or re.fullmatch(r"[a-z][a-z0-9_.-]{0,63}", item) is None
             for item in features
         )
         or len(set(features)) != len(features)
@@ -339,9 +333,7 @@ def _validate_license_payload(payload: dict[str, Any]) -> dict[str, Any]:
     not_before = _parse_datetime(payload["not_before"], "not_before")
     expires_at = _parse_datetime(payload["expires_at"], "expires_at", nullable=True)
     assert issued_at is not None and not_before is not None
-    if expires_at is not None and (
-        expires_at <= issued_at or expires_at <= not_before
-    ):
+    if expires_at is not None and (expires_at <= issued_at or expires_at <= not_before):
         raise LicensingError("License expiry must be later than its issue and start times.")
     return {
         **payload,
@@ -600,19 +592,13 @@ def apply_license_control(envelope: object) -> dict[str, Any]:
         or payload["device_fingerprint"] != fingerprint
         or not _is_fingerprint(payload["device_fingerprint"])
         or issued_at > now + CLOCK_SKEW
-        or (
-            expires_at is not None
-            and (expires_at <= now or expires_at <= issued_at)
-        )
+        or (expires_at is not None and (expires_at <= now or expires_at <= issued_at))
         or not isinstance(payload["reason"], str)
         or not payload["reason"].strip()
         or len(payload["reason"]) > 200
     ):
         raise LicensingError("License control does not match this installation or is expired.")
-    if (
-        type(payload["license_revision"]) is not int
-        or payload["license_revision"] < 1
-    ):
+    if type(payload["license_revision"]) is not int or payload["license_revision"] < 1:
         raise LicensingError("License control license revision is invalid.")
     if type(payload["revision"]) is not int or payload["revision"] < 1:
         raise LicensingError("License control revision is invalid.")
@@ -767,10 +753,14 @@ def apply_support_response(envelope: object) -> dict[str, Any]:
         or expires_at <= issued_at
     ):
         raise LicensingError("Support response is not valid for this device or time window.")
-    challenge = SupportChallenge.objects.select_for_update().filter(
-        challenge_id=challenge_uuid,
-        installation=installation,
-    ).first()
+    challenge = (
+        SupportChallenge.objects.select_for_update()
+        .filter(
+            challenge_id=challenge_uuid,
+            installation=installation,
+        )
+        .first()
+    )
     if (
         challenge is None
         or challenge.license_id != license_id
@@ -858,10 +848,7 @@ def get_license_status() -> dict[str, Any]:
             LicenseState.Status.REVOKED,
         }:
             return {"status": state.status, "licensed": False}
-        elif (
-            state.status != LicenseState.Status.ACTIVE
-            or state.control_revision != 0
-        ):
+        elif state.status != LicenseState.Status.ACTIVE or state.control_revision != 0:
             return {"status": "invalid", "licensed": False}
 
         now = timezone.now()
