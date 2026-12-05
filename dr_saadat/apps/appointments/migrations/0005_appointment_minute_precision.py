@@ -22,4 +22,120 @@ class Migration(migrations.Migration):
                 name="appt_start_minute_precision",
             ),
         ),
+        migrations.AlterField(
+            model_name="doctorweeklyschedule",
+            name="start_time",
+            field=models.TimeField(
+                blank=True,
+                null=True,
+                validators=[dr_saadat.apps.appointments.constants.validate_appointment_minute_precision],
+            ),
+        ),
+        migrations.AlterField(
+            model_name="doctorweeklyschedule",
+            name="end_time",
+            field=models.TimeField(
+                blank=True,
+                null=True,
+                validators=[dr_saadat.apps.appointments.constants.validate_appointment_minute_precision],
+            ),
+        ),
+        migrations.AlterField(
+            model_name="doctorweeklyschedule",
+            name="break_start",
+            field=models.TimeField(
+                blank=True,
+                null=True,
+                validators=[dr_saadat.apps.appointments.constants.validate_appointment_minute_precision],
+            ),
+        ),
+        migrations.AlterField(
+            model_name="doctorweeklyschedule",
+            name="break_end",
+            field=models.TimeField(
+                blank=True,
+                null=True,
+                validators=[dr_saadat.apps.appointments.constants.validate_appointment_minute_precision],
+            ),
+        ),
+        migrations.AddConstraint(
+            model_name="doctorweeklyschedule",
+            constraint=models.CheckConstraint(
+                condition=(
+                    models.Q(("start_time__isnull", True))
+                    | models.Q(("start_time__second", 0))
+                )
+                & (
+                    models.Q(("end_time__isnull", True))
+                    | models.Q(("end_time__second", 0))
+                )
+                & (
+                    models.Q(("break_start__isnull", True))
+                    | models.Q(("break_start__second", 0))
+                )
+                & (
+                    models.Q(("break_end__isnull", True))
+                    | models.Q(("break_end__second", 0))
+                ),
+                name="appt_weekly_minute_precision",
+            ),
+        ),
+        migrations.AlterField(
+            model_name="doctorscheduleexception",
+            name="start_time",
+            field=models.TimeField(
+                blank=True,
+                null=True,
+                validators=[dr_saadat.apps.appointments.constants.validate_appointment_minute_precision],
+            ),
+        ),
+        migrations.AlterField(
+            model_name="doctorscheduleexception",
+            name="end_time",
+            field=models.TimeField(
+                blank=True,
+                null=True,
+                validators=[dr_saadat.apps.appointments.constants.validate_appointment_minute_precision],
+            ),
+        ),
+        migrations.AlterField(
+            model_name="doctorscheduleexception",
+            name="break_start",
+            field=models.TimeField(
+                blank=True,
+                null=True,
+                validators=[dr_saadat.apps.appointments.constants.validate_appointment_minute_precision],
+            ),
+        ),
+        migrations.AlterField(
+            model_name="doctorscheduleexception",
+            name="break_end",
+            field=models.TimeField(
+                blank=True,
+                null=True,
+                validators=[dr_saadat.apps.appointments.constants.validate_appointment_minute_precision],
+            ),
+        ),
+        migrations.AddConstraint(
+            model_name="doctorscheduleexception",
+            constraint=models.CheckConstraint(
+                condition=(
+                    models.Q(("start_time__isnull", True))
+                    | models.Q(("start_time__second", 0))
+                )
+                & (
+                    models.Q(("end_time__isnull", True))
+                    | models.Q(("end_time__second", 0))
+                )
+                & (
+                    models.Q(("break_start__isnull", True))
+                    | models.Q(("break_start__second", 0))
+                )
+                & (
+                    models.Q(("break_end__isnull", True))
+                    | models.Q(("break_end__second", 0))
+                ),
+                name="appt_exception_minute_precision",
+            ),
+        ),
     ]
