@@ -16,8 +16,10 @@ The reference Electron implementation has useful primitives for a Windows finger
 2. **Fingerprint v1:** SHA-256 over a domain-separated, normalized pair of stable host identifiers:
    - Windows: registry `MachineGuid` and SMBIOS `Win32_ComputerSystemProduct.UUID`.
    - Linux: `/etc/machine-id` (or its documented dbus fallback) and DMI `product_uuid`.
+   - macOS: `IOPlatformUUID` and `IOPlatformSerialNumber` read from `IOPlatformExpertDevice` using the system `ioreg` utility.
    - MAC/IP address, hostname, CPU/RAM, disk size, and user account are deliberately excluded as unstable or privacy-sensitive inputs.
    - Raw identifiers are never persisted or returned. Only the 64-character digest is stored. Unsupported or incomplete host identity fails closed when licensing enforcement is enabled.
+   - macOS requires both identifiers to be present; missing, placeholder, or inaccessible values fail closed. The serial number and UUID are used only in-memory to derive the digest and are never persisted or returned.
    - This is a practical device-binding signal, not hardware attestation; a machine administrator may be able to spoof operating-system or SMBIOS identifiers.
 3. **License signature:** Ed25519 over canonical UTF-8 JSON, sorted keys, compact separators, and the domain string `DR-SAADAT-OFFLINE-LICENSE-V1`. The envelope carries a key ID and URL-safe Base64 signature. The signed payload is versioned and includes product, license UUID, installation UUID, device fingerprint, revision, issue/not-before/optional expiry timestamps, customer label, feature slugs, and optional transfer references.
 4. **Key separation:** license signing and support authorization use independent Ed25519 key pairs and independent key-ID maps. The host receives public keys only. Private keys and signing operations stay in the vendor-controlled offline issuer/support environment and are never placed in this repository, the customer installation, or CI. Backup/data-encryption keys are a separate future concern and must not reuse either signing key.
