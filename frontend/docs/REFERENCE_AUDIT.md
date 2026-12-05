@@ -52,7 +52,7 @@
 
 The latest `drsaadatfast` branch adds `docs/UI_THEME_AUDIT_FA.md` and the `royal-navy` theme. Its current default palette is midnight navy (`#0B1424` app, `#08101E` sidebar, `#142239` primary surface, `#1B2C45` secondary surface), gold accent (`#E0C27F`, action `#80612C`), pale text (`#F2F5FA` / `#C1CCDA`), and semantic success/warning/danger/info colors. The reference Settings page supports eight themes; the latest static theme audit focuses on royal-navy, arctic-silver and graphite. The earlier UI handoff describes midnight-lavender and is superseded for the default visual direction. The destination uses royal-navy/gold, Vazirmatn Variable, FDI dental charting, Jalali dates, RTL navigation, clear action hierarchy and explicit status labels. It increases body text sizing, avoids tiny action targets, and keeps visible keyboard focus.
 
-## Destination API audit (main at 90d9ad2)
+## Destination API audit (main at 279a361fcfc78bc8e5d6d310f5117ec496fe96f5; 2026-12-05)
 
 | Domain | Registered routes verified | Notes |
 |---|---|---|
