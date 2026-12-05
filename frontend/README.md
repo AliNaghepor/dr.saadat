@@ -72,3 +72,10 @@ Backend errors are expected as `{ error: { code, message, details } }`. Collecti
 ## Product deployment boundary
 
 This increment is a browser-based frontend foundation, not a finished desktop installer or offline-sync implementation. The eventual desktop host, encrypted local data lifecycle, backup/restore, multi-device synchronization, and Android client need a separately reviewed deployment architecture. No sensitive patient data is cached in browser localStorage.
+
+## Architecture
+
+- [Current architecture map and trust boundaries](./docs/ARCHITECTURE.md)
+- [Domain module conventions for new API-backed work](./docs/DOMAIN_MODULE_GUIDE.md)
+
+New API reads should use the shared request lifecycle in `src/hooks/useApiRequest.ts`; manual retry is opt-in and limited to safe, idempotent reads.
