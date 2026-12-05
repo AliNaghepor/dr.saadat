@@ -66,7 +66,11 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Sign one offline DR Saadat licensing document.")
     parser.add_argument("--kind", choices=sorted(DOMAINS), required=True)
     parser.add_argument("--key-id", required=True)
-    parser.add_argument("--private-key", required=True, help="PEM private-key path outside this repository")
+    parser.add_argument(
+        "--private-key",
+        required=True,
+        help="PEM private-key path outside this repository",
+    )
     parser.add_argument("--payload", required=True, help="UTF-8 JSON object to sign")
     args = parser.parse_args()
 
