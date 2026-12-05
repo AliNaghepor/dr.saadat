@@ -4,6 +4,8 @@ from typing import Any
 
 from rest_framework import serializers
 
+from dr_saadat.apps.appointments.api.fields import MinutePrecisionTimeField
+
 from dr_saadat.apps.appointments.constants import (
     DEFAULT_APPOINTMENT_DURATION_MINUTES,
     MAX_APPOINTMENT_DURATION_MINUTES,
@@ -16,18 +18,6 @@ from dr_saadat.apps.appointments.models import (
 )
 from dr_saadat.apps.core.api.serializers import StrictSerializer
 from dr_saadat.apps.workforce.application.doctors import get_doctor_summaries, get_doctor_summary
-
-
-class AppointmentMinuteTimeField(serializers.TimeField):
-    """A time field whose precision is exactly one minute."""
-
-    def to_internal_value(self, value: Any) -> Any:
-        parsed = super().to_internal_value(value)
-        if parsed.second != 0 or parsed.microsecond != 0:
-            raise serializers.ValidationError(
-                "Appointment start times must use HH:MM minute precision."
-            )
-        return parsed
 
 
 class TemporaryPatientInfoSerializer(StrictSerializer):
@@ -51,7 +41,7 @@ class AppointmentCreateSerializer(StrictSerializer):
     temporary_patient_info = TemporaryPatientInfoSerializer(required=False)
     doctor_id = serializers.UUIDField()
     appointment_date = serializers.DateField()
-    start_time = AppointmentMinuteTimeField()
+    start_time = MinutePrecisionTimeField()
     duration_minutes = serializers.IntegerField(
         min_value=MIN_APPOINTMENT_DURATION_MINUTES,
         max_value=MAX_APPOINTMENT_DURATION_MINUTES,
@@ -94,7 +84,7 @@ class AppointmentUpdateSerializer(StrictSerializer):
 
 class AppointmentRescheduleSerializer(StrictSerializer):
     appointment_date = serializers.DateField()
-    start_time = AppointmentMinuteTimeField()
+    start_time = MinutePrecisionTimeField()
     doctor_id = serializers.UUIDField(required=False)
     duration_minutes = serializers.IntegerField(
         min_value=MIN_APPOINTMENT_DURATION_MINUTES,
