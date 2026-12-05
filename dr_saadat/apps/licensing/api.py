@@ -6,6 +6,7 @@ from rest_framework import serializers
 from rest_framework.authentication import BaseAuthentication
 from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import AllowAny
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -48,6 +49,8 @@ class LicenseStatusView(PublicLicenseView):
 
 
 class ActivationRequestView(PublicLicenseView):
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "license_activation"
     @extend_schema(operation_id="license_activation_request", tags=["License"])
     def post(self, request: Request) -> Response:
         try:
@@ -57,6 +60,8 @@ class ActivationRequestView(PublicLicenseView):
 
 
 class LicenseActivateView(PublicLicenseView):
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "license_activation"
     @extend_schema(operation_id="license_activate", tags=["License"])
     def post(self, request: Request) -> Response:
         serializer = SignedEnvelopeSerializer(data=request.data)
@@ -68,6 +73,8 @@ class LicenseActivateView(PublicLicenseView):
 
 
 class LicenseControlView(PublicLicenseView):
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "license_activation"
     @extend_schema(operation_id="license_apply_control", tags=["License"])
     def post(self, request: Request) -> Response:
         serializer = SignedEnvelopeSerializer(data=request.data)
@@ -79,6 +86,8 @@ class LicenseControlView(PublicLicenseView):
 
 
 class SupportChallengeView(PublicLicenseView):
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "license_support"
     @extend_schema(operation_id="license_create_support_challenge", tags=["License"])
     def post(self, request: Request) -> Response:
         serializer = SupportChallengeSerializer(data=request.data)
@@ -97,6 +106,8 @@ class SupportChallengeView(PublicLicenseView):
 
 
 class SupportResponseView(PublicLicenseView):
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "license_support"
     @extend_schema(operation_id="license_apply_support_response", tags=["License"])
     def post(self, request: Request) -> Response:
         serializer = SupportResponseSerializer(data=request.data)
