@@ -71,7 +71,7 @@ test('allows an explicit manual retry for a transient read failure', async () =>
   let calls = 0;
   const request = async () => {
     calls += 1;
-    if (calls === 1) throw new Error('ارتباط با سرور برقرار نشد');
+    if (calls === 1) throw new TypeError('ارتباط با سرور برقرار نشد');
     return ['پاسخ موفق'];
   };
 
@@ -95,4 +95,10 @@ test('does not expose retry for transient server errors unless the caller opts i
 
   assert.equal(failure.status, 'error');
   assert.equal(failure.error.retryable, false);
+
+  const optedIn = classifyApiRequestFailure(
+    new ApiError(503, { code: 'UNAVAILABLE', message: 'سرویس موقتاً در دسترس نیست.' }, 'Unavailable'),
+    true,
+  );
+  assert.equal(optedIn.error.retryable, true);
 });
