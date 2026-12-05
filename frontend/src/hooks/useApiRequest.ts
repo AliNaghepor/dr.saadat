@@ -125,8 +125,9 @@ export function useApiRequest<T>(
   }, []);
 
   const retry = useCallback((): Promise<T | null> => {
-    if (!state.error?.retryable || !requestRef.current) return Promise.resolve(null);
-    return execute(requestRef.current);
+    const request = requestRef.current;
+    if (!state.error?.retryable || !request) return Promise.resolve(null);
+    return execute(request);
   }, [execute, state]);
 
   const reset = useCallback(() => {
