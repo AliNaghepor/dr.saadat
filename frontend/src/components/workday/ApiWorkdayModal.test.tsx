@@ -1,4 +1,4 @@
-import test, { afterEach } from 'node:test';
+import test, { afterEach, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
@@ -38,7 +38,7 @@ const workdaysApi = {
   close: async () => {
     closeCalls += 1;
     workday = { ...workday, state: 'closed' };
-    return { business_date: '2026-12-05', state: 'closed', snapshot: (workday as any).latest_snapshot };
+    return { business_date: '2026-12-05', state: 'closed', snapshot: workday.latest_snapshot };
   },
   reopen: async (input: { business_date: string; reason: string }) => {
     reopenCalls.push(input);
