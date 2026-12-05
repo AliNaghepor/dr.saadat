@@ -328,10 +328,12 @@ const AppContent: React.FC = () => {
 
 export default function App() {
   return (
-    <LicenseActivation>
-      <ClinicProvider>
-        <AppContent />
-      </ClinicProvider>
-    </LicenseActivation>
+    <ClinicNavigationProvider>
+      <LicenseActivation>
+        <ClinicProvider>
+          <AppContent />
+        </ClinicProvider>
+      </LicenseActivation>
+    </ClinicNavigationProvider>
   );
 }
