@@ -1,15 +1,20 @@
 """Fail-closed request gate for deployments that enable offline licensing."""
 
+from collections.abc import Callable
+
 from django.conf import settings
-from django.http import HttpRequest, JsonResponse, HttpResponseBase
+from django.http import HttpRequest, HttpResponseBase, JsonResponse
 
 from dr_saadat.apps.licensing.service import get_license_status
+
+
+GetResponse = Callable[[HttpRequest], HttpResponseBase]
 
 
 class LicenseGateMiddleware:
     """Allow only liveness and licensing recovery routes while unlicensed."""
 
-    def __init__(self, get_response):
+    def __init__(self, get_response: GetResponse) -> None:
         self.get_response = get_response
 
     def __call__(self, request: HttpRequest) -> HttpResponseBase:
