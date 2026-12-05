@@ -6,8 +6,8 @@ from uuid import uuid4
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-import pytest
 from django.utils import timezone
+import pytest
 from rest_framework.test import APIClient
 
 from dr_saadat.apps.clinic.models import Installation
