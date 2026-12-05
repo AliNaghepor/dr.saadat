@@ -1002,7 +1002,7 @@ class DoctorCommissionAccrualGenerateView(APIView):
 
     @extend_schema(
         request=DoctorCommissionAccrualGenerateSerializer,
-        responses=serializers.JSONField,
+        responses=serializers.JSONField(),
     )
     @transaction.atomic
     def post(self, request: Request) -> Response:
@@ -1132,6 +1132,7 @@ class DoctorCommissionPaymentCreateView(APIView):
                 "id": serializers.UUIDField(),
                 "expense_id": serializers.UUIDField(),
                 "amount_rial": serializers.IntegerField(),
+                "outstanding_amount_rial": serializers.IntegerField(),
             },
         ),
     )
