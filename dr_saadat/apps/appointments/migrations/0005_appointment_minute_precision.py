@@ -2,6 +2,29 @@ import dr_saadat.apps.appointments.constants
 from django.db import migrations, models
 
 
+def ensure_existing_times_are_minute_aligned(apps, schema_editor):
+    database = schema_editor.connection.alias
+    model_fields = {
+        "Appointment": ("start_time",),
+        "DoctorWeeklySchedule": ("start_time", "end_time", "break_start", "break_end"),
+        "DoctorScheduleException": ("start_time", "end_time", "break_start", "break_end"),
+    }
+    for model_name, fields in model_fields.items():
+        model = apps.get_model("appointments", model_name)
+        for field in fields:
+            invalid_count = (
+                model.objects.using(database)
+                .filter(**{f"{field}__second__gt": 0})
+                .count()
+            )
+            if invalid_count:
+                raise RuntimeError(
+                    f"Cannot enforce minute precision: {model_name}.{field} has "
+                    f"{invalid_count} existing row(s) with seconds or fractional seconds. "
+                    "Review and correct those schedule values before retrying migration."
+                )
+
+
 class Migration(migrations.Migration):
     dependencies = [
         ("appointments", "0004_appointment_workflows"),
@@ -21,6 +44,10 @@ class Migration(migrations.Migration):
                 condition=models.Q(("start_time__second", 0)),
                 name="appt_start_minute_precision",
             ),
+        ),
+        migrations.RunPython(
+            ensure_existing_times_are_minute_aligned,
+            migrations.RunPython.noop,
         ),
         migrations.AlterField(
             model_name="doctorweeklyschedule",
