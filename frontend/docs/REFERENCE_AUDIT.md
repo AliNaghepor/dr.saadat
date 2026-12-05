@@ -15,7 +15,7 @@
 |---|---|---|
 | `src/App.tsx` | Authentication/bootstrap gates, first-run setup, forced password change, storage recovery, theme migration, module routing and permission gates | Independent React app shell; server session is the authentication authority |
 | `components/layout/WindowFrame.tsx` | Desktop window framing | Not copied; browser shell owns viewport |
-| `components/layout/Header.tsx` | Clinic identity, notifications, navigation shortcuts, user actions and workday entry | Rebuild with responsive header; notifications/workday await their API contracts |
+| `components/layout/Header.tsx` | Clinic identity, notifications, navigation shortcuts, user actions and workday entry | Workday entry now opens the API-backed lifecycle modal in API mode; notifications remain unconnected |
 | `components/layout/Sidebar.tsx` | Permission-aware module navigation and logout | Rebuild with responsive RTL navigation |
 | `components/layout/BottomBar.tsx` | Bottom status/actions | Revisit with desktop packaging and device status requirements |
 | `components/auth/LoginScreen.tsx` | Username/password, lock state and support unlock workflow | Session/CSRF login adapter; support unlock remains out of scope until API contract exists |
@@ -27,7 +27,8 @@
 | `components/dental/DentalChart.tsx` | FDI tooth selection, tooth states and print | Planned for treatment module using the actual tooth-chart API |
 | `components/treatments/TariffSearchPicker.tsx` | Searchable tariff/service selector with listbox semantics | Reusable accessible selector to be implemented with tariff data contract |
 | `components/treatments/ReferralCapBreakdown.tsx` | Insurance referral cap calculation and breakdown | Requires matching insurance/referral response schema |
-| `components/workday/WorkDayModal.tsx` | Open/close workday and daily totals | No workday API route currently registered |
+| `components/workday/WorkDayModal.tsx` | Legacy mock open/close workday and locally calculated daily totals | Demo mode only; never used in API mode |
+| `components/workday/ApiWorkdayModal.tsx` | Server-backed current status, immutable snapshot display, close and reason-required reopen | Connected to verified workday API; no client-side close-total calculation or pre-close preview |
 | `components/InsuranceSubmissionPrintPreview.tsx` | Printable insurance submission | Rebuild after insurance claim and document contract stabilization |
 
 ### Main application pages
@@ -66,7 +67,8 @@ The latest `drsaadatfast` branch adds `docs/UI_THEME_AUDIT_FA.md` and the `royal
 | Organizations | List/create/detail | Patient organization reference is integer ID |
 | Admin identity | Users, roles, permissions, user roles/status/password | Must be gated by server permissions |
 | Audit | `/api/v1/admin/audit/events/` | Read-only event stream |
-| Inventory/reports/workday | No corresponding route registered in inspected main tree | Keep unconnected and document contract gap |
+| Inventory/reports | No corresponding route registered in inspected main tree | Keep unconnected and document contract gap |
+| Workdays | `GET /api/v1/workdays/current/`, `GET /api/v1/workdays/{YYYY-MM-DD}/`, `POST /api/v1/workdays/close/`, `POST /api/v1/workdays/reopen/` | Connected in API mode; raw permissions `workday.date.view`, `workday.close`, `workday.reopen`; close/reopen additionally require manager role or active superuser |
 
 ### Contract rules carried into the frontend
 
