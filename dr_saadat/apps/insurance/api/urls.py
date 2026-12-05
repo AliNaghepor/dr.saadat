@@ -14,6 +14,8 @@ from dr_saadat.apps.insurance.api.referral_views import (
     InsuranceReferralDetailView,
     InsuranceReferralHistoryView,
     InsuranceReferralListCreateView,
+    InsuranceReferralRevertView,
+    InsuranceReferralSubmitView,
 )
 from dr_saadat.apps.insurance.api.service_views import (
     InsuranceServiceDetailView,
@@ -80,12 +82,12 @@ urlpatterns = [
     ),
     path(
         "referrals/<uuid:referral_id>/submit/",
-        InsuranceReferralDetailView.as_view(),
+        InsuranceReferralSubmitView.as_view(),
         name="insurance-referral-submit",
     ),
     path(
         "referrals/<uuid:referral_id>/revert/",
-        InsuranceReferralDetailView.as_view(),
+        InsuranceReferralRevertView.as_view(),
         name="insurance-referral-revert",
     ),
     path(

@@ -11,6 +11,7 @@ from rest_framework.permissions import BasePermission, IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from drf_spectacular.utils import extend_schema
 
 from dr_saadat.apps.audit.application.record import record_event
 from dr_saadat.apps.core.api.exceptions import Conflict
@@ -32,6 +33,7 @@ class StaffMemberListCreateView(APIView):
     permission_classes = [IsAuthenticated, HasStaffDirectoryPermission]
     serializer_class = StaffMemberSerializer
 
+    @extend_schema(operation_id="staff_members_list")
     def get(self, request: Request) -> Response:
         allowed = {"q", "status", "position_code", "page", "page_size"}
         unknown = set(request.query_params) - allowed
@@ -95,6 +97,7 @@ class StaffMemberDetailView(APIView):
     permission_classes = [IsAuthenticated, HasStaffDirectoryPermission]
     serializer_class = StaffMemberSerializer
 
+    @extend_schema(operation_id="staff_members_retrieve")
     def get(self, request: Request, staff_id: UUID) -> Response:
         staff_member = StaffMember.objects.select_related("linked_user").filter(pk=staff_id).first()
         if staff_member is None:

@@ -9,6 +9,7 @@ from rest_framework.permissions import BasePermission, IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from drf_spectacular.utils import extend_schema
 
 from dr_saadat.apps.audit.application.record import record_event
 from dr_saadat.apps.core.api.exceptions import Conflict
@@ -36,6 +37,7 @@ class DoctorListCreateView(APIView):
     permission_classes = [IsAuthenticated, HasWorkforcePermission]
     serializer_class = DoctorSerializer
 
+    @extend_schema(operation_id="doctors_list")
     def get(self, request: Request) -> Response:
         unknown = set(request.query_params) - {"q", "page", "page_size", "include_inactive"}
         if unknown:
@@ -90,6 +92,7 @@ class DoctorDetailView(APIView):
     permission_classes = [IsAuthenticated, HasWorkforcePermission]
     serializer_class = DoctorSerializer
 
+    @extend_schema(operation_id="doctors_retrieve")
     def get(self, request: Request, doctor_id: UUID) -> Response:
         doctor = Doctor.objects.filter(pk=doctor_id).first()
         if doctor is None or (

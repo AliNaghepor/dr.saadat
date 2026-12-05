@@ -140,7 +140,7 @@ class InsuranceReferralDetailView(APIView):
         return Response(InsuranceReferralReadSerializer(referral).data)
 
     @extend_schema(
-        operation_id="insurance_referrals_submit",
+        operation_id="insurance_referrals_detail_submit",
         request=InsuranceReferralSendSerializer,
         responses=InsuranceReferralReadSerializer,
     )
@@ -180,6 +180,40 @@ class InsuranceReferralDetailView(APIView):
             request=request._request,
         )
         return Response(after)
+
+
+class InsuranceReferralSubmitView(InsuranceReferralDetailView):
+    @extend_schema(
+        operation_id="insurance_referrals_submit_retrieve",
+        responses=InsuranceReferralReadSerializer,
+    )
+    def get(self, request: Request, referral_id: UUID) -> Response:
+        return super().get(request, referral_id)
+
+    @extend_schema(
+        operation_id="insurance_referrals_submit",
+        request=InsuranceReferralSendSerializer,
+        responses=InsuranceReferralReadSerializer,
+    )
+    def post(self, request: Request, referral_id: UUID) -> Response:
+        return super().post(request, referral_id)
+
+
+class InsuranceReferralRevertView(InsuranceReferralDetailView):
+    @extend_schema(
+        operation_id="insurance_referrals_revert_retrieve",
+        responses=InsuranceReferralReadSerializer,
+    )
+    def get(self, request: Request, referral_id: UUID) -> Response:
+        return super().get(request, referral_id)
+
+    @extend_schema(
+        operation_id="insurance_referrals_revert",
+        request=InsuranceReferralSendSerializer,
+        responses=InsuranceReferralReadSerializer,
+    )
+    def post(self, request: Request, referral_id: UUID) -> Response:
+        return super().post(request, referral_id)
 
 
 class InsuranceReferralHistoryView(APIView):

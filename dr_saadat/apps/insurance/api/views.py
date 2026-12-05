@@ -714,7 +714,7 @@ class TariffVersionListCreateView(APIView):
         return super().get_permissions()
 
     @extend_schema(
-        operation_id="insurance_tariff_versions_list",
+        operation_id="insurance_tariff_versions_by_tariff_list",
         responses={200: TariffVersionReadSerializer(many=True)},
     )
     def get(self, request: Request, tariff_id: UUID) -> Response:
@@ -729,7 +729,7 @@ class TariffVersionListCreateView(APIView):
         return paginator.get_paginated_response(TariffVersionReadSerializer(page, many=True).data)
 
     @extend_schema(
-        operation_id="insurance_tariff_versions_create",
+        operation_id="insurance_tariff_versions_by_tariff_create",
         request=TariffVersionCreateSerializer,
         responses={201: TariffVersionReadSerializer},
     )
