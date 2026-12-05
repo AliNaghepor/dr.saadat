@@ -89,6 +89,7 @@ class LicenseActivateView(PublicLicenseView):
 class LicenseControlView(PublicLicenseView):
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "license_activation"
+
     @extend_schema(
         operation_id="license_apply_control",
         tags=["License"],
