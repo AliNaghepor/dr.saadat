@@ -6,6 +6,7 @@
 import React, { useState, useEffect } from 'react';
 import { Calendar, Clock, Bell, User as UserIcon, LogOut, ShieldCheck, ChevronDown, CheckCircle2, AlertTriangle, KeyRound } from 'lucide-react';
 import { useClinic } from '../../context/ClinicContext';
+import { useClinicNavigation } from '../../context/ClinicNavigationContext';
 import { toPersianDigits, toEnglishDigits, getCurrentJalaliDate, formatRial } from '../../utils/jalali';
 
 interface HeaderProps {
