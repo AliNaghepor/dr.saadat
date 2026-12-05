@@ -26,6 +26,11 @@ import { useClinic } from '../context/ClinicContext';
 import { hasPermission } from '../utils/authorization';
 import { Appointment, AppointmentStatus, Patient } from '../types';
 import {
+  DEFAULT_APPOINTMENT_DURATION_MINUTES,
+  MAX_APPOINTMENT_DURATION_MINUTES,
+  MIN_APPOINTMENT_DURATION_MINUTES,
+} from '../utils/appointmentDuration';
+import {
   generateJalaliMonthDays,
   toEnglishDigits,
   toPersianDigits,
@@ -258,7 +263,7 @@ const MockAppointmentsPage: React.FC = () => {
     }
 
     const durationMinutes = Number(formData.durationMinutes);
-    if (!Number.isInteger(durationMinutes) || durationMinutes < 1 || durationMinutes > 480) {
+    if (!Number.isInteger(durationMinutes) || durationMinutes < MIN_APPOINTMENT_DURATION_MINUTES || durationMinutes > MAX_APPOINTMENT_DURATION_MINUTES) {
       setFormError('مدت نوبت باید بین ۱ دقیقه تا ۸ ساعت باشد.');
       return;
     }
@@ -767,6 +772,9 @@ const MockAppointmentsPage: React.FC = () => {
                     />
                     <input
                       type="number"
+                      min={MIN_APPOINTMENT_DURATION_MINUTES}
+                      max={MAX_APPOINTMENT_DURATION_MINUTES}
+                      step="1"
                       value={formData.durationMinutes}
                       onChange={(e) => setFormData({ ...formData, durationMinutes: parseInt(e.target.value, 10) || 1 })}
                       placeholder="۱"
