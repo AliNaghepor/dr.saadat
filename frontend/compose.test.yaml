@@ -1,0 +1,31 @@
+services:
+  frontend-test:
+    build:
+      context: .
+      dockerfile: Dockerfile.test
+    working_dir: /workspace
+    init: true
+    environment:
+      CI: "true"
+    volumes:
+      - .:/workspace
+      - frontend_node_modules:/workspace/node_modules
+      - frontend_dist:/workspace/dist
+    command:
+      - sh
+      - -lc
+      - >-
+        set -eu;
+        node --version;
+        npm --version;
+        npm ci;
+        npm run typecheck;
+        npm run lint;
+        npm test;
+        npm run test:components;
+        npm run test:pages;
+        npm run build
+
+volumes:
+  frontend_node_modules:
+  frontend_dist:
