@@ -340,12 +340,12 @@ LICENSE_SUPPORT_CHALLENGE_TTL_SECONDS = _positive_int(
     1800,
 )
 if not 60 <= LICENSE_SUPPORT_CHALLENGE_TTL_SECONDS <= 3600:
-    raise ImproperlyConfigured(
-        "LICENSE_SUPPORT_CHALLENGE_TTL_SECONDS must be between 60 and 3600."
-    )
+    raise ImproperlyConfigured("LICENSE_SUPPORT_CHALLENGE_TTL_SECONDS must be between 60 and 3600.")
 LICENSE_DEVELOPMENT_IDENTITY = os.environ.get("LICENSE_DEVELOPMENT_IDENTITY", "").strip()
 if LICENSE_DEVELOPMENT_IDENTITY and not DEBUG:
-    raise ImproperlyConfigured("LICENSE_DEVELOPMENT_IDENTITY is allowed only when DJANGO_DEBUG is enabled.")
+    raise ImproperlyConfigured(
+        "LICENSE_DEVELOPMENT_IDENTITY is allowed only when DJANGO_DEBUG is enabled."
+    )
 if set(LICENSE_PUBLIC_KEYS.values()) & set(SUPPORT_PUBLIC_KEYS.values()):
     raise ImproperlyConfigured("License-signing and support-signing public keys must be different.")
 if LICENSE_ENFORCEMENT_ENABLED and (not LICENSE_PUBLIC_KEYS or not SUPPORT_PUBLIC_KEYS):
