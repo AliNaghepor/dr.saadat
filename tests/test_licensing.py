@@ -286,12 +286,12 @@ def test_license_gate_blocks_business_api_but_keeps_liveness_and_activation_acce
 ):
     settings.LICENSE_ENFORCEMENT_ENABLED = True
     client = APIClient()
-    blocked = client.get("/api/v1/patients/")
+    blocked = client.get("/api/v1/patients/", secure=True)
     assert blocked.status_code == 423
     assert blocked.json()["error"]["code"] == "LICENSE_REQUIRED"
 
-    live = client.get("/api/v1/health/live/")
+    live = client.get("/api/v1/health/live/", secure=True)
     assert live.status_code == 200
-    status = client.get("/api/v1/license/status/")
+    status = client.get("/api/v1/license/status/", secure=True)
     assert status.status_code == 200
     assert status.json()["licensed"] is False
