@@ -1,3 +1,4 @@
+import './styles/reference-theme.css';
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
@@ -41,10 +42,10 @@ const AppContent: React.FC = () => {
   useLayoutEffect(() => {
     const applyTheme = () => {
       const saved = localStorage.getItem('saadat_ui_theme');
-      const migratedTheme = saved === 'soft-slate' || saved === 'midnight-lavender' ? 'royal-navy' : saved;
-      const supportedThemes = ['royal-navy', 'graphite', 'dark', 'cream-silver', 'arctic-silver', 'sage', 'lavender', 'rose'];
-      if (saved === 'soft-slate') localStorage.setItem('saadat_ui_theme', 'midnight-lavender');
-      document.documentElement.dataset.theme = migratedTheme === 'light' ? 'cream-silver' : (supportedThemes.includes(migratedTheme || '') ? migratedTheme! : 'royal-navy');
+      const migratedTheme = saved === 'soft-slate' || saved === 'royal-navy' ? 'midnight-lavender' : saved;
+      const supportedThemes = ['midnight-lavender', 'royal-navy', 'graphite', 'dark', 'cream-silver', 'arctic-silver', 'sage', 'lavender', 'rose'];
+      if (saved === 'soft-slate' || saved === 'royal-navy') localStorage.setItem('saadat_ui_theme', 'midnight-lavender');
+      document.documentElement.dataset.theme = migratedTheme === 'light' ? 'cream-silver' : (supportedThemes.includes(migratedTheme || '') ? migratedTheme! : 'midnight-lavender');
     };
     applyTheme();
     window.addEventListener('saadat-theme-change', applyTheme);
