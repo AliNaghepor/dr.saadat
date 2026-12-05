@@ -549,7 +549,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
     return loadFromStorage('identity', INITIAL_CLINIC_IDENTITY);
   });
-  const [activeModule, setActiveModule] = useState<string>('dashboard');
+  // Navigation state is owned by ClinicNavigationProvider; this context keeps a compatibility projection.
 
   // Active Patient Context (Starts null - Rule 12.1)
   const [patients, setPatients] = useState<Patient[]>(() => loadFromStorage<Patient[]>('patients', []));
