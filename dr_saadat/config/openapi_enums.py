@@ -80,3 +80,5 @@ DOCTOR_COMMISSION_PAYMENT_METHOD = DoctorCommissionPayment.Method
 
 CASHBOX_ADJUSTMENT_DIRECTION = (("in", "Cash in"), ("out", "Cash out"))
 INSURANCE_REFERRAL_ACTION = (("sent", "Sent"), ("reverted", "Reverted"))
+LICENSE_SUPPORT_ACTION = ("transfer",)
+HEALTH_CONFIGURED_STATUS = ("configured",)
