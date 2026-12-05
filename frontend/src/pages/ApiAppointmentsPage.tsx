@@ -497,7 +497,7 @@ export const ApiAppointmentsPage: React.FC = () => {
               <th className="px-3 py-3 font-medium">بیمار</th><th className="px-3 py-3 font-medium">پزشک</th>
               <th className="px-3 py-3 font-medium">مدت</th><th className="px-3 py-3 font-medium">علت مراجعه</th>
               <th className="px-3 py-3 font-medium">وضعیت</th><th className="px-3 py-3 font-medium">پیگیری</th>
-              {(canUpdate || canCancel || canReschedule) && <th className="px-3 py-3 font-medium">عملیات</th>}
+              {(canRead || canUpdate || canCancel || canReschedule) && <th className="px-3 py-3 font-medium">عملیات</th>}
             </tr></thead>
             <tbody className="divide-y divide-[#30323E]">
               {appointments.map((appointment) => {
@@ -514,7 +514,7 @@ export const ApiAppointmentsPage: React.FC = () => {
                   <td className="max-w-[220px] truncate px-3 py-3" title={appointment.reason || '—'}>{appointment.reason || '—'}</td>
                   <td className="whitespace-nowrap px-3 py-3">{STATUS_LABELS[appointment.status]}</td>
                   <td className="whitespace-nowrap px-3 py-3">{FOLLOW_UP_LABELS[appointment.followup_status]}</td>
-                  {(canUpdate || canCancel || canReschedule) && <td className="px-3 py-3"><div className="flex flex-wrap gap-2">
+                  {(canRead || canUpdate || canCancel || canReschedule) && <td className="px-3 py-3"><div className="flex flex-wrap gap-2">
                     {canRead && <button type="button" onClick={() => void openHistory(appointment)} className="rounded-md border border-[#3D4050] px-2 py-1.5 text-[#B9B8C8]">تاریخچه</button>}
                     {canLinkPatient && !appointment.patient_id && <button type="button" onClick={() => { setLinkingAppointment(appointment); setLinkPatientQuery(''); setLinkPatientResults([]); setLinkPatientId(''); setLinkPatientNote(''); setLinkPatientError(''); }} className="rounded-md border border-[#59A7F5]/40 px-2 py-1.5 text-[#8CC4FA]">اتصال به پرونده</button>}
                     {canUpdate && !['cancelled', 'rescheduled'].includes(appointment.status) && <button type="button" onClick={() => openEdit(appointment)} className="rounded-md border border-[#3D4050] px-2 py-1.5 text-[#B9B8C8]">ویرایش</button>}
@@ -523,8 +523,8 @@ export const ApiAppointmentsPage: React.FC = () => {
                   </div></td>}
                 </tr>;
               })}
-              {!loading && !error && appointments.length === 0 && <tr><td colSpan={canUpdate || canCancel || canReschedule ? 9 : 8} className="px-4 py-12 text-center text-[#85869A]">برای این تاریخ نوبتی ثبت نشده است.</td></tr>}
-              {loading && <tr><td colSpan={canUpdate || canCancel || canReschedule ? 9 : 8} className="px-4 py-12 text-center text-[#85869A]">در حال دریافت نوبت‌ها از سرور…</td></tr>}
+              {!loading && !error && appointments.length === 0 && <tr><td colSpan={canRead || canUpdate || canCancel || canReschedule ? 9 : 8} className="px-4 py-12 text-center text-[#85869A]">برای این تاریخ نوبتی ثبت نشده است.</td></tr>}
+              {loading && <tr><td colSpan={canRead || canUpdate || canCancel || canReschedule ? 9 : 8} className="px-4 py-12 text-center text-[#85869A]">در حال دریافت نوبت‌ها از سرور…</td></tr>}
             </tbody>
           </table>
         </div>
