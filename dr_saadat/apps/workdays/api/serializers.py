@@ -44,7 +44,7 @@ class WorkdayCurrentResponseSerializer(serializers.Serializer):
 
 
 class WorkdayDetailResponseSerializer(WorkdayCurrentResponseSerializer):
-    reopened_by = serializers.IntegerField(allow_null=True)
+    reopened_by = serializers.UUIDField(allow_null=True)
 
 
 class WorkdayCloseResponseSerializer(serializers.Serializer):
