@@ -415,6 +415,8 @@ SPECTACULAR_SETTINGS = {
     "ENUM_NAME_OVERRIDES": {
         "HealthOkEnum": [("ok", "ok")],
         "HealthReadyStatusEnum": [("ready", "ready")],
+        "HealthConfiguredStatusEnum": "dr_saadat.config.openapi_enums.HEALTH_CONFIGURED_STATUS",
+        "LicenseSupportActionEnum": "dr_saadat.config.openapi_enums.LICENSE_SUPPORT_ACTION",
         "AppointmentStatusEnum": "dr_saadat.config.openapi_enums.APPOINTMENT_STATUS",
         "AppointmentFollowupStatusEnum": "dr_saadat.config.openapi_enums.APPOINTMENT_FOLLOWUP_STATUS",
         "AppointmentHistoryChangeTypeEnum": "dr_saadat.config.openapi_enums.APPOINTMENT_HISTORY_CHANGE_TYPE",
