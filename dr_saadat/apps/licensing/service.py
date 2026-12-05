@@ -8,6 +8,7 @@ import re
 import secrets
 import subprocess
 import uuid
+from functools import lru_cache
 from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -220,6 +221,7 @@ def _macos_identity() -> tuple[str, str]:
     return platform_uuid.group(1), serial_number.group(1)
 
 
+@lru_cache(maxsize=1)
 def get_device_fingerprint() -> str:
     """Resolve the server host identity; browser/client-provided values are never trusted."""
     development_identity = getattr(settings, "LICENSE_DEVELOPMENT_IDENTITY", "")
