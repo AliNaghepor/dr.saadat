@@ -9,7 +9,7 @@ import secrets
 import subprocess
 import uuid
 from collections.abc import Mapping
-from datetime import datetime, timedelta, timezone as datetime_timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from cryptography.exceptions import InvalidSignature
@@ -120,7 +120,7 @@ def create_device_fingerprint(
 ) -> str:
     """Hash stable OS and hardware identifiers; never persist their raw values."""
     platform_value = platform_name.strip().lower()
-    if platform_value not in {"windows", "linux"}:
+    if platform_value not in {"windows", "linux", "macos"}:
         raise LicensingError("This operating system is not supported for device binding.")
     machine = _normalize_identity_component(machine_identity)
     hardware = _normalize_identity_component(hardware_identity)
@@ -205,6 +205,26 @@ def _linux_identity() -> tuple[str, str]:
     return machine_identity, hardware_identity
 
 
+def _macos_identity() -> tuple[str, str]:
+    """Read the platform UUID and hardware serial from the local macOS host."""
+    try:
+        result = subprocess.run(
+            ["/usr/sbin/ioreg", "-rd1", "-c", "IOPlatformExpertDevice"],
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=8,
+        )
+    except (OSError, UnicodeError, subprocess.SubprocessError) as exc:
+        raise LicensingError("macOS hardware identity is unavailable.") from exc
+
+    platform_uuid = re.search(r'"IOPlatformUUID"\\s*=\\s*"([^"]+)"', result.stdout)
+    serial_number = re.search(r'"IOPlatformSerialNumber"\\s*=\\s*"([^"]+)"', result.stdout)
+    if platform_uuid is None or serial_number is None:
+        raise LicensingError("macOS hardware identity is unavailable.")
+    return platform_uuid.group(1), serial_number.group(1)
+
+
 def get_device_fingerprint() -> str:
     """Resolve the server host identity; browser/client-provided values are never trusted."""
     development_identity = getattr(settings, "LICENSE_DEVELOPMENT_IDENTITY", "")
@@ -220,6 +240,9 @@ def get_device_fingerprint() -> str:
     if operating_system == "linux":
         machine_identity, hardware_identity = _linux_identity()
         return create_device_fingerprint("linux", machine_identity, hardware_identity)
+    if operating_system == "darwin":
+        machine_identity, hardware_identity = _macos_identity()
+        return create_device_fingerprint("macos", machine_identity, hardware_identity)
     raise LicensingError("This operating system is not supported for device binding.")
 
 
@@ -248,11 +271,11 @@ def _parse_datetime(value: object, field: str, *, nullable: bool = False) -> dat
         raise LicensingError(f"{field} must be an ISO-8601 timestamp.") from exc
     if parsed.tzinfo is None or parsed.utcoffset() is None:
         raise LicensingError(f"{field} must include a timezone.")
-    return parsed.astimezone(datetime_timezone.utc)
+    return parsed.astimezone(UTC)
 
 
 def _iso(value: datetime) -> str:
-    return value.astimezone(datetime_timezone.utc).isoformat().replace("+00:00", "Z")
+    return value.astimezone(UTC).isoformat().replace("+00:00", "Z")
 
 
 def _validate_license_payload(payload: dict[str, Any]) -> dict[str, Any]:
