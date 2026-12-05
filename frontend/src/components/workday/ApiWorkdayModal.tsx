@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { AlertCircle, CheckCircle, Loader2, LockKeyhole, RefreshCw, RotateCcw, X } from 'lucide-react';
+import { CheckCircle, Loader2, LockKeyhole, RotateCcw, X } from 'lucide-react';
 import { useClinic } from '../../context/ClinicContext';
 import { workdaysApi, type ApiWorkday } from '../../api/workdays';
 import { toApiRequestFailure, type ApiRequestFailure } from '../../api/requestState';
