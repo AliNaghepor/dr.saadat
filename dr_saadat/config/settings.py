@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import binascii
 import json
 import os
 from pathlib import Path
@@ -159,7 +160,7 @@ def _ed25519_public_keys(name: str) -> dict[str, str]:
             raise ImproperlyConfigured(f"{name} contains an invalid key entry.")
         try:
             decoded = base64.b64decode(encoded_key, validate=True)
-        except (ValueError, base64.binascii.Error) as exc:
+        except (ValueError, binascii.Error) as exc:
             raise ImproperlyConfigured(f"{name} contains invalid Base64.") from exc
         if len(decoded) != 32 or decoded in decoded_keys:
             raise ImproperlyConfigured(f"{name} must contain unique 32-byte Ed25519 public keys.")
