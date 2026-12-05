@@ -82,7 +82,7 @@ export const ApiPatientsPage: React.FC = () => {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState<PatientDraft>(emptyDraft);
   const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState('');
+  const [saveError, setSaveError] = useState<ApiRequestFailure | null>(null);
   const [success, setSuccess] = useState('');
   const [dentalPatient, setDentalPatient] = useState<ApiPatient | null>(null);
   const [treatmentPatient, setTreatmentPatient] = useState<ApiPatient | null>(null);
@@ -110,7 +110,7 @@ export const ApiPatientsPage: React.FC = () => {
   const openCreate = () => {
     setEditingId(null);
     setDraft(emptyDraft());
-    setSaveError('');
+    setSaveError(null);
     setSuccess('');
     setEditorOpen(true);
   };
@@ -139,7 +139,7 @@ export const ApiPatientsPage: React.FC = () => {
     setSaveError('');
     setSuccess('');
     if (!draft.first_name.trim() || !draft.last_name.trim()) {
-      setSaveError('نام و نام خانوادگی الزامی است.');
+      setSaveError({ status: 'validation', message: 'نام و نام خانوادگی الزامی است.' });
       return;
     }
     const payload: PatientWriteInput = {
@@ -160,7 +160,7 @@ export const ApiPatientsPage: React.FC = () => {
       if (draft.national_id.trim()) payload.national_id = draft.national_id.trim();
       else if (draft.alternate_identifier.trim()) payload.alternate_identifier = draft.alternate_identifier.trim();
       else {
-        setSaveError('برای ثبت بیمار، کد ملی معتبر یا شناسه جایگزین الزامی است.');
+        setSaveError({ status: 'validation', message: 'برای ثبت بیمار، کد ملی معتبر یا شناسه جایگزین الزامی است.' });
         return;
       }
     }
@@ -173,7 +173,7 @@ export const ApiPatientsPage: React.FC = () => {
       setPage(1);
       await load();
     } catch (reason) {
-      setSaveError(reason instanceof Error ? reason.message : 'ذخیره اطلاعات بیمار ناموفق بود.');
+      setSaveError(toApiRequestFailure(reason, 'ذخیره اطلاعات بیمار ناموفق بود.'));
     } finally {
       setSaving(false);
     }
@@ -244,7 +244,7 @@ export const ApiPatientsPage: React.FC = () => {
           <label className={labelClass}>معرف / منبع آشنایی<input value={draft.referral_source} onChange={event => change('referral_source', event.target.value)} className={inputClass}/></label>
           <label className={labelClass + ' sm:col-span-2'}>نشانی<textarea value={draft.address} onChange={event => change('address', event.target.value)} rows={2} className="mt-1 w-full rounded-lg border border-[#3D4050] bg-[#171821] p-3 text-sm text-[#F4F3F8]"/></label>
         </div>
-        {saveError && <p role="alert" className="mt-4 rounded-lg border border-rose-400/30 bg-rose-400/10 p-3 text-xs text-rose-200">{saveError}</p>}
+        <div className="mt-4"><ApiRequestState status={saveError?.status ?? 'idle'} message={saveError?.message} /></div>
         <div className="mt-5 flex justify-end gap-2"><button type="button" onClick={() => setEditorOpen(false)} className="rounded-lg border border-[#3D4050] px-4 py-2 text-xs text-[#B9B8C8]">انصراف</button><button disabled={saving} className="rounded-lg bg-[#59A7F5] px-5 py-2 text-xs font-bold text-white disabled:opacity-50">{saving ? 'در حال ذخیره...' : 'ذخیره در سرور'}</button></div>
       </form></div>}
     </section>
