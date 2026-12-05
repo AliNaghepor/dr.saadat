@@ -213,8 +213,8 @@ def _macos_identity() -> tuple[str, str]:
     except (OSError, UnicodeError, subprocess.SubprocessError) as exc:
         raise LicensingError("macOS hardware identity is unavailable.") from exc
 
-    platform_uuid = re.search(r'"IOPlatformUUID"\\s*=\\s*"([^"]+)"', result.stdout)
-    serial_number = re.search(r'"IOPlatformSerialNumber"\\s*=\\s*"([^"]+)"', result.stdout)
+    platform_uuid = re.search(r'"IOPlatformUUID"\s*=\s*"([^"]+)"', result.stdout)
+    serial_number = re.search(r'"IOPlatformSerialNumber"\s*=\s*"([^"]+)"', result.stdout)
     if platform_uuid is None or serial_number is None:
         raise LicensingError("macOS hardware identity is unavailable.")
     return platform_uuid.group(1), serial_number.group(1)
