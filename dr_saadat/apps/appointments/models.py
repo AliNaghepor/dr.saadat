@@ -53,7 +53,9 @@ class Appointment(models.Model):
     doctor_id = models.UUIDField(db_index=True)
     appointment_date = models.DateField()
     start_time = models.TimeField(validators=[validate_appointment_minute_precision])
-    duration_minutes = models.PositiveSmallIntegerField(default=DEFAULT_APPOINTMENT_DURATION_MINUTES)
+    duration_minutes = models.PositiveSmallIntegerField(
+        default=DEFAULT_APPOINTMENT_DURATION_MINUTES
+    )
     reason = models.TextField(blank=True)
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.SCHEDULED)
     followup_status = models.CharField(
