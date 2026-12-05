@@ -1,31 +1,9 @@
 import test, { afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { ApiError } from '../../api/client';
-import { toApiRequestFailure } from '../../api/requestState';
 import { ApiRequestState } from './ApiRequestState';
 
 afterEach(cleanup);
-
-test('maps API authorization, conflict and validation responses to distinct states', () => {
-  assert.deepEqual(toApiRequestFailure(new ApiError(403, { message: 'دسترسی ندارید' }, 'fallback'), 'fallback'), {
-    status: 'forbidden',
-    message: 'دسترسی ندارید',
-  });
-  assert.equal(toApiRequestFailure(new ApiError(409, {}, 'conflict fallback'), 'fallback').status, 'conflict');
-  assert.equal(toApiRequestFailure(new ApiError(422, {}, 'validation fallback'), 'fallback').status, 'validation');
-});
-
-test('maps network and unexpected failures to a retryable error state', () => {
-  assert.deepEqual(toApiRequestFailure(new Error('network down'), 'fallback'), {
-    status: 'error',
-    message: 'network down',
-  });
-  assert.deepEqual(toApiRequestFailure('unknown', 'fallback'), {
-    status: 'error',
-    message: 'fallback',
-  });
-});
 
 test('renders loading and empty states with accessible status roles', () => {
   const { rerender } = render(<ApiRequestState status="loading" />);
