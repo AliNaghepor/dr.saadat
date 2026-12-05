@@ -240,6 +240,7 @@ class InventoryItemListCreateView(APIView):
 
 
 class InventoryItemDetailView(APIView):
+    serializer_class = InventoryItemReadSerializer
     permission_classes = (IsAuthenticated, HasInventoryPermission)
 
     def get_permissions(self) -> Sequence[Any]:
