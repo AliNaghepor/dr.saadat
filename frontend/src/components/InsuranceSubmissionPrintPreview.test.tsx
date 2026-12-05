@@ -1,9 +1,8 @@
-import React from 'react';
 import test, { afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { cleanup, render, screen } from '@testing-library/react';
 import { InsuranceSubmissionPrintPreview } from './InsuranceSubmissionPrintPreview';
-import type { ClinicIdentity, InsuranceClaim, Patient, TreatmentRecord } from '../types';
+import type { ClinicIdentity, Patient, TreatmentRecord } from '../types';
 
 afterEach(() => {
   cleanup();
@@ -25,7 +24,7 @@ test('renders the insurance submission report using supplied clinic and batch da
       batch={batch}
       patients={[] as Patient[]}
       treatments={[] as TreatmentRecord[]}
-      clinicIdentity={{ name: 'مطب آزمایشی' } as ClinicIdentity}
+      clinicIdentity={{ name: 'مطب آزمایشی' } as unknown as ClinicIdentity}
     />,
   );
 
