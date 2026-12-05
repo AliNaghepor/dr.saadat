@@ -138,16 +138,32 @@ def create_device_fingerprint(
 
 
 def _windows_identity() -> tuple[str, str]:
+    machine_command = [
+        "reg.exe",
+        "query",
+        r"HKLM\SOFTWARE\Microsoft\Cryptography",
+        "/v",
+        "MachineGuid",
+    ]
     try:
-        import winreg
-
-        with winreg.OpenKey(
-            winreg.HKEY_LOCAL_MACHINE,
-            r"SOFTWARE\Microsoft\Cryptography",
-        ) as key:
-            machine_guid, _ = winreg.QueryValueEx(key, "MachineGuid")
-    except (ImportError, OSError) as exc:
+        machine_result = subprocess.run(
+            machine_command,
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=5,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
         raise LicensingError("Windows machine identity is unavailable.") from exc
+    machine_match = re.search(
+        r"\bMachineGuid\s+REG_SZ\s+([^\r\n]+)",
+        machine_result.stdout,
+        re.IGNORECASE,
+    )
+    if machine_match is None:
+        raise LicensingError("Windows machine identity is unavailable.")
+    machine_guid = machine_match.group(1).strip()
 
     command = [
         "powershell.exe",
@@ -362,6 +378,13 @@ def _consume_transfer_authorization(
         )
     except (ValueError, SupportChallenge.DoesNotExist) as exc:
         raise LicensingError("A matching support transfer authorization is required.") from exc
+    response_expires_at = _parse_datetime(
+        response.get("expires_at"),
+        "expires_at",
+        nullable=True,
+    )
+    if response_expires_at is None or response_expires_at <= now:
+        raise LicensingError("Support transfer response has expired.")
     if (
         challenge.license_id != license_id
         or challenge.source_device_fingerprint != source_fingerprint
@@ -666,6 +689,7 @@ def apply_support_response(envelope: object) -> dict[str, Any]:
     now = timezone.now()
     issued_at = _parse_datetime(payload["issued_at"], "issued_at")
     expires_at = _parse_datetime(payload["expires_at"], "expires_at")
+    assert issued_at is not None and expires_at is not None
     if (
         installation_id != installation.installation_id
         or payload["target_device_fingerprint"] != target_fingerprint
@@ -756,7 +780,10 @@ def get_license_status() -> dict[str, Any]:
             if expected_status != state.status:
                 return {"status": "invalid", "licensed": False}
             effective_status = expected_status
-        elif state.status != LicenseState.Status.ACTIVE:
+        elif (
+            state.status != LicenseState.Status.ACTIVE
+            or state.control_revision != 0
+        ):
             return {"status": "invalid", "licensed": False}
 
         now = timezone.now()
