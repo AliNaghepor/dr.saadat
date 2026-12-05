@@ -316,6 +316,10 @@ def _validate_license_payload(payload: dict[str, Any]) -> dict[str, Any]:
     not_before = _parse_datetime(payload["not_before"], "not_before")
     expires_at = _parse_datetime(payload["expires_at"], "expires_at", nullable=True)
     assert issued_at is not None and not_before is not None
+    if expires_at is not None and (
+        expires_at <= issued_at or expires_at <= not_before
+    ):
+        raise LicensingError("License expiry must be later than its issue and start times.")
     return {
         **payload,
         "license_id_uuid": uuid.UUID(license_id),
