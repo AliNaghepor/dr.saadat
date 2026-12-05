@@ -48,7 +48,7 @@ npm audit --audit-level=high
 
 The CI dependency-audit policy blocks **high and critical** vulnerabilities across the dependency tree. Low and moderate findings remain visible in the audit output and must be reviewed during dependency updates; do not apply automatic force-fixes without reviewing compatibility and the lockfile diff. CI uses npm's cache keyed by `package-lock.json`, while `npm ci` remains the reproducible installation step.
 
-`test:coverage` deliberately runs the same explicit test-file list as `test`. Do not replace it with unrestricted test discovery: platform-specific or host-application tests that are not part of the browser frontend suite must have their own supported runtime and fixtures. Coverage output is a measurement report; enforce a percentage threshold only after the current baseline has been measured and reviewed.
+`test:coverage` deliberately runs the same explicit test-file list as `test`, but reports only loaded production modules under `src/api/` and `src/utils/`; test files are excluded from the denominator. Do not replace it with unrestricted test discovery: platform-specific or host-application tests that are not part of the browser frontend suite must have their own supported runtime and fixtures. Coverage output is a measurement report; enforce a percentage threshold only after this source-only baseline has been measured and reviewed.
 
 ## Current scope
 
