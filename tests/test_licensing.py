@@ -145,10 +145,7 @@ def test_macos_device_fingerprint_is_stable_and_rejects_missing_identifiers():
 
 def test_macos_identity_reads_ioreg_and_fails_closed_when_identifiers_are_missing(monkeypatch):
     class Completed:
-        stdout = (
-            '"IOPlatformUUID" = "platform-uuid"\\n'
-            '"IOPlatformSerialNumber" = "serial-number"\\n'
-        )
+        stdout = '"IOPlatformUUID" = "platform-uuid"\\n"IOPlatformSerialNumber" = "serial-number"\\n'
 
     def fake_run(command, **kwargs):
         assert command == [
@@ -240,15 +237,19 @@ def test_old_control_cannot_be_replayed_after_license_renewal(licensing_context)
 
     renewed = _license_token(licensing_context, revision=2)
     renewed["payload"]["license_id"] = str(state.license_id)
-    renewed["signature"] = base64.urlsafe_b64encode(
-        licensing_context["license_private"].sign(
-            service._canonical_message(
-                LICENSE_DOMAIN,
-                "vendor-2026",
-                renewed["payload"],
+    renewed["signature"] = (
+        base64.urlsafe_b64encode(
+            licensing_context["license_private"].sign(
+                service._canonical_message(
+                    LICENSE_DOMAIN,
+                    "vendor-2026",
+                    renewed["payload"],
+                )
             )
         )
-    ).rstrip(b"=").decode("ascii")
+        .rstrip(b"=")
+        .decode("ascii")
+    )
     activate_license(renewed)
     assert get_license_status()["status"] == LicenseState.Status.SUSPENDED
 
@@ -338,15 +339,19 @@ def test_transfer_requires_signed_one_time_support_authorization(licensing_conte
         challenge=challenge["challenge_id"],
     )
     transfer_token["payload"]["license_id"] = original_license_id
-    transfer_token["signature"] = base64.urlsafe_b64encode(
-        licensing_context["license_private"].sign(
-            service._canonical_message(
-                LICENSE_DOMAIN,
-                "vendor-2026",
-                transfer_token["payload"],
+    transfer_token["signature"] = (
+        base64.urlsafe_b64encode(
+            licensing_context["license_private"].sign(
+                service._canonical_message(
+                    LICENSE_DOMAIN,
+                    "vendor-2026",
+                    transfer_token["payload"],
+                )
             )
         )
-    ).rstrip(b"=").decode("ascii")
+        .rstrip(b"=")
+        .decode("ascii")
+    )
     result = activate_license(transfer_token)
     assert result["status"] == LicenseState.Status.ACTIVE
     assert get_license_status()["licensed"] is True
