@@ -824,6 +824,7 @@ def get_license_status() -> dict[str, Any]:
                 key_setting="LICENSE_PUBLIC_KEYS",
                 domain=CONTROL_DOMAIN,
             )
+            action = control.get("action")
             if (
                 control.get("version") != 1
                 or control.get("product") != LICENSE_PRODUCT
@@ -832,14 +833,15 @@ def get_license_status() -> dict[str, Any]:
                 or control.get("device_fingerprint") != fingerprint
                 or control.get("license_revision") != state.revision
                 or control.get("revision") != state.control_revision
-                or control.get("action") not in {"suspend", "resume", "revoke"}
+                or not isinstance(action, str)
+                or action not in {"suspend", "resume", "revoke"}
             ):
                 return {"status": "invalid", "licensed": False}
             expected_status = {
                 "suspend": LicenseState.Status.SUSPENDED,
                 "resume": LicenseState.Status.ACTIVE,
                 "revoke": LicenseState.Status.REVOKED,
-            }.get(control.get("action"))
+            }[action]
             if expected_status != state.status:
                 return {"status": "invalid", "licensed": False}
             effective_status = expected_status
