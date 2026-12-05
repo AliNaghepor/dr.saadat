@@ -8,7 +8,7 @@ Set-StrictMode -Version Latest
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 Set-Location $repoRoot
 
-if (-not (Test-Path ".env")) { throw "Missing .env. Run .\scripts\dev-setup.ps1 first." }
+if (-not (Test-Path ".env.docker")) { throw "Missing .env. Run .\scripts\dev-setup.ps1 first." }
 
 & docker compose up --detach db
 if ($LASTEXITCODE -ne 0) { throw "Could not start PostgreSQL." }
