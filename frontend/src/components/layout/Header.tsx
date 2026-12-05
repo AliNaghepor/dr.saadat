@@ -14,7 +14,8 @@ interface HeaderProps {
 }
 
 export const Header: React.FC<HeaderProps> = ({ onOpenWorkDayModal }) => {
-  const { clinicIdentity, currentUser, logout, workDay, inventory, appointments, installmentPlans, setActiveModule, updateOwnToothNumberDisplay } = useClinic();
+  const { clinicIdentity, currentUser, logout, workDay, inventory, appointments, installmentPlans, updateOwnToothNumberDisplay } = useClinic();
+  const { setActiveModule } = useClinicNavigation();
   const [showNotifications, setShowNotifications] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
 
