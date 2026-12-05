@@ -34,7 +34,7 @@ From PowerShell at the repository root:
 
 The API listens at http://127.0.0.1:8000. PostgreSQL is available to host tools at 127.0.0.1:5433 and inside Compose at db:5432. Closing PowerShell does not stop detached containers; rerun dev-up.ps1 when Docker Desktop is running again. The database and document volumes survive dev-down.ps1.
 
-The setup script creates a git-ignored .env with a fresh random Django signing key and never overwrites an existing .env. The Compose PostgreSQL credential is development-only. Tests use a separate PostgreSQL test database; they do not write to the development database. No migrations are applied automatically. Read docs/development/DOCKER_DEVELOPMENT.md before using this workflow.
+The setup script creates a git-ignored .env.docker with a fresh random Django signing key, leaving any existing .env untouched. The Compose PostgreSQL credential is development-only. Tests use a separate PostgreSQL test database; they do not write to the development database. No migrations are applied automatically. Read docs/development/DOCKER_DEVELOPMENT.md before using this workflow.
 
 ## Development environment
 
