@@ -52,7 +52,8 @@ const AppContent: React.FC = () => {
     return () => window.removeEventListener('saadat-theme-change', applyTheme);
   }, []);
 
-  const { currentUser, hasExistingUsers, authBootstrapStatus, authBootstrapMessage, activeModule, setActiveModule, setActivePatient, storageWarning, storageOperationError, dismissStorageWarning, isFeatureLocked, clinicIdentity } = useClinic();
+  const { currentUser, hasExistingUsers, authBootstrapStatus, authBootstrapMessage, setActivePatient, storageWarning, storageOperationError, dismissStorageWarning, isFeatureLocked, clinicIdentity } = useClinic();
+  const { activeModule, setActiveModule } = useClinicNavigation();
   const storageSectionLabels: Record<string, string> = {
     users: 'حساب‌های کاربری',
     identity: 'اطلاعات مطب',
