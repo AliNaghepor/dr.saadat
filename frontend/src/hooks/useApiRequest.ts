@@ -69,7 +69,7 @@ export function classifyApiRequestFailure(
       status: null,
       code: 'REQUEST_FAILED',
       details: null,
-      retryable: allowRetry,
+      retryable: allowRetry && cause instanceof TypeError,
     },
   };
 }
