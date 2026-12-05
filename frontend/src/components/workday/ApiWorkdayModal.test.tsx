@@ -171,3 +171,18 @@ test('preserves the open state and displays a server conflict when close precond
   assert.ok(screen.getByText('روز باز'));
   assert.equal(screen.queryByRole('button', { name: /تلاش مجدد/ }), null);
 });
+
+test('keeps manager authorization authoritative when the server rejects a close request', async () => {
+  permissions = ['workday.date.view', 'workday.close'];
+  workday = { ...workday, state: 'open', closed_at: null, closed_by_label_snapshot: '', latest_snapshot: null };
+  closeError = new ApiError(403, { message: 'بستن روز کاری فقط برای مدیر مجاز است.' }, 'Forbidden');
+
+  render(<ApiWorkdayModal onClose={() => undefined} />);
+
+  fireEvent.click(await screen.findByRole('button', { name: 'درخواست بستن روز کاری' }));
+  fireEvent.click(screen.getByRole('button', { name: 'تأیید نهایی بستن روز کاری' }));
+
+  assert.match((await screen.findByRole('alert')).textContent || '', /فقط برای مدیر مجاز است/);
+  assert.ok(screen.getByText('روز باز'));
+  assert.equal(screen.queryByRole('button', { name: /تلاش مجدد/ }), null);
+});
