@@ -24,7 +24,7 @@ services:
       context: .
       dockerfile: Dockerfile.dev
     env_file:
-      - .env
+      - .env.docker
     environment:
       DATABASE_URL: postgresql://dr_saadat:local-dev-only@db:5432/dr_saadat
       TEST_DATABASE_URL: postgresql://dr_saadat:local-dev-only@db:5432/dr_saadat_test_runner
