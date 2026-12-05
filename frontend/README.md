@@ -1,22 +1,30 @@
 # Frontend — DR Saadat
 
-React + TypeScript client for the DR Saadat clinic system. The application is isolated under `frontend/`; it does not change Django configuration, backend dependencies, or shared CI workflows.
+React + TypeScript client for the DR Saadat clinic system. The application is isolated under `frontend/`; it does not change Django configuration or backend dependencies. The repository's shared CI workflow contains a dedicated frontend job.
 
 ## Requirements
 
-- Node.js 20.19+ or 22.12+
-- npm 10+
+The supported and CI-pinned toolchain is:
+
+- Node.js **22.23.5**
+- npm **10.9.9**
+
+Use these exact versions for reproducible local checks. The lockfile uses npm lockfile version 3.
 
 ## Local setup (PowerShell)
+
+Run from the repository root:
 
 ```powershell
 Set-Location .\frontend
 Copy-Item .env.example .env
-npm install
+npm ci
 npm run dev
 ```
 
 Open the URL printed by Vite (default: http://127.0.0.1:5173).
+
+Use `npm ci` for normal setup and clean installs; it installs exactly what `package-lock.json` describes and does not rewrite the lockfile. Use `npm install` only when intentionally changing dependencies, then review and commit the resulting lockfile together with `package.json`.
 
 The default `VITE_DATA_MODE=mock` runs with clearly-labelled synthetic demonstration data. To use the Django API, set `VITE_DATA_MODE=api`. The API base remains same-origin: Vite proxies browser requests under `/api` to `http://127.0.0.1:8000`. The destination Backend intentionally does not enable CORS, so do not point the browser directly at port 8000 or add wildcard CORS headers.
 
@@ -24,12 +32,24 @@ For local HTTP development, run Django with `DJANGO_DEBUG=1` so its Secure cooki
 
 ## Quality checks
 
+Run from `frontend/`:
+
 ```powershell
+node --version  # v22.23.5
+npm --version   # 10.9.9
 npm run typecheck
 npm run lint
 npm run test
+npm run test:components
+npm run test:pages
+npm run test:coverage
 npm run build
+npm audit --audit-level=high
 ```
+
+The CI dependency-audit policy blocks **high and critical** vulnerabilities across the dependency tree. Low and moderate findings remain visible in the audit output and must be reviewed during dependency updates; do not apply automatic force-fixes without reviewing compatibility and the lockfile diff. CI uses npm's cache keyed by `package-lock.json`, while `npm ci` remains the reproducible installation step.
+
+`test:coverage` deliberately runs the same explicit test-file list as `test`, but reports only loaded production modules under `src/api/` and `src/utils/`; test files are excluded from the denominator. Do not replace it with unrestricted test discovery: platform-specific or host-application tests that are not part of the browser frontend suite must have their own supported runtime and fixtures. Coverage output is a measurement report; enforce a percentage threshold only after this source-only baseline has been measured and reviewed.
 
 ## Current scope
 
