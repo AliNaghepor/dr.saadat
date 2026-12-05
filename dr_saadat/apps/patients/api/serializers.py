@@ -178,14 +178,14 @@ class PatientWriteSerializer(StrictModelSerializer):
             if field in attrs:
                 attrs[field] = normalize_phone(attrs[field])
         if attrs.get("mobile") and not (
-            re.fullmatch(r"09\\d{9}", attrs["mobile"])
-            or re.fullmatch(r"\\+[1-9]\\d{7,14}", attrs["mobile"])
+            re.fullmatch(r"09\d{9}", attrs["mobile"])
+            or re.fullmatch(r"\+[1-9]\d{7,14}", attrs["mobile"])
         ):
             raise serializers.ValidationError(
                 {"mobile": "Enter an Iranian mobile number or an international E.164 number."}
             )
         if attrs.get("landline") and not (
-            re.fullmatch(r"0\\d{9,10}", attrs["landline"])
+            re.fullmatch(r"0\d{9,10}", attrs["landline"])
             or re.fullmatch(r"\\+[1-9]\\d{7,14}", attrs["landline"])
         ):
             raise serializers.ValidationError(
