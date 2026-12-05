@@ -134,6 +134,29 @@ def test_device_fingerprint_is_stable_and_changes_with_stable_identity():
         create_device_fingerprint("windows", "machine-guid", "00000000-0000")
 
 
+
+def test_device_fingerprint_is_cached_for_process_lifetime(monkeypatch, settings):
+    settings.DEBUG = False
+    settings.LICENSE_DEVELOPMENT_IDENTITY = ""
+    calls = 0
+
+    def fake_windows_identity():
+        nonlocal calls
+        calls += 1
+        return "machine-guid", "hardware-uuid"
+
+    monkeypatch.setattr(service.platform, "system", lambda: "Windows")
+    monkeypatch.setattr(service, "_windows_identity", fake_windows_identity)
+    service.get_device_fingerprint.cache_clear()
+    try:
+        first = service.get_device_fingerprint()
+        second = service.get_device_fingerprint()
+        assert first == second
+        assert calls == 1
+    finally:
+        service.get_device_fingerprint.cache_clear()
+
+
 def test_macos_device_fingerprint_is_stable_and_rejects_missing_identifiers():
     first = create_device_fingerprint("macos", "Platform-UUID", "Serial-Number")
     same = create_device_fingerprint("MACOS", "platform-uuid", "serial-number")
