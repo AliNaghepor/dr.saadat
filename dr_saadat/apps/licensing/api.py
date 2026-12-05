@@ -70,6 +70,7 @@ class ActivationRequestView(PublicLicenseView):
 class LicenseActivateView(PublicLicenseView):
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "license_activation"
+
     @extend_schema(
         operation_id="license_activate",
         tags=["License"],
@@ -132,6 +133,7 @@ class SupportChallengeView(PublicLicenseView):
 class SupportResponseView(PublicLicenseView):
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "license_support"
+
     @extend_schema(
         operation_id="license_apply_support_response",
         tags=["License"],
