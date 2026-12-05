@@ -407,6 +407,8 @@ function saveManyToStorage(data: Record<string, unknown>): void {
 }
 
 export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { activeModule, setActiveModule } = useClinicNavigation();
+
   // Section 13.3: First run always starts on Login Screen!
   const [currentUser, setCurrentUser] = useState<User | null>(() => {
     try { return isPackagedDesktopRuntime() ? ((window as any).clinicAuth?.getSession?.() || null) : null; } catch { return null; }
