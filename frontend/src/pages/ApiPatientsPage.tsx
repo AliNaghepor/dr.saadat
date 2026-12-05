@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { AlertCircle, ChevronLeft, ChevronRight, Loader2, Pencil, Plus, RefreshCw, Search, UserRound, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Loader2, Pencil, Plus, RefreshCw, Search, UserRound, X } from 'lucide-react';
 import { patientsApi, type ApiPatient, type PatientWriteInput } from '../api/patients';
+import { toApiRequestFailure, type ApiRequestFailure } from '../api/requestState';
+import { ApiRequestState } from '../components/common/ApiRequestState';
 import { useClinic } from '../context/ClinicContext';
 import { toPersianDigits } from '../utils/jalali';
 import { ApiDentalChartPanel } from './ApiDentalChartPanel';
@@ -75,7 +77,7 @@ export const ApiPatientsPage: React.FC = () => {
   const [rows, setRows] = useState<ApiPatient[]>([]);
   const [count, setCount] = useState(0);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<ApiRequestFailure | null>(null);
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState<PatientDraft>(emptyDraft);
@@ -89,7 +91,7 @@ export const ApiPatientsPage: React.FC = () => {
   const load = useCallback(async () => {
     if (!canRead) return;
     setLoading(true);
-    setError('');
+    setError(null);
     try {
       const result = await patientsApi.list({ q: appliedQuery || undefined, page, page_size: 10, ordering: 'file_number' });
       setRows(result.results);
@@ -97,7 +99,7 @@ export const ApiPatientsPage: React.FC = () => {
     } catch (reason) {
       setRows([]);
       setCount(0);
-      setError(reason instanceof Error ? reason.message : 'دریافت فهرست بیماران ناموفق بود.');
+      setError(toApiRequestFailure(reason, 'دریافت فهرست بیماران ناموفق بود.'));
     } finally {
       setLoading(false);
     }
@@ -124,7 +126,7 @@ export const ApiPatientsPage: React.FC = () => {
       setDraft(fromPatient(detail));
       setEditorOpen(true);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'دریافت اطلاعات بیمار ناموفق بود.');
+      setError(toApiRequestFailure(reason, 'دریافت اطلاعات بیمار ناموفق بود.'));
     } finally {
       setLoading(false);
     }
@@ -178,7 +180,7 @@ export const ApiPatientsPage: React.FC = () => {
   };
 
   if (!canRead) {
-    return <div role="alert" className="rounded-2xl border border-amber-400/30 bg-amber-400/10 p-6 text-sm text-amber-100">مجوز patients.read برای مشاهده فهرست بیماران فعال نیست.</div>;
+    return <ApiRequestState status="forbidden" message="مجوز patients.read برای مشاهده فهرست بیماران فعال نیست." />;
   }
 
   const totalPages = Math.max(1, Math.ceil(count / 10));
@@ -200,7 +202,14 @@ export const ApiPatientsPage: React.FC = () => {
       </form>
 
       {success && <p role="status" className="rounded-lg border border-emerald-400/30 bg-emerald-400/10 p-3 text-xs text-emerald-200">{success}</p>}
-      {error && <div role="alert" className="flex gap-2 rounded-lg border border-rose-400/30 bg-rose-400/10 p-3 text-xs text-rose-200"><AlertCircle size={16}/>{error}<button onClick={() => void load()} className="mr-auto underline">تلاش مجدد</button></div>}
+      
+
+      <ApiRequestState
+        status={loading ? 'loading' : error?.status ?? (rows.length === 0 ? 'empty' : 'success')}
+        message={error?.message}
+        emptyMessage="بیماری برای نمایش وجود ندارد."
+        onRetry={error?.status === 'error' ? () => void load() : undefined}
+      />
 
       <div className="overflow-hidden rounded-xl border border-[#3D4050] bg-[#242631]">
         <div className="flex items-center justify-between border-b border-[#3D4050] px-4 py-3 text-xs text-[#A6A7B8]"><span>{toPersianDigits(count)} بیمار</span><button onClick={() => void load()} className="inline-flex items-center gap-1"><RefreshCw size={13}/> تازه‌سازی</button></div>
@@ -208,9 +217,7 @@ export const ApiPatientsPage: React.FC = () => {
           <table className="w-full min-w-[680px] text-right text-xs">
             <thead className="bg-[#1D1F29] text-[#85869A]"><tr><th className="px-4 py-3">شماره پرونده</th><th className="px-4 py-3">نام بیمار</th><th className="px-4 py-3">موبایل</th><th className="px-4 py-3">پزشک اصلی</th><th className="px-4 py-3">عملیات</th></tr></thead>
             <tbody className="divide-y divide-[#3D4050]">
-              {loading ? <tr><td colSpan={5} className="p-8 text-center text-[#A6A7B8]"><Loader2 className="mx-auto animate-spin" size={18}/><span className="mt-2 block">در حال دریافت اطلاعات...</span></td></tr>
-                : rows.length === 0 ? <tr><td colSpan={5} className="p-8 text-center text-[#85869A]">بیماری برای نمایش وجود ندارد.</td></tr>
-                : rows.map(patient => <tr key={patient.id} className="hover:bg-[#2B2D39]"><td className="px-4 py-3 font-mono text-[#59A7F5]">{toPersianDigits(patient.file_number)}</td><td className="px-4 py-3 font-bold text-[#F4F3F8]"><span className="inline-flex items-center gap-2"><UserRound size={14}/>{patient.first_name} {patient.last_name}</span></td><td className="px-4 py-3 text-[#B9B8C8]">{patient.mobile || '—'}</td><td className="px-4 py-3 text-[#B9B8C8]">{patient.primary_doctor?.full_name || '—'}</td><td className="px-4 py-3"><div className="flex flex-wrap gap-2">{canUpdate && <button onClick={() => void openEdit(patient)} className="inline-flex items-center gap-1 rounded-md border border-[#3D4050] px-2 py-1 text-[#B9B8C8]"><Pencil size={12}/> ویرایش</button>}{canReadToothChart && <button onClick={() => setDentalPatient(patient)} className="inline-flex items-center gap-1 rounded-md border border-[#3D4050] px-2 py-1 text-[#B9B8C8]">چارت دندان</button>}{canReadTreatmentSessions && <button onClick={() => setTreatmentPatient(patient)} className="inline-flex items-center gap-1 rounded-md border border-[#3D4050] px-2 py-1 text-[#B9B8C8]">جلسات درمان</button>}{canRecordPatientPayment && <button onClick={() => setPaymentPatient(patient)} className="inline-flex items-center gap-1 rounded-md border border-[#3D4050] px-2 py-1 text-[#B9B8C8]">ثبت دریافت وجه</button>}</div></td></tr>)}
+              rows.map(patient => <tr key={patient.id} className="hover:bg-[#2B2D39]"><td className="px-4 py-3 font-mono text-[#59A7F5]">{toPersianDigits(patient.file_number)}</td><td className="px-4 py-3 font-bold text-[#F4F3F8]"><span className="inline-flex items-center gap-2"><UserRound size={14}/>{patient.first_name} {patient.last_name}</span></td><td className="px-4 py-3 text-[#B9B8C8]">{patient.mobile || '—'}</td><td className="px-4 py-3 text-[#B9B8C8]">{patient.primary_doctor?.full_name || '—'}</td><td className="px-4 py-3"><div className="flex flex-wrap gap-2">{canUpdate && <button onClick={() => void openEdit(patient)} className="inline-flex items-center gap-1 rounded-md border border-[#3D4050] px-2 py-1 text-[#B9B8C8]"><Pencil size={12}/> ویرایش</button>}{canReadToothChart && <button onClick={() => setDentalPatient(patient)} className="inline-flex items-center gap-1 rounded-md border border-[#3D4050] px-2 py-1 text-[#B9B8C8]">چارت دندان</button>}{canReadTreatmentSessions && <button onClick={() => setTreatmentPatient(patient)} className="inline-flex items-center gap-1 rounded-md border border-[#3D4050] px-2 py-1 text-[#B9B8C8]">جلسات درمان</button>}{canRecordPatientPayment && <button onClick={() => setPaymentPatient(patient)} className="inline-flex items-center gap-1 rounded-md border border-[#3D4050] px-2 py-1 text-[#B9B8C8]">ثبت دریافت وجه</button>}</div></td></tr>)}
             </tbody>
           </table>
         </div>
