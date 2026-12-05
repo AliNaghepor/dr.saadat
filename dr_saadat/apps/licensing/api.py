@@ -36,6 +36,53 @@ class SupportResponseSerializer(StrictSerializer):
     response = serializers.JSONField()
 
 
+class LicenseStatusResponseSerializer(serializers.Serializer):
+    status = serializers.CharField()
+    licensed = serializers.BooleanField(required=False)
+    license_id = serializers.UUIDField(required=False)
+    revision = serializers.IntegerField(required=False)
+    expires_at = serializers.DateTimeField(allow_null=True, required=False)
+    features = serializers.ListField(child=serializers.CharField(), required=False)
+
+
+class ActivationRequestResponseSerializer(serializers.Serializer):
+    version = serializers.IntegerField()
+    product = serializers.CharField()
+    installation_id = serializers.UUIDField()
+    device_fingerprint = serializers.RegexField(r"^[a-f0-9]{64}$")
+    request_id = serializers.RegexField(r"^[a-f0-9]{64}$")
+
+
+class LicenseTransitionResponseSerializer(serializers.Serializer):
+    status = serializers.CharField()
+    license_id = serializers.UUIDField()
+    revision = serializers.IntegerField(required=False)
+    control_revision = serializers.IntegerField(required=False)
+    expires_at = serializers.DateTimeField(allow_null=True, required=False)
+    key_id = serializers.CharField()
+
+
+class SupportChallengeResponseSerializer(serializers.Serializer):
+    version = serializers.IntegerField()
+    product = serializers.CharField()
+    challenge_id = serializers.UUIDField()
+    installation_id = serializers.UUIDField()
+    license_id = serializers.UUIDField()
+    source_device_fingerprint = serializers.RegexField(r"^[a-f0-9]{64}$")
+    target_device_fingerprint = serializers.RegexField(r"^[a-f0-9]{64}$")
+    nonce = serializers.CharField()
+    action = serializers.ChoiceField(choices=("transfer",))
+    issued_at = serializers.DateTimeField()
+    expires_at = serializers.DateTimeField()
+
+
+class SupportAuthorizationResponseSerializer(serializers.Serializer):
+    authorized = serializers.BooleanField()
+    action = serializers.ChoiceField(choices=("transfer",))
+    challenge_id = serializers.UUIDField()
+    expires_at = serializers.DateTimeField()
+
+
 class PublicLicenseView(APIView):
     authentication_classes: list[type[BaseAuthentication]] = []
     permission_classes = [AllowAny]
@@ -45,7 +92,7 @@ class LicenseStatusView(PublicLicenseView):
     @extend_schema(
         operation_id="license_status",
         tags=["License"],
-        responses=serializers.DictField(),
+        responses=LicenseStatusResponseSerializer,
     )
     def get(self, request: Request) -> Response:
         return Response(get_license_status())
@@ -58,7 +105,8 @@ class ActivationRequestView(PublicLicenseView):
     @extend_schema(
         operation_id="license_activation_request",
         tags=["License"],
-        responses=serializers.DictField(),
+        request=None,
+        responses=ActivationRequestResponseSerializer,
     )
     def post(self, request: Request) -> Response:
         try:
@@ -75,7 +123,7 @@ class LicenseActivateView(PublicLicenseView):
         operation_id="license_activate",
         tags=["License"],
         request=SignedEnvelopeSerializer,
-        responses=serializers.DictField(),
+        responses=LicenseTransitionResponseSerializer,
     )
     def post(self, request: Request) -> Response:
         serializer = SignedEnvelopeSerializer(data=request.data)
@@ -94,7 +142,7 @@ class LicenseControlView(PublicLicenseView):
         operation_id="license_apply_control",
         tags=["License"],
         request=SignedEnvelopeSerializer,
-        responses=serializers.DictField(),
+        responses=LicenseTransitionResponseSerializer,
     )
     def post(self, request: Request) -> Response:
         serializer = SignedEnvelopeSerializer(data=request.data)
@@ -113,7 +161,7 @@ class SupportChallengeView(PublicLicenseView):
         operation_id="license_create_support_challenge",
         tags=["License"],
         request=SupportChallengeSerializer,
-        responses=serializers.DictField(),
+        responses=SupportChallengeResponseSerializer,
     )
     def post(self, request: Request) -> Response:
         serializer = SupportChallengeSerializer(data=request.data)
@@ -139,7 +187,7 @@ class SupportResponseView(PublicLicenseView):
         operation_id="license_apply_support_response",
         tags=["License"],
         request=SupportResponseSerializer,
-        responses=serializers.DictField(),
+        responses=SupportAuthorizationResponseSerializer,
     )
     def post(self, request: Request) -> Response:
         serializer = SupportResponseSerializer(data=request.data)
