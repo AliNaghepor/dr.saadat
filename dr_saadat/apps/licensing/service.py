@@ -494,17 +494,15 @@ def activate_license(envelope: object) -> dict[str, Any]:
     state.device_fingerprint = fingerprint
     state.revision = payload["revision"]
     state.license_token = envelope
-    if is_transfer or previous_status in {
-        LicenseState.Status.UNLICENSED,
-        LicenseState.Status.REVOKED,
-    }:
-        state.status = LicenseState.Status.ACTIVE
-        state.control_token = None
-        state.control_revision = 0
-    elif previous_status != LicenseState.Status.SUSPENDED:
-        state.status = LicenseState.Status.ACTIVE
-        state.control_token = None
-        state.control_revision = 0
+    state.status = (
+        LicenseState.Status.SUSPENDED
+        if previous_status == LicenseState.Status.SUSPENDED
+        else LicenseState.Status.ACTIVE
+    )
+    # Control revisions are scoped to a license revision. Old signed controls
+    # cannot be replayed after renewal or transfer because they bind license_revision.
+    state.control_token = None
+    state.control_revision = 0
     state.last_seen_at = now
     state.save()
     action = (
@@ -541,6 +539,7 @@ def apply_license_control(envelope: object) -> dict[str, Any]:
         "license_id",
         "installation_id",
         "device_fingerprint",
+        "license_revision",
         "revision",
         "action",
         "issued_at",
@@ -582,6 +581,11 @@ def apply_license_control(envelope: object) -> dict[str, Any]:
         or len(payload["reason"]) > 200
     ):
         raise LicensingError("License control does not match this installation or is expired.")
+    if (
+        type(payload["license_revision"]) is not int
+        or payload["license_revision"] < 1
+    ):
+        raise LicensingError("License control license revision is invalid.")
     if type(payload["revision"]) is not int or payload["revision"] < 1:
         raise LicensingError("License control revision is invalid.")
     action = payload["action"]
@@ -589,8 +593,13 @@ def apply_license_control(envelope: object) -> dict[str, Any]:
         raise LicensingError("License control action is unsupported.")
 
     state = LicenseState.objects.select_for_update().filter(installation=installation).first()
-    if state is None or state.license_id != license_id or state.device_fingerprint != fingerprint:
-        raise LicensingError("No matching installed license was found.")
+    if (
+        state is None
+        or state.license_id != license_id
+        or state.device_fingerprint != fingerprint
+        or payload["license_revision"] != state.revision
+    ):
+        raise LicensingError("No matching installed license revision was found.")
     if payload["revision"] <= state.control_revision:
         raise LicensingError("License control revision is stale or has already been applied.")
     if state.status == LicenseState.Status.REVOKED:
@@ -803,6 +812,7 @@ def get_license_status() -> dict[str, Any]:
                 or control.get("installation_id") != str(installation.installation_id)
                 or control.get("license_id") != str(state.license_id)
                 or control.get("device_fingerprint") != fingerprint
+                or control.get("license_revision") != state.revision
                 or control.get("revision") != state.control_revision
                 or control.get("action") not in {"suspend", "resume", "revoke"}
             ):
@@ -815,6 +825,11 @@ def get_license_status() -> dict[str, Any]:
             if expected_status != state.status:
                 return {"status": "invalid", "licensed": False}
             effective_status = expected_status
+        elif state.status in {
+            LicenseState.Status.SUSPENDED,
+            LicenseState.Status.REVOKED,
+        }:
+            return {"status": state.status, "licensed": False}
         elif (
             state.status != LicenseState.Status.ACTIVE
             or state.control_revision != 0
