@@ -134,7 +134,6 @@ def test_device_fingerprint_is_stable_and_changes_with_stable_identity():
         create_device_fingerprint("windows", "machine-guid", "00000000-0000")
 
 
-
 def test_device_fingerprint_is_cached_for_process_lifetime(monkeypatch, settings):
     settings.DEBUG = False
     settings.LICENSE_DEVELOPMENT_IDENTITY = ""
