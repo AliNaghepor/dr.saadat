@@ -86,7 +86,7 @@ def main() -> int:
             raise ValueError("Payload must be a JSON object.")
         private_key = load_private_key(args.private_key)
         signature = private_key.sign(canonical_message(DOMAINS[args.kind], args.key_id, payload))
-    except (OSError, UnicodeError, json.JSONDecodeError, ValueError) as exc:
+    except (OSError, ValueError) as exc:
         print(f"Signing failed: {exc}", file=sys.stderr)
         return 2
 
