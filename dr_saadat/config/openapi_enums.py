@@ -21,7 +21,6 @@ from dr_saadat.apps.treatments.models import (
     PatientToothStatus,
     Tooth,
     TreatmentItem,
-    TreatmentItemHistory,
     TreatmentItemTooth,
     TreatmentSession,
     TreatmentSessionHistory,
