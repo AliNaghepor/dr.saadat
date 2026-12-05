@@ -1,9 +1,9 @@
 # DR-01-01 — Feature Parity Matrix
 
-**Status:** Initial source-traced matrix; review required  
-**Prepared:** 2026-12-05  
-**Target:** `AliNaghepor/dr.saadat` — `main`  
-**Reference:** `DarkNightmare325/dr` — audited application baseline plus PostgreSQL Host/POC design  
+**Status:** Initial source-traced matrix; review required
+**Prepared:** 2026-12-05
+**Target:** `AliNaghepor/dr.saadat` — `main`
+**Reference:** `DarkNightmare325/dr` — audited application baseline plus PostgreSQL Host/POC design
 **Purpose:** Track business capability parity without copying the legacy desktop architecture into the Django API.
 
 ## 1. Immutable evidence baseline
