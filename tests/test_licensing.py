@@ -185,6 +185,33 @@ def test_signed_control_supports_suspend_resume_and_irreversible_revoke(licensin
 
 
 @pytest.mark.django_db
+def test_offline_revocation_control_can_be_applied_without_an_expiry(licensing_context):
+    activate_license(_license_token(licensing_context))
+    state = LicenseState.objects.get(installation=licensing_context["installation"])
+    issued_at = (timezone.now() - timedelta(days=30)).isoformat().replace("+00:00", "Z")
+    payload = {
+        "version": 1,
+        "product": LICENSE_PRODUCT,
+        "license_id": str(state.license_id),
+        "installation_id": str(licensing_context["installation"].installation_id),
+        "device_fingerprint": licensing_context["fingerprint"]["value"],
+        "revision": 1,
+        "action": "revoke",
+        "issued_at": issued_at,
+        "expires_at": None,
+        "reason": "offline revocation package",
+    }
+    token = _envelope(
+        domain=CONTROL_DOMAIN,
+        key_id="vendor-2026",
+        payload=payload,
+        private_key=licensing_context["license_private"],
+    )
+    apply_license_control(token)
+    assert get_license_status()["status"] == LicenseState.Status.REVOKED
+
+
+@pytest.mark.django_db
 def test_transfer_requires_signed_one_time_support_authorization(licensing_context):
     original_token = _license_token(licensing_context)
     activate_license(original_token)
