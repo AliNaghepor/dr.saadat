@@ -5,7 +5,6 @@ from typing import Any
 from rest_framework import serializers
 
 from dr_saadat.apps.appointments.api.fields import MinutePrecisionTimeField
-
 from dr_saadat.apps.appointments.constants import (
     DEFAULT_APPOINTMENT_DURATION_MINUTES,
     MAX_APPOINTMENT_DURATION_MINUTES,
