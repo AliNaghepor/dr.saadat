@@ -186,7 +186,7 @@ class PatientWriteSerializer(StrictModelSerializer):
             )
         if attrs.get("landline") and not (
             re.fullmatch(r"0\d{9,10}", attrs["landline"])
-            or re.fullmatch(r"\\+[1-9]\\d{7,14}", attrs["landline"])
+            or re.fullmatch(r"\+[1-9]\d{7,14}", attrs["landline"])
         ):
             raise serializers.ValidationError(
                 {"landline": "Enter a valid Iranian landline or international E.164 number."}
