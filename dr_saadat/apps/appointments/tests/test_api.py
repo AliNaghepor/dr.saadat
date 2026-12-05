@@ -9,6 +9,7 @@ from django.contrib.auth import get_user_model
 from django.db import close_old_connections
 from rest_framework.test import APIClient
 
+from dr_saadat.apps.appointments.api.schedule_serializers import ScheduleIntervalSerializer
 from dr_saadat.apps.appointments.models import (
     Appointment,
     AppointmentHistory,
@@ -337,6 +338,14 @@ def test_invalid_duration_and_unknown_fields_are_rejected() -> None:
     assert second_precision_time.status_code == 400
     assert unknown_field.status_code == 400
     assert Appointment.objects.count() == 0
+
+
+def test_schedule_interval_serializer_rejects_second_precision_times() -> None:
+    serializer = ScheduleIntervalSerializer(
+        data={"is_working": True, "start_time": "09:00:30", "end_time": "17:00"}
+    )
+    assert not serializer.is_valid()
+    assert "start_time" in serializer.errors
 
 
 @pytest.mark.django_db
