@@ -396,6 +396,10 @@ REST_FRAMEWORK = {
     ],
     "DEFAULT_PAGINATION_CLASS": "dr_saadat.apps.core.api.pagination.BoundedPageNumberPagination",
     "EXCEPTION_HANDLER": "dr_saadat.apps.core.api.exceptions.api_exception_handler",
+    "DEFAULT_THROTTLE_RATES": {
+        "license_activation": "10/hour",
+        "license_support": "5/hour",
+    },
     "UNAUTHENTICATED_USER": None,
 }
 
