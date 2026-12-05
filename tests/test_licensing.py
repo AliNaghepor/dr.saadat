@@ -4,10 +4,10 @@ import base64
 from datetime import timedelta
 from uuid import uuid4
 
+import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from django.utils import timezone
-import pytest
 from rest_framework.test import APIClient
 
 from dr_saadat.apps.clinic.models import Installation
@@ -132,6 +132,44 @@ def test_device_fingerprint_is_stable_and_changes_with_stable_identity():
     assert len(first) == 64
     with pytest.raises(LicensingError):
         create_device_fingerprint("windows", "machine-guid", "00000000-0000")
+
+
+def test_macos_device_fingerprint_is_stable_and_rejects_missing_identifiers():
+    first = create_device_fingerprint("macos", "Platform-UUID", "Serial-Number")
+    same = create_device_fingerprint("MACOS", "platform-uuid", "serial-number")
+    changed = create_device_fingerprint("macos", "platform-uuid", "different-serial")
+    assert first == same
+    assert first != changed
+    assert len(first) == 64
+
+
+def test_macos_identity_reads_ioreg_and_fails_closed_when_identifiers_are_missing(monkeypatch):
+    class Completed:
+        stdout = (
+            '"IOPlatformUUID" = "platform-uuid"\\n'
+            '"IOPlatformSerialNumber" = "serial-number"\\n'
+        )
+
+    def fake_run(command, **kwargs):
+        assert command == [
+            "/usr/sbin/ioreg",
+            "-rd1",
+            "-c",
+            "IOPlatformExpertDevice",
+        ]
+        assert kwargs["check"] is True
+        assert kwargs["timeout"] == 8
+        return Completed()
+
+    monkeypatch.setattr(service.subprocess, "run", fake_run)
+    assert service._macos_identity() == ("platform-uuid", "serial-number")
+
+    class MissingIdentity:
+        stdout = '"IOPlatformUUID" = "platform-uuid"\\n'
+
+    monkeypatch.setattr(service.subprocess, "run", lambda *args, **kwargs: MissingIdentity())
+    with pytest.raises(LicensingError, match="macOS hardware identity is unavailable"):
+        service._macos_identity()
 
 
 @pytest.mark.django_db
