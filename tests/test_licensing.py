@@ -4,9 +4,9 @@ import base64
 from datetime import timedelta
 from uuid import uuid4
 
-import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+import pytest
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -66,7 +66,15 @@ def licensing_context(settings, monkeypatch):
     }
 
 
-def _license_token(context, *, revision=1, fingerprint=None, previous=None, challenge=None, expires=None):
+def _license_token(
+    context,
+    *,
+    revision=1,
+    fingerprint=None,
+    previous=None,
+    challenge=None,
+    expires=None,
+):
     now = timezone.now()
     payload = {
         "version": 1,
@@ -177,7 +185,7 @@ def test_signed_control_supports_suspend_resume_and_irreversible_revoke(licensin
 
 
 @pytest.mark.django_db
-def test_transfer_requires_signed_one_time_support_authorization(licensing_context, monkeypatch):
+def test_transfer_requires_signed_one_time_support_authorization(licensing_context):
     original_token = _license_token(licensing_context)
     activate_license(original_token)
     original_license_id = original_token["payload"]["license_id"]
