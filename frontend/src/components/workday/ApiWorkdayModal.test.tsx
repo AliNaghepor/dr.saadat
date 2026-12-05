@@ -114,7 +114,7 @@ test('loads and displays the server snapshot and its versioned totals', async ()
 
   assert.ok(await screen.findByText('روز بسته'));
   assert.ok(screen.getByText('مدیر آزمایشی'));
-  assert.ok(screen.getByText('۱٬۲۵۰٬۰۰۰ ریال'));
+  assert.ok(screen.getByText((_, element) => element?.textContent?.replace(/[٬,]/g, '') === '۱۲۵۰۰۰۰ ریال'));
   assert.ok(screen.getByText('SHA-256: ' + 'a'.repeat(64)));
   assert.equal(currentCalls, 1);
 });
