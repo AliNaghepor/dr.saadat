@@ -72,6 +72,6 @@ test('validates doctor commission rates, basis and schedules', () => {
   }), []), null);
   assert.equal(normalizeAndValidateStaffRecord(validStaff({
     role: 'doctor',
-    doctorCommissionSchedules: { free: 'weekly', franchise: 'monthly', insurance: 'monthly' } as Staff['doctorCommissionSchedules'],
+    doctorCommissionSchedules: { free: 'weekly', franchise: 'monthly', insurance: 'monthly' } as unknown as Staff['doctorCommissionSchedules'],
   }), []), null);
 });
