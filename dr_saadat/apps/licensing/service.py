@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import base64
-import binascii
 import hashlib
 import json
 import platform
@@ -55,7 +54,7 @@ def _decode_signature(value: object) -> bytes:
         raise LicensingError("Signature encoding is invalid.")
     try:
         decoded = base64.urlsafe_b64decode(value + "=" * (-len(value) % 4))
-    except (ValueError, binascii.Error) as exc:
+    except ValueError as exc:
         raise LicensingError("Signature encoding is invalid.") from exc
     if len(decoded) != 64:
         raise LicensingError("Signature length is invalid.")
@@ -90,7 +89,7 @@ def _verify_envelope(
         public_key = Ed25519PublicKey.from_public_bytes(raw_key)
         signature = _decode_signature(envelope.get("signature"))
         public_key.verify(signature, _canonical_message(domain, key_id, payload))
-    except (ValueError, TypeError, binascii.Error, InvalidSignature) as exc:
+    except (ValueError, TypeError, InvalidSignature) as exc:
         raise LicensingError("Signature verification failed.") from exc
     return payload, key_id
 
