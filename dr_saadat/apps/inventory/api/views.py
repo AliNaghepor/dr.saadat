@@ -240,6 +240,7 @@ class InventoryItemListCreateView(APIView):
 
 
 class InventoryItemDetailView(APIView):
+    serializer_class = InventoryItemReadSerializer
     permission_classes = (IsAuthenticated, HasInventoryPermission)
 
     def get_permissions(self) -> Sequence[Any]:
@@ -262,7 +263,11 @@ class InventoryItemDetailView(APIView):
             _handle_command_error(exc)
         return Response(InventoryItemReadSerializer(item).data)
 
-    @extend_schema(operation_id="inventory_item_deactivate", responses=InventoryItemReadSerializer)
+    @extend_schema(
+        operation_id="inventory_item_deactivate",
+        request=None,
+        responses=InventoryItemReadSerializer,
+    )
     def post(self, request: Request, item_id: int) -> Response:
         if request.data:
             raise ValidationError({"body": "This operation does not accept a request body."})
