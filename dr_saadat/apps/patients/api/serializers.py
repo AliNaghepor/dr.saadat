@@ -177,10 +177,20 @@ class PatientWriteSerializer(StrictModelSerializer):
         for field in ("mobile", "landline"):
             if field in attrs:
                 attrs[field] = normalize_phone(attrs[field])
-        if attrs.get("mobile") and not re.fullmatch(r"09\d{9}", attrs["mobile"]):
-            raise serializers.ValidationError({"mobile": "Enter a valid Iranian mobile number."})
-        if attrs.get("landline") and not re.fullmatch(r"0\d{9,10}", attrs["landline"]):
-            raise serializers.ValidationError({"landline": "Enter a valid landline number."})
+        if attrs.get("mobile") and not (
+            re.fullmatch(r"09\\d{9}", attrs["mobile"])
+            or re.fullmatch(r"\\+[1-9]\\d{7,14}", attrs["mobile"])
+        ):
+            raise serializers.ValidationError(
+                {"mobile": "Enter an Iranian mobile number or an international E.164 number."}
+            )
+        if attrs.get("landline") and not (
+            re.fullmatch(r"0\\d{9,10}", attrs["landline"])
+            or re.fullmatch(r"\\+[1-9]\\d{7,14}", attrs["landline"])
+        ):
+            raise serializers.ValidationError(
+                {"landline": "Enter a valid Iranian landline or international E.164 number."}
+            )
 
         if "birth_date_jalali" in attrs:
             attrs["birth_date"] = self._birth_date
