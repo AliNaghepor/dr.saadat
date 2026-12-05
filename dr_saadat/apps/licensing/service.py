@@ -418,7 +418,9 @@ def activate_license(envelope: object) -> dict[str, Any]:
     if state is not None and state.license_id is not None:
         same_license = state.license_id == payload["license_id_uuid"]
         if state.status == LicenseState.Status.REVOKED and same_license:
-            raise LicensingError("A revoked license cannot be reactivated with the same license ID.")
+            raise LicensingError(
+                "A revoked license cannot be reactivated with the same license ID."
+            )
         if same_license and payload["revision"] <= state.revision:
             raise LicensingError("License revision is stale or has already been applied.")
         if not same_license and state.status != LicenseState.Status.REVOKED:
@@ -446,7 +448,9 @@ def activate_license(envelope: object) -> dict[str, Any]:
             now=now,
         )
     elif payload["support_challenge_id"] is not None:
-        raise LicensingError("An unused support challenge cannot be attached to a normal activation.")
+        raise LicensingError(
+            "An unused support challenge cannot be attached to a normal activation."
+        )
 
     if state is None:
         state = LicenseState(installation=installation)
@@ -468,8 +472,14 @@ def activate_license(envelope: object) -> dict[str, Any]:
         state.control_revision = 0
     state.last_seen_at = now
     state.save()
-    action = "license.transferred" if is_transfer else (
-        "license.renewed" if previous_status != LicenseState.Status.UNLICENSED else "license.activated"
+    action = (
+        "license.transferred"
+        if is_transfer
+        else (
+            "license.renewed"
+            if previous_status != LicenseState.Status.UNLICENSED
+            else "license.activated"
+        )
     )
     _record_license_event(action, payload["license_id_uuid"], state.revision)
     return {
@@ -502,7 +512,11 @@ def apply_license_control(envelope: object) -> dict[str, Any]:
         "expires_at",
         "reason",
     }
-    if set(payload) != required or payload.get("version") != 1 or payload.get("product") != LICENSE_PRODUCT:
+    if (
+        set(payload) != required
+        or payload.get("version") != 1
+        or payload.get("product") != LICENSE_PRODUCT
+    ):
         raise LicensingError("License control payload schema is invalid.")
     try:
         license_id = uuid.UUID(str(payload["license_id"]))
@@ -558,7 +572,12 @@ def apply_license_control(envelope: object) -> dict[str, Any]:
         "revoke": "license.revoked",
     }[action]
     _record_license_event(audit_action, license_id, state.revision)
-    return {"status": state.status, "license_id": str(license_id), "control_revision": state.control_revision, "key_id": key_id}
+    return {
+        "status": state.status,
+        "license_id": str(license_id),
+        "control_revision": state.control_revision,
+        "key_id": key_id,
+    }
 
 
 @transaction.atomic
@@ -569,7 +588,10 @@ def create_support_challenge(
 ) -> dict[str, Any]:
     installation = _locked_installation()
     target_fingerprint = get_device_fingerprint()
-    if not _is_fingerprint(source_device_fingerprint) or source_device_fingerprint == target_fingerprint:
+    if (
+        not _is_fingerprint(source_device_fingerprint)
+        or source_device_fingerprint == target_fingerprint
+    ):
         raise LicensingError("Transfer source fingerprint is invalid.")
     try:
         parsed_license_id = uuid.UUID(license_id)
@@ -682,7 +704,12 @@ def apply_support_response(envelope: object) -> dict[str, Any]:
         after_data={"action": "transfer", "license_id": str(license_id), "key_id": key_id},
         description="A signed one-time support transfer response was verified.",
     )
-    return {"authorized": True, "action": "transfer", "challenge_id": str(challenge.challenge_id), "expires_at": _iso(challenge.expires_at)}
+    return {
+        "authorized": True,
+        "action": "transfer",
+        "challenge_id": str(challenge.challenge_id),
+        "expires_at": _iso(challenge.expires_at),
+    }
 
 
 def get_license_status() -> dict[str, Any]:
