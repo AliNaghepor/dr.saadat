@@ -4,6 +4,11 @@ from typing import Any
 
 from rest_framework import serializers
 
+from dr_saadat.apps.appointments.constants import (
+    DEFAULT_APPOINTMENT_DURATION_MINUTES,
+    MAX_APPOINTMENT_DURATION_MINUTES,
+    MIN_APPOINTMENT_DURATION_MINUTES,
+)
 from dr_saadat.apps.appointments.models import (
     Appointment,
     AppointmentHistory,
@@ -11,6 +16,18 @@ from dr_saadat.apps.appointments.models import (
 )
 from dr_saadat.apps.core.api.serializers import StrictSerializer
 from dr_saadat.apps.workforce.application.doctors import get_doctor_summaries, get_doctor_summary
+
+
+class AppointmentMinuteTimeField(serializers.TimeField):
+    """A time field whose precision is exactly one minute."""
+
+    def to_internal_value(self, value: Any) -> Any:
+        parsed = super().to_internal_value(value)
+        if parsed.second != 0 or parsed.microsecond != 0:
+            raise serializers.ValidationError(
+                "Appointment start times must use HH:MM minute precision."
+            )
+        return parsed
 
 
 class TemporaryPatientInfoSerializer(StrictSerializer):
@@ -34,8 +51,12 @@ class AppointmentCreateSerializer(StrictSerializer):
     temporary_patient_info = TemporaryPatientInfoSerializer(required=False)
     doctor_id = serializers.UUIDField()
     appointment_date = serializers.DateField()
-    start_time = serializers.TimeField()
-    duration_minutes = serializers.IntegerField(min_value=1, max_value=480, required=False)
+    start_time = AppointmentMinuteTimeField()
+    duration_minutes = serializers.IntegerField(
+        min_value=MIN_APPOINTMENT_DURATION_MINUTES,
+        max_value=MAX_APPOINTMENT_DURATION_MINUTES,
+        required=False,
+    )
     reason = serializers.CharField(required=False, allow_blank=True, default="")
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
@@ -43,7 +64,9 @@ class AppointmentCreateSerializer(StrictSerializer):
         temporary_info = attrs.get("temporary_patient_info")
         if "duration_minutes" not in attrs:
             policy = AppointmentSchedulingPolicy.objects.filter(pk=1).first()
-            attrs["duration_minutes"] = policy.default_duration_minutes if policy else 1
+            attrs["duration_minutes"] = (
+                policy.default_duration_minutes if policy else DEFAULT_APPOINTMENT_DURATION_MINUTES
+            )
         if (patient_id is None) == (temporary_info is None):
             raise serializers.ValidationError(
                 {"patient_id": "Provide exactly one of patient_id or temporary_patient_info."}
@@ -71,9 +94,13 @@ class AppointmentUpdateSerializer(StrictSerializer):
 
 class AppointmentRescheduleSerializer(StrictSerializer):
     appointment_date = serializers.DateField()
-    start_time = serializers.TimeField()
+    start_time = AppointmentMinuteTimeField()
     doctor_id = serializers.UUIDField(required=False)
-    duration_minutes = serializers.IntegerField(min_value=1, max_value=480, required=False)
+    duration_minutes = serializers.IntegerField(
+        min_value=MIN_APPOINTMENT_DURATION_MINUTES,
+        max_value=MAX_APPOINTMENT_DURATION_MINUTES,
+        required=False,
+    )
     reason = serializers.CharField(required=False, allow_blank=True, max_length=2000)
     note = serializers.CharField(required=False, allow_blank=True, max_length=250)
 
