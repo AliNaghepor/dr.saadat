@@ -25,10 +25,12 @@ def normalize_text(value: str) -> str:
 def normalize_phone(value: str) -> str:
     normalized = normalize_digits(value).strip()
     normalized = re.sub(r"[\s()\-]", "", normalized)
-    if normalized.startswith("+98"):
-        normalized = "0" + normalized[3:]
-    elif normalized.startswith("0098"):
+    if normalized.startswith("0098"):
         normalized = "0" + normalized[4:]
+    elif normalized.startswith("+98"):
+        normalized = "0" + normalized[3:]
+    elif normalized.startswith("00"):
+        normalized = "+" + normalized[2:]
     return normalized
 
 
