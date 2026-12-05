@@ -9,7 +9,6 @@ from dr_saadat.apps.appointments.constants import (
     MAX_APPOINTMENT_DURATION_MINUTES,
     MIN_APPOINTMENT_DURATION_MINUTES,
 )
-
 from dr_saadat.apps.appointments.models import (
     AppointmentSchedulingPolicy,
     DoctorScheduleException,
