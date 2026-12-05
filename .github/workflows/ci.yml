@@ -109,6 +109,8 @@ jobs:
         run: npm run typecheck
       - name: Unit tests
         run: npm run test
+      - name: Component tests
+        run: npm run test:components
       - name: Coverage report
         run: npm run test:coverage
       - name: Production build
