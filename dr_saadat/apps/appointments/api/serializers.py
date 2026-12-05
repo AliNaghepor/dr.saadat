@@ -55,7 +55,9 @@ class AppointmentCreateSerializer(StrictSerializer):
         if "duration_minutes" not in attrs:
             policy = AppointmentSchedulingPolicy.objects.filter(pk=1).first()
             attrs["duration_minutes"] = (
-                policy.default_duration_minutes if policy else DEFAULT_APPOINTMENT_DURATION_MINUTES
+                policy.default_duration_minutes
+                if policy
+                else DEFAULT_APPOINTMENT_DURATION_MINUTES
             )
         if (patient_id is None) == (temporary_info is None):
             raise serializers.ValidationError(
