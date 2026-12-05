@@ -150,10 +150,18 @@ class DoctorWeeklySchedule(models.Model):
     doctor_id = models.UUIDField(db_index=True)
     weekday = models.PositiveSmallIntegerField(choices=WEEKDAYS)
     is_working = models.BooleanField(default=True)
-    start_time = models.TimeField(null=True, blank=True)
-    end_time = models.TimeField(null=True, blank=True)
-    break_start = models.TimeField(null=True, blank=True)
-    break_end = models.TimeField(null=True, blank=True)
+    start_time = models.TimeField(
+        null=True, blank=True, validators=[validate_appointment_minute_precision]
+    )
+    end_time = models.TimeField(
+        null=True, blank=True, validators=[validate_appointment_minute_precision]
+    )
+    break_start = models.TimeField(
+        null=True, blank=True, validators=[validate_appointment_minute_precision]
+    )
+    break_end = models.TimeField(
+        null=True, blank=True, validators=[validate_appointment_minute_precision]
+    )
     updated_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="updated_doctor_schedules"
     )
@@ -166,6 +174,15 @@ class DoctorWeeklySchedule(models.Model):
             models.CheckConstraint(
                 condition=models.Q(weekday__gte=0, weekday__lte=6),
                 name="appt_weekday_range_valid",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(start_time__isnull=True) | models.Q(start_time__second=0)
+                )
+                & (models.Q(end_time__isnull=True) | models.Q(end_time__second=0))
+                & (models.Q(break_start__isnull=True) | models.Q(break_start__second=0))
+                & (models.Q(break_end__isnull=True) | models.Q(break_end__second=0)),
+                name="appt_weekly_minute_precision",
             ),
             models.CheckConstraint(
                 condition=(
@@ -205,10 +222,18 @@ class DoctorScheduleException(models.Model):
     doctor_id = models.UUIDField(db_index=True)
     exception_date = models.DateField()
     is_working = models.BooleanField(default=False)
-    start_time = models.TimeField(null=True, blank=True)
-    end_time = models.TimeField(null=True, blank=True)
-    break_start = models.TimeField(null=True, blank=True)
-    break_end = models.TimeField(null=True, blank=True)
+    start_time = models.TimeField(
+        null=True, blank=True, validators=[validate_appointment_minute_precision]
+    )
+    end_time = models.TimeField(
+        null=True, blank=True, validators=[validate_appointment_minute_precision]
+    )
+    break_start = models.TimeField(
+        null=True, blank=True, validators=[validate_appointment_minute_precision]
+    )
+    break_end = models.TimeField(
+        null=True, blank=True, validators=[validate_appointment_minute_precision]
+    )
     reason = models.CharField(max_length=250, blank=True)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -228,6 +253,15 @@ class DoctorScheduleException(models.Model):
         constraints = [
             models.UniqueConstraint(
                 fields=("doctor_id", "exception_date"), name="appt_doc_exception_date_uniq"
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(start_time__isnull=True) | models.Q(start_time__second=0)
+                )
+                & (models.Q(end_time__isnull=True) | models.Q(end_time__second=0))
+                & (models.Q(break_start__isnull=True) | models.Q(break_start__second=0))
+                & (models.Q(break_end__isnull=True) | models.Q(break_end__second=0)),
+                name="appt_exception_minute_precision",
             ),
             models.CheckConstraint(
                 condition=(
