@@ -17,7 +17,10 @@ from rest_framework.views import APIView
 from dr_saadat.apps.audit.application.record import record_event
 from dr_saadat.apps.identity.models import IdentityProfile
 from dr_saadat.apps.workdays.api.serializers import (
+    WorkdayCloseResponseSerializer,
     WorkdayCloseSerializer,
+    WorkdayReadSerializer,
+    WorkdayReopenResponseSerializer,
     WorkdayReopenSerializer,
 )
 from dr_saadat.apps.workdays.application.commands import (
@@ -78,10 +81,11 @@ def _handle_workday_error(exc: Exception) -> NoReturn:
 
 
 class WorkdayCurrentView(APIView):
+    serializer_class = WorkdayReadSerializer
     permission_classes = (IsAuthenticated, HasWorkdayPermission)
     required_permission = "workday.date.view"
 
-    @extend_schema(operation_id="workday_current_read")
+    @extend_schema(operation_id="workday_current_read", responses=WorkdayReadSerializer)
     def get(self, request: Request) -> Response:
         workday = get_or_create_workday()
         snapshot = workday.snapshots.order_by("-version").first()
@@ -100,10 +104,11 @@ class WorkdayCurrentView(APIView):
 
 
 class WorkdayDetailView(APIView):
+    serializer_class = WorkdayReadSerializer
     permission_classes = (IsAuthenticated, HasWorkdayPermission)
     required_permission = "workday.date.view"
 
-    @extend_schema(operation_id="workday_date_read")
+    @extend_schema(operation_id="workday_date_read", responses=WorkdayReadSerializer)
     def get(self, request: Request, business_date: str) -> Response:
         target = _iso_date(business_date)
         workday = Workday.objects.filter(business_date=target).first()
@@ -126,10 +131,15 @@ class WorkdayDetailView(APIView):
 
 
 class WorkdayCloseView(APIView):
+    serializer_class = WorkdayCloseSerializer
     permission_classes = (IsAuthenticated, HasWorkdayPermission)
     required_permission = "workday.close"
 
-    @extend_schema(operation_id="workday_close", request=WorkdayCloseSerializer)
+    @extend_schema(
+        operation_id="workday_close",
+        request=WorkdayCloseSerializer,
+        responses=WorkdayCloseResponseSerializer,
+    )
     def post(self, request: Request) -> Response:
         serializer = WorkdayCloseSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -167,10 +177,15 @@ class WorkdayCloseView(APIView):
 
 
 class WorkdayReopenView(APIView):
+    serializer_class = WorkdayReopenSerializer
     permission_classes = (IsAuthenticated, HasWorkdayPermission)
     required_permission = "workday.reopen"
 
-    @extend_schema(operation_id="workday_reopen", request=WorkdayReopenSerializer)
+    @extend_schema(
+        operation_id="workday_reopen",
+        request=WorkdayReopenSerializer,
+        responses=WorkdayReopenResponseSerializer,
+    )
     @transaction.atomic
     def post(self, request: Request) -> Response:
         serializer = WorkdayReopenSerializer(data=request.data)

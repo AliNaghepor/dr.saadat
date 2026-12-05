@@ -4,7 +4,8 @@ Owns patient identity, clinic file numbers, demographics, patient options and st
 
 - Patient UUID is the immutable internal identifier; file number is a separate, server-generated display identifier.
 - File numbers are allocated under a PostgreSQL row lock and protected by a unique constraint.
-- National IDs are checksum-validated and unique; patients without one must have a unique alternate identifier.
+- Iranian national IDs are checksum-validated and unique; foreign nationals can be registered with a unique alternate identifier such as a passport or official foreign-resident document number.
+- Patient mobile and landline values accept Iranian local formats or international E.164 numbers; international values are stored in normalized E.164 form.
 - Search normalizes Persian/Arabic letter variants and Persian/Arabic digits.
 - Medical history is a separately permission-gated API resource; replaced rows are deactivated rather than deleted.
 - Patient archiving/deactivation is not a product capability; every patient remains available through the normal permission-checked APIs.

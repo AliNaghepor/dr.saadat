@@ -132,6 +132,7 @@ def test_patient_without_national_id_can_use_unique_alternate_identifier() -> No
             "alternate_identifier": "FOREIGN-123",
             "first_name": "Sara",
             "last_name": "Smith",
+            "mobile": "+49 151 12345678",
         },
         format="json",
     )
@@ -139,6 +140,34 @@ def test_patient_without_national_id_can_use_unique_alternate_identifier() -> No
     assert response.status_code == 201
     patient = Patient.objects.get(pk=response.data["id"])
     assert patient.alternate_identifier == "FOREIGN-123"
+    assert patient.national_id == ""
+    assert patient.mobile == "+4915112345678"
+
+
+@pytest.mark.django_db
+def test_duplicate_alternate_identifier_is_rejected() -> None:
+    client = APIClient()
+    user = User.objects.create_superuser(
+        username="patient-duplicate-alternate-admin",
+        password="Strong-test-password-123",
+    )
+    client.force_authenticate(user=user)
+    payload = {
+        "alternate_identifier": "PASSPORT-FOREIGN-123",
+        "first_name": "Sara",
+        "last_name": "Smith",
+    }
+
+    assert client.post("/api/v1/patients/", payload, format="json").status_code == 201
+    duplicate = client.post(
+        "/api/v1/patients/",
+        {**payload, "first_name": "Another"},
+        format="json",
+    )
+
+    assert duplicate.status_code == 400
+    assert duplicate.data["error"]["details"][0]["field"] == "alternate_identifier"
+    assert Patient.objects.filter(alternate_identifier="PASSPORT-FOREIGN-123").count() == 1
 
 
 @pytest.mark.django_db
