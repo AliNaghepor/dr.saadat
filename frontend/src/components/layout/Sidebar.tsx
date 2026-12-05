@@ -21,6 +21,7 @@ import {
   Lock,
 } from 'lucide-react';
 import { useClinic } from '../../context/ClinicContext';
+import { useClinicNavigation } from '../../context/ClinicNavigationContext';
 import { canAccessClinicModule } from '../../utils/authorization';
 
 interface SidebarItem {
