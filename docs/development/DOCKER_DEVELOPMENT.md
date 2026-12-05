@@ -15,7 +15,7 @@ From the repository root:
     .\scripts\dev-setup.ps1
     .\scripts\dev-up.ps1
 
-The setup script creates a local, ignored .env and generates a cryptographically random Django signing key. Existing .env files are never overwritten. The compose file supplies a development-only PostgreSQL credential; it is not suitable for production.
+The setup script creates a local, ignored .env.docker and generates a cryptographically random Django signing key. Existing .env files are never overwritten or used by the Docker Compose service. The compose file supplies a development-only PostgreSQL credential; it is not suitable for production.
 
 The backend is available at http://127.0.0.1:8000. PostgreSQL is exposed only on loopback at 127.0.0.1:5433; inside the Compose network it is available as db:5432.
 
