@@ -7,7 +7,6 @@ from django.http import HttpRequest, HttpResponseBase, JsonResponse
 
 from dr_saadat.apps.licensing.service import get_license_status
 
-
 GetResponse = Callable[[HttpRequest], HttpResponseBase]
 
 
