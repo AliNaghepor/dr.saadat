@@ -232,7 +232,7 @@ export const ApiAppointmentsPage: React.FC = () => {
     event.preventDefault();
     if (!editing || !canUpdate) return;
     setSaving(true);
-    setActionError('');
+    setActionError(null);
     try {
       await appointmentsApi.update(editing.id, {
         ...(!isClosedAppointment(editing) ? { reason: editReason, status: editStatus } : {}),
@@ -249,7 +249,7 @@ export const ApiAppointmentsPage: React.FC = () => {
 
   const cancelAppointment = async (appointment: ApiAppointment) => {
     if (!canCancel || !window.confirm(`نوبت شماره ${appointment.appointment_number} لغو شود؟`)) return;
-    setActionError('');
+    setActionError(null);
     try {
       await appointmentsApi.cancel(appointment.id);
       refresh();
@@ -259,7 +259,7 @@ export const ApiAppointmentsPage: React.FC = () => {
   };
 
   const openReschedule = (appointment: ApiAppointment) => {
-    setActionError('');
+    setActionError(null);
     setRescheduling(appointment);
     setRescheduleDate(appointment.appointment_date);
     setRescheduleTime(appointment.start_time.slice(0, 5));
@@ -272,7 +272,7 @@ export const ApiAppointmentsPage: React.FC = () => {
     event.preventDefault();
     if (!rescheduling || !canReschedule) return;
     setSaving(true);
-    setActionError('');
+    setActionError(null);
     try {
       const duration = Number(toEnglishDigits(rescheduleDuration));
       if (!rescheduleDate || !/^\\d{2}:\\d{2}$/.test(rescheduleTime) ||
@@ -305,7 +305,7 @@ export const ApiAppointmentsPage: React.FC = () => {
   };
 
   const openEdit = (appointment: ApiAppointment) => {
-    setActionError('');
+    setActionError(null);
     setEditing(appointment);
     setEditReason(appointment.reason);
     setEditStatus(appointment.status);
@@ -331,7 +331,7 @@ export const ApiAppointmentsPage: React.FC = () => {
                 className={fieldClass} />
               <span className="tabular-nums text-[#F4F3F8]">{toPersianDigits(jalaliDate)}</span>
             </label>
-            {canOpenCreate && <button type="button" onClick={() => { setActionError(''); setDraft(emptyDraft(selectedDate)); }}
+            {canOpenCreate && <button type="button" onClick={() => { setActionError(null); setDraft(emptyDraft(selectedDate)); }}
               className="rounded-lg bg-[#59A7F5] px-4 py-2.5 text-xs font-bold text-white">ثبت نوبت جدید</button>}
           </div>
         </div>
