@@ -111,6 +111,8 @@ jobs:
         run: npm run test
       - name: Component tests
         run: npm run test:components
+      - name: Page integration tests
+        run: npm run test:pages
       - name: Coverage report
         run: npm run test:coverage
       - name: Production build
