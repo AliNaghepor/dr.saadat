@@ -1001,7 +1001,22 @@ class DoctorCommissionAccrualGenerateView(APIView):
 
     @extend_schema(
         request=DoctorCommissionAccrualGenerateSerializer,
-        responses=serializers.JSONField(),
+        responses=inline_serializer(
+            name="DoctorCommissionAccrualGenerateResponse",
+            fields={
+                "period_key": serializers.CharField(),
+                "inserted_count": serializers.IntegerField(),
+                "already_generated_count": serializers.IntegerField(),
+                "totals_rial": inline_serializer(
+                    name="DoctorCommissionAccrualTotals",
+                    fields={
+                        "free": serializers.IntegerField(),
+                        "franchise": serializers.IntegerField(),
+                        "insurance": serializers.IntegerField(),
+                    },
+                ),
+            },
+        ),
     )
     @transaction.atomic
     def post(self, request: Request) -> Response:
