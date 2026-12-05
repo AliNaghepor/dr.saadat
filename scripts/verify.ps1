@@ -19,7 +19,8 @@ $checks = @(
 
 foreach ($check in $checks) {
     Write-Host "`n=== $($check.Name) ===" -ForegroundColor Cyan
-    & docker compose run --rm api @($check.Args)
+    $commandArgs = $check.Args
+    & docker compose run --rm api @commandArgs
     if ($LASTEXITCODE -ne 0) { throw "$($check.Name) failed with exit code $LASTEXITCODE." }
 }
 Write-Host "`nAll static/backend configuration checks passed." -ForegroundColor Green
