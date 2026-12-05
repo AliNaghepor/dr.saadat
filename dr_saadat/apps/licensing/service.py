@@ -378,13 +378,7 @@ def _consume_transfer_authorization(
         )
     except (ValueError, SupportChallenge.DoesNotExist) as exc:
         raise LicensingError("A matching support transfer authorization is required.") from exc
-    response_expires_at = _parse_datetime(
-        response.get("expires_at"),
-        "expires_at",
-        nullable=True,
-    )
-    if response_expires_at is None or response_expires_at <= now:
-        raise LicensingError("Support transfer response has expired.")
+
     if (
         challenge.license_id != license_id
         or challenge.source_device_fingerprint != source_fingerprint
@@ -395,21 +389,41 @@ def _consume_transfer_authorization(
         or not isinstance(challenge.response_token, dict)
     ):
         raise LicensingError("Support transfer authorization is invalid, expired, or already used.")
+
     response, _ = _verify_envelope(
         challenge.response_token,
         key_setting="SUPPORT_PUBLIC_KEYS",
         domain=SUPPORT_DOMAIN,
     )
+    response_issued_at = _parse_datetime(
+        response.get("issued_at"),
+        "issued_at",
+        nullable=True,
+    )
+    response_expires_at = _parse_datetime(
+        response.get("expires_at"),
+        "expires_at",
+        nullable=True,
+    )
     if (
-        response.get("challenge_id") != str(challenge.challenge_id)
+        response_issued_at is None
+        or response_expires_at is None
+        or response_issued_at < challenge.created_at - CLOCK_SKEW
+        or response_issued_at > now + CLOCK_SKEW
+        or response_expires_at <= now
+        or response_expires_at > challenge.expires_at
+        or response.get("version") != 1
+        or response.get("product") != LICENSE_PRODUCT
+        or response.get("challenge_id") != str(challenge.challenge_id)
+        or response.get("installation_id") != str(installation.installation_id)
         or response.get("license_id") != str(license_id)
         or response.get("source_device_fingerprint") != source_fingerprint
         or response.get("target_device_fingerprint") != target_fingerprint
         or response.get("nonce") != challenge.nonce
         or response.get("action") != "transfer"
-        or response.get("installation_id") != str(installation.installation_id)
     ):
         raise LicensingError("Support transfer authorization does not match the challenge.")
+
     challenge.authorization_consumed_at = now
     challenge.save(update_fields=["authorization_consumed_at"])
 
@@ -697,6 +711,7 @@ def apply_support_response(envelope: object) -> dict[str, Any]:
         or payload["action"] != "transfer"
         or issued_at > now + CLOCK_SKEW
         or expires_at <= now
+        or expires_at <= issued_at
     ):
         raise LicensingError("Support response is not valid for this device or time window.")
     challenge = SupportChallenge.objects.select_for_update().filter(
@@ -767,9 +782,13 @@ def get_license_status() -> dict[str, Any]:
                 domain=CONTROL_DOMAIN,
             )
             if (
-                control.get("license_id") != str(state.license_id)
+                control.get("version") != 1
+                or control.get("product") != LICENSE_PRODUCT
+                or control.get("installation_id") != str(installation.installation_id)
+                or control.get("license_id") != str(state.license_id)
                 or control.get("device_fingerprint") != fingerprint
                 or control.get("revision") != state.control_revision
+                or control.get("action") not in {"suspend", "resume", "revoke"}
             ):
                 return {"status": "invalid", "licensed": False}
             expected_status = {
