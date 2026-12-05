@@ -106,3 +106,11 @@ This is a target boundary, not a claim that the current code already has this st
 The first incremental extraction moves `normalizeAndValidateStaffRecord` from `ClinicContext.tsx` to the pure utility `src/utils/staffValidation.ts`. Characterization tests cover supported roles, normalization, invalid values, duplicate national IDs, compensation rules and doctor commission settings. The context continues to expose the same operation through its existing call sites; this is not a context rewrite.
 
 A shared request-state contract now lives in `src/api/requestState.ts`, with its accessible renderer in `src/components/common/ApiRequestState.tsx`. The contract distinguishes idle, loading, success, empty, unexpected error, forbidden, conflict and validation outcomes. The patients and appointments API pages use the shared renderer for collection loading, empty, forbidden and read-error states, plus patient/appointment mutation validation and conflict outcomes. This is an initial adoption slice; other API pages still need gradual migration.
+
+## 8. Navigation state extraction (DR-04-01)
+
+The active module selection is now owned by `src/context/ClinicNavigationContext.tsx`, a UI/navigation boundary with no dependency on ClinicContext or domain modules. The root composition mounts `ClinicNavigationProvider` outside `ClinicProvider`; the latter consumes the navigation hook and continues to expose `activeModule` and `setActiveModule` through the existing ClinicContext contract as a transitional compatibility projection.
+
+`App.tsx`, `layout/Sidebar.tsx` and `layout/Header.tsx` now read navigation state directly from `useClinicNavigation`. Existing feature consumers can continue using `useClinic` while they are migrated incrementally. This extraction changes ownership of the UI state only: it does not change module identifiers, permission policy, authentication/session behavior, domain records, API calls or persistence.
+
+A focused component test verifies the default dashboard selection and a transition to the patients module. ClinicContext remains a compatibility/application boundary; this slice does not claim that the broader context has been decomposed.
