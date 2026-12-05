@@ -43,7 +43,11 @@ class PublicLicenseView(APIView):
 
 
 class LicenseStatusView(PublicLicenseView):
-    @extend_schema(operation_id="license_status", tags=["License"])
+    @extend_schema(
+        operation_id="license_status",
+        tags=["License"],
+        responses=serializers.DictField(),
+    )
     def get(self, request: Request) -> Response:
         return Response(get_license_status())
 
@@ -51,7 +55,11 @@ class LicenseStatusView(PublicLicenseView):
 class ActivationRequestView(PublicLicenseView):
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "license_activation"
-    @extend_schema(operation_id="license_activation_request", tags=["License"])
+    @extend_schema(
+        operation_id="license_activation_request",
+        tags=["License"],
+        responses=serializers.DictField(),
+    )
     def post(self, request: Request) -> Response:
         try:
             return Response(create_activation_request())
@@ -62,7 +70,12 @@ class ActivationRequestView(PublicLicenseView):
 class LicenseActivateView(PublicLicenseView):
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "license_activation"
-    @extend_schema(operation_id="license_activate", tags=["License"])
+    @extend_schema(
+        operation_id="license_activate",
+        tags=["License"],
+        request=SignedEnvelopeSerializer,
+        responses=serializers.DictField(),
+    )
     def post(self, request: Request) -> Response:
         serializer = SignedEnvelopeSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -75,7 +88,12 @@ class LicenseActivateView(PublicLicenseView):
 class LicenseControlView(PublicLicenseView):
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "license_activation"
-    @extend_schema(operation_id="license_apply_control", tags=["License"])
+    @extend_schema(
+        operation_id="license_apply_control",
+        tags=["License"],
+        request=SignedEnvelopeSerializer,
+        responses=serializers.DictField(),
+    )
     def post(self, request: Request) -> Response:
         serializer = SignedEnvelopeSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -88,7 +106,12 @@ class LicenseControlView(PublicLicenseView):
 class SupportChallengeView(PublicLicenseView):
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "license_support"
-    @extend_schema(operation_id="license_create_support_challenge", tags=["License"])
+    @extend_schema(
+        operation_id="license_create_support_challenge",
+        tags=["License"],
+        request=SupportChallengeSerializer,
+        responses=serializers.DictField(),
+    )
     def post(self, request: Request) -> Response:
         serializer = SupportChallengeSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -108,7 +131,12 @@ class SupportChallengeView(PublicLicenseView):
 class SupportResponseView(PublicLicenseView):
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "license_support"
-    @extend_schema(operation_id="license_apply_support_response", tags=["License"])
+    @extend_schema(
+        operation_id="license_apply_support_response",
+        tags=["License"],
+        request=SupportResponseSerializer,
+        responses=serializers.DictField(),
+    )
     def post(self, request: Request) -> Response:
         serializer = SupportResponseSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
