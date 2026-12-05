@@ -17,7 +17,7 @@ if ($LASTEXITCODE -ne 0) {
 $envPath = Join-Path $repoRoot ".env"
 if (Test-Path $envPath) {
     Write-Host ".env already exists; preserving your local configuration." -ForegroundColor Yellow
-    exit 0
+    return
 }
 
 $templatePath = Join-Path $repoRoot ".env.docker.example"
