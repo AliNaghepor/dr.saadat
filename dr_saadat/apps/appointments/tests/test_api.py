@@ -317,12 +317,24 @@ def test_invalid_duration_and_unknown_fields_are_rejected() -> None:
         _payload(doctor, patient, duration_minutes=0),
         format="json",
     )
+    excessive_duration = client.post(
+        "/api/v1/appointments/",
+        _payload(doctor, patient, duration_minutes=481),
+        format="json",
+    )
+    second_precision_time = client.post(
+        "/api/v1/appointments/",
+        _payload(doctor, patient, start_time="09:00:30"),
+        format="json",
+    )
     unknown_field = client.post(
         "/api/v1/appointments/",
         _payload(doctor, patient, created_by=admin.pk),
         format="json",
     )
     assert invalid_duration.status_code == 400
+    assert excessive_duration.status_code == 400
+    assert second_precision_time.status_code == 400
     assert unknown_field.status_code == 400
     assert Appointment.objects.count() == 0
 
