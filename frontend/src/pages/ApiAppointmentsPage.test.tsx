@@ -68,6 +68,8 @@ let rescheduleResult: { appointment: AppointmentFixture; replacement: Appointmen
   replacement: { ...appointment, id: 'appointment-002', appointment_number: '0002', appointment_date: '2026-12-06' },
 };
 let linkCalls: Array<{ id: string; payload: Record<string, unknown> }> = [];
+let updateCalls: Array<{ id: string; payload: Record<string, unknown> }> = [];
+let cancelCalls: string[] = [];
 
 class FakeApiError extends Error {
   status: number;
@@ -86,8 +88,14 @@ const appointmentsApi = {
     if (createError) throw createError;
     return appointment;
   },
-  update: async () => appointment,
-  cancel: async () => appointment,
+  update: async (id: string, payload: Record<string, unknown>) => {
+    updateCalls.push({ id, payload });
+    return appointment;
+  },
+  cancel: async (id: string) => {
+    cancelCalls.push(id);
+    return appointment;
+  },
   reschedule: async () => rescheduleResult,
   history: async () => historyRows,
   linkPatient: async (id: string, payload: Record<string, unknown>) => {
@@ -124,6 +132,8 @@ afterEach(() => {
   historyRows = [];
   createError = null;
   linkCalls = [];
+  updateCalls = [];
+  cancelCalls = [];
   rescheduleResult = {
     appointment: { ...appointment, status: 'rescheduled', rescheduled_to_id: 'appointment-002' },
     replacement: { ...appointment, id: 'appointment-002', appointment_number: '0002', appointment_date: '2026-12-06' },
@@ -200,6 +210,34 @@ test('links a temporary appointment to a patient only after an explicit search a
   });
 });
 
+test('sends only allowed appointment status and follow-up changes', async () => {
+  permissions = ['appointments.read', 'appointments.update'];
+
+  render(<ApiAppointmentsPage />);
+
+  fireEvent.click(await screen.findByRole('button', { name: 'ویرایش' }));
+  fireEvent.change(screen.getByLabelText('وضعیت'), { target: { value: 'confirmed' } });
+  fireEvent.click(screen.getByRole('button', { name: 'ذخیره تغییرات' }));
+
+  await waitFor(() => assert.equal(updateCalls.length, 1));
+  assert.equal(updateCalls[0].id, 'appointment-001');
+  assert.equal(updateCalls[0].payload.status, 'confirmed');
+  assert.equal(updateCalls[0].payload.followup_status, 'not_contacted');
+});
+
+test('cancels an appointment through the dedicated endpoint', async () => {
+  permissions = ['appointments.read', 'appointments.cancel'];
+  const originalConfirm = window.confirm;
+  window.confirm = () => true;
+  try {
+    render(<ApiAppointmentsPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'لغو' }));
+    await waitFor(() => assert.deepEqual(cancelCalls, ['appointment-001']));
+  } finally {
+    window.confirm = originalConfirm;
+  }
+});
+
 test('keeps the reschedule result and navigates to the replacement appointment date', async () => {
   permissions = ['appointments.read', 'appointments.reschedule', 'doctors.read'];
 
@@ -220,6 +258,7 @@ test('preserves the create form and displays a 409 conflict without a duplicate 
   render(<ApiAppointmentsPage />);
 
   fireEvent.click(await screen.findByRole('button', { name: 'ثبت نوبت جدید' }));
+  fireEvent.change(screen.getByLabelText('پزشک'), { target: { value: 'doctor-001' } });
   fireEvent.change(screen.getByLabelText('نام'), { target: { value: 'کاربر' } });
   fireEvent.change(screen.getByLabelText('نام خانوادگی'), { target: { value: 'آزمایشی' } });
   fireEvent.click(screen.getByRole('button', { name: 'ثبت نوبت' }));
