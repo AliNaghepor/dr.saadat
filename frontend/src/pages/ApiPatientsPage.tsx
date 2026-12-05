@@ -117,7 +117,7 @@ export const ApiPatientsPage: React.FC = () => {
 
   const openEdit = async (patient: ApiPatient) => {
     if (!canUpdate) return;
-    setSaveError('');
+    setSaveError(null);
     setSuccess('');
     setLoading(true);
     try {
@@ -136,7 +136,7 @@ export const ApiPatientsPage: React.FC = () => {
 
   const save = async (event: React.FormEvent) => {
     event.preventDefault();
-    setSaveError('');
+    setSaveError(null);
     setSuccess('');
     if (!draft.first_name.trim() || !draft.last_name.trim()) {
       setSaveError({ status: 'validation', message: 'نام و نام خانوادگی الزامی است.' });
