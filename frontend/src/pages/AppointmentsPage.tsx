@@ -84,7 +84,7 @@ const MockAppointmentsPage: React.FC = () => {
     doctorName: '',
     dateJalali: '',
     time: '',
-    durationMinutes: 1,
+    durationMinutes: DEFAULT_APPOINTMENT_DURATION_MINUTES,
     reason: '',
     amount: '',
     status: 'registered' as AppointmentStatus,
@@ -178,7 +178,7 @@ const MockAppointmentsPage: React.FC = () => {
       doctorName: '',
       dateJalali: selectedDate,
       time: '',
-      durationMinutes: 1,
+      durationMinutes: DEFAULT_APPOINTMENT_DURATION_MINUTES,
       reason: '',
       amount: '',
       status: 'registered',
@@ -776,7 +776,7 @@ const MockAppointmentsPage: React.FC = () => {
                       max={MAX_APPOINTMENT_DURATION_MINUTES}
                       step="1"
                       value={formData.durationMinutes}
-                      onChange={(e) => setFormData({ ...formData, durationMinutes: parseInt(e.target.value, 10) || 1 })}
+                      onChange={(e) => setFormData({ ...formData, durationMinutes: parseInt(e.target.value, 10) || DEFAULT_APPOINTMENT_DURATION_MINUTES })}
                       placeholder="۱"
                       className="w-1/3 h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-2 text-xs text-[#F4F3F8] text-center"
                     />
