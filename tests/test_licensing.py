@@ -155,6 +155,7 @@ def test_device_fingerprint_is_cached_for_process_lifetime(monkeypatch, settings
     finally:
         service.get_device_fingerprint.cache_clear()
 
+
 def test_macos_device_fingerprint_is_stable_and_rejects_missing_identifiers():
     first = create_device_fingerprint("macos", "Platform-UUID", "Serial-Number")
     same = create_device_fingerprint("MACOS", "platform-uuid", "serial-number")
