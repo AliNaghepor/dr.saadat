@@ -20,8 +20,30 @@ $checks = @(
 foreach ($check in $checks) {
     Write-Host "`n=== $($check.Name) ===" -ForegroundColor Cyan
     $commandArgs = $check.Args
-    & docker compose run --rm api @commandArgs
-    if ($LASTEXITCODE -ne 0) { throw "$($check.Name) failed with exit code $LASTEXITCODE." }
+    if ($check.Name -eq "OpenAPI validation") {
+        # drf-spectacular can report schema errors while still returning exit code 0.
+        # Capture its summary and fail closed unless it explicitly reports zero errors.
+        $checkOutput = & docker compose run --rm api @commandArgs 2>&1
+        $checkExitCode = $LASTEXITCODE
+        $checkOutput | ForEach-Object { Write-Host $_ }
+
+        if ($checkExitCode -ne 0) {
+            throw "$($check.Name) failed with exit code $checkExitCode."
+        }
+
+        $summary = ($checkOutput | ForEach-Object { "$_" }) -join "`n"
+        $errorMatch = [regex]::Match($summary, '(?m)^\s*Errors:\s*(\d+)')
+        if (-not $errorMatch.Success) {
+            throw "$($check.Name) did not emit an error summary; refusing to treat it as successful."
+        }
+        if ([int]$errorMatch.Groups[1].Value -gt 0) {
+            throw "$($check.Name) reported $($errorMatch.Groups[1].Value) schema errors."
+        }
+    }
+    else {
+        & docker compose run --rm api @commandArgs
+        if ($LASTEXITCODE -ne 0) { throw "$($check.Name) failed with exit code $LASTEXITCODE." }
+    }
 }
 Write-Host "`nAll static/backend configuration checks passed." -ForegroundColor Green
 Write-Host "Run .\scripts\test-backend.ps1 for the PostgreSQL-backed test suite."
