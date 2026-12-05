@@ -15,6 +15,7 @@ import { LicenseActivation } from './components/auth/LicenseActivation';
 import { StorageRecovery } from './components/auth/StorageRecovery';
 import { PasswordChangeScreen } from './components/auth/PasswordChangeScreen';
 import { WorkDayModal } from './components/workday/WorkDayModal';
+import { ApiWorkdayModal } from './components/workday/ApiWorkdayModal';
 import { canAccessClinicModule } from './utils/authorization';
 import { isApiMode } from './api/config';
 
@@ -314,9 +315,11 @@ const AppContent: React.FC = () => {
       <BottomBar onOpenWorkDayModal={() => setIsWorkDayModalOpen(true)} />
 
       {/* End of Day Modal */}
-      {isWorkDayModalOpen && (
+      {isWorkDayModalOpen && (isApiMode ? (
+        <ApiWorkdayModal onClose={() => setIsWorkDayModalOpen(false)} />
+      ) : (
         <WorkDayModal onClose={() => setIsWorkDayModalOpen(false)} />
-      )}
+      ))}
     </div>
   );
 };
