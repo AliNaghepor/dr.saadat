@@ -47,22 +47,22 @@ export type WorkdayReopenInput = {
  */
 export const workdaysApi = {
   current(): Promise<ApiWorkday> {
-    return apiRequest('api/v1/workdays/current/');
+    return apiRequest<ApiWorkday>('api/v1/workdays/current/');
   },
 
   byDate(businessDate: string): Promise<ApiWorkday> {
-    return apiRequest(`api/v1/workdays/${encodeURIComponent(businessDate)}/`);
+    return apiRequest<ApiWorkday>(`api/v1/workdays/${encodeURIComponent(businessDate)}/`);
   },
 
   close(input: WorkdayCloseInput = {}): Promise<ApiWorkdayCloseResult> {
-    return apiRequest('api/v1/workdays/close/', {
+    return apiRequest<ApiWorkdayCloseResult>('api/v1/workdays/close/', {
       method: 'POST',
       body: JSON.stringify(input),
     });
   },
 
   reopen(input: WorkdayReopenInput): Promise<ApiWorkdayReopenResult> {
-    return apiRequest('api/v1/workdays/reopen/', {
+    return apiRequest<ApiWorkdayReopenResult>('api/v1/workdays/reopen/', {
       method: 'POST',
       body: JSON.stringify(input),
     });
