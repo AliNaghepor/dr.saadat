@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useClinic } from '../context/ClinicContext';
-import { appointmentsApi, type ApiAppointment, type ApiAppointmentFollowupStatus, type ApiAppointmentStatus, type ApiTemporaryPatientInfo } from '../api/appointments';
+import { appointmentsApi, type ApiAppointment, type ApiAppointmentFollowupStatus, type ApiAppointmentHistory, type ApiAppointmentStatus, type ApiTemporaryPatientInfo } from '../api/appointments';
 import { toApiRequestFailure, type ApiRequestFailure } from '../api/requestState';
 import { ApiRequestState } from '../components/common/ApiRequestState';
 import { doctorsApi, type ApiDoctor } from '../api/doctors';
@@ -68,15 +68,36 @@ const emptyDraft = (date: string): AppointmentDraft => ({
 export const ApiAppointmentsPage: React.FC = () => {
   const { currentUser } = useClinic();
   const grants = currentUser?.apiPermissionCodes ?? [];
+  const canRead = grants.includes('appointments.read');
   const canCreate = grants.includes('appointments.create');
   const canUpdate = grants.includes('appointments.update');
   const canCancel = grants.includes('appointments.cancel');
   const canReschedule = grants.includes('appointments.reschedule');
   const canReadPatients = grants.includes('patients.read');
+  const canLinkPatient = canRead && canReadPatients && grants.includes('appointments.patient.link');
   const canReadDoctors = grants.includes('doctors.read') || grants.includes('workforce.manage');
 
   const [selectedDate, setSelectedDate] = useState(currentGregorianDate);
+  const [pageNumber, setPageNumber] = useState(1);
+  const [doctorFilter, setDoctorFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState<ApiAppointmentStatus | ''>('');
+  const [followupFilter, setFollowupFilter] = useState<ApiAppointmentFollowupStatus | ''>('');
   const [appointments, setAppointments] = useState<ApiAppointment[]>([]);
+  const [count, setCount] = useState(0);
+  const [hasNext, setHasNext] = useState(false);
+  const [hasPrevious, setHasPrevious] = useState(false);
+  const [historyAppointment, setHistoryAppointment] = useState<ApiAppointment | null>(null);
+  const [historyRows, setHistoryRows] = useState<ApiAppointmentHistory[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [linkingAppointment, setLinkingAppointment] = useState<ApiAppointment | null>(null);
+  const [linkPatientQuery, setLinkPatientQuery] = useState('');
+  const [linkPatientResults, setLinkPatientResults] = useState<ApiPatient[]>([]);
+  const [linkPatientId, setLinkPatientId] = useState('');
+  const [linkPatientNote, setLinkPatientNote] = useState('');
+  const [linkPatientLoading, setLinkPatientLoading] = useState(false);
+  const [linkPatientError, setLinkPatientError] = useState('');
+  const [mutatingAppointmentId, setMutatingAppointmentId] = useState<string | null>(null);
+  const [actionNotice, setActionNotice] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<ApiRequestFailure | null>(null);
   const [refreshVersion, setRefreshVersion] = useState(0);
@@ -103,21 +124,35 @@ export const ApiAppointmentsPage: React.FC = () => {
   useEffect(() => {
     let active = true;
     const loadAppointments = async () => {
+      if (!canRead) {
+        setLoading(false);
+        setAppointments([]);
+        setCount(0);
+        return;
+      }
       setLoading(true);
       setError(null);
       try {
-        let page = 1;
-        let response = await appointmentsApi.list({ date: selectedDate, page, page_size: 50 });
-        const rows = [...response.results];
-        while (response.next) {
-          page += 1;
-          response = await appointmentsApi.list({ date: selectedDate, page, page_size: 50 });
-          rows.push(...response.results);
+        const response = await appointmentsApi.list({
+          date: selectedDate,
+          doctor_id: doctorFilter || undefined,
+          status: statusFilter || undefined,
+          followup_status: followupFilter || undefined,
+          page: pageNumber,
+          page_size: 20,
+        });
+        if (active) {
+          setAppointments(response.results);
+          setCount(response.count);
+          setHasNext(Boolean(response.next));
+          setHasPrevious(Boolean(response.previous));
         }
-        if (active) setAppointments(rows);
       } catch (cause) {
         if (active) {
           setAppointments([]);
+          setCount(0);
+          setHasNext(false);
+          setHasPrevious(false);
           setError(toApiRequestFailure(cause, 'دریافت نوبت‌ها از سرور ناموفق بود.'));
         }
       } finally {
@@ -126,7 +161,7 @@ export const ApiAppointmentsPage: React.FC = () => {
     };
     void loadAppointments();
     return () => { active = false; };
-  }, [selectedDate, refreshVersion]);
+  }, [canRead, selectedDate, doctorFilter, followupFilter, pageNumber, refreshVersion, statusFilter]);
 
   useEffect(() => {
     if (!canReadDoctors) return;
@@ -248,13 +283,19 @@ export const ApiAppointmentsPage: React.FC = () => {
   };
 
   const cancelAppointment = async (appointment: ApiAppointment) => {
-    if (!canCancel || !window.confirm(`نوبت شماره ${appointment.appointment_number} لغو شود؟`)) return;
+    if (!canCancel || mutatingAppointmentId || !window.confirm(`نوبت شماره ${appointment.appointment_number} لغو شود؟`)) return;
+    setMutatingAppointmentId(appointment.id);
     setActionError(null);
     try {
       await appointmentsApi.cancel(appointment.id);
+      setActionNotice(`نوبت شماره ${appointment.appointment_number} لغو شد.`);
       refresh();
     } catch (cause) {
-      setActionError(toApiRequestFailure(cause, 'لغو نوبت ناموفق بود.'));
+      const failure = toApiRequestFailure(cause, 'لغو نوبت ناموفق بود.');
+      setActionError(failure);
+      if (failure.status === 'conflict') refresh();
+    } finally {
+      setMutatingAppointmentId(null);
     }
   };
 
@@ -279,17 +320,82 @@ export const ApiAppointmentsPage: React.FC = () => {
           !Number.isInteger(duration) || duration < 1 || duration > 480) {
         throw new Error('تاریخ، ساعت و مدت معتبر وارد کنید.');
       }
-      await appointmentsApi.reschedule(rescheduling.id, {
+      const result = await appointmentsApi.reschedule(rescheduling.id, {
         appointment_date: rescheduleDate,
         start_time: rescheduleTime,
         doctor_id: rescheduleDoctor || undefined,
         duration_minutes: duration,
         note: rescheduleNote.trim(),
       });
+      setActionNotice(`نوبت جدید با شماره ${result.replacement.appointment_number} ثبت شد؛ پیوند نوبت قبلی حفظ شد.`);
       setRescheduling(null);
+      setSelectedDate(result.replacement.appointment_date);
+      setPageNumber(1);
       refresh();
     } catch (cause) {
       setActionError(toApiRequestFailure(cause, 'جابجایی نوبت ناموفق بود.'));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const openHistory = async (appointment: ApiAppointment) => {
+    setHistoryAppointment(appointment);
+    setHistoryRows([]);
+    setHistoryLoading(true);
+    setActionError(null);
+    try {
+      setHistoryRows(await appointmentsApi.history(appointment.id));
+    } catch (cause) {
+      setActionError(toApiRequestFailure(cause, 'دریافت تاریخچه نوبت ناموفق بود.'));
+    } finally {
+      setHistoryLoading(false);
+    }
+  };
+
+  const searchPatientsForLink = async () => {
+    const query = linkPatientQuery.trim();
+    if (query.length < 2) {
+      setLinkPatientError('برای جست‌وجوی بیمار حداقل دو نویسه وارد کنید.');
+      setLinkPatientResults([]);
+      return;
+    }
+    setLinkPatientLoading(true);
+    setLinkPatientError('');
+    try {
+      const response = await patientsApi.list({ q: query, page: 1, page_size: 20, ordering: 'file_number' });
+      setLinkPatientResults(response.results);
+      setLinkPatientError(response.results.length ? '' : 'بیماری با این عبارت پیدا نشد.');
+    } catch (cause) {
+      setLinkPatientError(errorMessage(cause, 'جست‌وجوی بیمار ناموفق بود.'));
+      setLinkPatientResults([]);
+    } finally {
+      setLinkPatientLoading(false);
+    }
+  };
+
+  const savePatientLink = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!linkingAppointment || !canLinkPatient || !linkPatientId) return;
+    setSaving(true);
+    setLinkPatientError('');
+    setActionError(null);
+    try {
+      await appointmentsApi.linkPatient(linkingAppointment.id, {
+        patient_id: linkPatientId,
+        note: linkPatientNote.trim(),
+      });
+      setLinkingAppointment(null);
+      setLinkPatientQuery('');
+      setLinkPatientResults([]);
+      setLinkPatientId('');
+      setLinkPatientNote('');
+      setActionNotice('مراجعه‌کننده موقت به پرونده بیمار متصل شد.');
+      refresh();
+    } catch (cause) {
+      const failure = toApiRequestFailure(cause, 'اتصال مراجعه‌کننده به پرونده ناموفق بود.');
+      setActionError(failure);
+      setLinkPatientError(failure.message);
     } finally {
       setSaving(false);
     }
@@ -315,6 +421,12 @@ export const ApiAppointmentsPage: React.FC = () => {
   const fieldClass = 'h-10 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-3 text-sm text-[#F4F3F8]';
   const labelClass = 'block space-y-1 text-xs text-[#B9B8C8]';
 
+  if (!canRead) {
+    return <ApiRequestState status="forbidden" message="مجوز appointments.read برای مشاهده نوبت‌ها فعال نیست." />;
+  }
+
+  const totalPages = Math.max(1, Math.ceil(count / 20));
+
   return (
     <div className="space-y-4">
       <section className="rounded-2xl border border-[#3D4050] bg-[#242631] p-4 md:p-5">
@@ -327,24 +439,45 @@ export const ApiAppointmentsPage: React.FC = () => {
             <label className="flex items-center gap-3 text-xs text-[#B9B8C8]">
               <span>تاریخ</span>
               <input aria-label="تاریخ نوبت‌ها" type="date" value={selectedDate}
-                onChange={(event) => { if (event.target.value) setSelectedDate(event.target.value); }}
+                onChange={(event) => { if (event.target.value) { setSelectedDate(event.target.value); setPageNumber(1); } }}
                 className={fieldClass} />
               <span className="tabular-nums text-[#F4F3F8]">{toPersianDigits(jalaliDate)}</span>
             </label>
-            {canOpenCreate && <button type="button" onClick={() => { setActionError(null); setDraft(emptyDraft(selectedDate)); }}
+            {canOpenCreate && <button type="button" onClick={() => { setActionError(null); setActionNotice(''); setDraft(emptyDraft(selectedDate)); }}
               className="rounded-lg bg-[#59A7F5] px-4 py-2.5 text-xs font-bold text-white">ثبت نوبت جدید</button>}
           </div>
         </div>
         <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-[#30323E] pt-3 text-xs">
           <span className="rounded-lg border border-[#59A7F5]/30 bg-[#2B2D39] px-3 py-2 text-[#B9B8C8]">
-            {loading ? 'در حال دریافت…' : `${toPersianDigits(appointments.length)} نوبت`}
+            {loading ? 'در حال دریافت…' : `${toPersianDigits(count)} نوبت`}
           </span>
           {!canCreate && <span className="text-[#85869A]">مجوز ثبت نوبت برای حساب فعلی فعال نیست.</span>}
           {canCreate && !canReadDoctors && <span className="text-[#D6A85C]">برای انتخاب پزشک، دسترسی doctors.read نیز لازم است.</span>}
           {doctorError && <span role="alert" className="text-[#EF8B96]">{doctorError}</span>}
         </div>
+        <div className="mt-4 grid grid-cols-1 gap-3 border-t border-[#30323E] pt-4 sm:grid-cols-3">
+          <label className={labelClass}>پزشک
+            <select aria-label="فیلتر پزشک" value={doctorFilter} onChange={(event) => { setDoctorFilter(event.target.value); setPageNumber(1); }} className={fieldClass}>
+              <option value="">همه پزشکان</option>
+              {doctors.map((doctor) => <option key={doctor.id} value={doctor.id}>{doctor.first_name} {doctor.last_name}</option>)}
+            </select>
+          </label>
+          <label className={labelClass}>وضعیت نوبت
+            <select aria-label="فیلتر وضعیت نوبت" value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value as ApiAppointmentStatus | ''); setPageNumber(1); }} className={fieldClass}>
+              <option value="">همه وضعیت‌ها</option>
+              {Object.entries(STATUS_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
+          </label>
+          <label className={labelClass}>وضعیت پیگیری
+            <select aria-label="فیلتر وضعیت پیگیری" value={followupFilter} onChange={(event) => { setFollowupFilter(event.target.value as ApiAppointmentFollowupStatus | ''); setPageNumber(1); }} className={fieldClass}>
+              <option value="">همه وضعیت‌های پیگیری</option>
+              {FOLLOW_UP_OPTIONS.map((value) => <option key={value} value={value}>{FOLLOW_UP_LABELS[value]}</option>)}
+            </select>
+          </label>
+        </div>
       </section>
 
+      {actionNotice && <p role="status" className="rounded-lg border border-emerald-400/30 bg-emerald-400/10 p-3 text-xs text-emerald-200">{actionNotice}</p>}
       <ApiRequestState
         status={loading ? 'loading' : error?.status ?? (appointments.length === 0 ? 'empty' : 'success')}
         message={error?.message}
@@ -382,9 +515,11 @@ export const ApiAppointmentsPage: React.FC = () => {
                   <td className="whitespace-nowrap px-3 py-3">{STATUS_LABELS[appointment.status]}</td>
                   <td className="whitespace-nowrap px-3 py-3">{FOLLOW_UP_LABELS[appointment.followup_status]}</td>
                   {(canUpdate || canCancel || canReschedule) && <td className="px-3 py-3"><div className="flex flex-wrap gap-2">
+                    {canRead && <button type="button" onClick={() => void openHistory(appointment)} className="rounded-md border border-[#3D4050] px-2 py-1.5 text-[#B9B8C8]">تاریخچه</button>}
+                    {canLinkPatient && !appointment.patient_id && <button type="button" onClick={() => { setLinkingAppointment(appointment); setLinkPatientQuery(''); setLinkPatientResults([]); setLinkPatientId(''); setLinkPatientNote(''); setLinkPatientError(''); }} className="rounded-md border border-[#59A7F5]/40 px-2 py-1.5 text-[#8CC4FA]">اتصال به پرونده</button>}
                     {canUpdate && !['cancelled', 'rescheduled'].includes(appointment.status) && <button type="button" onClick={() => openEdit(appointment)} className="rounded-md border border-[#3D4050] px-2 py-1.5 text-[#B9B8C8]">ویرایش</button>}
                     {canReschedule && !['cancelled', 'rescheduled', 'attended', 'no_show'].includes(appointment.status) && <button type="button" onClick={() => openReschedule(appointment)} className="rounded-md border border-[#59A7F5]/40 px-2 py-1.5 text-[#8CC4FA]">جابجایی</button>}
-                    {canCancel && !['cancelled', 'rescheduled', 'attended', 'no_show'].includes(appointment.status) && <button type="button" onClick={() => void cancelAppointment(appointment)} className="rounded-md border border-[#EF5B6B]/40 px-2 py-1.5 text-[#EF8B96]">لغو</button>}
+                    {canCancel && !['cancelled', 'rescheduled', 'attended', 'no_show'].includes(appointment.status) && <button type="button" disabled={mutatingAppointmentId === appointment.id} onClick={() => void cancelAppointment(appointment)} className="rounded-md border border-[#EF5B6B]/40 px-2 py-1.5 text-[#EF8B96] disabled:opacity-50">{mutatingAppointmentId === appointment.id ? 'در حال لغو…' : 'لغو'}</button>}
                   </div></td>}
                 </tr>;
               })}
@@ -394,6 +529,13 @@ export const ApiAppointmentsPage: React.FC = () => {
           </table>
         </div>
       </section>
+      <div className="flex items-center justify-between rounded-xl border border-[#3D4050] bg-[#242631] px-4 py-3 text-xs text-[#B9B8C8]">
+        <span>صفحه {toPersianDigits(pageNumber)} از {toPersianDigits(totalPages)} — {toPersianDigits(count)} نوبت</span>
+        <div className="flex gap-2">
+          <button type="button" disabled={!hasPrevious || loading} onClick={() => setPageNumber((value) => Math.max(1, value - 1))} className="rounded-lg border border-[#3D4050] px-3 py-2 disabled:opacity-40">قبلی</button>
+          <button type="button" disabled={!hasNext || loading} onClick={() => setPageNumber((value) => value + 1)} className="rounded-lg border border-[#3D4050] px-3 py-2 disabled:opacity-40">بعدی</button>
+        </div>
+      </div>
 
       {draft && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
         <form onSubmit={saveNewAppointment} className="max-h-[92vh] w-full max-w-2xl space-y-4 overflow-y-auto rounded-2xl border border-[#3D4050] bg-[#242631] p-5">
@@ -430,6 +572,43 @@ export const ApiAppointmentsPage: React.FC = () => {
           <label className={labelClass}>وضعیت پیگیری<select value={editFollowup} onChange={(event) => setEditFollowup(event.target.value as ApiAppointmentFollowupStatus)} className={fieldClass}>{FOLLOW_UP_OPTIONS.map((status) => <option key={status} value={status}>{FOLLOW_UP_LABELS[status]}</option>)}</select></label>
           <ApiRequestState status={actionError?.status ?? 'idle'} message={actionError?.message} />
           <div className="flex justify-end gap-2"><button type="button" onClick={() => setEditing(null)} className="rounded-lg border border-[#3D4050] px-4 py-2 text-xs text-[#B9B8C8]">انصراف</button><button disabled={saving} type="submit" className="rounded-lg bg-[#59A7F5] px-4 py-2 text-xs font-bold text-white disabled:opacity-50">ذخیره تغییرات</button></div>
+        </form>
+      </div>}
+
+      {historyAppointment && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+        <section className="max-h-[85vh] w-full max-w-2xl space-y-4 overflow-y-auto rounded-2xl border border-[#3D4050] bg-[#242631] p-5">
+          <h3 className="text-base font-bold text-[#F4F3F8]">تاریخچه نوبت {toPersianDigits(historyAppointment.appointment_number)}</h3>
+          {historyLoading ? <p className="text-sm text-[#B9B8C8]">در حال دریافت تاریخچه…</p> : historyRows.length === 0 ? <p className="text-sm text-[#85869A]">رویدادی برای نمایش وجود ندارد.</p> : <ol className="space-y-3">
+            {historyRows.map((entry) => <li key={entry.id} className="rounded-lg border border-[#3D4050] p-3">
+              <div className="flex flex-wrap justify-between gap-2 text-xs text-[#F4F3F8]"><span>{entry.change_type}</span><time dir="ltr">{new Date(entry.changed_at).toLocaleString('fa-IR')}</time></div>
+              <p className="mt-2 text-xs text-[#B9B8C8]">ثبت‌کننده: {entry.changed_by_id ?? 'نامشخص'}</p>
+              {entry.note && <p className="mt-2 whitespace-pre-wrap text-xs text-[#B9B8C8]">{entry.note}</p>}
+            </li>)}
+          </ol>}
+          <div className="flex justify-end"><button type="button" onClick={() => setHistoryAppointment(null)} className="rounded-lg border border-[#3D4050] px-4 py-2 text-xs text-[#B9B8C8]">بستن</button></div>
+        </section>
+      </div>}
+
+      {linkingAppointment && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+        <form onSubmit={savePatientLink} className="max-h-[85vh] w-full max-w-xl space-y-4 overflow-y-auto rounded-2xl border border-[#3D4050] bg-[#242631] p-5">
+          <h3 className="text-base font-bold text-[#F4F3F8]">اتصال مراجعه‌کننده نوبت {toPersianDigits(linkingAppointment.appointment_number)} به پرونده بیمار</h3>
+          <label className={labelClass}>جست‌وجوی بیمار
+            <input value={linkPatientQuery} onChange={(event) => { setLinkPatientQuery(event.target.value); setLinkPatientId(''); }} placeholder="نام یا شماره پرونده" className={fieldClass} />
+          </label>
+          <button type="button" disabled={linkPatientLoading} onClick={() => void searchPatientsForLink()} className="rounded-lg border border-[#3D4050] px-3 py-2 text-xs text-[#B9B8C8] disabled:opacity-50">{linkPatientLoading ? 'در حال جست‌وجو…' : 'جست‌وجو'}</button>
+          <label className={labelClass}>پرونده بیمار
+            <select required value={linkPatientId} onChange={(event) => setLinkPatientId(event.target.value)} className={fieldClass}>
+              <option value="">انتخاب بیمار</option>
+              {linkPatientResults.map((patient) => <option key={patient.id} value={patient.id}>{patient.file_number} — {patient.first_name} {patient.last_name}</option>)}
+            </select>
+          </label>
+          {linkPatientError && <p role="alert" className="text-xs text-[#EF8B96]">{linkPatientError}</p>}
+          <label className={labelClass}>یادداشت (اختیاری)<textarea maxLength={250} value={linkPatientNote} onChange={(event) => setLinkPatientNote(event.target.value)} rows={2} className="w-full rounded-lg border border-[#3D4050] bg-[#343644] p-3 text-sm text-[#F4F3F8]" /></label>
+          <ApiRequestState status={actionError?.status ?? 'idle'} message={actionError?.message} />
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setLinkingAppointment(null)} className="rounded-lg border border-[#3D4050] px-4 py-2 text-xs text-[#B9B8C8]">انصراف</button>
+            <button type="submit" disabled={saving || !linkPatientId} className="rounded-lg bg-[#59A7F5] px-4 py-2 text-xs font-bold text-white disabled:opacity-50">{saving ? 'در حال اتصال…' : 'اتصال پرونده'}</button>
+          </div>
         </form>
       </div>}
 
