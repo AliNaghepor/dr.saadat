@@ -40,7 +40,7 @@ For renewal, keep the license ID and increase `revision`. For a device transfer,
 
 ## Control payload
 
-All keys are required. `revision` is strictly increasing per installed license. `expires_at=null` allows an offline control document to be imported after a long disconnected period; a non-null timestamp is the last time the host may apply it.
+All keys are required. `license_revision` binds the control to the currently installed license revision; `revision` is strictly increasing within that license revision. `expires_at=null` allows an offline control document to be imported after a long disconnected period; a non-null timestamp is the last time the host may apply it.
 
 ```json
 {
@@ -49,6 +49,7 @@ All keys are required. `revision` is strictly increasing per installed license. 
   "license_id": "EXISTING_LICENSE_UUID",
   "installation_id": "UUID_FROM_HOST",
   "device_fingerprint": "64_LOWERCASE_HEX_CHARACTERS",
+  "license_revision": 1,
   "revision": 1,
   "action": "suspend",
   "issued_at": "2026-12-05T10:00:00Z",
