@@ -6,7 +6,7 @@ Set-StrictMode -Version Latest
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 Set-Location $repoRoot
 
-if (-not (Test-Path ".env")) {
+if (-not (Test-Path ".env.docker")) {
     & (Join-Path $PSScriptRoot "dev-setup.ps1")
     if ($LASTEXITCODE -ne 0) { throw "Development setup failed." }
 }
