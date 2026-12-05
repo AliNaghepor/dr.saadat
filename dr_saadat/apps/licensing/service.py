@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import base64
+import binascii
 import hashlib
 import json
 import platform
@@ -55,7 +56,7 @@ def _decode_signature(value: object) -> bytes:
         raise LicensingError("Signature encoding is invalid.")
     try:
         decoded = base64.urlsafe_b64decode(value + "=" * (-len(value) % 4))
-    except (ValueError, base64.binascii.Error) as exc:
+    except (ValueError, binascii.Error) as exc:
         raise LicensingError("Signature encoding is invalid.") from exc
     if len(decoded) != 64:
         raise LicensingError("Signature length is invalid.")
@@ -90,7 +91,7 @@ def _verify_envelope(
         public_key = Ed25519PublicKey.from_public_bytes(raw_key)
         signature = _decode_signature(envelope.get("signature"))
         public_key.verify(signature, _canonical_message(domain, key_id, payload))
-    except (ValueError, TypeError, base64.binascii.Error, InvalidSignature) as exc:
+    except (ValueError, TypeError, binascii.Error, InvalidSignature) as exc:
         raise LicensingError("Signature verification failed.") from exc
     return payload, key_id
 
@@ -176,7 +177,8 @@ def _linux_identity() -> tuple[str, str]:
     machine_identity = ""
     for path in ("/etc/machine-id", "/var/lib/dbus/machine-id"):
         try:
-            machine_identity = open(path, encoding="ascii").read().strip()
+            with open(path, encoding="ascii") as identity_file:
+                machine_identity = identity_file.read().strip()
         except OSError:
             continue
         if machine_identity:
@@ -210,6 +212,13 @@ def get_device_fingerprint() -> str:
 def _installation() -> Installation:
     try:
         return Installation.objects.get(singleton_key=1)
+    except Installation.DoesNotExist as exc:
+        raise LicensingError("Clinic installation has not been provisioned.") from exc
+
+
+def _locked_installation() -> Installation:
+    try:
+        return Installation.objects.select_for_update().get(singleton_key=1)
     except Installation.DoesNotExist as exc:
         raise LicensingError("Clinic installation has not been provisioned.") from exc
 
@@ -292,6 +301,7 @@ def _validate_license_payload(payload: dict[str, Any]) -> dict[str, Any]:
     issued_at = _parse_datetime(payload["issued_at"], "issued_at")
     not_before = _parse_datetime(payload["not_before"], "not_before")
     expires_at = _parse_datetime(payload["expires_at"], "expires_at", nullable=True)
+    assert issued_at is not None and not_before is not None
     return {
         **payload,
         "license_id_uuid": uuid.UUID(license_id),
@@ -374,6 +384,7 @@ def _consume_transfer_authorization(
         or response.get("target_device_fingerprint") != target_fingerprint
         or response.get("nonce") != challenge.nonce
         or response.get("action") != "transfer"
+        or response.get("installation_id") != str(installation.installation_id)
     ):
         raise LicensingError("Support transfer authorization does not match the challenge.")
     challenge.authorization_consumed_at = now
@@ -382,7 +393,7 @@ def _consume_transfer_authorization(
 
 @transaction.atomic
 def activate_license(envelope: object) -> dict[str, Any]:
-    installation = Installation.objects.select_for_update().get(singleton_key=1)
+    installation = _locked_installation()
     fingerprint = get_device_fingerprint()
     payload_raw, key_id = _verify_envelope(
         envelope,
@@ -460,7 +471,7 @@ def activate_license(envelope: object) -> dict[str, Any]:
     action = "license.transferred" if is_transfer else (
         "license.renewed" if previous_status != LicenseState.Status.UNLICENSED else "license.activated"
     )
-    _record_license_event(action, state.license_id, state.revision)
+    _record_license_event(action, payload["license_id_uuid"], state.revision)
     return {
         "status": state.status,
         "license_id": str(state.license_id),
@@ -472,7 +483,7 @@ def activate_license(envelope: object) -> dict[str, Any]:
 
 @transaction.atomic
 def apply_license_control(envelope: object) -> dict[str, Any]:
-    installation = Installation.objects.select_for_update().get(singleton_key=1)
+    installation = _locked_installation()
     fingerprint = get_device_fingerprint()
     payload, key_id = _verify_envelope(
         envelope,
@@ -500,6 +511,7 @@ def apply_license_control(envelope: object) -> dict[str, Any]:
         raise LicensingError("License control identifiers are invalid.") from exc
     issued_at = _parse_datetime(payload["issued_at"], "issued_at")
     expires_at = _parse_datetime(payload["expires_at"], "expires_at")
+    assert issued_at is not None and expires_at is not None
     now = timezone.now()
     if (
         installation_id != installation.installation_id
@@ -507,8 +519,10 @@ def apply_license_control(envelope: object) -> dict[str, Any]:
         or not _is_fingerprint(payload["device_fingerprint"])
         or issued_at > now + CLOCK_SKEW
         or expires_at <= now
+        or expires_at <= issued_at
         or expires_at - issued_at > MAX_CONTROL_LIFETIME
         or not isinstance(payload["reason"], str)
+        or not payload["reason"].strip()
         or len(payload["reason"]) > 200
     ):
         raise LicensingError("License control does not match this installation or is expired.")
@@ -538,7 +552,12 @@ def apply_license_control(envelope: object) -> dict[str, Any]:
     state.control_revision = payload["revision"]
     state.control_token = envelope
     state.save(update_fields=["status", "control_revision", "control_token", "updated_at"])
-    _record_license_event(f"license.{action}d", license_id, state.revision)
+    audit_action = {
+        "suspend": "license.suspended",
+        "resume": "license.resumed",
+        "revoke": "license.revoked",
+    }[action]
+    _record_license_event(audit_action, license_id, state.revision)
     return {"status": state.status, "license_id": str(license_id), "control_revision": state.control_revision, "key_id": key_id}
 
 
@@ -548,7 +567,7 @@ def create_support_challenge(
     license_id: str,
     source_device_fingerprint: str,
 ) -> dict[str, Any]:
-    installation = Installation.objects.select_for_update().get(singleton_key=1)
+    installation = _locked_installation()
     target_fingerprint = get_device_fingerprint()
     if not _is_fingerprint(source_device_fingerprint) or source_device_fingerprint == target_fingerprint:
         raise LicensingError("Transfer source fingerprint is invalid.")
@@ -594,7 +613,7 @@ def create_support_challenge(
 
 @transaction.atomic
 def apply_support_response(envelope: object) -> dict[str, Any]:
-    installation = Installation.objects.select_for_update().get(singleton_key=1)
+    installation = _locked_installation()
     target_fingerprint = get_device_fingerprint()
     payload, key_id = _verify_envelope(
         envelope,
@@ -718,7 +737,8 @@ def get_license_status() -> dict[str, Any]:
             return {"status": "clock_rollback", "licensed": False}
         if payload["not_before_dt"] > now + CLOCK_SKEW:
             return {"status": "not_yet_valid", "licensed": False}
-        if payload["expires_at_dt"] is not None and payload["expires_at_dt"] <= now:
+        expires_at = payload["expires_at_dt"]
+        if expires_at is not None and expires_at <= now:
             return {"status": "expired", "licensed": False}
         if effective_status != LicenseState.Status.ACTIVE:
             return {"status": effective_status, "licensed": False}
