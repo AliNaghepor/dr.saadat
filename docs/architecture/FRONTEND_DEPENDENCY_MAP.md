@@ -100,3 +100,9 @@ Shared foundations: API client, error contract, permission vocabulary, date/mone
 ```
 
 This is a target boundary, not a claim that the current code already has this structure. The next safe architecture task is to add characterization tests and extract one bounded domain at a time; a wholesale ClinicContext rewrite is explicitly out of scope.
+
+## 7. First bounded extraction and shared request-state foundation
+
+The first incremental extraction moves `normalizeAndValidateStaffRecord` from `ClinicContext.tsx` to the pure utility `src/utils/staffValidation.ts`. Characterization tests cover supported roles, normalization, invalid values, duplicate national IDs, compensation rules and doctor commission settings. The context continues to expose the same operation through its existing call sites; this is not a context rewrite.
+
+A shared request-state contract now lives in `src/api/requestState.ts`, with its accessible renderer in `src/components/common/ApiRequestState.tsx`. The contract distinguishes idle, loading, success, empty, unexpected error, forbidden, conflict and validation outcomes. The patients and appointments API pages use the shared renderer for their collection loading, empty and read-error states. This is an initial adoption slice; other API pages and mutation forms still need gradual migration.
