@@ -23,8 +23,17 @@ foreach ($check in $checks) {
     if ($check.Name -eq "OpenAPI validation") {
         # drf-spectacular can report schema errors while still returning exit code 0.
         # Capture its summary and fail closed unless it explicitly reports zero errors.
-        $checkOutput = & docker compose run --rm api @commandArgs 2>&1
-        $checkExitCode = $LASTEXITCODE
+        # PowerShell may promote native stderr (Docker progress output) to terminating
+        # NativeCommandError records when ErrorActionPreference is Stop.
+        $previousErrorActionPreference = $ErrorActionPreference
+        try {
+            $ErrorActionPreference = "Continue"
+            $checkOutput = & docker compose --progress quiet run --rm api @commandArgs 2>&1
+            $checkExitCode = $LASTEXITCODE
+        }
+        finally {
+            $ErrorActionPreference = $previousErrorActionPreference
+        }
         $checkOutput | ForEach-Object { Write-Host $_ }
 
         if ($checkExitCode -ne 0) {
