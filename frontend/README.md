@@ -41,6 +41,7 @@ npm run typecheck
 npm run lint
 npm run test
 npm run test:components
+npm run test:pages
 npm run test:coverage
 npm run build
 npm audit --audit-level=high
