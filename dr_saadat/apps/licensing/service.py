@@ -692,7 +692,11 @@ def apply_support_response(envelope: object) -> dict[str, Any]:
         "issued_at",
         "expires_at",
     }
-    if set(payload) != required or payload.get("version") != 1 or payload.get("product") != LICENSE_PRODUCT:
+    if (
+        set(payload) != required
+        or payload.get("version") != 1
+        or payload.get("product") != LICENSE_PRODUCT
+    ):
         raise LicensingError("Support response payload schema is invalid.")
     try:
         challenge_uuid = uuid.UUID(str(payload["challenge_id"]))
