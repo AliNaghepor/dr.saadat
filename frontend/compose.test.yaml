@@ -1,4 +1,24 @@
 services:
+  frontend-dev:
+    build:
+      context: .
+      dockerfile: Dockerfile.test
+    working_dir: /workspace
+    init: true
+    ports:
+      - "3000:3000"
+    environment:
+      VITE_API_PROXY_TARGET: ${VITE_API_PROXY_TARGET:-http://host.docker.internal:8000}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - .:/workspace
+      - frontend_dev_node_modules:/workspace/node_modules
+    command:
+      - sh
+      - -lc
+      - npm ci && npm run dev -- --host 0.0.0.0
+
   frontend-test:
     build:
       context: .
@@ -27,5 +47,6 @@ services:
         npm run build
 
 volumes:
+  frontend_dev_node_modules:
   frontend_node_modules:
   frontend_dist:
