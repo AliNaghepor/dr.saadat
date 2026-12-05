@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useClinic } from '../context/ClinicContext';
 import { appointmentsApi, type ApiAppointment, type ApiAppointmentFollowupStatus, type ApiAppointmentStatus, type ApiTemporaryPatientInfo } from '../api/appointments';
+import { toApiRequestFailure, type ApiRequestFailure } from '../api/requestState';
+import { ApiRequestState } from '../components/common/ApiRequestState';
 import { doctorsApi, type ApiDoctor } from '../api/doctors';
 import { patientsApi, type ApiPatient } from '../api/patients';
 import { gregorianToJalali, jalaliToGregorian, getCurrentJalaliDate, toEnglishDigits, toPersianDigits } from '../utils/jalali';
@@ -76,7 +78,7 @@ export const ApiAppointmentsPage: React.FC = () => {
   const [selectedDate, setSelectedDate] = useState(currentGregorianDate);
   const [appointments, setAppointments] = useState<ApiAppointment[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<ApiRequestFailure | null>(null);
   const [refreshVersion, setRefreshVersion] = useState(0);
   const [doctors, setDoctors] = useState<ApiDoctor[]>([]);
   const [doctorError, setDoctorError] = useState('');
@@ -102,7 +104,7 @@ export const ApiAppointmentsPage: React.FC = () => {
     let active = true;
     const loadAppointments = async () => {
       setLoading(true);
-      setError('');
+      setError(null);
       try {
         let page = 1;
         let response = await appointmentsApi.list({ date: selectedDate, page, page_size: 50 });
@@ -116,7 +118,7 @@ export const ApiAppointmentsPage: React.FC = () => {
       } catch (cause) {
         if (active) {
           setAppointments([]);
-          setError(errorMessage(cause, 'دریافت نوبت‌ها از سرور ناموفق بود.'));
+          setError(toApiRequestFailure(cause, 'دریافت نوبت‌ها از سرور ناموفق بود.'));
         }
       } finally {
         if (active) setLoading(false);
@@ -343,9 +345,15 @@ export const ApiAppointmentsPage: React.FC = () => {
         </div>
       </section>
 
-      {(error || actionError) && (
+      <ApiRequestState
+        status={loading ? 'loading' : error?.status ?? (appointments.length === 0 ? 'empty' : 'success')}
+        message={error?.message}
+        emptyMessage="برای این روز نوبتی ثبت نشده است."
+        onRetry={error?.status === 'error' ? refresh : undefined}
+      />
+      {actionError && (
         <div role="alert" className="rounded-xl border border-[#EF5B6B]/40 bg-[#EF5B6B]/10 p-4 text-sm text-[#EF8B96]">
-          {error || actionError}
+          {actionError}
         </div>
       )}
 
