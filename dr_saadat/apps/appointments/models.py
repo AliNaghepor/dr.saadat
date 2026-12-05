@@ -5,6 +5,13 @@ import uuid
 from django.conf import settings
 from django.db import models
 
+from dr_saadat.apps.appointments.constants import (
+    DEFAULT_APPOINTMENT_DURATION_MINUTES,
+    MAX_APPOINTMENT_DURATION_MINUTES,
+    MIN_APPOINTMENT_DURATION_MINUTES,
+    validate_appointment_minute_precision,
+)
+
 
 class AppointmentNumberSequence(models.Model):
     """Single-installation, row-locked appointment number allocator."""
@@ -45,8 +52,8 @@ class Appointment(models.Model):
     temporary_patient_info = models.JSONField(default=dict, blank=True)
     doctor_id = models.UUIDField(db_index=True)
     appointment_date = models.DateField()
-    start_time = models.TimeField()
-    duration_minutes = models.PositiveSmallIntegerField(default=1)
+    start_time = models.TimeField(validators=[validate_appointment_minute_precision])
+    duration_minutes = models.PositiveSmallIntegerField(default=DEFAULT_APPOINTMENT_DURATION_MINUTES)
     reason = models.TextField(blank=True)
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.SCHEDULED)
     followup_status = models.CharField(
@@ -68,8 +75,15 @@ class Appointment(models.Model):
         ordering = ("appointment_date", "start_time", "pk")
         constraints = [
             models.CheckConstraint(
-                condition=models.Q(duration_minutes__gt=0, duration_minutes__lte=480),
+                condition=models.Q(
+                    duration_minutes__gte=MIN_APPOINTMENT_DURATION_MINUTES,
+                    duration_minutes__lte=MAX_APPOINTMENT_DURATION_MINUTES,
+                ),
                 name="appt_duration_valid",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(start_time__second=0),
+                name="appt_start_minute_precision",
             ),
             models.CheckConstraint(
                 condition=(
@@ -253,7 +267,9 @@ class AppointmentSchedulingPolicy(models.Model):
     id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
     allow_outside_working_hours = models.BooleanField(default=False)
     allow_on_non_working_days = models.BooleanField(default=False)
-    default_duration_minutes = models.PositiveSmallIntegerField(default=1)
+    default_duration_minutes = models.PositiveSmallIntegerField(
+        default=DEFAULT_APPOINTMENT_DURATION_MINUTES
+    )
     updated_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
@@ -266,7 +282,8 @@ class AppointmentSchedulingPolicy(models.Model):
             models.CheckConstraint(condition=models.Q(id=1), name="appt_policy_singleton"),
             models.CheckConstraint(
                 condition=models.Q(
-                    default_duration_minutes__gt=0, default_duration_minutes__lte=480
+                    default_duration_minutes__gte=MIN_APPOINTMENT_DURATION_MINUTES,
+                    default_duration_minutes__lte=MAX_APPOINTMENT_DURATION_MINUTES,
                 ),
                 name="appt_policy_duration_valid",
             ),
