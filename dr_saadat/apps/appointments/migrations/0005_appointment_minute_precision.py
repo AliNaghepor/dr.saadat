@@ -1,8 +1,11 @@
-import dr_saadat.apps.appointments.constants
+from typing import Any
+
 from django.db import migrations, models
 
+import dr_saadat.apps.appointments.constants
 
-def ensure_existing_times_are_minute_aligned(apps, schema_editor):
+
+def ensure_existing_times_are_minute_aligned(apps: Any, schema_editor: Any) -> None:
     database = schema_editor.connection.alias
     model_fields = {
         "Appointment": ("start_time",),
