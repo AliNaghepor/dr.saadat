@@ -16,6 +16,8 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from drf_spectacular.utils import extend_schema, inline_serializer
+
 from dr_saadat.apps.audit.application.record import record_event
 from dr_saadat.apps.core.api.exceptions import Conflict
 from dr_saadat.apps.core.api.pagination import BoundedPageNumberPagination
@@ -537,9 +539,21 @@ class PayrollPeriodListCreateView(APIView):
 
 
 class PayrollPeriodIssueView(APIView):
+    serializer_class = serializers.Serializer
     permission_classes = [IsAuthenticated, HasWorkforcePermission]
     permission_code = "payroll.period.manage"
 
+    @extend_schema(
+        request=None,
+        responses=inline_serializer(
+            name="PayrollPeriodIssueResponse",
+            fields={
+                "status": serializers.CharField(),
+                "statement_count": serializers.IntegerField(),
+                "statements": serializers.ListField(child=serializers.JSONField()),
+            },
+        ),
+    )
     @transaction.atomic
     def post(self, request: Request, period_id: UUID) -> Response:
         if request.data:
@@ -572,9 +586,21 @@ class PayrollPeriodIssueView(APIView):
 
 
 class PayrollStatementListView(APIView):
+    serializer_class = serializers.Serializer
     permission_classes = [IsAuthenticated, HasWorkforcePermission]
     permission_code = "payroll.statement.view"
 
+    @extend_schema(
+        responses=inline_serializer(
+            name="PayrollStatementPage",
+            fields={
+                "count": serializers.IntegerField(),
+                "next": serializers.URLField(allow_null=True),
+                "previous": serializers.URLField(allow_null=True),
+                "results": serializers.ListField(child=serializers.JSONField()),
+            },
+        )
+    )
     def get(self, request: Request) -> Response:
         allowed = {"period_key", "staff_id", "page", "page_size"}
         unknown = set(request.query_params) - allowed
@@ -891,6 +917,7 @@ class DoctorCommissionAccrualGenerateSerializer(StrictInputSerializer):
 
 
 class DoctorCommissionAccrualGenerateView(APIView):
+    serializer_class = DoctorCommissionAccrualGenerateSerializer
     permission_classes = [IsAuthenticated, HasWorkforcePermission]
 
     def get_permissions(self) -> list[BasePermission]:
@@ -901,6 +928,17 @@ class DoctorCommissionAccrualGenerateView(APIView):
         )
         return [IsAuthenticated(), HasWorkforcePermission()]
 
+    @extend_schema(
+        responses=inline_serializer(
+            name="DoctorCommissionAccrualPage",
+            fields={
+                "count": serializers.IntegerField(),
+                "next": serializers.URLField(allow_null=True),
+                "previous": serializers.URLField(allow_null=True),
+                "results": serializers.ListField(child=serializers.JSONField()),
+            },
+        )
+    )
     def get(self, request: Request) -> Response:
         allowed = {"doctor_id", "period_key", "bucket", "page", "page_size"}
         unknown = set(request.query_params) - allowed
@@ -962,6 +1000,10 @@ class DoctorCommissionAccrualGenerateView(APIView):
             )
         return paginator.get_paginated_response(data)
 
+    @extend_schema(
+        request=DoctorCommissionAccrualGenerateSerializer,
+        responses=serializers.JSONField,
+    )
     @transaction.atomic
     def post(self, request: Request) -> Response:
         serializer = DoctorCommissionAccrualGenerateSerializer(data=request.data)
@@ -998,6 +1040,7 @@ class DoctorCommissionPaymentInputSerializer(StrictInputSerializer):
 
 
 class DoctorCommissionPaymentCreateView(APIView):
+    serializer_class = DoctorCommissionPaymentInputSerializer
     permission_classes = [IsAuthenticated, HasWorkforcePermission]
 
     def get_permissions(self) -> list[BasePermission]:
@@ -1008,6 +1051,17 @@ class DoctorCommissionPaymentCreateView(APIView):
         )
         return [IsAuthenticated(), HasWorkforcePermission()]
 
+    @extend_schema(
+        responses=inline_serializer(
+            name="DoctorCommissionPaymentPage",
+            fields={
+                "count": serializers.IntegerField(),
+                "next": serializers.URLField(allow_null=True),
+                "previous": serializers.URLField(allow_null=True),
+                "results": serializers.ListField(child=serializers.JSONField()),
+            },
+        )
+    )
     def get(self, request: Request) -> Response:
         allowed = {"doctor_id", "period_key", "page", "page_size"}
         unknown = set(request.query_params) - allowed
@@ -1070,6 +1124,17 @@ class DoctorCommissionPaymentCreateView(APIView):
             ]
         )
 
+    @extend_schema(
+        request=DoctorCommissionPaymentInputSerializer,
+        responses=inline_serializer(
+            name="DoctorCommissionPaymentCreateResponse",
+            fields={
+                "id": serializers.UUIDField(),
+                "expense_id": serializers.UUIDField(),
+                "amount_rial": serializers.IntegerField(),
+            },
+        ),
+    )
     @transaction.atomic
     def post(self, request: Request) -> Response:
         serializer = DoctorCommissionPaymentInputSerializer(data=request.data)
@@ -1113,9 +1178,22 @@ class DoctorCommissionReversalInputSerializer(StrictInputSerializer):
 
 
 class DoctorCommissionPaymentReversalView(APIView):
+    serializer_class = DoctorCommissionReversalInputSerializer
     permission_classes = [IsAuthenticated, HasWorkforcePermission]
     permission_code = "payroll.doctor.commission.reverse"
 
+    @extend_schema(
+        request=DoctorCommissionReversalInputSerializer,
+        responses=inline_serializer(
+            name="DoctorCommissionPaymentReversalResponse",
+            fields={
+                "id": serializers.UUIDField(),
+                "reverses_payment_id": serializers.UUIDField(),
+                "expense_reversal_id": serializers.UUIDField(allow_null=True),
+                "amount_rial": serializers.IntegerField(),
+            },
+        ),
+    )
     @transaction.atomic
     def post(self, request: Request, payment_id: UUID) -> Response:
         serializer = DoctorCommissionReversalInputSerializer(data=request.data)
