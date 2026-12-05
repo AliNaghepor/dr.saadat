@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useClinic } from '../context/ClinicContext';
 import { appointmentsApi, type ApiAppointment, type ApiAppointmentFollowupStatus, type ApiAppointmentStatus, type ApiTemporaryPatientInfo } from '../api/appointments';
+import { toApiRequestFailure, type ApiRequestFailure } from '../api/requestState';
+import { ApiRequestState } from '../components/common/ApiRequestState';
 import { doctorsApi, type ApiDoctor } from '../api/doctors';
 import { patientsApi, type ApiPatient } from '../api/patients';
 import { gregorianToJalali, jalaliToGregorian, getCurrentJalaliDate, toEnglishDigits, toPersianDigits } from '../utils/jalali';
@@ -76,13 +78,13 @@ export const ApiAppointmentsPage: React.FC = () => {
   const [selectedDate, setSelectedDate] = useState(currentGregorianDate);
   const [appointments, setAppointments] = useState<ApiAppointment[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<ApiRequestFailure | null>(null);
   const [refreshVersion, setRefreshVersion] = useState(0);
   const [doctors, setDoctors] = useState<ApiDoctor[]>([]);
   const [doctorError, setDoctorError] = useState('');
   const [draft, setDraft] = useState<AppointmentDraft | null>(null);
   const [saving, setSaving] = useState(false);
-  const [actionError, setActionError] = useState('');
+  const [actionError, setActionError] = useState<ApiRequestFailure | null>(null);
   const [editing, setEditing] = useState<ApiAppointment | null>(null);
   const [editReason, setEditReason] = useState('');
   const [editStatus, setEditStatus] = useState<ApiAppointmentStatus>('scheduled');
@@ -102,7 +104,7 @@ export const ApiAppointmentsPage: React.FC = () => {
     let active = true;
     const loadAppointments = async () => {
       setLoading(true);
-      setError('');
+      setError(null);
       try {
         let page = 1;
         let response = await appointmentsApi.list({ date: selectedDate, page, page_size: 50 });
@@ -116,7 +118,7 @@ export const ApiAppointmentsPage: React.FC = () => {
       } catch (cause) {
         if (active) {
           setAppointments([]);
-          setError(errorMessage(cause, 'دریافت نوبت‌ها از سرور ناموفق بود.'));
+          setError(toApiRequestFailure(cause, 'دریافت نوبت‌ها از سرور ناموفق بود.'));
         }
       } finally {
         if (active) setLoading(false);
@@ -189,7 +191,7 @@ export const ApiAppointmentsPage: React.FC = () => {
     event.preventDefault();
     if (!draft || !canCreate) return;
     setSaving(true);
-    setActionError('');
+    setActionError(null);
     try {
       const duration = Number(toEnglishDigits(draft.duration_minutes));
       if (!draft.doctor_id || !draft.appointment_date || !/^\\d{2}:\\d{2}$/.test(draft.start_time) ||
@@ -220,7 +222,7 @@ export const ApiAppointmentsPage: React.FC = () => {
       setPatientQuery('');
       refresh();
     } catch (cause) {
-      setActionError(errorMessage(cause, 'ثبت نوبت ناموفق بود.'));
+      setActionError(toApiRequestFailure(cause, 'ثبت نوبت ناموفق بود.'));
     } finally {
       setSaving(false);
     }
@@ -230,7 +232,7 @@ export const ApiAppointmentsPage: React.FC = () => {
     event.preventDefault();
     if (!editing || !canUpdate) return;
     setSaving(true);
-    setActionError('');
+    setActionError(null);
     try {
       await appointmentsApi.update(editing.id, {
         ...(!isClosedAppointment(editing) ? { reason: editReason, status: editStatus } : {}),
@@ -239,7 +241,7 @@ export const ApiAppointmentsPage: React.FC = () => {
       setEditing(null);
       refresh();
     } catch (cause) {
-      setActionError(errorMessage(cause, 'به‌روزرسانی نوبت ناموفق بود.'));
+      setActionError(toApiRequestFailure(cause, 'به‌روزرسانی نوبت ناموفق بود.'));
     } finally {
       setSaving(false);
     }
@@ -247,17 +249,17 @@ export const ApiAppointmentsPage: React.FC = () => {
 
   const cancelAppointment = async (appointment: ApiAppointment) => {
     if (!canCancel || !window.confirm(`نوبت شماره ${appointment.appointment_number} لغو شود؟`)) return;
-    setActionError('');
+    setActionError(null);
     try {
       await appointmentsApi.cancel(appointment.id);
       refresh();
     } catch (cause) {
-      setActionError(errorMessage(cause, 'لغو نوبت ناموفق بود.'));
+      setActionError(toApiRequestFailure(cause, 'لغو نوبت ناموفق بود.'));
     }
   };
 
   const openReschedule = (appointment: ApiAppointment) => {
-    setActionError('');
+    setActionError(null);
     setRescheduling(appointment);
     setRescheduleDate(appointment.appointment_date);
     setRescheduleTime(appointment.start_time.slice(0, 5));
@@ -270,7 +272,7 @@ export const ApiAppointmentsPage: React.FC = () => {
     event.preventDefault();
     if (!rescheduling || !canReschedule) return;
     setSaving(true);
-    setActionError('');
+    setActionError(null);
     try {
       const duration = Number(toEnglishDigits(rescheduleDuration));
       if (!rescheduleDate || !/^\\d{2}:\\d{2}$/.test(rescheduleTime) ||
@@ -287,7 +289,7 @@ export const ApiAppointmentsPage: React.FC = () => {
       setRescheduling(null);
       refresh();
     } catch (cause) {
-      setActionError(errorMessage(cause, 'جابجایی نوبت ناموفق بود.'));
+      setActionError(toApiRequestFailure(cause, 'جابجایی نوبت ناموفق بود.'));
     } finally {
       setSaving(false);
     }
@@ -303,7 +305,7 @@ export const ApiAppointmentsPage: React.FC = () => {
   };
 
   const openEdit = (appointment: ApiAppointment) => {
-    setActionError('');
+    setActionError(null);
     setEditing(appointment);
     setEditReason(appointment.reason);
     setEditStatus(appointment.status);
@@ -329,7 +331,7 @@ export const ApiAppointmentsPage: React.FC = () => {
                 className={fieldClass} />
               <span className="tabular-nums text-[#F4F3F8]">{toPersianDigits(jalaliDate)}</span>
             </label>
-            {canOpenCreate && <button type="button" onClick={() => { setActionError(''); setDraft(emptyDraft(selectedDate)); }}
+            {canOpenCreate && <button type="button" onClick={() => { setActionError(null); setDraft(emptyDraft(selectedDate)); }}
               className="rounded-lg bg-[#59A7F5] px-4 py-2.5 text-xs font-bold text-white">ثبت نوبت جدید</button>}
           </div>
         </div>
@@ -343,11 +345,13 @@ export const ApiAppointmentsPage: React.FC = () => {
         </div>
       </section>
 
-      {(error || actionError) && (
-        <div role="alert" className="rounded-xl border border-[#EF5B6B]/40 bg-[#EF5B6B]/10 p-4 text-sm text-[#EF8B96]">
-          {error || actionError}
-        </div>
-      )}
+      <ApiRequestState
+        status={loading ? 'loading' : error?.status ?? (appointments.length === 0 ? 'empty' : 'success')}
+        message={error?.message}
+        emptyMessage="برای این روز نوبتی ثبت نشده است."
+        onRetry={error?.status === 'error' ? refresh : undefined}
+      />
+      <ApiRequestState status={actionError?.status ?? 'idle'} message={actionError?.message} />
 
       <section className="overflow-hidden rounded-2xl border border-[#3D4050] bg-[#242631]">
         <div className="border-b border-[#30323E] px-4 py-4">
@@ -411,7 +415,7 @@ export const ApiAppointmentsPage: React.FC = () => {
             </>}
             <label className={labelClass + ' sm:col-span-2'}>علت مراجعه<textarea maxLength={2000} rows={3} value={draft.reason} onChange={(event) => setDraft({ ...draft, reason: event.target.value })} className="w-full rounded-lg border border-[#3D4050] bg-[#343644] p-3 text-sm text-[#F4F3F8]" /></label>
           </div>
-          {actionError && <p role="alert" className="text-xs text-[#EF8B96]">{actionError}</p>}
+          <ApiRequestState status={actionError?.status ?? 'idle'} message={actionError?.message} />
           <div className="flex justify-end gap-2"><button type="button" onClick={() => setDraft(null)} className="rounded-lg border border-[#3D4050] px-4 py-2 text-xs text-[#B9B8C8]">انصراف</button><button disabled={saving} type="submit" className="rounded-lg bg-[#59A7F5] px-4 py-2 text-xs font-bold text-white disabled:opacity-50">{saving ? 'در حال ثبت…' : 'ثبت نوبت'}</button></div>
         </form>
       </div>}
@@ -424,7 +428,7 @@ export const ApiAppointmentsPage: React.FC = () => {
             <label className={labelClass}>وضعیت<select value={editStatus} onChange={(event) => setEditStatus(event.target.value as ApiAppointmentStatus)} className={fieldClass}>{allowedStatusOptions(editing).map((status) => <option key={status} value={status}>{STATUS_LABELS[status]}</option>)}</select></label>
           </>}
           <label className={labelClass}>وضعیت پیگیری<select value={editFollowup} onChange={(event) => setEditFollowup(event.target.value as ApiAppointmentFollowupStatus)} className={fieldClass}>{FOLLOW_UP_OPTIONS.map((status) => <option key={status} value={status}>{FOLLOW_UP_LABELS[status]}</option>)}</select></label>
-          {actionError && <p role="alert" className="text-xs text-[#EF8B96]">{actionError}</p>}
+          <ApiRequestState status={actionError?.status ?? 'idle'} message={actionError?.message} />
           <div className="flex justify-end gap-2"><button type="button" onClick={() => setEditing(null)} className="rounded-lg border border-[#3D4050] px-4 py-2 text-xs text-[#B9B8C8]">انصراف</button><button disabled={saving} type="submit" className="rounded-lg bg-[#59A7F5] px-4 py-2 text-xs font-bold text-white disabled:opacity-50">ذخیره تغییرات</button></div>
         </form>
       </div>}
@@ -439,7 +443,7 @@ export const ApiAppointmentsPage: React.FC = () => {
             <label className={labelClass}>مدت (دقیقه)<input required type="number" min="1" max="480" value={rescheduleDuration} onChange={(event) => setRescheduleDuration(event.target.value)} className={fieldClass} /></label>
             <label className={labelClass + ' sm:col-span-2'}>یادداشت جابجایی<textarea maxLength={250} rows={2} value={rescheduleNote} onChange={(event) => setRescheduleNote(event.target.value)} className="w-full rounded-lg border border-[#3D4050] bg-[#343644] p-3 text-sm text-[#F4F3F8]" /></label>
           </div>
-          {actionError && <p role="alert" className="text-xs text-[#EF8B96]">{actionError}</p>}
+          <ApiRequestState status={actionError?.status ?? 'idle'} message={actionError?.message} />
           <div className="flex justify-end gap-2"><button type="button" onClick={() => setRescheduling(null)} className="rounded-lg border border-[#3D4050] px-4 py-2 text-xs text-[#B9B8C8]">انصراف</button><button disabled={saving} type="submit" className="rounded-lg bg-[#59A7F5] px-4 py-2 text-xs font-bold text-white disabled:opacity-50">ثبت جابجایی</button></div>
         </form>
       </div>}
