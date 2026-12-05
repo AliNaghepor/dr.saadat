@@ -50,6 +50,7 @@ import { canAccessPatientRecords, hasPermission, canAssignPermission, normalizeP
 import { applyReferralInsuranceCap, calculateCommissionAccrual, calculateInsuranceSettlement, DEFAULT_DOCTOR_COMMISSION_RATE, getInsuranceCommissionBase, getPatientCommissionBase, getReferralInsuranceUsage, sumSafeIntegerAmounts } from '../utils/financialCalculations';
 import { applyBaseDataPackage, createBaseDataPackage, parseBaseDataPackage, type BaseDataImportMode } from '../utils/baseDataPackage';
 import { normalizeAndValidateStaffRecord } from '../utils/staffValidation';
+import { useClinicNavigation } from './ClinicNavigationContext';
 
 const ROLE_RESTRICTED_PERMISSION_IDS = (permissionPolicy as { roleRestricted?: Record<string, string[]> }).roleRestricted || {};
 const permissionAllowedForRole = (permission: string, role: string) => {
