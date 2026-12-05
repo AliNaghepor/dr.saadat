@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { AlertCircle, ChevronLeft, ChevronRight, Loader2, Pencil, Plus, RefreshCw, Search, UserRound, X } from 'lucide-react';
-import { patientsApi, type ApiPatient, type PatientWriteInput } from '../api/patients';
+import { patientsApi, type ApiPage, type ApiPatient, type PatientWriteInput } from '../api/patients';
+import { useApiRequest } from '../hooks/useApiRequest';
 import { useClinic } from '../context/ClinicContext';
 import { toPersianDigits } from '../utils/jalali';
 import { ApiDentalChartPanel } from './ApiDentalChartPanel';
@@ -72,10 +73,20 @@ export const ApiPatientsPage: React.FC = () => {
   const [query, setQuery] = useState('');
   const [appliedQuery, setAppliedQuery] = useState('');
   const [page, setPage] = useState(1);
-  const [rows, setRows] = useState<ApiPatient[]>([]);
-  const [count, setCount] = useState(0);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState('');
+  const {
+    state: patientListState,
+    execute: executePatientList,
+    retry: retryPatientList,
+  } = useApiRequest<ApiPage<ApiPatient>>({
+    isEmpty: result => result.results.length === 0,
+    allowRetry: true,
+  });
+  const rows = patientListState.data?.results ?? [];
+  const count = patientListState.data?.count ?? 0;
+  const loading = patientListState.status === 'loading' || detailLoading;
+  const error = detailError || patientListState.error?.message || '';
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState<PatientDraft>(emptyDraft);
@@ -88,20 +99,14 @@ export const ApiPatientsPage: React.FC = () => {
 
   const load = useCallback(async () => {
     if (!canRead) return;
-    setLoading(true);
-    setError('');
-    try {
-      const result = await patientsApi.list({ q: appliedQuery || undefined, page, page_size: 10, ordering: 'file_number' });
-      setRows(result.results);
-      setCount(result.count);
-    } catch (reason) {
-      setRows([]);
-      setCount(0);
-      setError(reason instanceof Error ? reason.message : 'دریافت فهرست بیماران ناموفق بود.');
-    } finally {
-      setLoading(false);
-    }
-  }, [appliedQuery, canRead, page]);
+    setDetailError('');
+    await executePatientList(() => patientsApi.list({
+      q: appliedQuery || undefined,
+      page,
+      page_size: 10,
+      ordering: 'file_number',
+    }));
+  }, [appliedQuery, canRead, executePatientList, page]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -117,16 +122,17 @@ export const ApiPatientsPage: React.FC = () => {
     if (!canUpdate) return;
     setSaveError('');
     setSuccess('');
-    setLoading(true);
+    setDetailError('');
+    setDetailLoading(true);
     try {
       const detail = await patientsApi.get(patient.id);
       setEditingId(detail.id);
       setDraft(fromPatient(detail));
       setEditorOpen(true);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'دریافت اطلاعات بیمار ناموفق بود.');
+      setDetailError(reason instanceof Error ? reason.message : 'دریافت اطلاعات بیمار ناموفق بود.');
     } finally {
-      setLoading(false);
+      setDetailLoading(false);
     }
   };
 
@@ -200,7 +206,7 @@ export const ApiPatientsPage: React.FC = () => {
       </form>
 
       {success && <p role="status" className="rounded-lg border border-emerald-400/30 bg-emerald-400/10 p-3 text-xs text-emerald-200">{success}</p>}
-      {error && <div role="alert" className="flex gap-2 rounded-lg border border-rose-400/30 bg-rose-400/10 p-3 text-xs text-rose-200"><AlertCircle size={16}/>{error}<button onClick={() => void load()} className="mr-auto underline">تلاش مجدد</button></div>}
+      {error && <div role="alert" className="flex gap-2 rounded-lg border border-rose-400/30 bg-rose-400/10 p-3 text-xs text-rose-200"><AlertCircle size={16}/>{error}{!detailError && patientListState.error?.retryable && <button onClick={() => void retryPatientList()} className="mr-auto underline">تلاش مجدد</button>}</div>}
 
       <div className="overflow-hidden rounded-xl border border-[#3D4050] bg-[#242631]">
         <div className="flex items-center justify-between border-b border-[#3D4050] px-4 py-3 text-xs text-[#A6A7B8]"><span>{toPersianDigits(count)} بیمار</span><button onClick={() => void load()} className="inline-flex items-center gap-1"><RefreshCw size={13}/> تازه‌سازی</button></div>
