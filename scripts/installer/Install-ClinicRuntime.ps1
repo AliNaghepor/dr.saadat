@@ -153,8 +153,8 @@ $apiWrapper = Join-Path $serviceRoot "SaadatClinicApi.exe"
 $postgresXml = Join-Path $serviceRoot "SaadatClinicPostgreSQL.xml"
 $apiXml = Join-Path $serviceRoot "SaadatClinicApi.xml"
 $secretFile = Join-Path $secretsRoot "api-service.dpapi"
-$postgresPasswordFile = Join-Path $dataRootFull "postgresql-superuser.tmp"
-$databaseProvisioningFile = Join-Path $dataRootFull "database-provisioning.sql"
+$postgresPasswordFile = Join-Path $secretsRoot "postgresql-superuser.tmp"
+$databaseProvisioningFile = Join-Path $secretsRoot "database-provisioning.sql"
 $environmentNames = @(
     "DJANGO_SECRET_KEY", "DATABASE_URL", "DJANGO_DEBUG", "DJANGO_ALLOWED_HOSTS",
     "DJANGO_ALLOW_INSECURE_LOOPBACK_COOKIES", "DJANGO_SECURE_SSL_REDIRECT",
@@ -208,6 +208,10 @@ try {
 
     if (-not $existingHostData) {
         Write-Host "Initializing PostgreSQL with loopback-only network access."
+        $null = New-Item -ItemType Directory -Path $secretsRoot -Force
+        Set-ClinicRestrictedAcl -Path $secretsRoot -Directory
+        $null = New-Item -ItemType Directory -Path $postgresData -Force
+        Set-ClinicRestrictedAcl -Path $postgresData -Directory
         $postgresPassword = New-ClinicRandomSecret -ByteCount 48
         [IO.File]::WriteAllText($postgresPasswordFile, $postgresPassword, [Text.UTF8Encoding]::new($false))
         Set-ClinicRestrictedAcl -Path $postgresPasswordFile
