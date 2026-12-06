@@ -13,6 +13,8 @@ The installer must never invoke winget, Chocolatey, Windows Update, pip against 
 
 Build-time artifact acquisition is a separate, controlled release-engineering operation. It may use approved upstream sources on a connected build machine. The resulting release media, not the end-user machine, contains every prerequisite. Build-time downloads must be version-pinned, source-attributed, and SHA-256 verified before packaging. The installer itself only consumes local files.
 
+The current manifest generator records SHA-256 values for the local files, and the verifier detects changes made after manifest generation. **This is an integrity check, not proof of publisher authenticity.** Before a distributable release is approved, each third-party installer and service-wrapper binary must also be checked against a trusted checksum/signature published by its upstream maintainer; those upstream trust anchors must be recorded in the release pipeline. A locally generated manifest must never be treated as a substitute for upstream signature/checksum verification.
+
 ## Runtime topology
 
 The same package supports the two approved deployment profiles from DR-09-01:
