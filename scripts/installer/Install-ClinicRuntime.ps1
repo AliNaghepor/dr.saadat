@@ -212,6 +212,12 @@ $vcRuntimeInstaller = Join-Path $bundleFull "vc_redist.x64.exe"
 
 if ($Role -eq "Client") {
     $validatedApiOrigin = Assert-ClinicClientApiOrigin -Value $ApiBaseUrl
+    if (Test-Path -LiteralPath $clientConfigPath -PathType Leaf) {
+        $existingClientConfig = Get-Content -LiteralPath $clientConfigPath -Raw | ConvertFrom-Json
+        if ($existingClientConfig.mode -ne "client") {
+            throw "A non-Client installation already owns this machine configuration. Uninstall or migrate it explicitly before configuring Client mode."
+        }
+    }
     if ($ValidateOnly) {
         Write-Host "VALID: Windows 11 x64 target, offline bundle, and Client HTTPS origin."
         Write-Host "PLAN: write a non-secret Client API configuration; no Host services or database will be installed."
