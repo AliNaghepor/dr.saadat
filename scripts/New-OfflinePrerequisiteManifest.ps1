@@ -7,7 +7,7 @@ param(
 $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
 
-$root = [System.IO.Path]::GetFullPath((Join-Path (Get-Location) $BundleRoot))
+$root = if ([System.IO.Path]::IsPathRooted($BundleRoot)) { [System.IO.Path]::GetFullPath($BundleRoot) } else { [System.IO.Path]::GetFullPath((Join-Path (Get-Location) $BundleRoot)) }
 if (-not (Test-Path -LiteralPath $root -PathType Container)) {
     throw "Offline bundle directory does not exist: $root"
 }
