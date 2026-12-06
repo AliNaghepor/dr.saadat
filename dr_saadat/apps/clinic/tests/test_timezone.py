@@ -43,6 +43,14 @@ def test_clinic_local_date_uses_clinic_timezone_not_global_timezone() -> None:
 
 
 @pytest.mark.django_db
+def test_clinic_local_date_crosses_utc_midnight_at_clinic_midnight() -> None:
+    _configure_clinic_timezone("Europe/Berlin")
+    instant = datetime(2026, 12, 5, 23, 30, tzinfo=UTC)
+
+    assert clinic_localdate(instant).isoformat() == "2026-12-06"
+    assert clinic_localtime(instant).isoformat() == "2026-12-06T00:30:00+01:00"
+
+@pytest.mark.django_db
 def test_request_middleware_activates_clinic_timezone_and_restores_previous_zone() -> None:
     _configure_clinic_timezone("Europe/Berlin")
     request = RequestFactory().get("/api/v1/health/ready/")
