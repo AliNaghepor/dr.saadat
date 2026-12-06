@@ -174,7 +174,7 @@ function Assert-ClinicClientApiOrigin {
 
 function Ensure-ClinicVisualCppRuntime {
     param([Parameter(Mandatory)][string]$InstallerPath)
-    $requiredVersion = [version]"14.50.35719.0"
+    $requiredVersion = [version]"14.52.37029.0"
     $registryPath = "HKLM:\SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64"
     $runtime = Get-ItemProperty -LiteralPath $registryPath -ErrorAction SilentlyContinue
     $installedVersion = [version]"0.0.0.0"
@@ -187,8 +187,8 @@ function Ensure-ClinicVisualCppRuntime {
     }
 
     $fileVersion = (Get-Item -LiteralPath $InstallerPath).VersionInfo.FileVersion
-    if ($fileVersion -ne "14.50.35719.0") {
-        throw "The bundled Visual C++ Redistributable must be version 14.50.35719.0; found '$fileVersion'."
+    if ($fileVersion -ne "14.52.37029.0") {
+        throw "The bundled Visual C++ Redistributable must be version 14.52.37029.0; found '$fileVersion'."
     }
 
     Write-Host "Installing the offline Microsoft Visual C++ x64 runtime."
