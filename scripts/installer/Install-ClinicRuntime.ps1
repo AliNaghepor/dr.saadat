@@ -154,6 +154,7 @@ $postgresXml = Join-Path $serviceRoot "SaadatClinicPostgreSQL.xml"
 $apiXml = Join-Path $serviceRoot "SaadatClinicApi.xml"
 $secretFile = Join-Path $secretsRoot "api-service.dpapi"
 $postgresPasswordFile = Join-Path $dataRootFull "postgresql-superuser.tmp"
+$databaseProvisioningFile = Join-Path $dataRootFull "database-provisioning.sql"
 $environmentNames = @(
     "DJANGO_SECRET_KEY", "DATABASE_URL", "DJANGO_DEBUG", "DJANGO_ALLOWED_HOSTS",
     "DJANGO_ALLOW_INSECURE_LOOPBACK_COOKIES", "DJANGO_SECURE_SSL_REDIRECT",
@@ -235,22 +236,23 @@ password_encryption = 'scram-sha-256'
     Wait-ClinicTcpPort -HostName "127.0.0.1" -Port 5432 -TimeoutSeconds 90
 
     if (-not $existingHostData) {
+        $applicationPassword = New-ClinicRandomSecret -ByteCount 48
+        $databaseSql = "CREATE ROLE dr_saadat LOGIN PASSWORD '$applicationPassword';" + [Environment]::NewLine + "CREATE DATABASE dr_saadat OWNER dr_saadat ENCODING 'UTF8';"
+        [IO.File]::WriteAllText($databaseProvisioningFile, $databaseSql, [Text.UTF8Encoding]::new($false))
+        Set-ClinicRestrictedAcl -Path $databaseProvisioningFile
         $env:PGPASSWORD = $postgresPassword
         try {
             $psql = Join-Path $postgresBin "psql.exe"
             Invoke-ClinicNativeCommand -FilePath $psql -ArgumentList @(
                 "-h", "127.0.0.1", "-p", "5432", "-U", "postgres", "-d", "postgres",
-                "-v", "ON_ERROR_STOP=1", "-c", "CREATE ROLE dr_saadat LOGIN PASSWORD '$postgresPassword';"
-            ) -FailureMessage "Creating application database role failed"
-            Invoke-ClinicNativeCommand -FilePath $psql -ArgumentList @(
-                "-h", "127.0.0.1", "-p", "5432", "-U", "postgres", "-d", "postgres",
-                "-v", "ON_ERROR_STOP=1", "-c", "CREATE DATABASE dr_saadat OWNER dr_saadat ENCODING 'UTF8';"
-            ) -FailureMessage "Creating application database failed"
+                "-v", "ON_ERROR_STOP=1", "-f", $databaseProvisioningFile
+            ) -FailureMessage "Creating application database role and database failed"
         } finally {
             Remove-Item Env:\PGPASSWORD -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $databaseProvisioningFile -Force -ErrorAction SilentlyContinue
         }
 
-        $databaseUrl = "postgresql://dr_saadat:$($postgresPassword)@127.0.0.1:5432/dr_saadat"
+        $databaseUrl = "postgresql://dr_saadat:$($applicationPassword)@127.0.0.1:5432/dr_saadat"
         $djangoSecret = New-ClinicRandomSecret -ByteCount 64
         $serviceEnvironment = @{
             DJANGO_SECRET_KEY = $djangoSecret
@@ -332,10 +334,12 @@ if __name__ == "__main__":
     throw
 } finally {
     Remove-Item -LiteralPath $postgresPasswordFile -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $databaseProvisioningFile -Force -ErrorAction SilentlyContinue
     Remove-Item Env:\PGPASSWORD -ErrorAction SilentlyContinue
     foreach ($name in $environmentNames) {
         [Environment]::SetEnvironmentVariable($name, $oldEnvironment[$name], "Process")
     }
     $postgresPassword = $null
     $djangoSecret = $null
+    $applicationPassword = $null
 }
