@@ -17,6 +17,17 @@ $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
 Import-Module (Join-Path $PSScriptRoot "ClinicRuntime.Common.psm1") -Force
 
+function Set-ClinicRuntimeReadAcl {
+    param([Parameter(Mandatory)][string]$Path)
+    if (-not (Test-Path -LiteralPath $Path -PathType Container)) {
+        throw "Cannot secure missing runtime directory: $Path"
+    }
+    & icacls.exe $Path /inheritance:r /grant:r "*S-1-5-18:(OI)(CI)(F)" "*S-1-5-32-544:(OI)(CI)(F)" "*S-1-5-19:(OI)(CI)(RX)" /C
+    if ($LASTEXITCODE -ne 0) {
+        throw "Could not apply read-only LocalService access to runtime directory $Path."
+    }
+}
+
 function Invoke-ClinicService {
     param([Parameter(Mandatory)][string]$WrapperPath, [Parameter(Mandatory)][string]$Action)
     & $WrapperPath $Action
@@ -349,6 +360,8 @@ try {
         }
     }
 
+    Set-ClinicRuntimeReadAcl -Path $installRootFull
+
     if ($adminSecretExists) {
         $postgresPassword = Read-ClinicAdminSecret -Path $adminSecretFile
     } else {
@@ -546,7 +559,7 @@ if __name__ == "__main__":
         ) -FailureMessage "Creating the clinic installation profile failed"
     }
 
-    $envXml = '<env name="DR_SAADAT_SECRETS_FILE" value="{0}" />' -f [System.Security.SecurityElement]::Escape($secretFile)
+    $envXml = ('<env name="DR_SAADAT_SECRETS_FILE" value="{0}" /><env name="PYTHONDONTWRITEBYTECODE" value="1" />' -f [System.Security.SecurityElement]::Escape($secretFile))
     New-ClinicWinSwConfig -Path $apiXml -ServiceId "SaadatClinicApi" -ServiceName "Saadat Clinic API" -Executable $venvPython -Arguments "-m dr_saadat.config.windows_service" -WorkingDirectory $backendRoot -LogPath $logsRoot -EnvironmentXml $envXml -DependenciesXml "<depend>SaadatClinicPostgreSQL</depend>"
     Invoke-ClinicService -WrapperPath $apiWrapper -Action "install"
     Invoke-ClinicService -WrapperPath $apiWrapper -Action "start"
