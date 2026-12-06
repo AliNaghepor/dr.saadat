@@ -27,16 +27,25 @@ function New-ClinicWinSwConfig {
     param(
         [string]$Path, [string]$ServiceId, [string]$ServiceName,
         [string]$Executable, [string]$Arguments, [string]$WorkingDirectory,
-        [string]$LogPath, [string]$EnvironmentXml = "", [string]$DependenciesXml = ""
+        [string]$LogPath, [string]$EnvironmentXml = "", [string]$DependenciesXml = "",
+        [string]$StartArguments = "", [string]$StopExecutable = "", [string]$StopArguments = ""
     )
     $escape = [System.Security.SecurityElement]
+    if ($StopArguments) {
+        if (-not $StopExecutable -or -not $StartArguments) {
+            throw "WinSW graceful-stop configuration requires start arguments and a stop executable."
+        }
+        $argumentsXml = '<startarguments>{0}</startarguments><stopexecutable>{1}</stopexecutable><stoparguments>{2}</stoparguments>' -f $escape::Escape($StartArguments), $escape::Escape($StopExecutable), $escape::Escape($StopArguments)
+    } else {
+        $argumentsXml = '<arguments>{0}</arguments>' -f $escape::Escape($Arguments)
+    }
     $xml = @"
 <service>
   <id>$($escape::Escape($ServiceId))</id>
   <name>$($escape::Escape($ServiceName))</name>
   <description>Saadat Clinic local runtime service.</description>
   <executable>$($escape::Escape($Executable))</executable>
-  <arguments>$($escape::Escape($Arguments))</arguments>
+  $argumentsXml
   <workingdirectory>$($escape::Escape($WorkingDirectory))</workingdirectory>
   <startmode>Automatic</startmode>
   <delayedAutoStart>true</delayedAutoStart>
@@ -46,6 +55,7 @@ function New-ClinicWinSwConfig {
   <resetfailure>1 hour</resetfailure>
   <logpath>$($escape::Escape($LogPath))</logpath>
   <log mode="roll" />
+  <stoptimeout>60 sec</stoptimeout>
   <serviceaccount><domain>NT AUTHORITY</domain><user>LocalService</user></serviceaccount>
   $DependenciesXml
   $EnvironmentXml
@@ -244,7 +254,7 @@ password_encryption = 'scram-sha-256'
 
     Copy-Item -LiteralPath $winSwSource -Destination $postgresWrapper
     Copy-Item -LiteralPath $winSwSource -Destination $apiWrapper
-    New-ClinicWinSwConfig -Path $postgresXml -ServiceId "SaadatClinicPostgreSQL" -ServiceName "Saadat Clinic PostgreSQL" -Executable (Join-Path $postgresBin "postgres.exe") -Arguments ('-D "' + $postgresData + '"') -WorkingDirectory $postgresBin -LogPath $logsRoot
+    New-ClinicWinSwConfig -Path $postgresXml -ServiceId "SaadatClinicPostgreSQL" -ServiceName "Saadat Clinic PostgreSQL" -Executable (Join-Path $postgresBin "postgres.exe") -Arguments "" -WorkingDirectory $postgresBin -LogPath $logsRoot -StartArguments ('-D "' + $postgresData + '"') -StopExecutable (Join-Path $postgresBin "pg_ctl.exe") -StopArguments ('-D "' + $postgresData + '" -m fast stop')
     Invoke-ClinicService -WrapperPath $postgresWrapper -Action "install" -Description "PostgreSQL service registration"
     Invoke-ClinicService -WrapperPath $postgresWrapper -Action "start" -Description "PostgreSQL service start"
     Wait-ClinicTcpPort -HostName "127.0.0.1" -Port 5432 -TimeoutSeconds 90
