@@ -98,3 +98,16 @@ def test_workday_uses_clinic_local_date_for_system_business_day() -> None:
         workday = get_or_create_workday()
 
     assert workday.business_date.isoformat() == "2026-12-05"
+
+
+def test_liveness_middleware_does_not_query_clinic_profile() -> None:
+    request = RequestFactory().get("/api/v1/health/live/")
+    middleware = ClinicTimezoneMiddleware(
+        lambda _request: HttpResponse(timezone.get_current_timezone_name())
+    )
+
+    with patch("dr_saadat.apps.clinic.api.middleware.clinic_timezone") as resolver:
+        response = middleware(request)
+
+    resolver.assert_not_called()
+    assert response.content == settings.TIME_ZONE.encode()
