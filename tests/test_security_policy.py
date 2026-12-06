@@ -17,7 +17,9 @@ User = get_user_model()
 
 
 def test_session_and_csrf_cookie_policy_is_secure_and_http_only() -> None:
-    expected_secure = not _boolean("DJANGO_DEBUG", False) and not settings.ALLOW_INSECURE_LOOPBACK_COOKIES
+    expected_secure = (
+        not _boolean("DJANGO_DEBUG", False) and not settings.ALLOW_INSECURE_LOOPBACK_COOKIES
+    )
 
     assert settings.SESSION_COOKIE_HTTPONLY is True
     assert settings.SESSION_COOKIE_SECURE is expected_secure
@@ -37,7 +39,9 @@ def test_csrf_endpoint_sets_protected_cookie_and_returns_masked_token() -> None:
     assert response.data["csrf_token"]
     cookie = response.cookies["csrftoken"]
     assert cookie["httponly"] is True
-    assert bool(cookie["secure"]) is (not _boolean("DJANGO_DEBUG", False) and not settings.ALLOW_INSECURE_LOOPBACK_COOKIES)
+    assert bool(cookie["secure"]) is (
+        not _boolean("DJANGO_DEBUG", False) and not settings.ALLOW_INSECURE_LOOPBACK_COOKIES
+    )
     assert cookie["samesite"] == "Lax"
 
 
@@ -53,7 +57,6 @@ def test_login_rejects_missing_csrf_token() -> None:
     )
 
     assert response.status_code == 403
-
 
 
 def test_insecure_cookie_exception_is_allowed_for_explicit_loopback_host(
@@ -224,7 +227,6 @@ def test_log_formatter_redacts_patient_and_clinical_values() -> None:
     assert serialized.count("[REDACTED]") >= 8
 
 
-@pytest.mark.django_db
 @pytest.mark.parametrize(
     "path",
     [
@@ -233,6 +235,7 @@ def test_log_formatter_redacts_patient_and_clinical_values() -> None:
         "/api/v1/admin/audit/events/",
     ],
 )
+@pytest.mark.django_db
 def test_sensitive_api_routes_reject_anonymous_direct_requests(path: str) -> None:
     response = APIClient().get(path)
 
