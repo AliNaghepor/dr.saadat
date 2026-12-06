@@ -7,6 +7,8 @@ from django.conf import settings
 from django.db import models
 from django.db.models import F, Q
 
+from dr_saadat.apps.clinic.application.timezone import clinic_localdate
+
 from dr_saadat.apps.finance.extra_models import CashboxMovement as CashboxMovement
 from dr_saadat.apps.finance.extra_models import ClinicExpense as ClinicExpense
 from dr_saadat.apps.finance.extra_models import ClinicExpenseReversal as ClinicExpenseReversal
@@ -389,13 +391,11 @@ class PatientInstallment(models.Model):
 
     @property
     def status(self) -> str:
-        from django.utils import timezone
-
         if self.remaining_amount_rial == 0:
             return "paid"
         if self.paid_amount_rial:
             return "partial"
-        if self.due_date < timezone.localdate():
+        if self.due_date < clinic_localdate():
             return "overdue"
         return "unpaid"
 
