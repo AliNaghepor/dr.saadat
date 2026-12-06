@@ -1,0 +1,151 @@
+!include "nsDialogs.nsh"
+!include "LogicLib.nsh"
+!include "StrFunc.nsh"
+\${StrStr}
+
+Var ClinicRuntimeDialog
+Var ClinicRole
+Var ClinicHostRadio
+Var ClinicClientRadio
+Var ClinicNameInput
+Var ClinicDoctorInput
+Var ClinicAddressInput
+Var ClinicPhoneInput
+Var ClinicApiInput
+Var ClinicTimezoneInput
+Var ClinicName
+Var ClinicDoctor
+Var ClinicAddress
+Var ClinicPhone
+Var ClinicApi
+Var ClinicTimezone
+Var ClinicUnsafeValue
+
+!macro customPageAfterChangeDir
+  Page custom ClinicRuntimePageCreate ClinicRuntimePageLeave
+!macroend
+
+Function ClinicRuntimePageCreate
+  nsDialogs::Create 1018
+  Pop $ClinicRuntimeDialog
+  \${If} $ClinicRuntimeDialog == error
+    Abort
+  \${EndIf}
+
+  \${NSD_CreateLabel} 0 0 100% 18u "روش استقرار را انتخاب کنید. Host پایگاه داده و API را اجرا می‌کند؛ Client به Host موجود متصل می‌شود."
+  Pop $0
+  \${NSD_CreateRadioButton} 0 24u 48% 14u "Host / نصب مستقل"
+  Pop $ClinicHostRadio
+  \${NSD_Check} $ClinicHostRadio
+  \${NSD_CreateRadioButton} 52% 24u 48% 14u "Client / اتصال به Host"
+  Pop $ClinicClientRadio
+
+  \${NSD_CreateLabel} 0 48u 100% 12u "نام کلینیک (برای Host)"
+  Pop $0
+  \${NSD_CreateText} 0 61u 100% 13u "کلینیک دکتر سعادت"
+  Pop $ClinicNameInput
+  \${NSD_CreateLabel} 0 79u 100% 12u "نام پزشک مسئول (برای Host)"
+  Pop $0
+  \${NSD_CreateText} 0 92u 100% 13u "دکتر سعادت"
+  Pop $ClinicDoctorInput
+  \${NSD_CreateLabel} 0 110u 100% 12u "نشانی کلینیک (اختیاری)"
+  Pop $0
+  \${NSD_CreateText} 0 123u 100% 13u ""
+  Pop $ClinicAddressInput
+  \${NSD_CreateLabel} 0 141u 100% 12u "تلفن کلینیک (اختیاری)"
+  Pop $0
+  \${NSD_CreateText} 0 154u 100% 13u ""
+  Pop $ClinicPhoneInput
+  \${NSD_CreateLabel} 0 172u 100% 12u "نشانی HTTPS سرور Host (برای Client)"
+  Pop $0
+  \${NSD_CreateText} 0 185u 100% 13u "https://"
+  Pop $ClinicApiInput
+  \${NSD_CreateLabel} 0 203u 100% 12u "منطقه زمانی (برای Host)"
+  Pop $0
+  \${NSD_CreateText} 0 216u 100% 13u "Asia/Tehran"
+  Pop $ClinicTimezoneInput
+
+  nsDialogs::Show
+FunctionEnd
+
+Function ClinicRuntimePageLeave
+  \${NSD_GetState} $ClinicHostRadio $0
+  \${If} $0 == "1"
+    StrCpy $ClinicRole "Host"
+  \${Else}
+    StrCpy $ClinicRole "Client"
+  \${EndIf}
+
+  \${NSD_GetText} $ClinicNameInput $ClinicName
+  \${NSD_GetText} $ClinicDoctorInput $ClinicDoctor
+  \${NSD_GetText} $ClinicAddressInput $ClinicAddress
+  \${NSD_GetText} $ClinicPhoneInput $ClinicPhone
+  \${NSD_GetText} $ClinicApiInput $ClinicApi
+  \${NSD_GetText} $ClinicTimezoneInput $ClinicTimezone
+
+  \${If} $ClinicRole == "Host"
+    \${If} $ClinicName == ""
+      MessageBox MB_ICONEXCLAMATION|MB_OK "نام کلینیک برای نصب Host الزامی است."
+      Abort
+    \${EndIf}
+  \${Else}
+    \${If} $ClinicApi == ""
+      MessageBox MB_ICONEXCLAMATION|MB_OK "نشانی HTTPS سرور Host برای نصب Client الزامی است."
+      Abort
+    \${EndIf}
+    \${StrStr} $ClinicUnsafeValue $ClinicApi '"'
+    \${If} $ClinicUnsafeValue != ""
+      MessageBox MB_ICONEXCLAMATION|MB_OK "نشانی سرور دارای نویسه غیرمجاز است."
+      Abort
+    \${EndIf}
+  \${EndIf}
+
+  ; Prevent quoted command-line argument injection. Unicode/Persian text is allowed.
+  \${StrStr} $ClinicUnsafeValue $ClinicName '"'
+  \${If} $ClinicUnsafeValue != ""
+    MessageBox MB_ICONEXCLAMATION|MB_OK "نام کلینیک دارای نویسه غیرمجاز است."
+    Abort
+  \${EndIf}
+  \${StrStr} $ClinicUnsafeValue $ClinicDoctor '"'
+  \${If} $ClinicUnsafeValue != ""
+    MessageBox MB_ICONEXCLAMATION|MB_OK "نام پزشک دارای نویسه غیرمجاز است."
+    Abort
+  \${EndIf}
+  \${StrStr} $ClinicUnsafeValue $ClinicAddress '"'
+  \${If} $ClinicUnsafeValue != ""
+    MessageBox MB_ICONEXCLAMATION|MB_OK "نشانی دارای نویسه غیرمجاز است."
+    Abort
+  \${EndIf}
+  \${StrStr} $ClinicUnsafeValue $ClinicPhone '"'
+  \${If} $ClinicUnsafeValue != ""
+    MessageBox MB_ICONEXCLAMATION|MB_OK "تلفن دارای نویسه غیرمجاز است."
+    Abort
+  \${EndIf}
+  \${StrStr} $ClinicUnsafeValue $ClinicTimezone '"'
+  \${If} $ClinicUnsafeValue != ""
+    MessageBox MB_ICONEXCLAMATION|MB_OK "منطقه زمانی دارای نویسه غیرمجاز است."
+    Abort
+  \${EndIf}
+FunctionEnd
+
+!macro customInstall
+  \${If} $ClinicRole == "Host"
+    nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$INSTDIR\resources\installer\Install-ClinicRuntime.ps1" -Role Host -ClinicName "$ClinicName" -ResponsibleDoctorName "$ClinicDoctor" -ClinicAddress "$ClinicAddress" -ClinicPhoneNumber "$ClinicPhone" -Timezone "$ClinicTimezone" -BundleRoot "$INSTDIR\resources\offline"'
+  \${Else}
+    nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$INSTDIR\resources\installer\Install-ClinicRuntime.ps1" -Role Client -ApiBaseUrl "$ClinicApi"'
+  \${EndIf}
+  Pop $0
+  \${If} $0 != "0"
+    MessageBox MB_ICONSTOP|MB_OK "پیکربندی سرویس‌های مدیریت مطب موفق نبود. نصب متوقف می‌شود؛ داده‌های موجود حذف نمی‌شوند."
+    Abort
+  \${EndIf}
+!macroend
+
+!macro customUnInstall
+  nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$INSTDIR\resources\installer\Remove-ClinicRuntime.ps1" -InstallRoot "$PROGRAMFILES64\SaadatClinic" -DataRoot "$COMMONAPPDATA\SaadatClinic"'
+  Pop $0
+  \${If} $0 != "0"
+    MessageBox MB_ICONSTOP|MB_OK "توقف سرویس‌ها یا حذف برنامه کامل نشد. برای جلوگیری از حذف ناقص، حذف نصب متوقف شد."
+    Abort
+  \${EndIf}
+!macroend
