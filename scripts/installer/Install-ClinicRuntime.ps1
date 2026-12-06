@@ -1,0 +1,290 @@
+[CmdletBinding(SupportsShouldProcess = $true)]
+param(
+    [Parameter(Mandatory)][ValidateSet("Host", "Client")][string]$Role,
+    [string]$ApiBaseUrl,
+    [string]$ClinicName,
+    [string]$ResponsibleDoctorName = "",
+    [string]$ClinicAddress = "",
+    [string]$ClinicPhoneNumber = "",
+    [string]$Timezone = "Asia/Tehran",
+    [string]$InstallRoot = "$env:ProgramFiles\SaadatClinic",
+    [string]$DataRoot = "$env:ProgramData\SaadatClinic",
+    [string]$BundleRoot = (Join-Path $PSScriptRoot "..\offline"),
+    [switch]$ValidateOnly
+)
+
+$ErrorActionPreference = "Stop"
+Set-StrictMode -Version Latest
+Import-Module (Join-Path $PSScriptRoot "ClinicRuntime.Common.psm1") -Force
+
+function Invoke-ClinicService {
+    param([string]$WrapperPath, [string]$Action, [string]$Description)
+    & $WrapperPath $Action
+    if ($LASTEXITCODE -ne 0) { throw "$Description failed (exit code $LASTEXITCODE)." }
+}
+
+function New-ClinicWinSwConfig {
+    param(
+        [string]$Path, [string]$ServiceId, [string]$ServiceName,
+        [string]$Executable, [string]$Arguments, [string]$WorkingDirectory,
+        [string]$LogPath, [string]$EnvironmentXml = ""
+    )
+    $escape = [System.Security.SecurityElement]
+    $xml = @"
+<service>
+  <id>$($escape::Escape($ServiceId))</id>
+  <name>$($escape::Escape($ServiceName))</name>
+  <description>Saadat Clinic local runtime service.</description>
+  <executable>$($escape::Escape($Executable))</executable>
+  <arguments>$($escape::Escape($Arguments))</arguments>
+  <workingdirectory>$($escape::Escape($WorkingDirectory))</workingdirectory>
+  <startmode>Automatic</startmode>
+  <delayedAutoStart>true</delayedAutoStart>
+  <onfailure action="restart" delay="10 sec" />
+  <onfailure action="restart" delay="30 sec" />
+  <onfailure action="none" />
+  <resetfailure>1 hour</resetfailure>
+  <logpath>$($escape::Escape($LogPath))</logpath>
+  <log mode="roll" />
+  <serviceaccount><domain>NT AUTHORITY</domain><user>LocalService</user></serviceaccount>
+  $EnvironmentXml
+</service>
+"@
+    [IO.File]::WriteAllText($Path, $xml, [Text.UTF8Encoding]::new($false))
+}
+
+function Assert-ClientApiOrigin {
+    param([string]$Value)
+    if ([string]::IsNullOrWhiteSpace($Value)) { throw "Client installation requires -ApiBaseUrl." }
+    try { $uri = [Uri]$Value } catch { throw "Client API address is not a valid URI." }
+    if (-not $uri.IsAbsoluteUri -or $uri.Scheme -ne "https" -or
+        -not [string]::IsNullOrEmpty($uri.UserInfo) -or
+        $uri.AbsolutePath -ne "/" -or $uri.Query -or $uri.Fragment) {
+        throw "Client API address must be an HTTPS origin without credentials, path, query, or fragment."
+    }
+    return $uri.GetLeftPart([UriPartial]::Authority)
+}
+
+Assert-ClinicWindowsHost
+Assert-ClinicInstallPaths -InstallRoot $InstallRoot -DataRoot $DataRoot
+$installRootFull = [IO.Path]::GetFullPath($InstallRoot)
+$dataRootFull = [IO.Path]::GetFullPath($DataRoot)
+$configRoot = Join-Path $dataRootFull "config"
+$secretsRoot = Join-Path $dataRootFull "secrets"
+$logsRoot = Join-Path $dataRootFull "logs"
+$documentsRoot = Join-Path $dataRootFull "documents"
+$backupsRoot = Join-Path $dataRootFull "backups"
+$clientConfigPath = Join-Path $configRoot "client.json"
+
+if ($Role -eq "Client") {
+    $validatedApiOrigin = Assert-ClientApiOrigin -Value $ApiBaseUrl
+    if ($ValidateOnly) {
+        Write-Host "VALID: Windows 11 x64 administrator; Client HTTPS origin and separated paths are valid."
+        Write-Host "PLAN: write Client configuration only; no Host services or database will be installed."
+        return
+    }
+    if ($PSCmdlet.ShouldProcess($clientConfigPath, "Write Client API configuration")) {
+        $null = New-Item -ItemType Directory -Path $configRoot -Force
+        $clientConfig = [ordered]@{ mode = "client"; apiBaseUrl = $validatedApiOrigin }
+        [IO.File]::WriteAllText($clientConfigPath, ($clientConfig | ConvertTo-Json), [Text.UTF8Encoding]::new($false))
+        & icacls.exe $configRoot /inheritance:r /grant:r "SYSTEM:(OI)(CI)(F)" "BUILTIN\Administrators:(OI)(CI)(F)" "BUILTIN\Users:(OI)(CI)(RX)" /C
+        if ($LASTEXITCODE -ne 0) { throw "Could not apply Client configuration ACL." }
+        & icacls.exe $clientConfigPath /inheritance:r /grant:r "SYSTEM:(F)" "BUILTIN\Administrators:(F)" "BUILTIN\Users:(R)" /C
+        if ($LASTEXITCODE -ne 0) { throw "Could not apply Client configuration file ACL." }
+    }
+    Write-Host "Client configuration installed. No database or backend service was installed."
+    return
+}
+
+if ([string]::IsNullOrWhiteSpace($ClinicName)) { throw "Host installation requires -ClinicName." }
+if ($ClinicName.Length -gt 200 -or $ResponsibleDoctorName.Length -gt 200 -or $ClinicAddress.Length -gt 500 -or $ClinicPhoneNumber.Length -gt 40) {
+    throw "Clinic profile values exceed their supported maximum lengths."
+}
+
+$bundleFull = [IO.Path]::GetFullPath($BundleRoot)
+$bundleVerifier = Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "scripts\Test-OfflinePrerequisiteBundle.ps1"
+if (-not (Test-Path -LiteralPath $bundleVerifier -PathType Leaf)) {
+    $bundleVerifier = Join-Path $PSScriptRoot "..\..\scripts\Test-OfflinePrerequisiteBundle.ps1"
+}
+if (-not (Test-Path -LiteralPath $bundleVerifier -PathType Leaf)) { throw "Offline prerequisite verifier is missing from installation media." }
+& $bundleVerifier -BundleRoot $bundleFull
+if ($LASTEXITCODE -ne 0) { throw "Offline prerequisite bundle validation failed." }
+
+$pythonInstaller = Join-Path $bundleFull "python-3.14.10-amd64.exe"
+$postgresArchive = Join-Path $bundleFull "postgresql-18.7-1-windows-x64-binaries.zip"
+$winSwSource = Join-Path $bundleFull "WinSW-x64.exe"
+$wheelhouse = Join-Path $bundleFull "wheelhouse"
+$pythonRoot = Join-Path $installRootFull "runtime\python"
+$postgresRoot = Join-Path $installRootFull "runtime\postgresql"
+$postgresData = Join-Path $dataRootFull "postgresql"
+$serviceRoot = Join-Path $installRootFull "services"
+$backendRoot = Join-Path $installRootFull "backend"
+$venvPython = Join-Path $backendRoot "venv\Scripts\python.exe"
+$serviceNames = @("SaadatClinicPostgreSQL", "SaadatClinicApi")
+
+if (Test-Path -LiteralPath $postgresData) { throw "PostgreSQL data already exists. In-place upgrade/repair is not enabled; refusing to overwrite clinic data." }
+foreach ($serviceName in $serviceNames) {
+    if (Get-Service -Name $serviceName -ErrorAction SilentlyContinue) { throw "Service '$serviceName' already exists. Maintenance workflow is required." }
+}
+if ($ValidateOnly) {
+    Write-Host "VALID: Windows 11 x64 administrator; offline manifest and bundled file hashes are valid."
+    Write-Host "PLAN: install private Python/PostgreSQL runtimes, loopback-only PostgreSQL, backend wheelhouse, clinic profile, and API service."
+    Write-Host "PERSISTENT DATA: $dataRootFull (not removed by application uninstall)."
+    return
+}
+if (-not $PSCmdlet.ShouldProcess($installRootFull, "Install offline Saadat Clinic Host runtime")) { return }
+
+$createdPaths = [System.Collections.Generic.List[string]]::new()
+$postgresWrapper = Join-Path $serviceRoot "SaadatClinicPostgreSQL.exe"
+$apiWrapper = Join-Path $serviceRoot "SaadatClinicApi.exe"
+$postgresXml = Join-Path $serviceRoot "SaadatClinicPostgreSQL.xml"
+$apiXml = Join-Path $serviceRoot "SaadatClinicApi.xml"
+$secretFile = Join-Path $secretsRoot "api-service.dpapi"
+$postgresPasswordFile = Join-Path $dataRootFull "postgresql-superuser.tmp"
+$environmentNames = @(
+    "DJANGO_SECRET_KEY", "DATABASE_URL", "DJANGO_DEBUG", "DJANGO_ALLOWED_HOSTS",
+    "DJANGO_ALLOW_INSECURE_LOOPBACK_COOKIES", "DJANGO_SECURE_SSL_REDIRECT",
+    "DJANGO_SECURE_HSTS_SECONDS", "DOCUMENT_STORAGE_ROOT", "DJANGO_SETTINGS_MODULE"
+)
+$oldEnvironment = @{}
+foreach ($name in $environmentNames) { $oldEnvironment[$name] = [Environment]::GetEnvironmentVariable($name, "Process") }
+$postgresPassword = $null
+$djangoSecret = $null
+
+try {
+    foreach ($path in @($installRootFull, $dataRootFull, $logsRoot, $documentsRoot, $backupsRoot, $serviceRoot, $backendRoot)) {
+        if (-not (Test-Path -LiteralPath $path)) {
+            $null = New-Item -ItemType Directory -Path $path -Force
+            $createdPaths.Add($path)
+        }
+    }
+
+    Write-Host "Installing private CPython 3.14.10."
+    Invoke-ClinicNativeCommand -FilePath $pythonInstaller -ArgumentList @(
+        "/quiet", "InstallAllUsers=1", "TargetDir=$pythonRoot", "PrependPath=0",
+        "Include_launcher=0", "Include_test=0", "Include_pip=1", "Shortcuts=0"
+    ) -FailureMessage "Python installation failed"
+    $pythonExe = Join-Path $pythonRoot "python.exe"
+    if (-not (Test-Path -LiteralPath $pythonExe)) { throw "Private Python runtime was not installed at the expected path." }
+
+    Write-Host "Extracting private PostgreSQL 18.7 runtime."
+    $null = New-Item -ItemType Directory -Path $postgresRoot -Force
+    Expand-Archive -LiteralPath $postgresArchive -DestinationPath $postgresRoot -Force
+    $pgCtl = Get-ChildItem -LiteralPath $postgresRoot -Filter "pg_ctl.exe" -File -Recurse | Select-Object -First 1
+    if (-not $pgCtl) { throw "PostgreSQL archive does not contain pg_ctl.exe." }
+    $postgresBin = $pgCtl.Directory.FullName
+    foreach ($binary in @("initdb.exe", "postgres.exe", "psql.exe")) {
+        if (-not (Test-Path -LiteralPath (Join-Path $postgresBin $binary))) { throw "PostgreSQL runtime is missing $binary." }
+    }
+
+    Write-Host "Creating private Python environment and installing only bundled wheels."
+    Invoke-ClinicNativeCommand -FilePath $pythonExe -ArgumentList @("-m", "venv", (Join-Path $backendRoot "venv")) -FailureMessage "Creating backend virtual environment failed"
+    Invoke-ClinicNativeCommand -FilePath $venvPython -ArgumentList @(
+        "-m", "pip", "install", "--no-index", "--find-links", $wheelhouse, "dr-saadat-backend"
+    ) -FailureMessage "Offline backend wheel installation failed"
+
+    Write-Host "Initializing PostgreSQL with loopback-only network access."
+    $postgresPassword = New-ClinicRandomSecret -ByteCount 48
+    [IO.File]::WriteAllText($postgresPasswordFile, $postgresPassword, [Text.UTF8Encoding]::new($false))
+    Set-ClinicRestrictedAcl -Path $postgresPasswordFile
+    Invoke-ClinicNativeCommand -FilePath (Join-Path $postgresBin "initdb.exe") -ArgumentList @(
+        "-D", $postgresData, "-U", "postgres", "--auth=scram-sha-256",
+        "--pwfile=$postgresPasswordFile", "--encoding=UTF8"
+    ) -FailureMessage "PostgreSQL database initialization failed"
+    Remove-Item -LiteralPath $postgresPasswordFile -Force
+    Add-Content -LiteralPath (Join-Path $postgresData "postgresql.conf") -Value @"
+listen_addresses = '127.0.0.1'
+port = 5432
+password_encryption = 'scram-sha-256'
+"@
+    Add-Content -LiteralPath (Join-Path $postgresData "pg_hba.conf") -Value "host all all 127.0.0.1/32 scram-sha-256"
+    Set-ClinicRestrictedAcl -Path $postgresData -Directory
+    Set-ClinicRestrictedAcl -Path $documentsRoot -Directory
+    Set-ClinicRestrictedAcl -Path $logsRoot -Directory
+    Set-ClinicRestrictedAcl -Path $backupsRoot -Directory
+
+    Copy-Item -LiteralPath $winSwSource -Destination $postgresWrapper
+    Copy-Item -LiteralPath $winSwSource -Destination $apiWrapper
+    New-ClinicWinSwConfig -Path $postgresXml -ServiceId "SaadatClinicPostgreSQL" -ServiceName "Saadat Clinic PostgreSQL" -Executable (Join-Path $postgresBin "postgres.exe") -Arguments ('-D "' + $postgresData + '"') -WorkingDirectory $postgresBin -LogPath $logsRoot
+    Invoke-ClinicService -WrapperPath $postgresWrapper -Action "install" -Description "PostgreSQL service registration"
+    Invoke-ClinicService -WrapperPath $postgresWrapper -Action "start" -Description "PostgreSQL service start"
+    Wait-ClinicTcpPort -HostName "127.0.0.1" -Port 5432 -TimeoutSeconds 90
+
+    $env:PGPASSWORD = $postgresPassword
+    try {
+        $psql = Join-Path $postgresBin "psql.exe"
+        Invoke-ClinicNativeCommand -FilePath $psql -ArgumentList @(
+            "-h", "127.0.0.1", "-p", "5432", "-U", "postgres", "-d", "postgres",
+            "-v", "ON_ERROR_STOP=1", "-c", "CREATE ROLE dr_saadat LOGIN PASSWORD '$postgresPassword';"
+        ) -FailureMessage "Creating application database role failed"
+        Invoke-ClinicNativeCommand -FilePath $psql -ArgumentList @(
+            "-h", "127.0.0.1", "-p", "5432", "-U", "postgres", "-d", "postgres",
+            "-v", "ON_ERROR_STOP=1", "-c", "CREATE DATABASE dr_saadat OWNER dr_saadat ENCODING 'UTF8';"
+        ) -FailureMessage "Creating application database failed"
+    } finally {
+        Remove-Item Env:\PGPASSWORD -ErrorAction SilentlyContinue
+    }
+
+    $databaseUrl = "postgresql://dr_saadat:$($postgresPassword)@127.0.0.1:5432/dr_saadat"
+    $djangoSecret = New-ClinicRandomSecret -ByteCount 64
+    $serviceEnvironment = @{
+        DJANGO_SECRET_KEY = $djangoSecret
+        DATABASE_URL = $databaseUrl
+        DJANGO_DEBUG = "false"
+        DJANGO_ALLOWED_HOSTS = "127.0.0.1,localhost"
+        DJANGO_ALLOW_INSECURE_LOOPBACK_COOKIES = "true"
+        DJANGO_SECURE_SSL_REDIRECT = "false"
+        DJANGO_SECURE_HSTS_SECONDS = "0"
+        DOCUMENT_STORAGE_ROOT = $documentsRoot
+        DJANGO_SETTINGS_MODULE = "dr_saadat.config.settings"
+    }
+    Write-ClinicProtectedEnvironment -Path $secretFile -Environment $serviceEnvironment
+
+    foreach ($entry in $serviceEnvironment.GetEnumerator()) {
+        [Environment]::SetEnvironmentVariable($entry.Key, $entry.Value, "Process")
+    }
+    $managePath = Join-Path $backendRoot "manage.py"
+    $manageSource = @"
+import os
+import sys
+from django.core.management import execute_from_command_line
+
+if __name__ == "__main__":
+    os.environ.setdefault("DJANGO_SETTINGS_MODULE", "dr_saadat.config.settings")
+    execute_from_command_line(sys.argv)
+"@
+    [IO.File]::WriteAllText($managePath, $manageSource, [Text.UTF8Encoding]::new($false))
+    Invoke-ClinicNativeCommand -FilePath $venvPython -ArgumentList @($managePath, "migrate", "--noinput") -FailureMessage "Applying database migrations failed"
+    Invoke-ClinicNativeCommand -FilePath $venvPython -ArgumentList @(
+        $managePath, "provision_installation", "--name", $ClinicName,
+        "--responsible-doctor-name", $ResponsibleDoctorName, "--address", $ClinicAddress,
+        "--phone-number", $ClinicPhoneNumber, "--timezone", $Timezone
+    ) -FailureMessage "Creating clinic installation profile failed"
+
+    $envXml = '<env name="DR_SAADAT_SECRETS_FILE" value="{0}" />' -f [System.Security.SecurityElement]::Escape($secretFile)
+    New-ClinicWinSwConfig -Path $apiXml -ServiceId "SaadatClinicApi" -ServiceName "Saadat Clinic API" -Executable $venvPython -Arguments "-m dr_saadat.config.windows_service" -WorkingDirectory $backendRoot -LogPath $logsRoot -EnvironmentXml $envXml
+    Invoke-ClinicService -WrapperPath $apiWrapper -Action "install" -Description "API service registration"
+    Invoke-ClinicService -WrapperPath $apiWrapper -Action "start" -Description "API service start"
+
+    $null = New-Item -ItemType Directory -Path $configRoot -Force
+    $clientConfig = [ordered]@{ mode = "host"; apiBaseUrl = "http://127.0.0.1:8000" }
+    [IO.File]::WriteAllText($clientConfigPath, ($clientConfig | ConvertTo-Json), [Text.UTF8Encoding]::new($false))
+    & icacls.exe $configRoot /inheritance:r /grant:r "SYSTEM:(OI)(CI)(F)" "BUILTIN\Administrators:(OI)(CI)(F)" "BUILTIN\Users:(OI)(CI)(RX)" "NT AUTHORITY\LOCAL SERVICE:(OI)(CI)(M)" /C
+    if ($LASTEXITCODE -ne 0) { throw "Could not apply Host client configuration ACL." }
+    & icacls.exe $clientConfigPath /inheritance:r /grant:r "SYSTEM:(F)" "BUILTIN\Administrators:(F)" "BUILTIN\Users:(R)" "NT AUTHORITY\LOCAL SERVICE:(R)" /C
+    if ($LASTEXITCODE -ne 0) { throw "Could not apply Host client configuration file ACL." }
+
+    Write-Host "Host runtime installed. Clinic data is stored separately under $dataRootFull."
+    Write-Host "Verify readiness with: Invoke-WebRequest http://127.0.0.1:8000/api/v1/health/ready/"
+} catch {
+    Write-Error "Host installation failed. Clinic data directories are intentionally retained for manual recovery: $_"
+    throw
+} finally {
+    Remove-Item -LiteralPath $postgresPasswordFile -Force -ErrorAction SilentlyContinue
+    Remove-Item Env:\PGPASSWORD -ErrorAction SilentlyContinue
+    foreach ($name in $environmentNames) {
+        [Environment]::SetEnvironmentVariable($name, $oldEnvironment[$name], "Process")
+    }
+    $postgresPassword = $null
+    $djangoSecret = $null
+}
