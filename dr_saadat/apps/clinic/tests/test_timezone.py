@@ -146,7 +146,6 @@ def test_request_middleware_serializes_drf_datetimes_in_clinic_timezone() -> Non
     assert response.content == b"2026-12-05T23:30:00+01:00"
 
 
-
 @pytest.mark.django_db
 def test_business_date_defaults_and_statuses_follow_clinic_timezone() -> None:
     _configure_clinic_timezone("America/Los_Angeles")
