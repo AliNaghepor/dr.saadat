@@ -3,6 +3,7 @@
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any
+from unittest.mock import patch
 from uuid import uuid4
 
 import pytest
@@ -326,47 +327,46 @@ def test_workday_financial_totals_use_clinic_date_across_utc_midnight() -> None:
         updated_by=actor,
     )
     account = PatientAccount.objects.create(patient=patient)
-    ledger_entry = PatientLedgerEntry.objects.create(
-        account=account,
-        entry_type=PatientLedgerEntry.EntryType.RECEIPT,
-        amount_rial=1_000,
-        balance_delta_rial=-1_000,
-        created_by=actor,
-        created_at=datetime(2026, 12, 5, 23, 30, tzinfo=UTC),
-    )
-    PatientPaymentTender.objects.create(
-        ledger_entry=ledger_entry,
-        cash_amount_rial=1_000,
-        created_by=actor,
-        created_at=datetime(2026, 12, 5, 23, 30, tzinfo=UTC),
-    )
-    CashboxMovement.objects.create(
-        direction=CashboxMovement.Direction.IN,
-        movement_type=CashboxMovement.MovementType.ADJUSTMENT,
-        amount_rial=500,
-        source_key="wd-tz-before-local-day",
-        reason="Opening balance before clinic day",
-        created_by=actor,
-        created_at=datetime(2026, 12, 5, 22, 30, tzinfo=UTC),
-    )
-    CashboxMovement.objects.create(
-        direction=CashboxMovement.Direction.IN,
-        movement_type=CashboxMovement.MovementType.ADJUSTMENT,
-        amount_rial=1_000,
-        source_key="wd-tz-first-clinic-day",
-        reason="Cash movement after UTC midnight",
-        created_by=actor,
-        created_at=datetime(2026, 12, 5, 23, 30, tzinfo=UTC),
-    )
-    CashboxMovement.objects.create(
-        direction=CashboxMovement.Direction.IN,
-        movement_type=CashboxMovement.MovementType.ADJUSTMENT,
-        amount_rial=2_000,
-        source_key="wd-tz-last-clinic-day",
-        reason="Cash movement before clinic midnight",
-        created_by=actor,
-        created_at=datetime(2026, 12, 6, 22, 30, tzinfo=UTC),
-    )
+    with patch("django.utils.timezone.now", return_value=datetime(2026, 12, 5, 23, 30, tzinfo=UTC)):
+        ledger_entry = PatientLedgerEntry.objects.create(
+            account=account,
+            entry_type=PatientLedgerEntry.EntryType.RECEIPT,
+            amount_rial=1_000,
+            balance_delta_rial=-1_000,
+            created_by=actor,
+        )
+        PatientPaymentTender.objects.create(
+            ledger_entry=ledger_entry,
+            cash_amount_rial=1_000,
+            created_by=actor,
+        )
+    with patch("django.utils.timezone.now", return_value=datetime(2026, 12, 5, 22, 30, tzinfo=UTC)):
+        CashboxMovement.objects.create(
+            direction=CashboxMovement.Direction.IN,
+            movement_type=CashboxMovement.MovementType.ADJUSTMENT,
+            amount_rial=500,
+            source_key="wd-tz-before-local-day",
+            reason="Opening balance before clinic day",
+            created_by=actor,
+        )
+    with patch("django.utils.timezone.now", return_value=datetime(2026, 12, 5, 23, 30, tzinfo=UTC)):
+        CashboxMovement.objects.create(
+            direction=CashboxMovement.Direction.IN,
+            movement_type=CashboxMovement.MovementType.ADJUSTMENT,
+            amount_rial=1_000,
+            source_key="wd-tz-first-clinic-day",
+            reason="Cash movement after UTC midnight",
+            created_by=actor,
+        )
+    with patch("django.utils.timezone.now", return_value=datetime(2026, 12, 6, 22, 30, tzinfo=UTC)):
+        CashboxMovement.objects.create(
+            direction=CashboxMovement.Direction.IN,
+            movement_type=CashboxMovement.MovementType.ADJUSTMENT,
+            amount_rial=2_000,
+            source_key="wd-tz-last-clinic-day",
+            reason="Cash movement before clinic midnight",
+            created_by=actor,
+        )
 
     totals = capture_workday_totals(date(2026, 12, 6))
 
