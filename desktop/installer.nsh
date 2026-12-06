@@ -139,7 +139,7 @@ FunctionEnd
     ${If} $ClinicRole == "Host"
       nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$INSTDIR\resources\installer\Install-ClinicRuntime.ps1" -Role Host -ClinicName "$ClinicName" -ResponsibleDoctorName "$ClinicDoctor" -ClinicAddress "$ClinicAddress" -ClinicPhoneNumber "$ClinicPhone" -Timezone "$ClinicTimezone" -BundleRoot "$INSTDIR\resources\offline"'
     ${Else}
-      nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$INSTDIR\resources\installer\Install-ClinicRuntime.ps1" -Role Client -ApiBaseUrl "$ClinicApi"'
+      nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$INSTDIR\resources\installer\Install-ClinicRuntime.ps1" -Role Client -ApiBaseUrl "$ClinicApi" -BundleRoot "$INSTDIR\resources\offline"'
     ${EndIf}
   ${EndIf}
   Pop $0
