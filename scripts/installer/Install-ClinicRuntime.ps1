@@ -230,6 +230,7 @@ if (-not (Test-Path -LiteralPath $bundleVerifier -PathType Leaf)) {
 }
 & $bundleVerifier -BundleRoot $bundleFull
 
+$vcRuntimeInstaller = Join-Path $bundleFull "vc_redist.x64.exe"
 $pythonInstaller = Join-Path $bundleFull "python-3.14.10-amd64.exe"
 $postgresArchive = Join-Path $bundleFull "postgresql-18.7-1-windows-x64-binaries.zip"
 $winSwSource = Join-Path $bundleFull "WinSW-x64.exe"
@@ -279,6 +280,49 @@ if ($ValidateOnly) {
 }
 if (-not $PSCmdlet.ShouldProcess($installRootFull, "Install offline Saadat Clinic Host runtime")) {
     return
+}
+
+$requiredVcRuntimeVersion = [version]"14.50.35719.0"
+$vcRuntimeRegistryPath = "HKLM:\SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64"
+$installedVcRuntime = Get-ItemProperty -LiteralPath $vcRuntimeRegistryPath -ErrorAction SilentlyContinue
+$installedVcRuntimeVersion = [version]"0.0.0.0"
+if ($installedVcRuntime -and $installedVcRuntime.Installed -eq 1) {
+    $installedVcRuntimeVersion = [version]::new(
+        [int]$installedVcRuntime.Major,
+        [int]$installedVcRuntime.Minor,
+        [int]$installedVcRuntime.Bld,
+        [int]$installedVcRuntime.Rbld
+    )
+}
+if ($installedVcRuntimeVersion -lt $requiredVcRuntimeVersion) {
+    $vcSignature = Get-AuthenticodeSignature -FilePath $vcRuntimeInstaller
+    if ($vcSignature.Status -ne "Valid" -or $vcSignature.SignerCertificate.Subject -notmatch "Microsoft Corporation") {
+        throw "The bundled Visual C++ Redistributable is not validly signed by Microsoft."
+    }
+    $vcFileVersion = (Get-Item -LiteralPath $vcRuntimeInstaller).VersionInfo.FileVersion
+    if ($vcFileVersion -ne "14.50.35719.0") {
+        throw "The bundled Visual C++ Redistributable must be version 14.50.35719.0; found '$vcFileVersion'."
+    }
+    & $vcRuntimeInstaller /install /quiet /norestart
+    $vcExitCode = $LASTEXITCODE
+    if ($vcExitCode -eq 3010) {
+        throw "Visual C++ runtime installation requires a Windows restart. Restart Windows, then rerun the clinic installer."
+    }
+    if ($vcExitCode -ne 0 -and $vcExitCode -ne 1638) {
+        throw "Installing the offline Visual C++ runtime failed (exit code $vcExitCode)."
+    }
+    $installedVcRuntime = Get-ItemProperty -LiteralPath $vcRuntimeRegistryPath -ErrorAction SilentlyContinue
+    if ($installedVcRuntime -and $installedVcRuntime.Installed -eq 1) {
+        $installedVcRuntimeVersion = [version]::new(
+            [int]$installedVcRuntime.Major,
+            [int]$installedVcRuntime.Minor,
+            [int]$installedVcRuntime.Bld,
+            [int]$installedVcRuntime.Rbld
+        )
+    }
+    if ($installedVcRuntimeVersion -lt $requiredVcRuntimeVersion) {
+        throw "The required Visual C++ x64 runtime was not installed successfully."
+    }
 }
 
 $environmentNames = @(
