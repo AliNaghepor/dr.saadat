@@ -20,7 +20,12 @@ from dr_saadat.apps.clinic.application.timezone import (
 )
 from dr_saadat.apps.clinic.models import ClinicProfile, Installation
 from dr_saadat.apps.finance.models import PatientInstallment
-from dr_saadat.apps.insurance.models import InsuranceContract, InsuranceReferral, Insurer, TariffVersion
+from dr_saadat.apps.insurance.models import (
+    InsuranceContract,
+    InsuranceReferral,
+    Insurer,
+    TariffVersion,
+)
 from dr_saadat.apps.treatments.models import PatientToothStatus, TreatmentSession
 
 
