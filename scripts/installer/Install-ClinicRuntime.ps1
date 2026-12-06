@@ -55,8 +55,8 @@ function Write-ClinicAdminSecret {
 
 function Read-ClinicAdminSecret {
     param([Parameter(Mandatory)][string]$Path)
-    Set-ClinicAdminSecretAcl -Path (Split-Path -Parent $Path) -Directory
-    Set-ClinicAdminSecretAcl -Path $Path
+    Set-ClinicAdminSecretAcl -Path (Split-Path -Parent $Path) -Directory | Out-Null
+    Set-ClinicAdminSecretAcl -Path $Path | Out-Null
     $ciphertext = [IO.File]::ReadAllBytes($Path)
     $plain = Unprotect-ClinicMachineSecret -Ciphertext $ciphertext
     try {
@@ -123,8 +123,8 @@ function New-ClinicWinSwConfig {
 
 function Read-ClinicApiEnvironment {
     param([Parameter(Mandatory)][string]$Path)
-    Set-ClinicRestrictedAcl -Path (Split-Path -Parent $Path) -Directory
-    Set-ClinicRestrictedAcl -Path $Path
+    Set-ClinicRestrictedAcl -Path (Split-Path -Parent $Path) -Directory | Out-Null
+    Set-ClinicRestrictedAcl -Path $Path | Out-Null
     $ciphertext = [IO.File]::ReadAllBytes($Path)
     $plain = Unprotect-ClinicMachineSecret -Ciphertext $ciphertext
     try {
