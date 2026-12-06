@@ -43,6 +43,9 @@ if (-not $installScriptContent.Contains('A non-Client installation already owns 
 if (-not $installScriptContent.Contains('Host runtime or persistent data already exists on this machine.')) {
     throw "Client installation must refuse orphaned Host services, database data, and protected secrets."
 }
+if (-not $installScriptContent.Contains('$existingPostgresServiceIsRunning = $isUpgrade -and $registeredPostgresService -and')) {
+    throw "Host upgrade must recognize its running PostgreSQL service before probing the database port."
+}
 if (-not $installScriptContent.Contains('A non-Host installation already owns this machine configuration.')) {
     throw "Host installation must not overwrite an existing Client role configuration."
 }
