@@ -10,6 +10,7 @@ try {
     Set-Content -LiteralPath (Join-Path $bundleRoot "python-3.14.10-amd64.exe") -Value "test-python-payload"
     Set-Content -LiteralPath (Join-Path $bundleRoot "postgresql-18.7-1-windows-x64-binaries.zip") -Value "test-postgresql-payload"
     Set-Content -LiteralPath (Join-Path $bundleRoot "WinSW-x64.exe") -Value "test-service-wrapper-payload"
+    Set-Content -LiteralPath (Join-Path $bundleRoot "vc_redist.x64.exe") -Value "test-vc-runtime-payload"
     Set-Content -LiteralPath (Join-Path $bundleRoot "wheelhouse\sample-backend-1.0-py3-none-any.whl") -Value "test-backend-wheel"
     Set-Content -LiteralPath (Join-Path $bundleRoot "wheelhouse\sample-dependency-1.0-py3-none-any.whl") -Value "test-dependency-wheel"
     Push-Location $repoRoot
