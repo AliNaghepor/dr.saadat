@@ -8,6 +8,7 @@ from django.conf import settings
 from django.http import HttpResponse
 from django.test import RequestFactory
 from django.utils import timezone
+from rest_framework.fields import DateTimeField
 
 from dr_saadat.apps.clinic.api.middleware import ClinicTimezoneMiddleware
 from dr_saadat.apps.clinic.application.timezone import (
@@ -123,8 +124,6 @@ def test_liveness_middleware_does_not_query_clinic_profile() -> None:
 
 @pytest.mark.django_db
 def test_request_middleware_serializes_drf_datetimes_in_clinic_timezone() -> None:
-    from rest_framework.fields import DateTimeField
-
     _configure_clinic_timezone("Europe/Berlin")
     request = RequestFactory().get("/api/v1/health/ready/")
     instant = datetime(2026, 12, 5, 22, 30, tzinfo=UTC)
