@@ -526,6 +526,7 @@ def test_payroll_period_definition_is_immutable(
     with pytest.raises(IntegrityError), transaction.atomic():
         period.delete()
 
+
 @pytest.mark.django_db
 def test_payroll_payment_guard_uses_clinic_local_statement_issue_date(
     payroll_context: tuple[Any, StaffMember],
