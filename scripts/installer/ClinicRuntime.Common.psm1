@@ -71,7 +71,7 @@ function Set-ClinicRestrictedAcl {
     param([Parameter(Mandatory)][string]$Path, [switch]$Directory)
     if (-not (Test-Path -LiteralPath $Path)) { throw "Cannot secure a path that does not exist: $Path" }
     $inheritance = if ($Directory) { '(OI)(CI)' } else { '' }
-    & icacls.exe $Path /inheritance:r /grant:r "SYSTEM:(F)" "BUILTIN\Administrators:(F)" "NT AUTHORITY\LOCAL SERVICE:$inheritance(F)" /C
+    & icacls.exe $Path /inheritance:r /grant:r "*S-1-5-18:(F)" "*S-1-5-32-544:(F)" "*S-1-5-19:$inheritance(F)" /C
     if ($LASTEXITCODE -ne 0) { throw "Could not apply the required LocalService/SYSTEM/Administrators ACL to $Path." }
 }
 
