@@ -17,10 +17,10 @@ $nsisPath = Join-Path $repoRoot "desktop\installer.nsh"
 $desktopPackagePath = Join-Path $repoRoot "desktop\package.json"
 if (-not (Test-Path -LiteralPath $nsisPath -PathType Leaf)) { throw "NSIS installer include is missing." }
 $nsisContent = Get-Content -LiteralPath $nsisPath -Raw
-foreach ($requiredMacro in @("!macro customPageAfterChangeDir", "!macro customInstall", "!macro customUnInstall", "${StrStr}")) {
+foreach ($requiredMacro in @("!macro customPageAfterChangeDir", "!macro customInstall", "!macro customUnInstall", '${StrStr}')) {
     if (-not $nsisContent.Contains($requiredMacro)) { throw "NSIS installer include is missing required declaration: $requiredMacro" }
 }
-if ($nsisContent.Contains("\${")) { throw "NSIS macro references contain an invalid escaped prefix." }
+if ($nsisContent.Contains('\${')) { throw "NSIS macro references contain an invalid escaped prefix." }
 $desktopPackage = Get-Content -LiteralPath $desktopPackagePath -Raw | ConvertFrom-Json
 if ($desktopPackage.build.files -notcontains "request-origin.cjs") {
     throw "Electron packaging must include the request-origin security helper."
