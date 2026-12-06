@@ -115,9 +115,10 @@ test('submits the temporary-patient workflow and surfaces a backend 409 conflict
   fireEvent.change(timeInput, { target: { value: '09:00' } });
   fireEvent.change(screen.getByLabelText('نام'), { target: { value: 'علی' } });
   fireEvent.change(screen.getByLabelText('نام خانوادگی'), { target: { value: 'رضایی' } });
-  fireEvent.click(screen.getByRole('button', { name: /^ثبت نوبت$/ }));
+  fireEvent.submit(form);
 
-  const alerts = await screen.findAllByRole('alert');
+  await waitFor(() => assert.equal(createCalls.length, 1));
+  const alerts = screen.getAllByRole('alert');
   assert.ok(alerts.some((alert) => /این بازه زمانی برای پزشک رزرو شده است/.test(alert.textContent || '')));
   assert.equal(createCalls.length, 1);
   assert.equal(createCalls[0].doctor_id, 'doctor-1');
