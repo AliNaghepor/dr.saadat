@@ -31,7 +31,8 @@ try {
     $null = New-Item -ItemType Directory -Path $stagingWheelhouse -Force
     $assets = @(
         @{ Name = "python-3.14.10-amd64.exe"; Uri = "https://www.python.org/ftp/python/3.14.10/python-3.14.10-amd64.exe"; Sha256 = "92480239264744fe0386a1bd8275786fefa126e3129e56a68e22b52c73329965" },
-        @{ Name = "WinSW-x64.exe"; Uri = "https://github.com/winsw/winsw/releases/download/v2.14.2/WinSW-x64.exe"; Sha256 = "77bc980a0ad882ada588d7682ad4281fcdf4a540e6dd599e35d3a28d1f622448" }
+        @{ Name = "WinSW-x64.exe"; Uri = "https://github.com/winsw/winsw/releases/download/v2.14.2/WinSW-x64.exe"; Sha256 = "77bc980a0ad882ada588d7682ad4281fcdf4a540e6dd599e35d3a28d1f622448" },
+        @{ Name = "vc_redist.x64.exe"; Uri = "https://aka.ms/vs/18/release/14.50.35719/VC_redist.x64.exe"; Sha256 = ""; FileVersion = "14.50.35719.0"; Signer = "Microsoft Corporation" }
     )
 
     foreach ($asset in $assets) {
@@ -39,8 +40,20 @@ try {
         Write-Host "Downloading $($asset.Name) into staging."
         Invoke-WebRequest -Uri $asset.Uri -OutFile $destination
         $actual = (Get-FileHash -LiteralPath $destination -Algorithm SHA256).Hash.ToLowerInvariant()
-        if ($actual -ne $asset.Sha256) {
+        if ($asset.Sha256 -and $actual -ne $asset.Sha256) {
             throw "Trusted SHA-256 mismatch for $($asset.Name). Expected $($asset.Sha256), got $actual."
+        }
+        if ($asset.Signer) {
+            $signature = Get-AuthenticodeSignature -FilePath $destination
+            if ($signature.Status -ne "Valid" -or $signature.SignerCertificate.Subject -notmatch [regex]::Escape($asset.Signer)) {
+                throw "$($asset.Name) Authenticode signature is invalid or is not issued to $($asset.Signer)."
+            }
+        }
+        if ($asset.FileVersion) {
+            $fileVersion = (Get-Item -LiteralPath $destination).VersionInfo.FileVersion
+            if ($fileVersion -ne $asset.FileVersion) {
+                throw "$($asset.Name) must be version $($asset.FileVersion); found '$fileVersion'."
+            }
         }
     }
 
