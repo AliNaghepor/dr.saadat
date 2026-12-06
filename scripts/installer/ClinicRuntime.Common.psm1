@@ -175,4 +175,54 @@ function Wait-ClinicTcpPort {
     throw "Timed out waiting for $HostName port $Port."
 }
 
-Export-ModuleMember -Function Assert-ClinicWindowsHost, Assert-ClinicInstallPaths, ConvertTo-ClinicApiOrigin, New-ClinicRandomSecret, Protect-ClinicMachineSecret, Unprotect-ClinicMachineSecret, Set-ClinicRestrictedAcl, Write-ClinicProtectedEnvironment, Set-ClinicSecretReadAcl, Invoke-ClinicNativeCommand, Wait-ClinicHttpReady, Wait-ClinicTcpPort
+function New-ClinicWinSwConfig {
+    param(
+        [Parameter(Mandatory)][string]$Path,
+        [Parameter(Mandatory)][string]$ServiceId,
+        [Parameter(Mandatory)][string]$ServiceName,
+        [Parameter(Mandatory)][string]$Executable,
+        [string]$Arguments = "",
+        [string]$WorkingDirectory = "",
+        [Parameter(Mandatory)][string]$LogPath,
+        [string]$EnvironmentXml = "",
+        [string]$DependenciesXml = "",
+        [string]$StartArguments = "",
+        [string]$StopExecutable = "",
+        [string]$StopArguments = ""
+    )
+    if ($StopArguments) {
+        if (-not $StopExecutable -or -not $StartArguments) {
+            throw "WinSW graceful-stop configuration requires start arguments and a stop executable."
+        }
+        $argumentsXml = '<startarguments>{0}</startarguments><stopexecutable>{1}</stopexecutable><stoparguments>{2}</stoparguments>' -f [System.Security.SecurityElement]::Escape($StartArguments), [System.Security.SecurityElement]::Escape($StopExecutable), [System.Security.SecurityElement]::Escape($StopArguments)
+    } else {
+        $argumentsXml = '<arguments>{0}</arguments>' -f [System.Security.SecurityElement]::Escape($Arguments)
+    }
+    $xml = @"
+<service>
+  <id>$([System.Security.SecurityElement]::Escape($ServiceId))</id>
+  <name>$([System.Security.SecurityElement]::Escape($ServiceName))</name>
+  <description>Saadat Clinic local runtime service.</description>
+  <executable>$([System.Security.SecurityElement]::Escape($Executable))</executable>
+  $argumentsXml
+  <workingdirectory>$([System.Security.SecurityElement]::Escape($WorkingDirectory))</workingdirectory>
+  <startmode>Automatic</startmode>
+  <delayedAutoStart>true</delayedAutoStart>
+  <onfailure action="restart" delay="10 sec" />
+  <onfailure action="restart" delay="30 sec" />
+  <onfailure action="none" />
+  <resetfailure>1 hour</resetfailure>
+  <logpath>$([System.Security.SecurityElement]::Escape($LogPath))</logpath>
+  <log mode="roll" />
+  <stoptimeout>60sec</stoptimeout>
+  <serviceaccount><domain>NT AUTHORITY</domain><user>LocalService</user></serviceaccount>
+  $DependenciesXml
+  $EnvironmentXml
+</service>
+"@
+    $parent = Split-Path -Parent $Path
+    $null = New-Item -ItemType Directory -Path $parent -Force
+    [IO.File]::WriteAllText($Path, $xml, [Text.UTF8Encoding]::new($false))
+}
+
+Export-ModuleMember -Function Assert-ClinicWindowsHost, Assert-ClinicInstallPaths, ConvertTo-ClinicApiOrigin, New-ClinicRandomSecret, Protect-ClinicMachineSecret, Unprotect-ClinicMachineSecret, Set-ClinicRestrictedAcl, Write-ClinicProtectedEnvironment, Set-ClinicSecretReadAcl, Invoke-ClinicNativeCommand, Wait-ClinicHttpReady, Wait-ClinicTcpPort, New-ClinicWinSwConfig
