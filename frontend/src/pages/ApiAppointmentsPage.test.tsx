@@ -122,7 +122,8 @@ test('submits the temporary-patient workflow and surfaces a backend 409 conflict
     form.checkValidity(),
     true,
     Array.from(form.elements)
-      .filter((element) => element instanceof HTMLInputElement || element instanceof HTMLSelectElement)
+      .filter((element) => element.matches('input, select, textarea'))
+      .map((element) => element as HTMLInputElement)
       .filter((element) => !element.checkValidity())
       .map((element) => `${element.tagName.toLowerCase()}[${element.getAttribute('aria-label') || element.getAttribute('name') || element.type || 'select'}]=${element.value}`)
       .join(', '),
