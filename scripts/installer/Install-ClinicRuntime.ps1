@@ -110,7 +110,7 @@ function New-ClinicWinSwConfig {
   <resetfailure>1 hour</resetfailure>
   <logpath>$($escape::Escape($LogPath))</logpath>
   <log mode="roll" />
-  <stoptimeout>60 sec</stoptimeout>
+  <stoptimeout>60sec</stoptimeout>
   <serviceaccount><domain>NT AUTHORITY</domain><user>LocalService</user></serviceaccount>
   $DependenciesXml
   $EnvironmentXml
