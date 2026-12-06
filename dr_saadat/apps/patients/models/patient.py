@@ -24,6 +24,10 @@ class PatientNumberSequence(models.Model):
                 condition=models.Q(id=1),
                 name="patients_sequence_singleton",
             ),
+            models.CheckConstraint(
+                condition=models.Q(next_value__gte=1),
+                name="patients_sequence_next_positive",
+            ),
         ]
 
     def __str__(self) -> str:
