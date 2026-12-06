@@ -8,7 +8,6 @@ from django.db import models
 from django.db.models import F, Q
 
 from dr_saadat.apps.clinic.application.timezone import clinic_localdate
-
 from dr_saadat.apps.finance.extra_models import CashboxMovement as CashboxMovement
 from dr_saadat.apps.finance.extra_models import ClinicExpense as ClinicExpense
 from dr_saadat.apps.finance.extra_models import ClinicExpenseReversal as ClinicExpenseReversal
