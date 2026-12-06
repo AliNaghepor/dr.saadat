@@ -118,7 +118,9 @@ try {
     Write-Host "All offline prerequisites and Python wheels are present and verified."
     Write-Host ('Next: .\scripts\New-OfflinePrerequisiteManifest.ps1 -BundleRoot "' + $root + '"')
 } catch {
-    foreach ($name in @($promoted | Select-Object -Reverse)) {
+    $rollbackNames = $promoted.ToArray()
+    [array]::Reverse($rollbackNames)
+    foreach ($name in $rollbackNames) {
         $destination = Join-Path $root $name
         $backup = Join-Path $backupRoot $name
         if (Test-Path -LiteralPath $destination) {
