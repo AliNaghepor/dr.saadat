@@ -11,7 +11,7 @@ $expected = @{
     python = @{ version = "3.14.10"; file = "python-3.14.10-amd64.exe" }
     postgresql = @{ version = "18.7"; file = "postgresql-18.7-1-windows-x64-binaries.zip" }
     serviceWrapper = @{ version = "2.14.2"; file = "WinSW-x64.exe" }
-    vcRuntime = @{ version = "14.50.35719.0"; file = "vc_redist.x64.exe" }
+    vcRuntime = @{ version = "14.52.37029.0"; file = "vc_redist.x64.exe" }
 }
 foreach ($name in $expected.Keys) {
     $entry = $manifest.assets.$name
