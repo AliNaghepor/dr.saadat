@@ -5,6 +5,13 @@ import uuid
 from django.conf import settings
 from django.db import models
 
+from dr_saadat.apps.appointments.constants import (
+    DEFAULT_APPOINTMENT_DURATION_MINUTES,
+    MAX_APPOINTMENT_DURATION_MINUTES,
+    MIN_APPOINTMENT_DURATION_MINUTES,
+    validate_appointment_minute_precision,
+)
+
 
 class AppointmentNumberSequence(models.Model):
     """Single-installation, row-locked appointment number allocator."""
@@ -45,8 +52,10 @@ class Appointment(models.Model):
     temporary_patient_info = models.JSONField(default=dict, blank=True)
     doctor_id = models.UUIDField(db_index=True)
     appointment_date = models.DateField()
-    start_time = models.TimeField()
-    duration_minutes = models.PositiveSmallIntegerField(default=1)
+    start_time = models.TimeField(validators=[validate_appointment_minute_precision])
+    duration_minutes = models.PositiveSmallIntegerField(
+        default=DEFAULT_APPOINTMENT_DURATION_MINUTES
+    )
     reason = models.TextField(blank=True)
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.SCHEDULED)
     followup_status = models.CharField(
@@ -68,8 +77,15 @@ class Appointment(models.Model):
         ordering = ("appointment_date", "start_time", "pk")
         constraints = [
             models.CheckConstraint(
-                condition=models.Q(duration_minutes__gt=0, duration_minutes__lte=480),
+                condition=models.Q(
+                    duration_minutes__gt=MIN_APPOINTMENT_DURATION_MINUTES - 1,
+                    duration_minutes__lte=MAX_APPOINTMENT_DURATION_MINUTES,
+                ),
                 name="appt_duration_valid",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(start_time__second=0),
+                name="appt_start_minute_precision",
             ),
             models.CheckConstraint(
                 condition=(
@@ -136,10 +152,18 @@ class DoctorWeeklySchedule(models.Model):
     doctor_id = models.UUIDField(db_index=True)
     weekday = models.PositiveSmallIntegerField(choices=WEEKDAYS)
     is_working = models.BooleanField(default=True)
-    start_time = models.TimeField(null=True, blank=True)
-    end_time = models.TimeField(null=True, blank=True)
-    break_start = models.TimeField(null=True, blank=True)
-    break_end = models.TimeField(null=True, blank=True)
+    start_time = models.TimeField(
+        null=True, blank=True, validators=[validate_appointment_minute_precision]
+    )
+    end_time = models.TimeField(
+        null=True, blank=True, validators=[validate_appointment_minute_precision]
+    )
+    break_start = models.TimeField(
+        null=True, blank=True, validators=[validate_appointment_minute_precision]
+    )
+    break_end = models.TimeField(
+        null=True, blank=True, validators=[validate_appointment_minute_precision]
+    )
     updated_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="updated_doctor_schedules"
     )
@@ -152,6 +176,13 @@ class DoctorWeeklySchedule(models.Model):
             models.CheckConstraint(
                 condition=models.Q(weekday__gte=0, weekday__lte=6),
                 name="appt_weekday_range_valid",
+            ),
+            models.CheckConstraint(
+                condition=(models.Q(start_time__isnull=True) | models.Q(start_time__second=0))
+                & (models.Q(end_time__isnull=True) | models.Q(end_time__second=0))
+                & (models.Q(break_start__isnull=True) | models.Q(break_start__second=0))
+                & (models.Q(break_end__isnull=True) | models.Q(break_end__second=0)),
+                name="appt_weekly_minute_precision",
             ),
             models.CheckConstraint(
                 condition=(
@@ -191,10 +222,18 @@ class DoctorScheduleException(models.Model):
     doctor_id = models.UUIDField(db_index=True)
     exception_date = models.DateField()
     is_working = models.BooleanField(default=False)
-    start_time = models.TimeField(null=True, blank=True)
-    end_time = models.TimeField(null=True, blank=True)
-    break_start = models.TimeField(null=True, blank=True)
-    break_end = models.TimeField(null=True, blank=True)
+    start_time = models.TimeField(
+        null=True, blank=True, validators=[validate_appointment_minute_precision]
+    )
+    end_time = models.TimeField(
+        null=True, blank=True, validators=[validate_appointment_minute_precision]
+    )
+    break_start = models.TimeField(
+        null=True, blank=True, validators=[validate_appointment_minute_precision]
+    )
+    break_end = models.TimeField(
+        null=True, blank=True, validators=[validate_appointment_minute_precision]
+    )
     reason = models.CharField(max_length=250, blank=True)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -214,6 +253,13 @@ class DoctorScheduleException(models.Model):
         constraints = [
             models.UniqueConstraint(
                 fields=("doctor_id", "exception_date"), name="appt_doc_exception_date_uniq"
+            ),
+            models.CheckConstraint(
+                condition=(models.Q(start_time__isnull=True) | models.Q(start_time__second=0))
+                & (models.Q(end_time__isnull=True) | models.Q(end_time__second=0))
+                & (models.Q(break_start__isnull=True) | models.Q(break_start__second=0))
+                & (models.Q(break_end__isnull=True) | models.Q(break_end__second=0)),
+                name="appt_exception_minute_precision",
             ),
             models.CheckConstraint(
                 condition=(
@@ -253,7 +299,9 @@ class AppointmentSchedulingPolicy(models.Model):
     id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
     allow_outside_working_hours = models.BooleanField(default=False)
     allow_on_non_working_days = models.BooleanField(default=False)
-    default_duration_minutes = models.PositiveSmallIntegerField(default=1)
+    default_duration_minutes = models.PositiveSmallIntegerField(
+        default=DEFAULT_APPOINTMENT_DURATION_MINUTES
+    )
     updated_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
@@ -266,7 +314,8 @@ class AppointmentSchedulingPolicy(models.Model):
             models.CheckConstraint(condition=models.Q(id=1), name="appt_policy_singleton"),
             models.CheckConstraint(
                 condition=models.Q(
-                    default_duration_minutes__gt=0, default_duration_minutes__lte=480
+                    default_duration_minutes__gt=MIN_APPOINTMENT_DURATION_MINUTES - 1,
+                    default_duration_minutes__lte=MAX_APPOINTMENT_DURATION_MINUTES,
                 ),
                 name="appt_policy_duration_valid",
             ),

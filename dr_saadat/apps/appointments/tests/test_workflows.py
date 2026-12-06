@@ -485,3 +485,66 @@ def test_one_minute_is_the_default_and_minimum_appointment_duration() -> None:
     assert invalid.status_code == 400
     assert replacement.status_code == 201
     assert replacement.data["replacement"]["duration_minutes"] == 1
+
+
+@pytest.mark.django_db
+def test_eight_hours_is_the_maximum_appointment_duration() -> None:
+    admin, client = _admin()
+    doctor = _doctor(admin)
+    maximum_patient, excessive_patient = _patient(admin), _patient(admin)
+    day = timezone.localdate() + timedelta(days=30)
+
+    maximum = _create(client, doctor, maximum_patient, day=day, start="15:59:00", duration=480)
+    excessive = client.post(
+        "/api/v1/appointments/",
+        {
+            "patient_id": str(excessive_patient.pk),
+            "doctor_id": str(doctor.pk),
+            "appointment_date": (day + timedelta(days=1)).isoformat(),
+            "start_time": "09:00:00",
+            "duration_minutes": 481,
+        },
+        format="json",
+    )
+
+    assert maximum["duration_minutes"] == 480
+    assert excessive.status_code == 400
+
+
+@pytest.mark.django_db
+def test_minute_granularity_allows_adjacent_slots_and_rejects_overlap() -> None:
+    admin, client = _admin()
+    doctor = _doctor(admin)
+    first_patient, overlap_patient, adjacent_patient = (
+        _patient(admin),
+        _patient(admin),
+        _patient(admin),
+    )
+    day = timezone.localdate() + timedelta(days=31)
+    _create(client, doctor, first_patient, day=day, start="09:00:00", duration=2)
+
+    overlap = client.post(
+        "/api/v1/appointments/",
+        {
+            "patient_id": str(overlap_patient.pk),
+            "doctor_id": str(doctor.pk),
+            "appointment_date": day.isoformat(),
+            "start_time": "09:01:00",
+            "duration_minutes": 1,
+        },
+        format="json",
+    )
+    adjacent = client.post(
+        "/api/v1/appointments/",
+        {
+            "patient_id": str(adjacent_patient.pk),
+            "doctor_id": str(doctor.pk),
+            "appointment_date": day.isoformat(),
+            "start_time": "09:02:00",
+            "duration_minutes": 1,
+        },
+        format="json",
+    )
+
+    assert overlap.status_code == 409
+    assert adjacent.status_code == 201

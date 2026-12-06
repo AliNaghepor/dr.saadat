@@ -11,8 +11,10 @@
 
 **Decision: the default duration and minimum accepted duration are both one minute.**
 
-- The scheduling policy defaults to `default_duration_minutes=1`.
-- Appointment creation and replacement rescheduling accept durations from 1 through 480 minutes.
-- Database constraints reject zero/negative durations.
-- There is no five-minute minimum in the current API or database schema. Any interface that assumes a five-minute minimum must be corrected; the backend must not silently reject the explicitly requested one-minute default.
-- A clinic can choose a larger configured default without changing the one-minute lower bound.
+- The scheduling policy defaults to `default_duration_minutes=1`; clinics may configure a larger default without changing the minimum.
+- The accepted duration range is **1–480 whole minutes** for appointment creation and replacement rescheduling.
+- The API is authoritative for the clinic default. The API-driven create form leaves duration optional and omits the field when blank, so the configured scheduling policy is applied instead of a frontend hard-coded value.
+- On replacement rescheduling, omitting duration preserves the original appointment duration.
+- Appointment start times and doctor weekly/exception schedule boundaries use `HH:MM` minute precision. Seconds and fractional seconds are rejected by API serializers, model validators, and database constraints; browser time inputs use a 60-second step.
+- Appointment intervals are half-open (`[start, end)`): a slot beginning exactly when the previous slot ends is allowed; any positive overlap is rejected.
+- An appointment cannot extend beyond the selected calendar day. There is no five-minute minimum or five-minute slot grid.
