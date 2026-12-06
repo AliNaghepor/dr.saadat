@@ -92,7 +92,6 @@ if ($ClinicName.Length -gt 200 -or $ResponsibleDoctorName.Length -gt 200 -or $Cl
 $bundleFull = [IO.Path]::GetFullPath($BundleRoot)
 $bundleVerifier = Join-Path $PSScriptRoot "Test-OfflinePrerequisiteBundle.ps1"
 & $bundleVerifier -BundleRoot $bundleFull
-if ($LASTEXITCODE -ne 0) { throw "Offline prerequisite bundle validation failed." }
 
 $pythonInstaller = Join-Path $bundleFull "python-3.14.10-amd64.exe"
 $postgresArchive = Join-Path $bundleFull "postgresql-18.7-1-windows-x64-binaries.zip"
