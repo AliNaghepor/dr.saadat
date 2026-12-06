@@ -5,6 +5,7 @@ Set-StrictMode -Version Latest
 $root = if ([System.IO.Path]::IsPathRooted($BundleRoot)) { [System.IO.Path]::GetFullPath($BundleRoot) } else { [System.IO.Path]::GetFullPath((Join-Path (Get-Location) $BundleRoot)) }
 $wheelhouse = Join-Path $root "wheelhouse"
 $null = New-Item -ItemType Directory -Path $wheelhouse -Force
+Get-ChildItem -LiteralPath $wheelhouse -File -Filter "*.whl" | Remove-Item -Force
 $assets = @(
     @{ Name = "python-3.14.10-amd64.exe"; Uri = "https://www.python.org/ftp/python/3.14.10/python-3.14.10-amd64.exe"; Sha256 = "92480239264744fe0386a1bd8275786fefa126e3129e56a68e22b52c73329965" },
     @{ Name = "WinSW-x64.exe"; Uri = "https://github.com/winsw/winsw/releases/download/v2.14.2/WinSW-x64.exe"; Sha256 = "77bc980a0ad882ada588d7682ad4281fcdf4a540e6dd599e35d3a28d1f622448" }
