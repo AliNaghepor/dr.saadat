@@ -43,7 +43,10 @@
         "from": "../scripts/installer",
         "to": "installer",
         "filter": [
-          "**/*"
+          "ClinicRuntime.Common.psm1",
+          "Install-ClinicRuntime.ps1",
+          "Remove-ClinicRuntime.ps1",
+          "Test-OfflinePrerequisiteBundle.ps1"
         ]
       }
     ],
