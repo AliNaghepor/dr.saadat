@@ -16,6 +16,23 @@ Assert-ClinicInstallPaths -InstallRoot $InstallRoot -DataRoot $DataRoot
 $installRootFull = [IO.Path]::GetFullPath($InstallRoot)
 $dataRootFull = [IO.Path]::GetFullPath($DataRoot)
 $serviceRoot = Join-Path $installRootFull "services"
+$clientConfigPath = Join-Path (Join-Path $dataRootFull "config") "client.json"
+if (-not (Test-Path -LiteralPath $clientConfigPath -PathType Leaf)) {
+    throw "Installation role configuration is missing; refusing to guess which runtime may be removed."
+}
+$installationConfig = Get-Content -LiteralPath $clientConfigPath -Raw | ConvertFrom-Json
+if ($installationConfig.mode -eq "client") {
+    if (-not $PSCmdlet.ShouldProcess($clientConfigPath, "Remove Client-only API configuration")) {
+        return
+    }
+    Remove-Item -LiteralPath $clientConfigPath -Force
+    Write-Host "Saadat Clinic Client configuration has been removed. Shared Host services, runtimes, and clinic data were not touched."
+    return
+}
+if ($installationConfig.mode -ne "host") {
+    throw "Installation role configuration is invalid; refusing to remove shared runtime resources."
+}
+
 $services = @(
     @{ Name = "SaadatClinicApi"; Wrapper = (Join-Path $serviceRoot "SaadatClinicApi.exe") },
     @{ Name = "SaadatClinicPostgreSQL"; Wrapper = (Join-Path $serviceRoot "SaadatClinicPostgreSQL.exe") }
