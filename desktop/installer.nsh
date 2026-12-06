@@ -102,6 +102,11 @@ Function ClinicRuntimePageLeave
       MessageBox MB_ICONEXCLAMATION|MB_OK "نشانی سرور دارای نویسه غیرمجاز است."
       Abort
     ${EndIf}
+    ${StrStr} $ClinicUnsafeValue $ClinicApi "$\\"
+    ${If} $ClinicUnsafeValue != ""
+      MessageBox MB_ICONEXCLAMATION|MB_OK "مقدار ورودی دارای نویسه غیرمجاز است."
+      Abort
+    ${EndIf}
   ${EndIf}
 
   ; Prevent quoted command-line argument injection. Unicode/Persian text is allowed.
@@ -110,9 +115,19 @@ Function ClinicRuntimePageLeave
     MessageBox MB_ICONEXCLAMATION|MB_OK "نام کلینیک دارای نویسه غیرمجاز است."
     Abort
   ${EndIf}
+  ${StrStr} $ClinicUnsafeValue $ClinicName "$\\"
+  ${If} $ClinicUnsafeValue != ""
+    MessageBox MB_ICONEXCLAMATION|MB_OK "مقدار ورودی دارای نویسه غیرمجاز است."
+    Abort
+  ${EndIf}
   ${StrStr} $ClinicUnsafeValue $ClinicDoctor "$\""
   ${If} $ClinicUnsafeValue != ""
     MessageBox MB_ICONEXCLAMATION|MB_OK "نام پزشک دارای نویسه غیرمجاز است."
+    Abort
+  ${EndIf}
+  ${StrStr} $ClinicUnsafeValue $ClinicDoctor "$\\"
+  ${If} $ClinicUnsafeValue != ""
+    MessageBox MB_ICONEXCLAMATION|MB_OK "مقدار ورودی دارای نویسه غیرمجاز است."
     Abort
   ${EndIf}
   ${StrStr} $ClinicUnsafeValue $ClinicAddress "$\""
@@ -120,14 +135,29 @@ Function ClinicRuntimePageLeave
     MessageBox MB_ICONEXCLAMATION|MB_OK "نشانی دارای نویسه غیرمجاز است."
     Abort
   ${EndIf}
+  ${StrStr} $ClinicUnsafeValue $ClinicAddress "$\\"
+  ${If} $ClinicUnsafeValue != ""
+    MessageBox MB_ICONEXCLAMATION|MB_OK "مقدار ورودی دارای نویسه غیرمجاز است."
+    Abort
+  ${EndIf}
   ${StrStr} $ClinicUnsafeValue $ClinicPhone "$\""
   ${If} $ClinicUnsafeValue != ""
     MessageBox MB_ICONEXCLAMATION|MB_OK "تلفن دارای نویسه غیرمجاز است."
     Abort
   ${EndIf}
+  ${StrStr} $ClinicUnsafeValue $ClinicPhone "$\\"
+  ${If} $ClinicUnsafeValue != ""
+    MessageBox MB_ICONEXCLAMATION|MB_OK "مقدار ورودی دارای نویسه غیرمجاز است."
+    Abort
+  ${EndIf}
   ${StrStr} $ClinicUnsafeValue $ClinicTimezone "$\""
   ${If} $ClinicUnsafeValue != ""
     MessageBox MB_ICONEXCLAMATION|MB_OK "منطقه زمانی دارای نویسه غیرمجاز است."
+    Abort
+  ${EndIf}
+  ${StrStr} $ClinicUnsafeValue $ClinicTimezone "$\\"
+  ${If} $ClinicUnsafeValue != ""
+    MessageBox MB_ICONEXCLAMATION|MB_OK "مقدار ورودی دارای نویسه غیرمجاز است."
     Abort
   ${EndIf}
 FunctionEnd
