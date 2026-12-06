@@ -1,18 +1,18 @@
 """Clinic-local timezone contract and DST edge-case tests."""
 
 from datetime import UTC, date, datetime
-from types import SimpleNamespace
 from unittest.mock import PropertyMock, patch
 
 import pytest
 from django.conf import settings
+from django.contrib.auth import get_user_model
 from django.http import HttpResponse
 from django.test import RequestFactory
 from django.utils import timezone
 from rest_framework.fields import DateField, DateTimeField
 
 from dr_saadat.apps.finance.models import PatientInstallment
-from dr_saadat.apps.insurance.models import InsuranceContract, InsuranceReferral, TariffVersion
+from dr_saadat.apps.insurance.models import InsuranceContract, InsuranceReferral, Insurer, TariffVersion
 from dr_saadat.apps.treatments.models import PatientToothStatus, TreatmentSession
 
 from dr_saadat.apps.clinic.api.middleware import ClinicTimezoneMiddleware
@@ -153,12 +153,22 @@ def test_business_date_defaults_and_statuses_follow_clinic_timezone() -> None:
         assert TreatmentSession._meta.get_field("session_date").get_default() == clinic_date
         assert PatientToothStatus._meta.get_field("recorded_on").get_default() == clinic_date
 
+        actor = get_user_model().objects.create_user(
+            username="clinic-timezone-insurance-test",
+            password="Strong-test-password-123",
+        )
+        insurer = Insurer.objects.create(
+            code="CLINIC-TZ-INS",
+            name="Clinic timezone test insurer",
+            created_by=actor,
+            updated_by=actor,
+        )
         contract = InsuranceContract(
+            insurer=insurer,
             status=InsuranceContract.Status.ACTIVE,
             valid_from=clinic_date,
             valid_to=clinic_date,
         )
-        contract.insurer = SimpleNamespace(is_active=True)
         assert contract.is_valid_on()
 
         tariff_version = TariffVersion(valid_from=clinic_date, valid_to=clinic_date)
