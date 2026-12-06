@@ -2,7 +2,7 @@
 
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Any
+from typing import Any, cast
 
 from django.core.exceptions import PermissionDenied
 from django.db.models import Count, Sum
@@ -93,18 +93,18 @@ def get_payment_breakdown_report(
             clinic_created_date=TruncDate("created_at", tzinfo=clinic_zone)
         )
     if start_date is not None:
-        tenders = tenders.filter(clinic_created_date__gte=start_date)
-        ledger_discounts = ledger_discounts.filter(clinic_created_date__gte=start_date)
-        unclassified_receipts = unclassified_receipts.filter(clinic_created_date__gte=start_date)
+        tenders = cast(Any, tenders).filter(clinic_created_date__gte=start_date)
+        ledger_discounts = cast(Any, ledger_discounts).filter(clinic_created_date__gte=start_date)
+        unclassified_receipts = cast(Any, unclassified_receipts).filter(clinic_created_date__gte=start_date)
         treatment_discounts = treatment_discounts.filter(session__session_date__gte=start_date)
         insurance_only_waivers = insurance_only_waivers.filter(
             session__session_date__gte=start_date
         )
         receipts = receipts.filter(received_date__gte=start_date)
     if end_date is not None:
-        tenders = tenders.filter(clinic_created_date__lte=end_date)
-        ledger_discounts = ledger_discounts.filter(clinic_created_date__lte=end_date)
-        unclassified_receipts = unclassified_receipts.filter(clinic_created_date__lte=end_date)
+        tenders = cast(Any, tenders).filter(clinic_created_date__lte=end_date)
+        ledger_discounts = cast(Any, ledger_discounts).filter(clinic_created_date__lte=end_date)
+        unclassified_receipts = cast(Any, unclassified_receipts).filter(clinic_created_date__lte=end_date)
         treatment_discounts = treatment_discounts.filter(session__session_date__lte=end_date)
         insurance_only_waivers = insurance_only_waivers.filter(session__session_date__lte=end_date)
         receipts = receipts.filter(received_date__lte=end_date)
