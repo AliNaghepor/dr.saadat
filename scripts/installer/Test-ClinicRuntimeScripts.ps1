@@ -55,10 +55,12 @@ foreach ($upgradeContract in @(
         throw "Installer is missing its in-place upgrade/data-preservation contract: $upgradeContract"
     }
 }
-$validateOnlyPosition = $installScriptContent.IndexOf('if ($ValidateOnly) {')
+# The script has separate Client and Host branches; inspect the final
+# Host-specific occurrences rather than matching the earlier Client path.
+$validateOnlyPosition = $installScriptContent.LastIndexOf('if ($ValidateOnly) {')
 $shouldProcessPosition = $installScriptContent.IndexOf('if (-not $PSCmdlet.ShouldProcess($installRootFull')
-$upgradeStopPosition = $installScriptContent.IndexOf('if ($isUpgrade) {', $shouldProcessPosition)
-$runtimePrerequisitePosition = $installScriptContent.IndexOf('Ensure-ClinicVisualCppRuntime -InstallerPath $vcRuntimeInstaller')
+$runtimePrerequisitePosition = $installScriptContent.LastIndexOf('Ensure-ClinicVisualCppRuntime -InstallerPath $vcRuntimeInstaller')
+$upgradeStopPosition = $installScriptContent.IndexOf('if ($isUpgrade) {', $runtimePrerequisitePosition)
 if ($validateOnlyPosition -lt 0 -or $shouldProcessPosition -lt $validateOnlyPosition -or
     $runtimePrerequisitePosition -lt $shouldProcessPosition -or $upgradeStopPosition -lt $runtimePrerequisitePosition) {
     throw "Upgrade service teardown must occur only after validation, ShouldProcess approval, and prerequisite checks."
