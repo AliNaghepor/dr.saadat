@@ -162,6 +162,48 @@ function Assert-ClinicClientApiOrigin {
     return ConvertTo-ClinicApiOrigin -Value $Value
 }
 
+function Ensure-ClinicVisualCppRuntime {
+    param([Parameter(Mandatory)][string]$InstallerPath)
+    $requiredVersion = [version]"14.50.35719.0"
+    $registryPath = "HKLM:\SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64"
+    $runtime = Get-ItemProperty -LiteralPath $registryPath -ErrorAction SilentlyContinue
+    $installedVersion = [version]"0.0.0.0"
+    if ($runtime -and $runtime.Installed -eq 1) {
+        $installedVersion = [version]::new([int]$runtime.Major, [int]$runtime.Minor, [int]$runtime.Bld, [int]$runtime.Rbld)
+    }
+    if ($installedVersion -ge $requiredVersion) {
+        Write-Host "Microsoft Visual C++ x64 runtime $installedVersion is already installed."
+        return
+    }
+
+    $signature = Get-AuthenticodeSignature -FilePath $InstallerPath
+    if ($signature.Status -ne "Valid" -or $signature.SignerCertificate.Subject -notmatch "Microsoft Corporation") {
+        throw "The bundled Visual C++ Redistributable is not validly signed by Microsoft."
+    }
+    $fileVersion = (Get-Item -LiteralPath $InstallerPath).VersionInfo.FileVersion
+    if ($fileVersion -ne "14.50.35719.0") {
+        throw "The bundled Visual C++ Redistributable must be version 14.50.35719.0; found '$fileVersion'."
+    }
+
+    Write-Host "Installing the offline Microsoft Visual C++ x64 runtime."
+    & $InstallerPath /install /quiet /norestart
+    $exitCode = $LASTEXITCODE
+    if ($exitCode -eq 3010) {
+        throw "Visual C++ runtime installation requires a Windows restart. Restart Windows, then rerun the clinic installer."
+    }
+    if ($exitCode -ne 0 -and $exitCode -ne 1638) {
+        throw "Installing the offline Visual C++ runtime failed (exit code $exitCode)."
+    }
+
+    $runtime = Get-ItemProperty -LiteralPath $registryPath -ErrorAction SilentlyContinue
+    if ($runtime -and $runtime.Installed -eq 1) {
+        $installedVersion = [version]::new([int]$runtime.Major, [int]$runtime.Minor, [int]$runtime.Bld, [int]$runtime.Rbld)
+    }
+    if ($installedVersion -lt $requiredVersion) {
+        throw "The required Visual C++ x64 runtime was not installed successfully."
+    }
+}
+
 Assert-ClinicWindowsHost -SkipAdministratorCheck:$ValidateOnly
 Assert-ClinicInstallPaths -InstallRoot $InstallRoot -DataRoot $DataRoot
 
@@ -198,16 +240,25 @@ if ($Role -eq "Auto") {
     }
 }
 
+$bundleFull = [IO.Path]::GetFullPath($BundleRoot)
+$bundleVerifier = Join-Path $PSScriptRoot "Test-OfflinePrerequisiteBundle.ps1"
+if (-not (Test-Path -LiteralPath $bundleVerifier -PathType Leaf)) {
+    throw "Offline prerequisite verifier is missing from the installation media."
+}
+& $bundleVerifier -BundleRoot $bundleFull
+$vcRuntimeInstaller = Join-Path $bundleFull "vc_redist.x64.exe"
+
 if ($Role -eq "Client") {
     $validatedApiOrigin = Assert-ClinicClientApiOrigin -Value $ApiBaseUrl
     if ($ValidateOnly) {
-        Write-Host "VALID: Windows 11 x64 target and Client HTTPS origin."
+        Write-Host "VALID: Windows 11 x64 target, offline bundle, and Client HTTPS origin."
         Write-Host "PLAN: write a non-secret Client API configuration; no Host services or database will be installed."
         return
     }
     if (-not $PSCmdlet.ShouldProcess($clientConfigPath, "Write Client API configuration")) {
         return
     }
+    Ensure-ClinicVisualCppRuntime -InstallerPath $vcRuntimeInstaller
     $null = New-Item -ItemType Directory -Path $configRoot -Force
     $clientConfig = [ordered]@{ mode = "client"; apiBaseUrl = $validatedApiOrigin }
     [IO.File]::WriteAllText($clientConfigPath, ($clientConfig | ConvertTo-Json), [Text.UTF8Encoding]::new($false))
@@ -222,13 +273,6 @@ if ($Role -eq "Client") {
 if (([string]$ClinicName).Length -gt 200 -or ([string]$ResponsibleDoctorName).Length -gt 200 -or ([string]$ClinicAddress).Length -gt 500 -or ([string]$ClinicPhoneNumber).Length -gt 40) {
     throw "Clinic profile values exceed their supported maximum lengths."
 }
-
-$bundleFull = [IO.Path]::GetFullPath($BundleRoot)
-$bundleVerifier = Join-Path $PSScriptRoot "Test-OfflinePrerequisiteBundle.ps1"
-if (-not (Test-Path -LiteralPath $bundleVerifier -PathType Leaf)) {
-    throw "Offline prerequisite verifier is missing from the installation media."
-}
-& $bundleVerifier -BundleRoot $bundleFull
 
 $vcRuntimeInstaller = Join-Path $bundleFull "vc_redist.x64.exe"
 $pythonInstaller = Join-Path $bundleFull "python-3.14.10-amd64.exe"
@@ -282,48 +326,8 @@ if (-not $PSCmdlet.ShouldProcess($installRootFull, "Install offline Saadat Clini
     return
 }
 
-$requiredVcRuntimeVersion = [version]"14.50.35719.0"
-$vcRuntimeRegistryPath = "HKLM:\SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64"
-$installedVcRuntime = Get-ItemProperty -LiteralPath $vcRuntimeRegistryPath -ErrorAction SilentlyContinue
-$installedVcRuntimeVersion = [version]"0.0.0.0"
-if ($installedVcRuntime -and $installedVcRuntime.Installed -eq 1) {
-    $installedVcRuntimeVersion = [version]::new(
-        [int]$installedVcRuntime.Major,
-        [int]$installedVcRuntime.Minor,
-        [int]$installedVcRuntime.Bld,
-        [int]$installedVcRuntime.Rbld
-    )
-}
-if ($installedVcRuntimeVersion -lt $requiredVcRuntimeVersion) {
-    $vcSignature = Get-AuthenticodeSignature -FilePath $vcRuntimeInstaller
-    if ($vcSignature.Status -ne "Valid" -or $vcSignature.SignerCertificate.Subject -notmatch "Microsoft Corporation") {
-        throw "The bundled Visual C++ Redistributable is not validly signed by Microsoft."
-    }
-    $vcFileVersion = (Get-Item -LiteralPath $vcRuntimeInstaller).VersionInfo.FileVersion
-    if ($vcFileVersion -ne "14.50.35719.0") {
-        throw "The bundled Visual C++ Redistributable must be version 14.50.35719.0; found '$vcFileVersion'."
-    }
-    & $vcRuntimeInstaller /install /quiet /norestart
-    $vcExitCode = $LASTEXITCODE
-    if ($vcExitCode -eq 3010) {
-        throw "Visual C++ runtime installation requires a Windows restart. Restart Windows, then rerun the clinic installer."
-    }
-    if ($vcExitCode -ne 0 -and $vcExitCode -ne 1638) {
-        throw "Installing the offline Visual C++ runtime failed (exit code $vcExitCode)."
-    }
-    $installedVcRuntime = Get-ItemProperty -LiteralPath $vcRuntimeRegistryPath -ErrorAction SilentlyContinue
-    if ($installedVcRuntime -and $installedVcRuntime.Installed -eq 1) {
-        $installedVcRuntimeVersion = [version]::new(
-            [int]$installedVcRuntime.Major,
-            [int]$installedVcRuntime.Minor,
-            [int]$installedVcRuntime.Bld,
-            [int]$installedVcRuntime.Rbld
-        )
-    }
-    if ($installedVcRuntimeVersion -lt $requiredVcRuntimeVersion) {
-        throw "The required Visual C++ x64 runtime was not installed successfully."
-    }
-}
+Ensure-ClinicVisualCppRuntime -InstallerPath $vcRuntimeInstaller
+
 
 $environmentNames = @(
     "DJANGO_SECRET_KEY", "DATABASE_URL", "DJANGO_DEBUG", "DJANGO_ALLOWED_HOSTS",
