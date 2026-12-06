@@ -221,14 +221,18 @@ if ($Role -eq "Auto") {
         throw "Cannot upgrade because the previous Host/Client role configuration is missing."
     }
     $previousConfig = Get-Content -LiteralPath $clientConfigPath -Raw | ConvertFrom-Json
+    $previousConfigProperties = @($previousConfig.PSObject.Properties.Name)
+    if ($previousConfigProperties -notcontains "mode") {
+        throw "The previous installation role configuration is invalid; refusing to guess."
+    }
     if ($previousConfig.mode -eq "host") {
         $Role = "Host"
-        if ([string]::IsNullOrWhiteSpace($ClinicName)) { $ClinicName = [string]$previousConfig.clinicName }
-        if ([string]::IsNullOrWhiteSpace($ResponsibleDoctorName)) { $ResponsibleDoctorName = [string]$previousConfig.responsibleDoctorName }
-        if ([string]::IsNullOrWhiteSpace($ClinicAddress)) { $ClinicAddress = [string]$previousConfig.clinicAddress }
-        if ([string]::IsNullOrWhiteSpace($ClinicPhoneNumber)) { $ClinicPhoneNumber = [string]$previousConfig.clinicPhoneNumber }
-        if ($previousConfig.timezone) { $Timezone = [string]$previousConfig.timezone }
-    } elseif ($previousConfig.mode -eq "client" -and $previousConfig.apiBaseUrl) {
+        if ($previousConfigProperties -contains "clinicName" -and [string]::IsNullOrWhiteSpace($ClinicName)) { $ClinicName = [string]$previousConfig.clinicName }
+        if ($previousConfigProperties -contains "responsibleDoctorName" -and [string]::IsNullOrWhiteSpace($ResponsibleDoctorName)) { $ResponsibleDoctorName = [string]$previousConfig.responsibleDoctorName }
+        if ($previousConfigProperties -contains "clinicAddress" -and [string]::IsNullOrWhiteSpace($ClinicAddress)) { $ClinicAddress = [string]$previousConfig.clinicAddress }
+        if ($previousConfigProperties -contains "clinicPhoneNumber" -and [string]::IsNullOrWhiteSpace($ClinicPhoneNumber)) { $ClinicPhoneNumber = [string]$previousConfig.clinicPhoneNumber }
+        if ($previousConfigProperties -contains "timezone" -and $previousConfig.timezone) { $Timezone = [string]$previousConfig.timezone }
+    } elseif ($previousConfig.mode -eq "client" -and $previousConfigProperties -contains "apiBaseUrl" -and $previousConfig.apiBaseUrl) {
         $Role = "Client"
         $ApiBaseUrl = [string]$previousConfig.apiBaseUrl
     } else {
