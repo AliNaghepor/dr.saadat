@@ -85,9 +85,7 @@ def get_payment_breakdown_report(
 
     if start_date is not None or end_date is not None:
         clinic_zone = clinic_timezone()
-        tenders = tenders.annotate(
-            clinic_created_date=TruncDate("created_at", tzinfo=clinic_zone)
-        )
+        tenders = tenders.annotate(clinic_created_date=TruncDate("created_at", tzinfo=clinic_zone))
         ledger_discounts = ledger_discounts.annotate(
             clinic_created_date=TruncDate("created_at", tzinfo=clinic_zone)
         )
