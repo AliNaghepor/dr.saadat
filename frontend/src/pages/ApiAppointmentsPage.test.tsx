@@ -118,7 +118,17 @@ test('submits the temporary-patient workflow and surfaces a backend 409 conflict
   fireEvent.change(timeInput, { target: { value: '09:00' } });
   fireEvent.change(screen.getByLabelText('نام'), { target: { value: 'علی' } });
   fireEvent.change(screen.getByLabelText('نام خانوادگی'), { target: { value: 'رضایی' } });
-  fireEvent.click(screen.getByRole('button', { name: /^ثبت نوبت$/ }));
+  assert.equal(
+    form.checkValidity(),
+    true,
+    Array.from(form.elements)
+      .filter((element) => element instanceof HTMLInputElement || element instanceof HTMLSelectElement)
+      .filter((element) => !element.checkValidity())
+      .map((element) => `${element.tagName.toLowerCase()}[${element.getAttribute('aria-label') || element.getAttribute('name') || element.type || 'select'}]=${element.value}`)
+      .join(', '),
+  );
+  // Dispatch the React submit event directly after asserting native validity.
+  fireEvent.submit(form);
 
   await waitFor(() => assert.equal(createCalls.length, 1));
   await waitFor(() => assert.ok(screen.getByText(/این بازه زمانی برای پزشک رزرو شده است/)));
