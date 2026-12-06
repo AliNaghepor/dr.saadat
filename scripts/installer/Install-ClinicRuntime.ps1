@@ -202,6 +202,29 @@ if ($Role -eq "Auto") {
     }
 }
 
+# A Client may only claim an otherwise unconfigured machine. Missing role
+# metadata is not proof that Host services or persistent data are absent.
+if ($Role -eq "Client") {
+    $hostServiceRegistered = @("SaadatClinicApi", "SaadatClinicPostgreSQL") |
+        Where-Object { Get-Service -Name $_ -ErrorAction SilentlyContinue }
+    $hostArtifactsExist = ($hostServiceRegistered.Count -gt 0) -or
+        (Test-Path -LiteralPath (Join-Path $postgresData "PG_VERSION") -PathType Leaf) -or
+        (Test-Path -LiteralPath $secretFile -PathType Leaf) -or
+        (Test-Path -LiteralPath $adminSecretFile -PathType Leaf)
+    if ($hostArtifactsExist) {
+        throw "Host runtime or persistent data already exists on this machine. Refusing to configure Client mode over shared Host resources."
+    }
+}
+
+# Host mode must not replace an existing Client identity or an unreadable role
+# marker. A deliberate migration requires explicit removal first.
+if ($Role -eq "Host" -and (Test-Path -LiteralPath $clientConfigPath -PathType Leaf)) {
+    $existingRoleConfig = Get-Content -LiteralPath $clientConfigPath -Raw | ConvertFrom-Json
+    if ($existingRoleConfig.mode -ne "host") {
+        throw "A non-Host installation already owns this machine configuration. Uninstall or migrate it explicitly before configuring Host mode."
+    }
+}
+
 $bundleFull = [IO.Path]::GetFullPath($BundleRoot)
 $bundleVerifier = Join-Path $PSScriptRoot "Test-OfflinePrerequisiteBundle.ps1"
 if (-not (Test-Path -LiteralPath $bundleVerifier -PathType Leaf)) {
