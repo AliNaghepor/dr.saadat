@@ -3,10 +3,11 @@ Set-StrictMode -Version Latest
 function Assert-ClinicWindowsHost {
     param([switch]$SkipAdministratorCheck)
     $os = Get-CimInstance -ClassName Win32_OperatingSystem
-    if ([int]$os.BuildNumber -lt 22000) {
-        throw "Saadat Clinic installer requires Windows 11 (build 22000 or newer)."
+    if ([int]$os.BuildNumber -lt 22000 -or [int]$os.ProductType -ne 1) {
+        throw "Saadat Clinic installer requires the Windows 11 workstation edition (build 22000 or newer)."
     }
-    if ($env:PROCESSOR_ARCHITECTURE -ne "AMD64" -and $env:PROCESSOR_ARCHITEW6432 -ne "AMD64") {
+    if (-not [Environment]::Is64BitOperatingSystem -or
+        ($env:PROCESSOR_ARCHITECTURE -ne "AMD64" -and $env:PROCESSOR_ARCHITEW6432 -ne "AMD64")) {
         throw "Saadat Clinic installer requires Windows x64."
     }
     if (-not $SkipAdministratorCheck) {
