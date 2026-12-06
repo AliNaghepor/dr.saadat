@@ -7,6 +7,8 @@ const required = [
   'frontend/dist/index.html',
   'artifacts/offline/offline-prerequisites.manifest.json',
   'scripts/installer/Install-ClinicRuntime.ps1',
+  'scripts/installer/ClinicRuntime.Common.psm1',
+  'scripts/installer/Test-OfflinePrerequisiteBundle.ps1',
   'scripts/installer/Remove-ClinicRuntime.ps1',
   'desktop/installer.nsh',
 ];
