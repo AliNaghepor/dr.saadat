@@ -22,6 +22,10 @@ class AppointmentNumberSequence(models.Model):
     class Meta:
         constraints = [
             models.CheckConstraint(condition=models.Q(id=1), name="appt_seq_singleton"),
+            models.CheckConstraint(
+                condition=models.Q(next_value__gte=1),
+                name="appt_seq_next_positive",
+            ),
         ]
 
     def __str__(self) -> str:
