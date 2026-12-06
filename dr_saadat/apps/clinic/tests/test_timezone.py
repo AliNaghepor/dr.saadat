@@ -1,14 +1,19 @@
 """Clinic-local timezone contract and DST edge-case tests."""
 
-from datetime import UTC, datetime
-from unittest.mock import patch
+from datetime import UTC, date, datetime
+from types import SimpleNamespace
+from unittest.mock import PropertyMock, patch
 
 import pytest
 from django.conf import settings
 from django.http import HttpResponse
 from django.test import RequestFactory
 from django.utils import timezone
-from rest_framework.fields import DateTimeField
+from rest_framework.fields import DateField, DateTimeField
+
+from dr_saadat.apps.finance.models import PatientInstallment
+from dr_saadat.apps.insurance.models import InsuranceContract, InsuranceReferral, TariffVersion
+from dr_saadat.apps.treatments.models import PatientToothStatus, TreatmentSession
 
 from dr_saadat.apps.clinic.api.middleware import ClinicTimezoneMiddleware
 from dr_saadat.apps.clinic.application.timezone import (
@@ -135,3 +140,72 @@ def test_request_middleware_serializes_drf_datetimes_in_clinic_timezone() -> Non
     response = middleware(request)
 
     assert response.content == b"2026-12-05T23:30:00+01:00"
+
+
+
+@pytest.mark.django_db
+def test_business_date_defaults_and_statuses_follow_clinic_timezone() -> None:
+    _configure_clinic_timezone("America/Los_Angeles")
+    instant = datetime(2026, 12, 6, 2, 0, tzinfo=UTC)
+    clinic_date = date(2026, 12, 5)
+
+    with patch("django.utils.timezone.now", return_value=instant):
+        assert TreatmentSession._meta.get_field("session_date").get_default() == clinic_date
+        assert PatientToothStatus._meta.get_field("recorded_on").get_default() == clinic_date
+
+        contract = InsuranceContract(
+            status=InsuranceContract.Status.ACTIVE,
+            valid_from=clinic_date,
+            valid_to=clinic_date,
+        )
+        contract.insurer = SimpleNamespace(is_active=True)
+        assert contract.is_valid_on()
+
+        tariff_version = TariffVersion(valid_from=clinic_date, valid_to=clinic_date)
+        assert tariff_version.is_valid_on()
+
+        installment = PatientInstallment(due_date=clinic_date)
+        with (
+            patch.object(
+                PatientInstallment,
+                "remaining_amount_rial",
+                new_callable=PropertyMock,
+                return_value=100,
+            ),
+            patch.object(
+                PatientInstallment,
+                "paid_amount_rial",
+                new_callable=PropertyMock,
+                return_value=0,
+            ),
+        ):
+            assert installment.status == "unpaid"
+
+
+@pytest.mark.django_db
+def test_referral_age_alert_uses_clinic_local_creation_and_current_dates() -> None:
+    _configure_clinic_timezone("America/Los_Angeles")
+    created_at = datetime(2026, 11, 16, 1, 0, tzinfo=UTC)
+    current_instant = datetime(2026, 12, 5, 12, 0, tzinfo=UTC)
+    referral = InsuranceReferral(created_at=created_at)
+
+    with patch("django.utils.timezone.now", return_value=current_instant):
+        assert referral.alerts() == ["created_20_days"]
+
+
+@pytest.mark.django_db
+def test_clinic_timezone_changes_datetime_but_never_shifts_date_only_values() -> None:
+    _configure_clinic_timezone("America/Los_Angeles")
+    request = RequestFactory().get("/api/v1/health/ready/")
+    instant = datetime(2026, 12, 6, 2, 0, tzinfo=UTC)
+    business_date = date(2026, 12, 5)
+    middleware = ClinicTimezoneMiddleware(
+        lambda _request: HttpResponse(
+            f"{DateTimeField().to_representation(instant)}|"
+            f"{DateField().to_representation(business_date)}"
+        )
+    )
+
+    response = middleware(request)
+
+    assert response.content == b"2026-12-05T18:00:00-08:00|2026-12-05"
