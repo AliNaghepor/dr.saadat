@@ -9,6 +9,8 @@ from uuid import UUID
 from django.db import IntegrityError, transaction
 from django.db.models import Sum
 
+from dr_saadat.apps.clinic.application.timezone import clinic_localdate
+
 from dr_saadat.apps.appointments.application.references import appointment_matches_patient
 from dr_saadat.apps.identity.application.references import lock_active_staff_user
 from dr_saadat.apps.insurance.application.calculations import (
@@ -542,7 +544,7 @@ def create_treatment_item(
             "insurer_id": str(referral.insurer_id),
             "insurer_name": referral.insurer.name,
             "contract_id": str(referral.contract_id) if referral.contract_id else None,
-            "issue_date": referral.created_at.date().isoformat(),
+            "issue_date": clinic_localdate(referral.created_at).isoformat(),
             "expiry_date": referral.expires_at.isoformat() if referral.expires_at else None,
             "franchise_percent": str(referral.franchise_percent),
             "insurance_only": insurance_only,
@@ -790,7 +792,7 @@ def update_treatment_item(
             "insurer_id": str(referral.insurer_id),
             "insurer_name": referral.insurer.name,
             "contract_id": str(referral.contract_id) if referral.contract_id else None,
-            "issue_date": referral.created_at.date().isoformat(),
+            "issue_date": clinic_localdate(referral.created_at).isoformat(),
             "expiry_date": referral.expires_at.isoformat() if referral.expires_at else None,
             "franchise_percent": str(referral.franchise_percent),
             "total_cap_rial": referral.cap_amount_rial,
