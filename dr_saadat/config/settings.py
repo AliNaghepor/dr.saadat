@@ -252,6 +252,24 @@ INSTALLED_APPS = [
     "dr_saadat.apps.workdays.apps.WorkdaysConfig",
 ]
 
+# DRF's browsable API and drf-spectacular's Swagger UI render app-provided
+# templates. Keep app template discovery enabled so those public diagnostics
+# endpoints work in development and production.
+TEMPLATES = [
+    {
+        "BACKEND": "django.template.backends.django.DjangoTemplates",
+        "DIRS": [],
+        "APP_DIRS": True,
+        "OPTIONS": {
+            "context_processors": [
+                "django.template.context_processors.debug",
+                "django.template.context_processors.request",
+                "django.contrib.auth.context_processors.auth",
+            ],
+        },
+    },
+]
+
 MIDDLEWARE = [
     "dr_saadat.apps.core.api.middleware.RequestIDMiddleware",
     "django.middleware.security.SecurityMiddleware",
