@@ -302,7 +302,17 @@ $apiXml = Join-Path $serviceRoot "SaadatClinicApi.xml"
 $postgresPasswordFile = Join-Path $secretsRoot "postgresql-superuser.tmp"
 $databaseProvisioningFile = Join-Path $adminSecretsRoot "database-provisioning.sql"
 $serviceNames = @("SaadatClinicPostgreSQL", "SaadatClinicApi")
-$existingHostData = Test-Path -LiteralPath $postgresData
+if (Test-Path -LiteralPath $postgresData -PathType Leaf) {
+    throw "PostgreSQL data path exists as a file; refusing to overwrite it."
+}
+if ((Test-Path -LiteralPath $postgresData -PathType Container) -and
+    -not (Test-Path -LiteralPath (Join-Path $postgresData "PG_VERSION") -PathType Leaf)) {
+    $partialDataPath = "$postgresData.incomplete-$([Guid]::NewGuid().ToString('N'))"
+    Move-Item -LiteralPath $postgresData -Destination $partialDataPath
+    Set-ClinicRestrictedAcl -Path $partialDataPath -Directory
+    Write-Warning "An incomplete PostgreSQL initialization was preserved at $partialDataPath before retry."
+}
+$existingHostData = Test-Path -LiteralPath (Join-Path $postgresData "PG_VERSION") -PathType Leaf
 $adminSecretExists = Test-Path -LiteralPath $adminSecretFile -PathType Leaf
 $apiSecretExists = Test-Path -LiteralPath $secretFile -PathType Leaf
 
