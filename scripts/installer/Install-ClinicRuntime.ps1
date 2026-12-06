@@ -292,6 +292,8 @@ password_encryption = 'scram-sha-256'
         Write-ClinicProtectedEnvironment -Path $secretFile -Environment $serviceEnvironment
     } else {
         Write-Host "Reusing existing encrypted Host configuration and PostgreSQL data."
+        Set-ClinicRestrictedAcl -Path $secretsRoot -Directory
+        Set-ClinicRestrictedAcl -Path $secretFile
         $protectedEnvironment = [IO.File]::ReadAllBytes($secretFile)
         $plainEnvironment = Unprotect-ClinicMachineSecret -Ciphertext $protectedEnvironment
         try {
