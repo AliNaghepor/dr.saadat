@@ -36,8 +36,8 @@ def unprotect_machine_data(protected: bytes) -> bytes:
         ctypes.POINTER(_DataBlob),
     ]
     crypt32.CryptUnprotectData.restype = wintypes.BOOL
-    kernel32.LocalFree.argtypes = [wintypes.HLOCAL]
-    kernel32.LocalFree.restype = wintypes.HLOCAL
+    kernel32.LocalFree.argtypes = [ctypes.c_void_p]
+    kernel32.LocalFree.restype = ctypes.c_void_p
 
     source_buffer = ctypes.create_string_buffer(protected)
     source = _DataBlob(
@@ -62,9 +62,9 @@ def unprotect_machine_data(protected: bytes) -> bytes:
         return ctypes.string_at(destination.pbData, destination.cbData)
     finally:
         if destination.pbData:
-            kernel32.LocalFree(ctypes.cast(destination.pbData, wintypes.HLOCAL))
+            kernel32.LocalFree(ctypes.cast(destination.pbData, ctypes.c_void_p))
         if description:
-            kernel32.LocalFree(ctypes.cast(description, wintypes.HLOCAL))
+            kernel32.LocalFree(ctypes.cast(description, ctypes.c_void_p))
 
 
 def load_service_environment(secret_file: Path) -> dict[str, str]:
