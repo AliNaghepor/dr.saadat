@@ -1,6 +1,7 @@
 """Clinic-local timezone contract and DST edge-case tests."""
 
 from datetime import UTC, datetime
+from unittest.mock import patch
 
 import pytest
 from django.conf import settings
@@ -88,8 +89,6 @@ def test_clinic_make_aware_rejects_already_aware_datetime() -> None:
 
 @pytest.mark.django_db
 def test_workday_uses_clinic_local_date_for_system_business_day() -> None:
-    from unittest.mock import patch
-
     from dr_saadat.apps.workdays.application.commands import get_or_create_workday
 
     _configure_clinic_timezone("Europe/Berlin")
