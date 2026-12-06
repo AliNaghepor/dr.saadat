@@ -178,9 +178,7 @@ class DoctorWeeklySchedule(models.Model):
                 name="appt_weekday_range_valid",
             ),
             models.CheckConstraint(
-                condition=(
-                    models.Q(start_time__isnull=True) | models.Q(start_time__second=0)
-                )
+                condition=(models.Q(start_time__isnull=True) | models.Q(start_time__second=0))
                 & (models.Q(end_time__isnull=True) | models.Q(end_time__second=0))
                 & (models.Q(break_start__isnull=True) | models.Q(break_start__second=0))
                 & (models.Q(break_end__isnull=True) | models.Q(break_end__second=0)),
