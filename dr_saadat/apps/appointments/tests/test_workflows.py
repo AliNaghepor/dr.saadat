@@ -494,9 +494,7 @@ def test_eight_hours_is_the_maximum_appointment_duration() -> None:
     maximum_patient, excessive_patient = _patient(admin), _patient(admin)
     day = timezone.localdate() + timedelta(days=30)
 
-    maximum = _create(
-        client, doctor, maximum_patient, day=day, start="15:59:00", duration=480
-    )
+    maximum = _create(client, doctor, maximum_patient, day=day, start="15:59:00", duration=480)
     excessive = client.post(
         "/api/v1/appointments/",
         {
