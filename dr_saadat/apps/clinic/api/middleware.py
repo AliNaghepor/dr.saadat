@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import Any
 
+from django.conf import settings
 from django.http import HttpRequest, HttpResponse
 from django.utils import timezone
 
@@ -18,6 +18,10 @@ class ClinicTimezoneMiddleware:
         self.get_response = get_response
 
     def __call__(self, request: HttpRequest) -> HttpResponse:
+        # Liveness must remain independent of PostgreSQL availability.
+        if request.path == "/api/v1/health/live/":
+            with timezone.override(settings.TIME_ZONE):
+                return self.get_response(request)
+
         with timezone.override(clinic_timezone()):
-            response: Any = self.get_response(request)
-        return response
+            return self.get_response(request)
