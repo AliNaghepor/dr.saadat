@@ -128,8 +128,9 @@ test('submits the temporary-patient workflow and surfaces a backend 409 conflict
       .map((element) => `${element.tagName.toLowerCase()}[${element.getAttribute('aria-label') || element.getAttribute('name') || element.type || 'select'}]=${element.value}`)
       .join(', '),
   );
-  // Dispatch the React submit event directly after asserting native validity.
-  fireEvent.submit(form);
+
+  // Use the real submit control after proving that browser constraint validation passes.
+  fireEvent.click(screen.getByRole('button', { name: /^ثبت نوبت$/ }));
 
   await waitFor(() => assert.equal(createCalls.length, 1));
   await waitFor(() => assert.ok(screen.getByText(/این بازه زمانی برای پزشک رزرو شده است/)));
