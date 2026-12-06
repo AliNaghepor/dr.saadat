@@ -1,6 +1,6 @@
 # DR-09-01 — Windows deployment topology: Standalone and LAN Host/Client
 
-**Status:** Proposed target deployment contract for owner review
+**Status:** Approved deployment architecture contract (product owner approval: 2026-12-06)
 **Task:** DR-09-01 (DRTASK-75)
 **Depends on:** DR-01-05 (merged PR #84; crosswalk is the requirements/architecture baseline)
 **Scope:** Deployment topology, trust boundaries, network exposure, data ownership, and operational responsibilities. This document does not implement the installer, Windows services, TLS provisioning, or production firewall automation.
@@ -172,7 +172,7 @@ At the audited repository baseline, the frontend defaults to `VITE_DATA_MODE=moc
 - [x] LAN exposure, firewall intent, and forbidden direct database access are specified.
 - [x] Network/Host/database/certificate failure behavior is specified.
 - [x] Installer, device trust, backup/restore, Windows acceptance, and API parity dependencies are explicit.
-- [ ] Product owner reviews and accepts this deployment contract.
+- [x] Product owner reviewed and accepted this deployment contract on 2026-12-06.
 - [ ] Documentation local checks pass on the candidate commit.
 - [ ] PR review and owner acceptance completed.
 - [ ] CI only after explicit owner approval; merge only after separate explicit approval.
