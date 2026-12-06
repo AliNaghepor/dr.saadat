@@ -44,13 +44,13 @@ try {
         if ($asset.Sha256 -and $actual -ne $asset.Sha256) {
             throw "Trusted SHA-256 mismatch for $($asset.Name). Expected $($asset.Sha256), got $actual."
         }
-        if ($asset.Signer) {
+        if ($asset.ContainsKey("Signer") -and $asset.Signer) {
             $signature = Get-AuthenticodeSignature -FilePath $destination
             if ($signature.Status -ne "Valid" -or $signature.SignerCertificate.Subject -notmatch [regex]::Escape($asset.Signer)) {
                 throw "$($asset.Name) Authenticode signature is invalid or is not issued to $($asset.Signer)."
             }
         }
-        if ($asset.FileVersion) {
+        if ($asset.ContainsKey("FileVersion") -and $asset.FileVersion) {
             $fileVersion = (Get-Item -LiteralPath $destination).VersionInfo.FileVersion
             if ($fileVersion -ne $asset.FileVersion) {
                 throw "$($asset.Name) must be version $($asset.FileVersion); found '$fileVersion'."
