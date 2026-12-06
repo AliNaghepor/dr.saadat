@@ -7,7 +7,6 @@ from uuid import UUID
 from django.db import transaction
 from django.db.models import Q, QuerySet
 from django.http import Http404
-from django.utils import timezone
 from django.utils.dateparse import parse_date
 from drf_spectacular.utils import extend_schema, inline_serializer
 from rest_framework import serializers, status
@@ -17,6 +16,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from dr_saadat.apps.clinic.application.timezone import clinic_localdate, clinic_localtime
 from dr_saadat.apps.appointments.api.serializers import (
     AppointmentCreateSerializer,
     AppointmentHistorySerializer,
@@ -408,8 +408,8 @@ class PatientUpcomingAppointmentsView(APIView):
             )
         if not patient_exists(patient_id):
             raise Http404
-        today = timezone.localdate()
-        current_time = timezone.localtime().replace(tzinfo=None).time()
+        today = clinic_localdate()
+        current_time = clinic_localtime().replace(tzinfo=None).time()
         appointments = (
             _visible_appointments()
             .filter(
