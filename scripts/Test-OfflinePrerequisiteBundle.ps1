@@ -7,7 +7,7 @@ param(
 $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
 
-$root = [System.IO.Path]::GetFullPath((Join-Path (Get-Location) $BundleRoot))
+$root = if ([System.IO.Path]::IsPathRooted($BundleRoot)) { [System.IO.Path]::GetFullPath($BundleRoot) } else { [System.IO.Path]::GetFullPath((Join-Path (Get-Location) $BundleRoot)) }
 $manifestPath = Join-Path $root "offline-prerequisites.manifest.json"
 if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) {
     throw "Offline prerequisite manifest is missing: $manifestPath"
