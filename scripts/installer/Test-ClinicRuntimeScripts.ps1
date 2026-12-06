@@ -98,4 +98,28 @@ if ($env:OS -eq "Windows_NT") {
     [Array]::Clear($unprotected, 0, $unprotected.Length)
 }
 
-Write-Host "PASS: installer PowerShell syntax, HTTPS Client origin validation, path separation, random secrets, and DPAPI round-trip."
+
+$tempServiceRoot = Join-Path ([IO.Path]::GetTempPath()) ("saadat-winsw-test-" + [guid]::NewGuid().ToString("N"))
+$null = New-Item -ItemType Directory -Path $tempServiceRoot -Force
+try {
+    $serviceXmlPath = Join-Path $tempServiceRoot "SaadatClinicApi.xml"
+    New-ClinicWinSwConfig -Path $serviceXmlPath -ServiceId "SaadatClinicApi" -ServiceName "Saadat Clinic API & Runtime" -Executable "C:\Clinic\python.exe" -Arguments "-m dr_saadat.config.windows_service" -WorkingDirectory "C:\Clinic\backend" -LogPath "C:\ProgramData\SaadatClinic\logs" -EnvironmentXml '<env name="DR_SAADAT_SECRETS_FILE" value="C:\ProgramData\SaadatClinic\secrets\api.dpapi" />'
+    [xml]$serviceXml = Get-Content -LiteralPath $serviceXmlPath -Raw
+    if ($serviceXml.service.id -ne "SaadatClinicApi" -or $serviceXml.service.name -ne "Saadat Clinic API & Runtime" -or $serviceXml.service.executable -ne "C:\Clinic\python.exe") {
+        throw "WinSW service XML did not preserve and safely encode its configuration values."
+    }
+    if ($serviceXml.service.serviceaccount.user -ne "LocalService") {
+        throw "WinSW API service must run as LocalService."
+    }
+
+    $postgresXmlPath = Join-Path $tempServiceRoot "SaadatClinicPostgreSQL.xml"
+    New-ClinicWinSwConfig -Path $postgresXmlPath -ServiceId "SaadatClinicPostgreSQL" -ServiceName "Saadat Clinic PostgreSQL" -Executable "C:\Clinic\postgres.exe" -WorkingDirectory "C:\Clinic" -LogPath "C:\Clinic\logs" -StartArguments '-D "C:\Clinic Data\postgresql"' -StopExecutable "C:\Clinic\pg_ctl.exe" -StopArguments '-D "C:\Clinic Data\postgresql" -m fast stop'
+    [xml]$postgresXml = Get-Content -LiteralPath $postgresXmlPath -Raw
+    if ($postgresXml.service.startarguments -notlike '*Clinic Data*' -or $postgresXml.service.stopexecutable -ne "C:\Clinic\pg_ctl.exe") {
+        throw "WinSW PostgreSQL graceful start/stop XML is invalid."
+    }
+} finally {
+    Remove-Item -LiteralPath $tempServiceRoot -Recurse -Force -ErrorAction SilentlyContinue
+}
+
+Write-Host "PASS: installer PowerShell syntax, HTTPS Client origin validation, path separation, random secrets, DPAPI round-trip, and WinSW XML generation."
