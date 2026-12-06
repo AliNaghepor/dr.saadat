@@ -122,6 +122,7 @@ def test_liveness_middleware_does_not_query_clinic_profile() -> None:
     resolver.assert_not_called()
     assert response.content == settings.TIME_ZONE.encode()
 
+
 @pytest.mark.django_db
 def test_request_middleware_serializes_drf_datetimes_in_clinic_timezone() -> None:
     _configure_clinic_timezone("Europe/Berlin")
