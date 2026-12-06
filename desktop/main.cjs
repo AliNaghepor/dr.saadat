@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const http = require('node:http');
 const https = require('node:https');
 const path = require('node:path');
+const { hasTrustedRendererOrigin } = require('./request-origin.cjs');
 
 let mainWindow = null;
 let localServer = null;
@@ -78,6 +79,11 @@ function sendJson(response, statusCode, payload) {
 }
 
 function proxyApiRequest(request, response) {
+  if (!hasTrustedRendererOrigin(request, localOrigin)) {
+    sendJson(response, 403, { error: { code: 'UNTRUSTED_RENDERER_ORIGIN', message: 'درخواست از مبدأ معتبر برنامه ارسال نشده است.' } });
+    return;
+  }
+
   let config;
   try {
     config = readRuntimeConfig();
@@ -97,8 +103,14 @@ function proxyApiRequest(request, response) {
   }
 
   const upstream = new URL(config.apiBaseUrl);
-  const target = new URL(request.url, upstream);
-  if (!target.pathname.startsWith('/api/')) {
+  let target;
+  try {
+    target = new URL(request.url, upstream);
+  } catch {
+    sendJson(response, 400, { error: { code: 'INVALID_REQUEST_TARGET', message: 'مسیر درخواست معتبر نیست.' } });
+    return;
+  }
+  if (target.origin !== upstream.origin || !target.pathname.startsWith('/api/')) {
     sendJson(response, 404, { error: { code: 'NOT_FOUND', message: 'مسیر درخواست معتبر نیست.' } });
     return;
   }
@@ -175,7 +187,17 @@ function resolveStaticFile(urlPath) {
 
 function createLocalServer() {
   return http.createServer((request, response) => {
-    const requestUrl = new URL(request.url || '/', localOrigin || 'http://127.0.0.1');
+    let requestUrl;
+    try {
+      requestUrl = new URL(request.url || '/', localOrigin || 'http://127.0.0.1');
+    } catch {
+      sendJson(response, 400, { error: { code: 'INVALID_REQUEST_TARGET', message: 'مسیر درخواست معتبر نیست.' } });
+      return;
+    }
+    if (localOrigin && requestUrl.origin !== new URL(localOrigin).origin) {
+      sendJson(response, 400, { error: { code: 'INVALID_REQUEST_TARGET', message: 'مقصد درخواست معتبر نیست.' } });
+      return;
+    }
     if (requestUrl.pathname === '/__desktop/health') {
       let config;
       try {
