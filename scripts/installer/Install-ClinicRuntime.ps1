@@ -123,8 +123,8 @@ function New-ClinicWinSwConfig {
 
 function Read-ClinicApiEnvironment {
     param([Parameter(Mandatory)][string]$Path)
-    Set-ClinicRestrictedAcl -Path (Split-Path -Parent $Path) -Directory | Out-Null
-    Set-ClinicRestrictedAcl -Path $Path | Out-Null
+    Set-ClinicSecretReadAcl -Path (Split-Path -Parent $Path) -Directory | Out-Null
+    Set-ClinicSecretReadAcl -Path $Path | Out-Null
     $ciphertext = [IO.File]::ReadAllBytes($Path)
     $plain = Unprotect-ClinicMachineSecret -Ciphertext $ciphertext
     try {
@@ -386,11 +386,11 @@ try {
     if (-not $existingHostData) {
         Write-Host "Initializing PostgreSQL with loopback-only network access."
         $null = New-Item -ItemType Directory -Path $secretsRoot -Force
-        Set-ClinicRestrictedAcl -Path $secretsRoot -Directory
+        Set-ClinicSecretReadAcl -Path $secretsRoot -Directory
         $null = New-Item -ItemType Directory -Path $postgresData -Force
         Set-ClinicRestrictedAcl -Path $postgresData -Directory
         [IO.File]::WriteAllText($postgresPasswordFile, $postgresPassword, [Text.UTF8Encoding]::new($false))
-        Set-ClinicRestrictedAcl -Path $postgresPasswordFile
+        Set-ClinicAdminSecretAcl -Path $postgresPasswordFile
         Invoke-ClinicNativeCommand -FilePath (Join-Path $postgresBin "initdb.exe") -ArgumentList @(
             "-D", $postgresData, "-U", "postgres", "--auth=scram-sha-256",
             "--pwfile=$postgresPasswordFile", "--encoding=UTF8"
