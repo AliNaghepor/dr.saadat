@@ -298,31 +298,7 @@ if (-not $existingHostData -and [string]::IsNullOrWhiteSpace($ClinicName)) {
 if (($existingHostData -or $apiSecretExists) -and -not $adminSecretExists) {
     throw "PostgreSQL data or API configuration exists without the protected administrator recovery secret. Refusing to reset database credentials."
 }
-if ($isUpgrade) {
-    # Upgrade in place: stop the API before PostgreSQL, then unregister both
-    # wrappers while preserving the PostgreSQL data directory and DPAPI secrets.
-    foreach ($serviceName in @("SaadatClinicApi", "SaadatClinicPostgreSQL")) {
-        $registeredService = Get-Service -Name $serviceName -ErrorAction SilentlyContinue
-        if (-not $registeredService) { continue }
-
-        $wrapperPath = Join-Path $serviceRoot ($serviceName + ".exe")
-        if (-not (Test-Path -LiteralPath $wrapperPath -PathType Leaf)) {
-            throw "Cannot safely upgrade registered service '$serviceName': its WinSW wrapper is missing."
-        }
-        if ($registeredService.Status -ne "Stopped") {
-            Invoke-ClinicService -WrapperPath $wrapperPath -Action "stop"
-        }
-        Invoke-ClinicService -WrapperPath $wrapperPath -Action "uninstall"
-
-        for ($attempt = 0; $attempt -lt 30; $attempt++) {
-            if (-not (Get-Service -Name $serviceName -ErrorAction SilentlyContinue)) { break }
-            Start-Sleep -Seconds 1
-        }
-        if (Get-Service -Name $serviceName -ErrorAction SilentlyContinue) {
-            throw "Service '$serviceName' remains registered; refusing to overwrite its runtime files."
-        }
-    }
-} else {
+if (-not $isUpgrade) {
     foreach ($serviceName in $serviceNames) {
         if (Get-Service -Name $serviceName -ErrorAction SilentlyContinue) {
             throw "Service '$serviceName' is already registered. Use the existing installation upgrade workflow or remove the runtime before a fresh installation."
@@ -366,6 +342,33 @@ $djangoSecret = $null
 $serviceEnvironment = $null
 
 try {
+    if ($isUpgrade) {
+        # Do not stop services during validation or WhatIf. At this point the
+        # bundle is verified, ShouldProcess has approved, and the VC runtime
+        # prerequisite has been checked/installed.
+        foreach ($serviceName in @("SaadatClinicApi", "SaadatClinicPostgreSQL")) {
+            $registeredService = Get-Service -Name $serviceName -ErrorAction SilentlyContinue
+            if (-not $registeredService) { continue }
+
+            $wrapperPath = Join-Path $serviceRoot ($serviceName + ".exe")
+            if (-not (Test-Path -LiteralPath $wrapperPath -PathType Leaf)) {
+                throw "Cannot safely upgrade registered service '$serviceName': its WinSW wrapper is missing."
+            }
+            if ($registeredService.Status -ne "Stopped") {
+                Invoke-ClinicService -WrapperPath $wrapperPath -Action "stop"
+            }
+            Invoke-ClinicService -WrapperPath $wrapperPath -Action "uninstall"
+
+            for ($attempt = 0; $attempt -lt 30; $attempt++) {
+                if (-not (Get-Service -Name $serviceName -ErrorAction SilentlyContinue)) { break }
+                Start-Sleep -Seconds 1
+            }
+            if (Get-Service -Name $serviceName -ErrorAction SilentlyContinue) {
+                throw "Service '$serviceName' remains registered; refusing to overwrite its runtime files."
+            }
+        }
+    }
+
     if ($partialPostgresData) {
         $partialDataPath = "$postgresData.incomplete-$([Guid]::NewGuid().ToString('N'))"
         Move-Item -LiteralPath $postgresData -Destination $partialDataPath
