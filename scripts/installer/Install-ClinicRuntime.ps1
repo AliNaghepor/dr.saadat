@@ -1,6 +1,6 @@
 [CmdletBinding(SupportsShouldProcess = $true)]
 param(
-    [Parameter(Mandatory)][ValidateSet("Host", "Client")][string]$Role,
+    [Parameter(Mandatory)][ValidateSet("Host", "Client", "Auto")][string]$Role,
     [string]$ApiBaseUrl,
     [string]$ClinicName,
     [string]$ResponsibleDoctorName = "",
@@ -65,6 +65,20 @@ $documentsRoot = Join-Path $dataRootFull "documents"
 $backupsRoot = Join-Path $dataRootFull "backups"
 $clientConfigPath = Join-Path $configRoot "client.json"
 $secretFile = Join-Path $secretsRoot "api-service.dpapi"
+if ($Role -eq "Auto") {
+    if (-not (Test-Path -LiteralPath $clientConfigPath -PathType Leaf)) {
+        throw "Cannot upgrade because the previous Host/Client role configuration is missing."
+    }
+    $previousConfig = Get-Content -LiteralPath $clientConfigPath -Raw | ConvertFrom-Json
+    if ($previousConfig.mode -eq "host") {
+        $Role = "Host"
+    } elseif ($previousConfig.mode -eq "client" -and $previousConfig.apiBaseUrl) {
+        $Role = "Client"
+        $ApiBaseUrl = [string]$previousConfig.apiBaseUrl
+    } else {
+        throw "The previous installation role configuration is invalid; refusing to guess."
+    }
+}
 
 if ($Role -eq "Client") {
     $validatedApiOrigin = ConvertTo-ClinicApiOrigin -Value $ApiBaseUrl
@@ -86,7 +100,6 @@ if ($Role -eq "Client") {
     return
 }
 
-if ([string]::IsNullOrWhiteSpace($ClinicName)) { throw "Host installation requires -ClinicName." }
 if ($ClinicName.Length -gt 200 -or $ResponsibleDoctorName.Length -gt 200 -or $ClinicAddress.Length -gt 500 -or $ClinicPhoneNumber.Length -gt 40) {
     throw "Clinic profile values exceed their supported maximum lengths."
 }
@@ -108,6 +121,7 @@ $venvPython = Join-Path $backendRoot "venv\Scripts\python.exe"
 $serviceNames = @("SaadatClinicPostgreSQL", "SaadatClinicApi")
 
 $existingHostData = Test-Path -LiteralPath $postgresData
+if (-not $existingHostData -and [string]::IsNullOrWhiteSpace($ClinicName)) { throw "First-time Host installation requires -ClinicName." }
 if ($existingHostData -and -not (Test-Path -LiteralPath $secretFile -PathType Leaf)) {
     throw "Existing clinic data has no machine-protected service configuration. Refusing to guess or recreate database credentials."
 }
