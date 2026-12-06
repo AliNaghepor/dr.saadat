@@ -16,7 +16,6 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from dr_saadat.apps.clinic.application.timezone import clinic_localdate, clinic_localtime
 from dr_saadat.apps.appointments.api.serializers import (
     AppointmentCreateSerializer,
     AppointmentHistorySerializer,
@@ -38,6 +37,7 @@ from dr_saadat.apps.appointments.application.commands import (
 )
 from dr_saadat.apps.appointments.application.schedule_rules import AppointmentScheduleConflict
 from dr_saadat.apps.appointments.models import Appointment
+from dr_saadat.apps.clinic.application.timezone import clinic_localdate, clinic_localtime
 from dr_saadat.apps.audit.application.record import record_event
 from dr_saadat.apps.core.api.exceptions import Conflict
 from dr_saadat.apps.core.api.pagination import BoundedPageNumberPagination
