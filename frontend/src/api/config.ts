@@ -4,7 +4,7 @@ const requestedMode = import.meta.env?.VITE_DATA_MODE;
 
 // A production bundle must never default to mock data. Development remains
 // explicitly selectable so unfinished screens can still be worked on safely.
-if (import.meta.env.PROD && requestedMode !== 'api') {
+if (import.meta.env?.PROD === true && requestedMode !== 'api') {
   throw new Error('Production builds must set VITE_DATA_MODE=api. Mock mode is development-only.');
 }
 
