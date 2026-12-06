@@ -71,7 +71,7 @@ if ($PurgeClinicData -and (Test-Path -LiteralPath $dataRootFull)) {
         Remove-Item -LiteralPath $dataRootFull -Recurse -Force
     }
 } elseif (Test-Path -LiteralPath $dataRootFull) {
-    Write-Warning "Clinic data was retained at $dataRootFull, including the database, documents, backups, logs, and encrypted service configuration."
+    Write-Warning "Clinic data was retained at $dataRootFull, including the database, documents, backups, logs, and encrypted API and PostgreSQL administrator configuration."
 } else {
     Write-Host "No persistent clinic data directory was found."
 }
