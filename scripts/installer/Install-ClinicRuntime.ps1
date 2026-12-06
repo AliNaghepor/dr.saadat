@@ -53,19 +53,7 @@ function New-ClinicWinSwConfig {
     [IO.File]::WriteAllText($Path, $xml, [Text.UTF8Encoding]::new($false))
 }
 
-function Assert-ClientApiOrigin {
-    param([string]$Value)
-    if ([string]::IsNullOrWhiteSpace($Value)) { throw "Client installation requires -ApiBaseUrl." }
-    try { $uri = [Uri]$Value } catch { throw "Client API address is not a valid URI." }
-    if (-not $uri.IsAbsoluteUri -or $uri.Scheme -ne "https" -or
-        -not [string]::IsNullOrEmpty($uri.UserInfo) -or
-        $uri.AbsolutePath -ne "/" -or $uri.Query -or $uri.Fragment) {
-        throw "Client API address must be an HTTPS origin without credentials, path, query, or fragment."
-    }
-    return $uri.GetLeftPart([UriPartial]::Authority)
-}
-
-Assert-ClinicWindowsHost
+Assert-ClinicWindowsHost -SkipAdministratorCheck:$ValidateOnly
 Assert-ClinicInstallPaths -InstallRoot $InstallRoot -DataRoot $DataRoot
 $installRootFull = [IO.Path]::GetFullPath($InstallRoot)
 $dataRootFull = [IO.Path]::GetFullPath($DataRoot)
@@ -77,7 +65,7 @@ $backupsRoot = Join-Path $dataRootFull "backups"
 $clientConfigPath = Join-Path $configRoot "client.json"
 
 if ($Role -eq "Client") {
-    $validatedApiOrigin = Assert-ClientApiOrigin -Value $ApiBaseUrl
+    $validatedApiOrigin = ConvertTo-ClinicApiOrigin -Value $ApiBaseUrl
     if ($ValidateOnly) {
         Write-Host "VALID: Windows 11 x64 administrator; Client HTTPS origin and separated paths are valid."
         Write-Host "PLAN: write Client configuration only; no Host services or database will be installed."
@@ -102,11 +90,7 @@ if ($ClinicName.Length -gt 200 -or $ResponsibleDoctorName.Length -gt 200 -or $Cl
 }
 
 $bundleFull = [IO.Path]::GetFullPath($BundleRoot)
-$bundleVerifier = Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) "scripts\Test-OfflinePrerequisiteBundle.ps1"
-if (-not (Test-Path -LiteralPath $bundleVerifier -PathType Leaf)) {
-    $bundleVerifier = Join-Path $PSScriptRoot "..\..\scripts\Test-OfflinePrerequisiteBundle.ps1"
-}
-if (-not (Test-Path -LiteralPath $bundleVerifier -PathType Leaf)) { throw "Offline prerequisite verifier is missing from installation media." }
+$bundleVerifier = Join-Path $PSScriptRoot "Test-OfflinePrerequisiteBundle.ps1"
 & $bundleVerifier -BundleRoot $bundleFull
 if ($LASTEXITCODE -ne 0) { throw "Offline prerequisite bundle validation failed." }
 
@@ -123,6 +107,14 @@ $venvPython = Join-Path $backendRoot "venv\Scripts\python.exe"
 $serviceNames = @("SaadatClinicPostgreSQL", "SaadatClinicApi")
 
 if (Test-Path -LiteralPath $postgresData) { throw "PostgreSQL data already exists. In-place upgrade/repair is not enabled; refusing to overwrite clinic data." }
+$portProbe = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 5432)
+try {
+    $portProbe.Start()
+} catch {
+    throw "TCP port 5432 on loopback is already in use; stop the conflicting service before installing the Host."
+} finally {
+    $portProbe.Stop()
+}
 foreach ($serviceName in $serviceNames) {
     if (Get-Service -Name $serviceName -ErrorAction SilentlyContinue) { throw "Service '$serviceName' already exists. Maintenance workflow is required." }
 }
