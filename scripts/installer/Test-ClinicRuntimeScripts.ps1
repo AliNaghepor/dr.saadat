@@ -26,6 +26,17 @@ $nsisContent = Get-Content -LiteralPath $nsisPath -Raw
 foreach ($requiredMacro in @("!macro customPageAfterChangeDir", "!macro customInstall", "!macro customUnInstall", '${StrStr}')) {
     if (-not $nsisContent.Contains($requiredMacro)) { throw "NSIS installer include is missing required declaration: $requiredMacro" }
 }
+$installScriptContent = Get-Content -LiteralPath (Join-Path $installerRoot "Install-ClinicRuntime.ps1") -Raw
+foreach ($upgradeContract in @(
+    '$isUpgrade = $Role -eq "Auto"',
+    'foreach ($serviceName in @("SaadatClinicApi", "SaadatClinicPostgreSQL"))',
+    'Clinic data and protected recovery credentials are intentionally retained'
+)) {
+    if (-not $installScriptContent.Contains($upgradeContract)) {
+        throw "Installer is missing its in-place upgrade/data-preservation contract: $upgradeContract"
+    }
+}
+
 if ($nsisContent.Contains('\${')) { throw "NSIS macro references contain an invalid escaped prefix." }
 $desktopPackage = Get-Content -LiteralPath $desktopPackagePath -Raw | ConvertFrom-Json
 if ($desktopPackage.build.files -notcontains "request-origin.cjs") {
