@@ -102,10 +102,10 @@ test('submits the temporary-patient workflow and surfaces a backend 409 conflict
 
   await waitFor(() => assert.equal(appointmentListCalls, 1));
   await waitFor(() => assert.equal(doctorListCalls, 1));
-  // The call counter increments before the async doctor response updates React state.
-  // Wait for the option itself so the controlled select can accept doctor-1.
-  await screen.findByRole('option', { name: /دکتر آزمایشی/ });
+  // The create button appears only after the async doctor response populates state.
+  await waitFor(() => assert.ok(screen.getByRole('button', { name: 'ثبت نوبت جدید' })));
   fireEvent.click(screen.getByRole('button', { name: 'ثبت نوبت جدید' }));
+  await screen.findByRole('option', { name: /دکتر آزمایشی/ });
 
   fireEvent.change(screen.getByLabelText('پزشک'), { target: { value: 'doctor-1' } });
   const form = screen.getByRole('heading', { name: 'ثبت نوبت جدید' }).closest('form');
