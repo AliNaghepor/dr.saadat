@@ -185,6 +185,11 @@ if ($Role -eq "Auto") {
     $previousConfig = Get-Content -LiteralPath $clientConfigPath -Raw | ConvertFrom-Json
     if ($previousConfig.mode -eq "host") {
         $Role = "Host"
+        if ([string]::IsNullOrWhiteSpace($ClinicName)) { $ClinicName = [string]$previousConfig.clinicName }
+        if ([string]::IsNullOrWhiteSpace($ResponsibleDoctorName)) { $ResponsibleDoctorName = [string]$previousConfig.responsibleDoctorName }
+        if ([string]::IsNullOrWhiteSpace($ClinicAddress)) { $ClinicAddress = [string]$previousConfig.clinicAddress }
+        if ([string]::IsNullOrWhiteSpace($ClinicPhoneNumber)) { $ClinicPhoneNumber = [string]$previousConfig.clinicPhoneNumber }
+        if ([string]::IsNullOrWhiteSpace($Timezone)) { $Timezone = [string]$previousConfig.timezone }
     } elseif ($previousConfig.mode -eq "client" -and $previousConfig.apiBaseUrl) {
         $Role = "Client"
         $ApiBaseUrl = [string]$previousConfig.apiBaseUrl
@@ -214,7 +219,7 @@ if ($Role -eq "Client") {
     return
 }
 
-if ($ClinicName.Length -gt 200 -or $ResponsibleDoctorName.Length -gt 200 -or $ClinicAddress.Length -gt 500 -or $ClinicPhoneNumber.Length -gt 40) {
+if (([string]$ClinicName).Length -gt 200 -or ([string]$ResponsibleDoctorName).Length -gt 200 -or ([string]$ClinicAddress).Length -gt 500 -or ([string]$ClinicPhoneNumber).Length -gt 40) {
     throw "Clinic profile values exceed their supported maximum lengths."
 }
 
@@ -327,7 +332,7 @@ try {
     }
 
     $null = New-Item -ItemType Directory -Path $configRoot -Force
-    $hostConfig = [ordered]@{ mode = "host"; apiBaseUrl = "http://127.0.0.1:8000" }
+    $hostConfig = [ordered]@{ mode = "host"; apiBaseUrl = "http://127.0.0.1:8000"; clinicName = $ClinicName; responsibleDoctorName = $ResponsibleDoctorName; clinicAddress = $ClinicAddress; clinicPhoneNumber = $ClinicPhoneNumber; timezone = $Timezone }
     [IO.File]::WriteAllText($clientConfigPath, ($hostConfig | ConvertTo-Json), [Text.UTF8Encoding]::new($false))
     & icacls.exe $configRoot /inheritance:r /grant:r "*S-1-5-18:(OI)(CI)(F)" "*S-1-5-32-544:(OI)(CI)(F)" "*S-1-5-32-545:(OI)(CI)(RX)" "*S-1-5-19:(OI)(CI)(M)" /C
     if ($LASTEXITCODE -ne 0) { throw "Could not apply Host configuration directory ACL." }
