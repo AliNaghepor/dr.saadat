@@ -189,7 +189,7 @@ if ($Role -eq "Auto") {
         if ([string]::IsNullOrWhiteSpace($ResponsibleDoctorName)) { $ResponsibleDoctorName = [string]$previousConfig.responsibleDoctorName }
         if ([string]::IsNullOrWhiteSpace($ClinicAddress)) { $ClinicAddress = [string]$previousConfig.clinicAddress }
         if ([string]::IsNullOrWhiteSpace($ClinicPhoneNumber)) { $ClinicPhoneNumber = [string]$previousConfig.clinicPhoneNumber }
-        if ([string]::IsNullOrWhiteSpace($Timezone)) { $Timezone = [string]$previousConfig.timezone }
+        if ($previousConfig.timezone) { $Timezone = [string]$previousConfig.timezone }
     } elseif ($previousConfig.mode -eq "client" -and $previousConfig.apiBaseUrl) {
         $Role = "Client"
         $ApiBaseUrl = [string]$previousConfig.apiBaseUrl
