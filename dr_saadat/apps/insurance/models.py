@@ -9,6 +9,7 @@ from django.conf import settings
 from django.db import models
 from django.db.models import F, Q
 from django.db.models.functions import Lower
+
 from dr_saadat.apps.clinic.application.timezone import clinic_localdate
 
 
