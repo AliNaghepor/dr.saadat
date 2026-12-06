@@ -100,25 +100,25 @@ function New-ClinicWinSwConfig {
         if (-not $StopExecutable -or -not $StartArguments) {
             throw "WinSW graceful-stop configuration requires start arguments and a stop executable."
         }
-        $argumentsXml = '<startarguments>{0}</startarguments><stopexecutable>{1}</stopexecutable><stoparguments>{2}</stoparguments>' -f [System.Security.SecurityElement]::Escape($StartArguments), $escape::Escape($StopExecutable), $escape::Escape($StopArguments)
+        $argumentsXml = '<startarguments>{0}</startarguments><stopexecutable>{1}</stopexecutable><stoparguments>{2}</stoparguments>' -f [System.Security.SecurityElement]::Escape($StartArguments), [System.Security.SecurityElement]::Escape($StopExecutable), [System.Security.SecurityElement]::Escape($StopArguments)
     } else {
-        $argumentsXml = '<arguments>{0}</arguments>' -f $escape::Escape($Arguments)
+        $argumentsXml = '<arguments>{0}</arguments>' -f [System.Security.SecurityElement]::Escape($Arguments)
     }
     $xml = @"
 <service>
-  <id>$($escape::Escape($ServiceId))</id>
-  <name>$($escape::Escape($ServiceName))</name>
+  <id>$([System.Security.SecurityElement]::Escape($ServiceId))</id>
+  <name>$([System.Security.SecurityElement]::Escape($ServiceName))</name>
   <description>Saadat Clinic local runtime service.</description>
-  <executable>$($escape::Escape($Executable))</executable>
+  <executable>$([System.Security.SecurityElement]::Escape($Executable))</executable>
   $argumentsXml
-  <workingdirectory>$($escape::Escape($WorkingDirectory))</workingdirectory>
+  <workingdirectory>$([System.Security.SecurityElement]::Escape($WorkingDirectory))</workingdirectory>
   <startmode>Automatic</startmode>
   <delayedAutoStart>true</delayedAutoStart>
   <onfailure action="restart" delay="10 sec" />
   <onfailure action="restart" delay="30 sec" />
   <onfailure action="none" />
   <resetfailure>1 hour</resetfailure>
-  <logpath>$($escape::Escape($LogPath))</logpath>
+  <logpath>$([System.Security.SecurityElement]::Escape($LogPath))</logpath>
   <log mode="roll" />
   <stoptimeout>60sec</stoptimeout>
   <serviceaccount><domain>NT AUTHORITY</domain><user>LocalService</user></serviceaccount>
