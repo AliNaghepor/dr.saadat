@@ -288,11 +288,8 @@ try {
 
     if (-not $existingHostData) {
         Write-Host "Initializing PostgreSQL with loopback-only network access."
-        $null = New-Item -ItemType Directory -Path $secretsRoot -Force
-        Set-ClinicRestrictedAcl -Path $secretsRoot -Directory
         $null = New-Item -ItemType Directory -Path $postgresData -Force
         Set-ClinicRestrictedAcl -Path $postgresData -Directory
-        $postgresPassword = New-ClinicRandomSecret -ByteCount 48
         [IO.File]::WriteAllText($postgresPasswordFile, $postgresPassword, [Text.UTF8Encoding]::new($false))
         Set-ClinicRestrictedAcl -Path $postgresPasswordFile
         Invoke-ClinicNativeCommand -FilePath (Join-Path $postgresBin "initdb.exe") -ArgumentList @(
