@@ -105,9 +105,17 @@ test('submits the temporary-patient workflow and surfaces a backend 409 conflict
   fireEvent.click(screen.getByRole('button', { name: 'ثبت نوبت جدید' }));
 
   fireEvent.change(screen.getByLabelText('پزشک'), { target: { value: 'doctor-1' } });
+  const form = screen.getByRole('heading', { name: 'ثبت نوبت جدید' }).closest('form');
+  assert.ok(form);
+  const dateInput = form.querySelector('input[type="date"]');
+  const timeInput = form.querySelector('input[type="time"]');
+  assert.ok(dateInput);
+  assert.ok(timeInput);
+  fireEvent.change(dateInput, { target: { value: '2026-12-07' } });
+  fireEvent.change(timeInput, { target: { value: '09:00' } });
   fireEvent.change(screen.getByLabelText('نام'), { target: { value: 'علی' } });
   fireEvent.change(screen.getByLabelText('نام خانوادگی'), { target: { value: 'رضایی' } });
-  fireEvent.click(screen.getByRole('button', { name: 'ثبت نوبت', exact: true }));
+  fireEvent.click(screen.getByRole('button', { name: /^ثبت نوبت$/ }));
 
   const alerts = await screen.findAllByRole('alert');
   assert.ok(alerts.some((alert) => /این بازه زمانی برای پزشک رزرو شده است/.test(alert.textContent || '')));
