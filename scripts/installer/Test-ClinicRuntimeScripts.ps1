@@ -27,6 +27,19 @@ foreach ($requiredMacro in @("!macro customPageAfterChangeDir", "!macro customIn
     if (-not $nsisContent.Contains($requiredMacro)) { throw "NSIS installer include is missing required declaration: $requiredMacro" }
 }
 $installScriptContent = Get-Content -LiteralPath (Join-Path $installerRoot "Install-ClinicRuntime.ps1") -Raw
+$removeScriptContent = Get-Content -LiteralPath (Join-Path $installerRoot "Remove-ClinicRuntime.ps1") -Raw
+foreach ($removalContract in @(
+    '$installationConfig.mode -eq "client"',
+    'Shared Host services, runtimes, and clinic data were not touched.',
+    '$installationConfig.mode -ne "host"'
+)) {
+    if (-not $removeScriptContent.Contains($removalContract)) {
+        throw "Uninstaller is missing its role-isolation contract: $removalContract"
+    }
+}
+if (-not $installScriptContent.Contains('A non-Client installation already owns this machine configuration.')) {
+    throw "Client installation must not overwrite an existing Host role configuration."
+}
 foreach ($upgradeContract in @(
     '$isUpgrade = $Role -eq "Auto"',
     'foreach ($serviceName in @("SaadatClinicApi", "SaadatClinicPostgreSQL"))',
