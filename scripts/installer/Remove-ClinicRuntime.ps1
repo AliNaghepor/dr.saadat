@@ -1,0 +1,77 @@
+[CmdletBinding(SupportsShouldProcess = $true)]
+param(
+    [string]$InstallRoot = "$env:ProgramFiles\SaadatClinic",
+    [string]$DataRoot = "$env:ProgramData\SaadatClinic",
+    [switch]$PurgeClinicData,
+    [string]$ConfirmClinicDataDeletion
+)
+
+$ErrorActionPreference = "Stop"
+Set-StrictMode -Version Latest
+Import-Module (Join-Path $PSScriptRoot "ClinicRuntime.Common.psm1") -Force
+Assert-ClinicWindowsHost
+Assert-ClinicInstallPaths -InstallRoot $InstallRoot -DataRoot $DataRoot
+
+$installRootFull = [IO.Path]::GetFullPath($InstallRoot)
+$dataRootFull = [IO.Path]::GetFullPath($DataRoot)
+$serviceRoot = Join-Path $installRootFull "services"
+$services = @(
+    @{ Name = "SaadatClinicApi"; Wrapper = (Join-Path $serviceRoot "SaadatClinicApi.exe") },
+    @{ Name = "SaadatClinicPostgreSQL"; Wrapper = (Join-Path $serviceRoot "SaadatClinicPostgreSQL.exe") }
+)
+
+if ($PurgeClinicData -and $ConfirmClinicDataDeletion -cne "DELETE CLINIC DATA") {
+    throw "Permanent clinic data removal requires -ConfirmClinicDataDeletion 'DELETE CLINIC DATA'."
+}
+if ($PurgeClinicData) {
+    Write-Warning "This will permanently delete the PostgreSQL database, documents, backups, logs, and machine-protected service secrets."
+}
+
+if (-not $PSCmdlet.ShouldProcess($installRootFull, "Stop services and remove Saadat Clinic application binaries")) {
+    return
+}
+
+foreach ($service in $services) {
+    $registered = Get-Service -Name $service.Name -ErrorAction SilentlyContinue
+    if (-not $registered) { continue }
+
+    if (Test-Path -LiteralPath $service.Wrapper -PathType Leaf) {
+        & $service.Wrapper stop
+        if ($LASTEXITCODE -ne 0) { throw "Could not stop service $($service.Name)." }
+        & $service.Wrapper uninstall
+        if ($LASTEXITCODE -ne 0) { throw "Could not unregister service $($service.Name)." }
+    } else {
+        & sc.exe stop $service.Name | Out-Null
+        if ($LASTEXITCODE -notin @(0, 1062)) { throw "Could not stop service $($service.Name)." }
+        & sc.exe delete $service.Name | Out-Null
+        if ($LASTEXITCODE -notin @(0, 1072)) { throw "Could not unregister service $($service.Name)." }
+    }
+}
+
+foreach ($service in $services) {
+    for ($attempt = 0; $attempt -lt 30; $attempt++) {
+        if (-not (Get-Service -Name $service.Name -ErrorAction SilentlyContinue)) { break }
+        Start-Sleep -Seconds 1
+    }
+    if (Get-Service -Name $service.Name -ErrorAction SilentlyContinue) {
+        throw "Service $($service.Name) is still registered. Application files were not removed."
+    }
+}
+
+if (Test-Path -LiteralPath $installRootFull) {
+    if ($PSCmdlet.ShouldProcess($installRootFull, "Delete application binaries and private runtimes")) {
+        Remove-Item -LiteralPath $installRootFull -Recurse -Force
+    }
+}
+
+if ($PurgeClinicData -and (Test-Path -LiteralPath $dataRootFull)) {
+    if ($PSCmdlet.ShouldProcess($dataRootFull, "PERMANENTLY DELETE ALL CLINIC DATA")) {
+        Remove-Item -LiteralPath $dataRootFull -Recurse -Force
+    }
+} elseif (Test-Path -LiteralPath $dataRootFull) {
+    Write-Warning "Clinic data was retained at $dataRootFull, including the database, documents, backups, logs, and encrypted service configuration."
+} else {
+    Write-Host "No persistent clinic data directory was found."
+}
+
+Write-Host "Saadat Clinic services and application binaries have been removed."
