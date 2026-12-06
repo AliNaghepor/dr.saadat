@@ -11,10 +11,6 @@ from django.test import RequestFactory
 from django.utils import timezone
 from rest_framework.fields import DateField, DateTimeField
 
-from dr_saadat.apps.finance.models import PatientInstallment
-from dr_saadat.apps.insurance.models import InsuranceContract, InsuranceReferral, Insurer, TariffVersion
-from dr_saadat.apps.treatments.models import PatientToothStatus, TreatmentSession
-
 from dr_saadat.apps.clinic.api.middleware import ClinicTimezoneMiddleware
 from dr_saadat.apps.clinic.application.timezone import (
     clinic_localdate,
@@ -23,6 +19,9 @@ from dr_saadat.apps.clinic.application.timezone import (
     clinic_timezone,
 )
 from dr_saadat.apps.clinic.models import ClinicProfile, Installation
+from dr_saadat.apps.finance.models import PatientInstallment
+from dr_saadat.apps.insurance.models import InsuranceContract, InsuranceReferral, Insurer, TariffVersion
+from dr_saadat.apps.treatments.models import PatientToothStatus, TreatmentSession
 
 
 def _configure_clinic_timezone(name: str) -> None:
