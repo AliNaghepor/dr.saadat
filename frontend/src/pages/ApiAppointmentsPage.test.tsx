@@ -132,7 +132,18 @@ test('submits the temporary-patient workflow and surfaces a backend 409 conflict
   // Use the real submit control after proving that browser constraint validation passes.
   fireEvent.click(screen.getByRole('button', { name: /^ثبت نوبت$/ }));
 
-  await waitFor(() => assert.equal(createCalls.length, 1));
+  await waitFor(() => {
+    const actionAlert = screen.queryByRole('alert');
+    assert.ok(
+      createCalls.length === 1 || actionAlert,
+      'Submitting the appointment neither called the API nor rendered an action error.',
+    );
+  });
+  assert.equal(
+    createCalls.length,
+    1,
+    `Appointment API was not called. UI action error: ${screen.queryByRole('alert')?.textContent || 'none'}`,
+  );
   await waitFor(() => assert.ok(screen.getByText(/این بازه زمانی برای پزشک رزرو شده است/)));
   assert.equal(createCalls.length, 1);
   assert.equal(createCalls[0].doctor_id, 'doctor-1');
