@@ -339,6 +339,7 @@ def test_payment_breakdown_report_api_documents_filters_and_rejects_invalid_quer
     assert reversed_range.status_code == 400
     assert unknown_filter.status_code == 400
 
+
 @pytest.mark.django_db
 def test_payment_breakdown_report_filters_timestamps_by_clinic_local_date(
     monkeypatch: pytest.MonkeyPatch,
