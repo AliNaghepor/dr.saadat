@@ -1,0 +1,63 @@
+{
+  "name": "dr-saadat-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Windows desktop shell for the Dr. Saadat API-backed clinic application",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "dist:win": "electron-builder --win nsis --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.2.3",
+    "electron-builder": "26.18.1"
+  },
+  "build": {
+    "appId": "ir.saadat.clinic",
+    "productName": "مدیریت مطب دکتر سعادت",
+    "directories": {
+      "output": "../artifacts/desktop"
+    },
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "../frontend/dist",
+        "to": "app",
+        "filter": ["**/*"]
+      },
+      {
+        "from": "../artifacts/offline",
+        "to": "offline",
+        "filter": ["**/*"]
+      },
+      {
+        "from": "../scripts/installer",
+        "to": "installer",
+        "filter": ["**/*"]
+      }
+    ],
+    "asar": true,
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": true,
+      "allowToChangeInstallationDirectory": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "مدیریت مطب دکتر سعادت",
+      "include": "installer.nsh",
+      "deleteAppDataOnUninstall": false
+    }
+  }
+}
