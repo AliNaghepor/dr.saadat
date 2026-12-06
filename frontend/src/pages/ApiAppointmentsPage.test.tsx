@@ -1,0 +1,133 @@
+import test, { afterEach, mock } from 'node:test';
+import assert from 'node:assert/strict';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { ApiError } from '../api/client';
+
+let permissions: string[] = [
+  'appointments.create',
+  'appointments.update',
+  'appointments.cancel',
+  'appointments.reschedule',
+  'doctors.read',
+];
+let appointmentListError: Error | null = null;
+let createError: Error | null = null;
+let appointmentListCalls = 0;
+let createCalls: Array<Record<string, unknown>> = [];
+let doctorListCalls = 0;
+
+const appointmentsApi = {
+  list: async () => {
+    appointmentListCalls += 1;
+    if (appointmentListError) throw appointmentListError;
+    return { count: 0, next: null, previous: null, results: [] };
+  },
+  create: async (input: Record<string, unknown>) => {
+    createCalls.push(input);
+    if (createError) throw createError;
+    return { id: 'appointment-created' };
+  },
+  update: async () => ({ id: 'appointment-1' }),
+  cancel: async () => ({ id: 'appointment-1', status: 'cancelled' }),
+  reschedule: async () => ({
+    appointment: { id: 'appointment-1', status: 'rescheduled' },
+    replacement: { id: 'appointment-2', status: 'scheduled' },
+  }),
+};
+
+const doctorsApi = {
+  list: async () => {
+    doctorListCalls += 1;
+    return {
+      count: 1,
+      next: null,
+      previous: null,
+      results: [{
+        id: 'doctor-1',
+        first_name: 'دکتر',
+        last_name: 'آزمایشی',
+        specialty: 'عمومی',
+        is_active: true,
+      }],
+    };
+  },
+};
+
+const patientsApi = {
+  list: async () => ({ count: 0, next: null, previous: null, results: [] }),
+};
+
+mock.module('../api/appointments', { namedExports: { appointmentsApi } });
+mock.module('../api/doctors', { namedExports: { doctorsApi } });
+mock.module('../api/patients', { namedExports: { patientsApi } });
+mock.module('../context/ClinicContext', {
+  namedExports: {
+    useClinic: () => ({ currentUser: { apiPermissionCodes: permissions } }),
+  },
+});
+
+const { ApiAppointmentsPage } = await import('./ApiAppointmentsPage');
+
+afterEach(() => {
+  cleanup();
+  permissions = [
+    'appointments.create',
+    'appointments.update',
+    'appointments.cancel',
+    'appointments.reschedule',
+    'doctors.read',
+  ];
+  appointmentListError = null;
+  createError = null;
+  appointmentListCalls = 0;
+  createCalls = [];
+  doctorListCalls = 0;
+});
+
+test('does not expose appointment creation without the create and doctor-read permissions', async () => {
+  permissions = ['appointments.read'];
+
+  render(<ApiAppointmentsPage />);
+
+  await waitFor(() => assert.equal(appointmentListCalls, 1));
+  assert.equal(doctorListCalls, 0);
+  assert.equal(screen.queryByRole('button', { name: 'ثبت نوبت جدید' }), null);
+  assert.match(screen.getByText(/مجوز ثبت نوبت/).textContent || '', /مجوز ثبت نوبت/);
+});
+
+test('submits the temporary-patient workflow and surfaces a backend 409 conflict', async () => {
+  createError = new ApiError(409, { message: 'این بازه زمانی برای پزشک رزرو شده است.' }, 'conflict');
+
+  render(<ApiAppointmentsPage />);
+
+  await screen.findByText(/برای این روز نوبتی ثبت نشده است/);
+  await waitFor(() => assert.equal(doctorListCalls, 1));
+  fireEvent.click(screen.getByRole('button', { name: 'ثبت نوبت جدید' }));
+
+  fireEvent.change(screen.getByLabelText('پزشک'), { target: { value: 'doctor-1' } });
+  fireEvent.change(screen.getByLabelText('نام'), { target: { value: 'علی' } });
+  fireEvent.change(screen.getByLabelText('نام خانوادگی'), { target: { value: 'رضایی' } });
+  fireEvent.click(screen.getByRole('button', { name: 'ثبت نوبت', exact: true }));
+
+  assert.match((await screen.findByRole('alert')).textContent || '', /این بازه زمانی برای پزشک رزرو شده است/);
+  assert.equal(createCalls.length, 1);
+  assert.equal(createCalls[0].doctor_id, 'doctor-1');
+  assert.equal(createCalls[0].patient_id, undefined);
+  assert.deepEqual(createCalls[0].temporary_patient_info, {
+    first_name: 'علی',
+    last_name: 'رضایی',
+    mobile: '',
+    landline: '',
+  });
+});
+
+test('renders a forbidden state when the appointments API denies list access', async () => {
+  appointmentListError = new ApiError(403, { message: 'دسترسی مشاهده نوبت‌ها ندارید.' }, 'forbidden');
+
+  render(<ApiAppointmentsPage />);
+
+  assert.match(
+    (await screen.findByRole('alert')).textContent || '',
+    /دسترسی مشاهده نوبت‌ها ندارید/,
+  );
+});
