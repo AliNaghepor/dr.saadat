@@ -6,7 +6,6 @@ from django.conf import settings
 from django.db import models
 from django.db.models import F, Q
 from dr_saadat.apps.clinic.application.timezone import clinic_localdate
-
 from dr_saadat.apps.insurance.models import (
     InsuranceReferral,
     InsuranceTariffItem,
