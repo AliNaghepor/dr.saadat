@@ -583,6 +583,18 @@ class InsuranceClaimBatchSequence(models.Model):
     id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
     next_number = models.PositiveBigIntegerField(default=1)
 
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(id=1),
+                name="ins_claim_batch_sequence_singleton",
+            ),
+            models.CheckConstraint(
+                condition=Q(next_number__gte=1),
+                name="ins_claim_batch_sequence_positive",
+            ),
+        ]
+
     def __str__(self) -> str:
         return f"Next insurance claim batch number: {self.next_number}"
 
