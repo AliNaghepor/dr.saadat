@@ -27,7 +27,7 @@ function New-ClinicWinSwConfig {
     param(
         [string]$Path, [string]$ServiceId, [string]$ServiceName,
         [string]$Executable, [string]$Arguments, [string]$WorkingDirectory,
-        [string]$LogPath, [string]$EnvironmentXml = ""
+        [string]$LogPath, [string]$EnvironmentXml = "", [string]$DependenciesXml = ""
     )
     $escape = [System.Security.SecurityElement]
     $xml = @"
@@ -47,6 +47,7 @@ function New-ClinicWinSwConfig {
   <logpath>$($escape::Escape($LogPath))</logpath>
   <log mode="roll" />
   <serviceaccount><domain>NT AUTHORITY</domain><user>LocalService</user></serviceaccount>
+  $DependenciesXml
   $EnvironmentXml
 </service>
 "@
@@ -253,9 +254,10 @@ if __name__ == "__main__":
     ) -FailureMessage "Creating clinic installation profile failed"
 
     $envXml = '<env name="DR_SAADAT_SECRETS_FILE" value="{0}" />' -f [System.Security.SecurityElement]::Escape($secretFile)
-    New-ClinicWinSwConfig -Path $apiXml -ServiceId "SaadatClinicApi" -ServiceName "Saadat Clinic API" -Executable $venvPython -Arguments "-m dr_saadat.config.windows_service" -WorkingDirectory $backendRoot -LogPath $logsRoot -EnvironmentXml $envXml
+    New-ClinicWinSwConfig -Path $apiXml -ServiceId "SaadatClinicApi" -ServiceName "Saadat Clinic API" -Executable $venvPython -Arguments "-m dr_saadat.config.windows_service" -WorkingDirectory $backendRoot -LogPath $logsRoot -EnvironmentXml $envXml -DependenciesXml "<depend>SaadatClinicPostgreSQL</depend>"
     Invoke-ClinicService -WrapperPath $apiWrapper -Action "install" -Description "API service registration"
     Invoke-ClinicService -WrapperPath $apiWrapper -Action "start" -Description "API service start"
+    Wait-ClinicHttpReady -Uri "http://127.0.0.1:8000/api/v1/health/ready/" -TimeoutSeconds 90
 
     $null = New-Item -ItemType Directory -Path $configRoot -Force
     $clientConfig = [ordered]@{ mode = "host"; apiBaseUrl = "http://127.0.0.1:8000" }
