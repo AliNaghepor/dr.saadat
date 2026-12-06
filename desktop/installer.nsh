@@ -129,10 +129,14 @@ Function ClinicRuntimePageLeave
 FunctionEnd
 
 !macro customInstall
-  \${If} $ClinicRole == "Host"
-    nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$INSTDIR\resources\installer\Install-ClinicRuntime.ps1" -Role Host -ClinicName "$ClinicName" -ResponsibleDoctorName "$ClinicDoctor" -ClinicAddress "$ClinicAddress" -ClinicPhoneNumber "$ClinicPhone" -Timezone "$ClinicTimezone" -BundleRoot "$INSTDIR\resources\offline"'
+  \${If} \${isUpdated}
+    nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$INSTDIR\resources\installer\Install-ClinicRuntime.ps1" -Role Auto -BundleRoot "$INSTDIR\resources\offline"'
   \${Else}
-    nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$INSTDIR\resources\installer\Install-ClinicRuntime.ps1" -Role Client -ApiBaseUrl "$ClinicApi"'
+    \${If} $ClinicRole == "Host"
+      nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$INSTDIR\resources\installer\Install-ClinicRuntime.ps1" -Role Host -ClinicName "$ClinicName" -ResponsibleDoctorName "$ClinicDoctor" -ClinicAddress "$ClinicAddress" -ClinicPhoneNumber "$ClinicPhone" -Timezone "$ClinicTimezone" -BundleRoot "$INSTDIR\resources\offline"'
+    \${Else}
+      nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$INSTDIR\resources\installer\Install-ClinicRuntime.ps1" -Role Client -ApiBaseUrl "$ClinicApi"'
+    \${EndIf}
   \${EndIf}
   Pop $0
   \${If} $0 != "0"
