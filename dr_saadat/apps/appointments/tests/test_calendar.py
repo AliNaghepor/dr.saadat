@@ -427,6 +427,7 @@ def test_booking_serializes_with_calendar_package_activation() -> None:
 
     calendar_lock.assert_called_once_with(1405)
 
+
 @pytest.mark.django_db
 def test_official_1406_nowruz_boundary_round_trips_without_timezone_shift() -> None:
     client, _ = _client()
