@@ -98,6 +98,29 @@ function Invoke-ClinicNativeCommand {
     if ($LASTEXITCODE -ne 0) { throw "$FailureMessage (exit code $LASTEXITCODE)." }
 }
 
+function Wait-ClinicHttpReady {
+    param(
+        [Parameter(Mandatory)][string]$Uri,
+        [ValidateRange(1, 300)][int]$TimeoutSeconds = 90
+    )
+    $deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
+    while ([DateTime]::UtcNow -lt $deadline) {
+        try {
+            $response = Invoke-WebRequest -Uri $Uri -Method Get -UseBasicParsing -TimeoutSec 5
+            if ($response.StatusCode -eq 200) {
+                $payload = $response.Content | ConvertFrom-Json
+                if ($payload.status -eq "ready" -and $payload.database -eq "ok" -and $payload.installation -eq "configured") {
+                    return
+                }
+            }
+        } catch {
+            # Retry until the bounded deadline; do not log response bodies or configuration secrets.
+        }
+        Start-Sleep -Seconds 2
+    }
+    throw "Clinic API did not report database and installation readiness at $Uri."
+}
+
 function Wait-ClinicTcpPort {
     param(
         [Parameter(Mandatory)][string]$HostName,
@@ -121,4 +144,4 @@ function Wait-ClinicTcpPort {
     throw "Timed out waiting for $HostName port $Port."
 }
 
-Export-ModuleMember -Function Assert-ClinicWindowsHost, Assert-ClinicInstallPaths, ConvertTo-ClinicApiOrigin, New-ClinicRandomSecret, Protect-ClinicMachineSecret, Unprotect-ClinicMachineSecret, Set-ClinicRestrictedAcl, Write-ClinicProtectedEnvironment, Invoke-ClinicNativeCommand, Wait-ClinicTcpPort
+Export-ModuleMember -Function Assert-ClinicWindowsHost, Assert-ClinicInstallPaths, ConvertTo-ClinicApiOrigin, New-ClinicRandomSecret, Protect-ClinicMachineSecret, Unprotect-ClinicMachineSecret, Set-ClinicRestrictedAcl, Write-ClinicProtectedEnvironment, Invoke-ClinicNativeCommand, Wait-ClinicHttpReady, Wait-ClinicTcpPort
