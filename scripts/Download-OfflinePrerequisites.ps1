@@ -17,6 +17,6 @@ if (-not $pythonLauncher) {
     throw "A connected build machine with Python 3.14.x and the Windows py launcher is required."
 }
 $pythonVersion = & py -3.14 -c "import sys; print('.'.join(map(str, sys.version_info[:3])))"
-if ($LASTEXITCODE -ne 0 -or $pythonVersion -notmatch '^3\.14\.\d+) {
+if ($LASTEXITCODE -ne 0 -or $pythonVersion -notmatch '^3\.14\.\d+$') {
     throw "A Python 3.14.x interpreter is required on the connected build machine; found '$($pythonVersion.Trim())'."
 }
