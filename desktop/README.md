@@ -5,8 +5,8 @@ This Electron shell is an API-only client. It does not contain a local database,
 ## Runtime contract
 
 - The renderer is served from a loopback-only HTTP server created by the Electron main process.
-- The same server proxies only `/api/*` requests to the configured Django API. This preserves same-origin session and CSRF behavior in the renderer.
-- Host mode accepts only `http://127.0.0.1`, `http://localhost`, or `http://[::1]` API origins.
+- The same server proxies only `/api/*` requests to the configured Django API. Unsafe API methods are accepted only when the renderer's `Origin` (or fallback `Referer`) matches the exact loopback renderer origin; only then is the upstream Origin set for Django's CSRF validation.
+- Host mode accepts only `http://127.0.0.1` or `http://localhost` API origins.
 - Client mode requires HTTPS. Normal TLS certificate validation remains enabled.
 - Runtime configuration is read from `%ProgramData%\SaadatClinic\config\client.json`.
 - Missing configuration or an unreachable API returns an explicit 503 error. The application must not switch to mock mode.
