@@ -207,7 +207,10 @@ def test_adjustments_are_included_in_issued_payroll_snapshot(
 def test_payroll_statement_accepts_multiple_partial_payments_and_rejects_overpayment(
     payroll_context: tuple[Any, StaffMember], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr("dr_saadat.apps.workdays.application.commands.clinic_localdate", lambda: date(2027, 6, 25))
+    monkeypatch.setattr(
+        "dr_saadat.apps.workdays.application.commands.clinic_localdate",
+        lambda: date(2027, 6, 25),
+    )
     user, staff = payroll_context
     StaffCompensationTerm.objects.create(
         staff=staff,
@@ -442,7 +445,10 @@ def test_shift_cannot_be_recorded_or_corrected_after_payroll_issue(
 def test_staff_shift_insert_rejects_overlapping_intervals(
     payroll_context: tuple[Any, StaffMember], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr("dr_saadat.apps.workdays.application.commands.clinic_localdate", lambda: date(2026, 12, 10))
+    monkeypatch.setattr(
+        "dr_saadat.apps.workdays.application.commands.clinic_localdate",
+        lambda: date(2026, 12, 10),
+    )
     user, staff = payroll_context
     record_shift(
         actor=user,
