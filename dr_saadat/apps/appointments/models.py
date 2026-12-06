@@ -78,7 +78,7 @@ class Appointment(models.Model):
         constraints = [
             models.CheckConstraint(
                 condition=models.Q(
-                    duration_minutes__gte=MIN_APPOINTMENT_DURATION_MINUTES,
+                    duration_minutes__gt=MIN_APPOINTMENT_DURATION_MINUTES - 1,
                     duration_minutes__lte=MAX_APPOINTMENT_DURATION_MINUTES,
                 ),
                 name="appt_duration_valid",
@@ -314,7 +314,7 @@ class AppointmentSchedulingPolicy(models.Model):
             models.CheckConstraint(condition=models.Q(id=1), name="appt_policy_singleton"),
             models.CheckConstraint(
                 condition=models.Q(
-                    default_duration_minutes__gte=MIN_APPOINTMENT_DURATION_MINUTES,
+                    default_duration_minutes__gt=MIN_APPOINTMENT_DURATION_MINUTES - 1,
                     default_duration_minutes__lte=MAX_APPOINTMENT_DURATION_MINUTES,
                 ),
                 name="appt_policy_duration_valid",
