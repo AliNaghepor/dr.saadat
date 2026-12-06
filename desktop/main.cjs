@@ -55,7 +55,7 @@ function readRuntimeConfig() {
   }
 
   if (raw.mode === 'host') {
-    const loopbackHosts = new Set(['127.0.0.1', 'localhost', '[::1]']);
+    const loopbackHosts = new Set(['127.0.0.1', 'localhost']);
     if (parsed.protocol !== 'http:' || !loopbackHosts.has(parsed.hostname)) {
       throw new Error('Host API must use HTTP on loopback only.');
     }
@@ -157,7 +157,7 @@ function resolveStaticFile(urlPath) {
   const appRoot = app.isPackaged
     ? path.join(process.resourcesPath, 'app')
     : path.resolve(__dirname, '..', 'frontend', 'dist');
-  const requestedPath = decodeURIComponent(urlPath.split('?')[0]);
+  let requestedPath;\n  try {\n    requestedPath = decodeURIComponent(urlPath.split('?')[0]);\n  } catch {\n    return null;\n  }
   const relativePath = requestedPath === '/' ? 'index.html' : requestedPath.replace(/^\/+/, '');
   const candidate = path.resolve(appRoot, relativePath);
   if (candidate !== appRoot && !candidate.startsWith(appRoot + path.sep)) return null;
