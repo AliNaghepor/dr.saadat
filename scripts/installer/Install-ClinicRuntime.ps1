@@ -227,6 +227,320 @@ try {
         }
     }
 
+    if ($adminSecretExists) {
+        $postgresPassword = Read-ClinicAdminSecret -Path $adminSecretFile
+    } else {
+        $postgresPassword = New-ClinicRandomSecret -ByteCount 48
+        Write-ClinicAdminSecret -Path $adminSecretFile -Password $postgresPassword
+    }
+
+    if ($apiSecretExists) {
+        Set-ClinicRestrictedAcl -Path $secretsRoot -Directory
+        Set-ClinicRestrictedAcl -Path $secretFile
+        $protectedEnvironment = [IO.File]::ReadAllBytes($secretFile)
+        $plainEnvironment = Unprotect-ClinicMachineSecret -Ciphertext $protectedEnvironment
+        try {
+            $storedEnvironment = [Text.Encoding]::UTF8.GetString($plainEnvironment) | ConvertFrom-Json
+            $serviceEnvironment = @{}
+            foreach ($property in $storedEnvironment.PSObject.Properties) {
+                $serviceEnvironment[$property.Name] = [string]$property.Value
+            }
+        } finally {
+            [Array]::Clear($plainEnvironment, 0, $plainEnvironment.Length)
+        }
+        $documentRootMatches = [string]::Equals(
+            [string]$serviceEnvironment.DOCUMENT_STORAGE_ROOT,
+            $documentsRoot,
+            [StringComparison]::OrdinalIgnoreCase
+        )
+        if ($serviceEnvironment.DATABASE_URL -notmatch '^postgresql://dr_saadat:(?<password>[A-Za-z0-9_-]+)@127\.0\.0\.1:5432/dr_saadat    $pythonExe = Join-Path $pythonRoot "python.exe"
+    if (-not (Test-Path -LiteralPath $pythonExe)) {
+        Write-Host "Installing private CPython 3.14.10."
+        Invoke-ClinicNativeCommand -FilePath $pythonInstaller -ArgumentList @(
+            "/quiet", "InstallAllUsers=1", "TargetDir=$pythonRoot", "PrependPath=0",
+            "Include_launcher=0", "Include_test=0", "Include_pip=1", "Shortcuts=0"
+        ) -FailureMessage "Python installation failed"
+    }
+    if (-not (Test-Path -LiteralPath $pythonExe)) { throw "Private Python runtime was not installed at the expected path." }
+    $installedPythonVersion = & $pythonExe -c "import sys; print('.'.join(map(str, sys.version_info[:3])))"
+    if ($LASTEXITCODE -ne 0 -or $installedPythonVersion.Trim() -ne "3.14.10") {
+        throw "The private Python runtime must be exactly 3.14.10; found '$($installedPythonVersion.Trim())'."
+    }
+
+    Write-Host "Preparing private PostgreSQL 18.7 runtime."
+    $null = New-Item -ItemType Directory -Path $postgresRoot -Force
+    $pgCtl = Get-ChildItem -LiteralPath $postgresRoot -Filter "pg_ctl.exe" -File -Recurse | Select-Object -First 1
+    if (-not $pgCtl) {
+        Expand-Archive -LiteralPath $postgresArchive -DestinationPath $postgresRoot -Force
+        $pgCtl = Get-ChildItem -LiteralPath $postgresRoot -Filter "pg_ctl.exe" -File -Recurse | Select-Object -First 1
+    }
+    if (-not $pgCtl) { throw "PostgreSQL archive does not contain pg_ctl.exe." }
+    $postgresBin = $pgCtl.Directory.FullName
+    foreach ($binary in @("initdb.exe", "postgres.exe", "psql.exe")) {
+        if (-not (Test-Path -LiteralPath (Join-Path $postgresBin $binary))) { throw "PostgreSQL runtime is missing $binary." }
+    }
+
+    Write-Host "Creating private Python environment and installing only bundled wheels."
+    Invoke-ClinicNativeCommand -FilePath $pythonExe -ArgumentList @("-m", "venv", (Join-Path $backendRoot "venv")) -FailureMessage "Creating backend virtual environment failed"
+    Invoke-ClinicNativeCommand -FilePath $venvPython -ArgumentList @(
+        "-m", "pip", "install", "--no-index", "--find-links", $wheelhouse, "dr-saadat-backend"
+    ) -FailureMessage "Offline backend wheel installation failed"
+
+    if (-not $existingHostData) {
+        Write-Host "Initializing PostgreSQL with loopback-only network access."
+        $null = New-Item -ItemType Directory -Path $secretsRoot -Force
+        Set-ClinicRestrictedAcl -Path $secretsRoot -Directory
+        $null = New-Item -ItemType Directory -Path $postgresData -Force
+        Set-ClinicRestrictedAcl -Path $postgresData -Directory
+        $postgresPassword = New-ClinicRandomSecret -ByteCount 48
+        [IO.File]::WriteAllText($postgresPasswordFile, $postgresPassword, [Text.UTF8Encoding]::new($false))
+        Set-ClinicRestrictedAcl -Path $postgresPasswordFile
+        Invoke-ClinicNativeCommand -FilePath (Join-Path $postgresBin "initdb.exe") -ArgumentList @(
+            "-D", $postgresData, "-U", "postgres", "--auth=scram-sha-256",
+            "--pwfile=$postgresPasswordFile", "--encoding=UTF8"
+        ) -FailureMessage "PostgreSQL database initialization failed"
+        Remove-Item -LiteralPath $postgresPasswordFile -Force
+        Add-Content -LiteralPath (Join-Path $postgresData "postgresql.conf") -Value @"
+listen_addresses = '127.0.0.1'
+port = 5432
+password_encryption = 'scram-sha-256'
+"@
+        Add-Content -LiteralPath (Join-Path $postgresData "pg_hba.conf") -Value "host all all 127.0.0.1/32 scram-sha-256"
+    }
+    Set-ClinicRestrictedAcl -Path $postgresData -Directory
+    Set-ClinicRestrictedAcl -Path $documentsRoot -Directory
+    Set-ClinicRestrictedAcl -Path $logsRoot -Directory
+    Set-ClinicRestrictedAcl -Path $backupsRoot -Directory
+
+    $postgresExecutable = Join-Path $postgresBin "postgres.exe"
+    $effectiveListenAddresses = (& $postgresExecutable -D $postgresData -C listen_addresses 2>&1 | Out-String).Trim()
+    if ($LASTEXITCODE -ne 0 -or $effectiveListenAddresses -ne "127.0.0.1") {
+        throw "PostgreSQL effective listen_addresses must be exactly 127.0.0.1; refusing to expose the database."
+    }
+    $effectivePostgresPort = (& $postgresExecutable -D $postgresData -C port 2>&1 | Out-String).Trim()
+    if ($LASTEXITCODE -ne 0 -or $effectivePostgresPort -ne "5432") {
+        throw "PostgreSQL effective port must be 5432; refusing to register the service."
+    }
+
+    Copy-Item -LiteralPath $winSwSource -Destination $postgresWrapper
+    Copy-Item -LiteralPath $winSwSource -Destination $apiWrapper
+    New-ClinicWinSwConfig -Path $postgresXml -ServiceId "SaadatClinicPostgreSQL" -ServiceName "Saadat Clinic PostgreSQL" -Executable (Join-Path $postgresBin "postgres.exe") -Arguments "" -WorkingDirectory $postgresBin -LogPath $logsRoot -StartArguments ('-D "' + $postgresData + '"') -StopExecutable (Join-Path $postgresBin "pg_ctl.exe") -StopArguments ('-D "' + $postgresData + '" -m fast stop')
+    Invoke-ClinicService -WrapperPath $postgresWrapper -Action "install" -Description "PostgreSQL service registration"
+    Invoke-ClinicService -WrapperPath $postgresWrapper -Action "start" -Description "PostgreSQL service start"
+    Wait-ClinicTcpPort -HostName "127.0.0.1" -Port 5432 -TimeoutSeconds 90
+
+    if (-not $existingHostData) {
+        $applicationPassword = New-ClinicRandomSecret -ByteCount 48
+        $databaseSql = "CREATE ROLE dr_saadat LOGIN PASSWORD '$applicationPassword';" + [Environment]::NewLine + "CREATE DATABASE dr_saadat OWNER dr_saadat ENCODING 'UTF8';"
+        [IO.File]::WriteAllText($databaseProvisioningFile, $databaseSql, [Text.UTF8Encoding]::new($false))
+        Set-ClinicRestrictedAcl -Path $databaseProvisioningFile
+        $env:PGPASSWORD = $postgresPassword
+        try {
+            $psql = Join-Path $postgresBin "psql.exe"
+            Invoke-ClinicNativeCommand -FilePath $psql -ArgumentList @(
+                "-h", "127.0.0.1", "-p", "5432", "-U", "postgres", "-d", "postgres",
+                "-v", "ON_ERROR_STOP=1", "-f", $databaseProvisioningFile
+            ) -FailureMessage "Creating application database role and database failed"
+        } finally {
+            Remove-Item Env:\PGPASSWORD -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $databaseProvisioningFile -Force -ErrorAction SilentlyContinue
+        }
+
+        $databaseUrl = "postgresql://dr_saadat:$($applicationPassword)@127.0.0.1:5432/dr_saadat"
+        $djangoSecret = New-ClinicRandomSecret -ByteCount 64
+        $serviceEnvironment = @{
+            DJANGO_SECRET_KEY = $djangoSecret
+            DATABASE_URL = $databaseUrl
+            DJANGO_DEBUG = "false"
+            DJANGO_ALLOWED_HOSTS = "127.0.0.1,localhost"
+            DJANGO_ALLOW_INSECURE_LOOPBACK_COOKIES = "true"
+            DJANGO_SECURE_SSL_REDIRECT = "false"
+            DJANGO_SECURE_HSTS_SECONDS = "0"
+            DOCUMENT_STORAGE_ROOT = $documentsRoot
+            DJANGO_SETTINGS_MODULE = "dr_saadat.config.settings"
+        }
+        Write-ClinicProtectedEnvironment -Path $secretFile -Environment $serviceEnvironment
+    } else {
+        Write-Host "Reusing existing encrypted Host configuration and PostgreSQL data."
+        Set-ClinicRestrictedAcl -Path $secretsRoot -Directory
+        Set-ClinicRestrictedAcl -Path $secretFile
+        $protectedEnvironment = [IO.File]::ReadAllBytes($secretFile)
+        $plainEnvironment = Unprotect-ClinicMachineSecret -Ciphertext $protectedEnvironment
+        try {
+            $storedEnvironment = [Text.Encoding]::UTF8.GetString($plainEnvironment) | ConvertFrom-Json
+            $serviceEnvironment = @{}
+            foreach ($property in $storedEnvironment.PSObject.Properties) {
+                $serviceEnvironment[$property.Name] = [string]$property.Value
+            }
+        } finally {
+            [Array]::Clear($plainEnvironment, 0, $plainEnvironment.Length)
+        }
+        $documentRootMatches = [string]::Equals(
+            [string]$serviceEnvironment.DOCUMENT_STORAGE_ROOT,
+            $documentsRoot,
+            [StringComparison]::OrdinalIgnoreCase
+        )
+        if ($serviceEnvironment.DATABASE_URL -notmatch '^postgresql://dr_saadat:.+@127\.0\.0\.1:5432/dr_saadat        $databaseUrl = $serviceEnvironment.DATABASE_URL
+        $djangoSecret = $serviceEnvironment.DJANGO_SECRET_KEY
+    }
+
+    foreach ($entry in $serviceEnvironment.GetEnumerator()) {
+        [Environment]::SetEnvironmentVariable($entry.Key, $entry.Value, "Process")
+    }
+    $managePath = Join-Path $backendRoot "manage.py"
+    $manageSource = @"
+import os
+import sys
+from django.core.management import execute_from_command_line
+
+if __name__ == "__main__":
+    os.environ.setdefault("DJANGO_SETTINGS_MODULE", "dr_saadat.config.settings")
+    execute_from_command_line(sys.argv)
+"@
+    [IO.File]::WriteAllText($managePath, $manageSource, [Text.UTF8Encoding]::new($false))
+    Invoke-ClinicNativeCommand -FilePath $venvPython -ArgumentList @($managePath, "migrate", "--noinput") -FailureMessage "Applying database migrations failed"
+    $profileState = & $venvPython $managePath shell -c "from dr_saadat.apps.clinic.models import ClinicProfile; print('CLINIC_PROFILE_EXISTS=' + str(ClinicProfile.objects.exists()).lower())"
+    if ($LASTEXITCODE -ne 0) { throw "Could not inspect existing clinic provisioning state." }
+    if ($profileState -notcontains "CLINIC_PROFILE_EXISTS=True") {
+        Invoke-ClinicNativeCommand -FilePath $venvPython -ArgumentList @(
+            $managePath, "provision_installation", "--name", $ClinicName,
+            "--responsible-doctor-name", $ResponsibleDoctorName, "--address", $ClinicAddress,
+            "--phone-number", $ClinicPhoneNumber, "--timezone", $Timezone
+        ) -FailureMessage "Creating clinic installation profile failed"
+    }
+
+    $envXml = '<env name="DR_SAADAT_SECRETS_FILE" value="{0}" />' -f [System.Security.SecurityElement]::Escape($secretFile)
+    New-ClinicWinSwConfig -Path $apiXml -ServiceId "SaadatClinicApi" -ServiceName "Saadat Clinic API" -Executable $venvPython -Arguments "-m dr_saadat.config.windows_service" -WorkingDirectory $backendRoot -LogPath $logsRoot -EnvironmentXml $envXml -DependenciesXml "<depend>SaadatClinicPostgreSQL</depend>"
+    Invoke-ClinicService -WrapperPath $apiWrapper -Action "install" -Description "API service registration"
+    Invoke-ClinicService -WrapperPath $apiWrapper -Action "start" -Description "API service start"
+    Wait-ClinicHttpReady -Uri "http://127.0.0.1:8000/api/v1/health/ready/" -TimeoutSeconds 90
+
+    $null = New-Item -ItemType Directory -Path $configRoot -Force
+    $clientConfig = [ordered]@{ mode = "host"; apiBaseUrl = "http://127.0.0.1:8000" }
+    [IO.File]::WriteAllText($clientConfigPath, ($clientConfig | ConvertTo-Json), [Text.UTF8Encoding]::new($false))
+    & icacls.exe $configRoot /inheritance:r /grant:r "*S-1-5-18:(OI)(CI)(F)" "*S-1-5-32-544:(OI)(CI)(F)" "*S-1-5-32-545:(OI)(CI)(RX)" "*S-1-5-19:(OI)(CI)(M)" /C
+    if ($LASTEXITCODE -ne 0) { throw "Could not apply Host client configuration ACL." }
+    & icacls.exe $clientConfigPath /inheritance:r /grant:r "*S-1-5-18:(F)" "*S-1-5-32-544:(F)" "*S-1-5-32-545:(R)" "*S-1-5-19:(R)" /C
+    if ($LASTEXITCODE -ne 0) { throw "Could not apply Host client configuration file ACL." }
+
+    Write-Host "Host runtime installed. Clinic data is stored separately under $dataRootFull."
+    Write-Host "Verify readiness with: Invoke-WebRequest http://127.0.0.1:8000/api/v1/health/ready/"
+} catch {
+    Write-Error "Host installation failed. Clinic data directories are intentionally retained for manual recovery: $_"
+    throw
+} finally {
+    Remove-Item -LiteralPath $postgresPasswordFile -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $databaseProvisioningFile -Force -ErrorAction SilentlyContinue
+    Remove-Item Env:\PGPASSWORD -ErrorAction SilentlyContinue
+    foreach ($name in $environmentNames) {
+        [Environment]::SetEnvironmentVariable($name, $oldEnvironment[$name], "Process")
+    }
+    $postgresPassword = $null
+    $djangoSecret = $null
+    $applicationPassword = $null
+}
+ -or
+            [string]::IsNullOrWhiteSpace($serviceEnvironment.DJANGO_SECRET_KEY) -or
+            $serviceEnvironment.DJANGO_DEBUG -ne "false" -or
+            $serviceEnvironment.DJANGO_ALLOWED_HOSTS -ne "127.0.0.1,localhost" -or
+            $serviceEnvironment.DJANGO_ALLOW_INSECURE_LOOPBACK_COOKIES -ne "true" -or
+            $serviceEnvironment.DJANGO_SECURE_SSL_REDIRECT -ne "false" -or
+            $serviceEnvironment.DJANGO_SECURE_HSTS_SECONDS -ne "0" -or
+            $serviceEnvironment.DJANGO_SETTINGS_MODULE -ne "dr_saadat.config.settings" -or
+            -not $documentRootMatches) {
+            throw "Existing protected Host configuration does not satisfy the loopback-only production contract."
+        }
+        $databaseUrl = $serviceEnvironment.DATABASE_URL
+        $djangoSecret = $serviceEnvironment.DJANGO_SECRET_KEY
+    }
+
+    foreach ($entry in $serviceEnvironment.GetEnumerator()) {
+        [Environment]::SetEnvironmentVariable($entry.Key, $entry.Value, "Process")
+    }
+    $managePath = Join-Path $backendRoot "manage.py"
+    $manageSource = @"
+import os
+import sys
+from django.core.management import execute_from_command_line
+
+if __name__ == "__main__":
+    os.environ.setdefault("DJANGO_SETTINGS_MODULE", "dr_saadat.config.settings")
+    execute_from_command_line(sys.argv)
+"@
+    [IO.File]::WriteAllText($managePath, $manageSource, [Text.UTF8Encoding]::new($false))
+    Invoke-ClinicNativeCommand -FilePath $venvPython -ArgumentList @($managePath, "migrate", "--noinput") -FailureMessage "Applying database migrations failed"
+    $profileState = & $venvPython $managePath shell -c "from dr_saadat.apps.clinic.models import ClinicProfile; print('CLINIC_PROFILE_EXISTS=' + str(ClinicProfile.objects.exists()).lower())"
+    if ($LASTEXITCODE -ne 0) { throw "Could not inspect existing clinic provisioning state." }
+    if ($profileState -notcontains "CLINIC_PROFILE_EXISTS=True") {
+        Invoke-ClinicNativeCommand -FilePath $venvPython -ArgumentList @(
+            $managePath, "provision_installation", "--name", $ClinicName,
+            "--responsible-doctor-name", $ResponsibleDoctorName, "--address", $ClinicAddress,
+            "--phone-number", $ClinicPhoneNumber, "--timezone", $Timezone
+        ) -FailureMessage "Creating clinic installation profile failed"
+    }
+
+    $envXml = '<env name="DR_SAADAT_SECRETS_FILE" value="{0}" />' -f [System.Security.SecurityElement]::Escape($secretFile)
+    New-ClinicWinSwConfig -Path $apiXml -ServiceId "SaadatClinicApi" -ServiceName "Saadat Clinic API" -Executable $venvPython -Arguments "-m dr_saadat.config.windows_service" -WorkingDirectory $backendRoot -LogPath $logsRoot -EnvironmentXml $envXml -DependenciesXml "<depend>SaadatClinicPostgreSQL</depend>"
+    Invoke-ClinicService -WrapperPath $apiWrapper -Action "install" -Description "API service registration"
+    Invoke-ClinicService -WrapperPath $apiWrapper -Action "start" -Description "API service start"
+    Wait-ClinicHttpReady -Uri "http://127.0.0.1:8000/api/v1/health/ready/" -TimeoutSeconds 90
+
+    $null = New-Item -ItemType Directory -Path $configRoot -Force
+    $clientConfig = [ordered]@{ mode = "host"; apiBaseUrl = "http://127.0.0.1:8000" }
+    [IO.File]::WriteAllText($clientConfigPath, ($clientConfig | ConvertTo-Json), [Text.UTF8Encoding]::new($false))
+    & icacls.exe $configRoot /inheritance:r /grant:r "*S-1-5-18:(OI)(CI)(F)" "*S-1-5-32-544:(OI)(CI)(F)" "*S-1-5-32-545:(OI)(CI)(RX)" "*S-1-5-19:(OI)(CI)(M)" /C
+    if ($LASTEXITCODE -ne 0) { throw "Could not apply Host client configuration ACL." }
+    & icacls.exe $clientConfigPath /inheritance:r /grant:r "*S-1-5-18:(F)" "*S-1-5-32-544:(F)" "*S-1-5-32-545:(R)" "*S-1-5-19:(R)" /C
+    if ($LASTEXITCODE -ne 0) { throw "Could not apply Host client configuration file ACL." }
+
+    Write-Host "Host runtime installed. Clinic data is stored separately under $dataRootFull."
+    Write-Host "Verify readiness with: Invoke-WebRequest http://127.0.0.1:8000/api/v1/health/ready/"
+} catch {
+    Write-Error "Host installation failed. Clinic data directories are intentionally retained for manual recovery: $_"
+    throw
+} finally {
+    Remove-Item -LiteralPath $postgresPasswordFile -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $databaseProvisioningFile -Force -ErrorAction SilentlyContinue
+    Remove-Item Env:\PGPASSWORD -ErrorAction SilentlyContinue
+    foreach ($name in $environmentNames) {
+        [Environment]::SetEnvironmentVariable($name, $oldEnvironment[$name], "Process")
+    }
+    $postgresPassword = $null
+    $djangoSecret = $null
+    $applicationPassword = $null
+}
+ -or
+            [string]::IsNullOrWhiteSpace($serviceEnvironment.DJANGO_SECRET_KEY) -or
+            $serviceEnvironment.DJANGO_DEBUG -ne "false" -or
+            $serviceEnvironment.DJANGO_ALLOWED_HOSTS -ne "127.0.0.1,localhost" -or
+            $serviceEnvironment.DJANGO_ALLOW_INSECURE_LOOPBACK_COOKIES -ne "true" -or
+            $serviceEnvironment.DJANGO_SECURE_SSL_REDIRECT -ne "false" -or
+            $serviceEnvironment.DJANGO_SECURE_HSTS_SECONDS -ne "0" -or
+            $serviceEnvironment.DJANGO_SETTINGS_MODULE -ne "dr_saadat.config.settings" -or
+            -not $documentRootMatches) {
+            throw "Existing protected Host configuration does not satisfy the loopback-only production contract."
+        }
+        $applicationPassword = $Matches.password
+        $databaseUrl = $serviceEnvironment.DATABASE_URL
+        $djangoSecret = $serviceEnvironment.DJANGO_SECRET_KEY
+    } else {
+        $applicationPassword = New-ClinicRandomSecret -ByteCount 48
+        $databaseUrl = "postgresql://dr_saadat:$($applicationPassword)@127.0.0.1:5432/dr_saadat"
+        $djangoSecret = New-ClinicRandomSecret -ByteCount 64
+        $serviceEnvironment = @{
+            DJANGO_SECRET_KEY = $djangoSecret
+            DATABASE_URL = $databaseUrl
+            DJANGO_DEBUG = "false"
+            DJANGO_ALLOWED_HOSTS = "127.0.0.1,localhost"
+            DJANGO_ALLOW_INSECURE_LOOPBACK_COOKIES = "true"
+            DJANGO_SECURE_SSL_REDIRECT = "false"
+            DJANGO_SECURE_HSTS_SECONDS = "0"
+            DOCUMENT_STORAGE_ROOT = $documentsRoot
+            DJANGO_SETTINGS_MODULE = "dr_saadat.config.settings"
+        }
+        Write-ClinicProtectedEnvironment -Path $secretFile -Environment $serviceEnvironment
+    }
+
     $pythonExe = Join-Path $pythonRoot "python.exe"
     if (-not (Test-Path -LiteralPath $pythonExe)) {
         Write-Host "Installing private CPython 3.14.10."
