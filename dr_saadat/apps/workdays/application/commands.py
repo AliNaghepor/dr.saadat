@@ -9,9 +9,14 @@ from typing import Any
 from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
 from django.db.models import Max, QuerySet, Sum
+from django.db.models.functions import TruncDate
 from django.utils import timezone
 
-from dr_saadat.apps.clinic.application.timezone import clinic_localdate, clinic_localtime
+from dr_saadat.apps.clinic.application.timezone import (
+    clinic_localdate,
+    clinic_localtime,
+    clinic_timezone,
+)
 from dr_saadat.apps.core.api.exceptions import Conflict
 from dr_saadat.apps.identity.models import IdentityProfile
 from dr_saadat.apps.workdays.models import (
@@ -245,10 +250,20 @@ def capture_workday_totals(business_date: date) -> dict[str, int | str]:
         service_date=business_date,
         treatment_item__status=TreatmentItem.Status.COMPLETED,
     )
-    ledger = PatientLedgerEntry.objects.filter(created_at__date=business_date)
-    tenders = PatientPaymentTender.objects.filter(created_at__date=business_date)
-    cashbox = CashboxMovement.objects.filter(created_at__date=business_date)
-    cashbox_before = CashboxMovement.objects.filter(created_at__date__lt=business_date)
+    # Date extraction must use the clinic timezone explicitly. This command also runs
+    # outside HTTP requests, where ClinicTimezoneMiddleware is not active.
+    clinic_zone = clinic_timezone()
+    ledger = PatientLedgerEntry.objects.annotate(
+        clinic_created_date=TruncDate("created_at", tzinfo=clinic_zone)
+    ).filter(clinic_created_date=business_date)
+    tenders = PatientPaymentTender.objects.annotate(
+        clinic_created_date=TruncDate("created_at", tzinfo=clinic_zone)
+    ).filter(clinic_created_date=business_date)
+    cashbox_by_clinic_date = CashboxMovement.objects.annotate(
+        clinic_created_date=TruncDate("created_at", tzinfo=clinic_zone)
+    )
+    cashbox = cashbox_by_clinic_date.filter(clinic_created_date=business_date)
+    cashbox_before = cashbox_by_clinic_date.filter(clinic_created_date__lt=business_date)
     receipts = InsuranceReceipt.objects.filter(received_date=business_date)
     expenses = ClinicExpense.objects.filter(expense_date=business_date)
     reversals = ClinicExpenseReversal.objects.filter(reversal_date=business_date)
