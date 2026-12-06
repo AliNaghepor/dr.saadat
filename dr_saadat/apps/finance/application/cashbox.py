@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import date, datetime
-from typing import Any
+from typing import Any, cast
 from uuid import UUID
 
 from django.core.exceptions import PermissionDenied
@@ -403,9 +403,9 @@ def list_patient_payment_tenders(
             clinic_created_date=TruncDate("created_at", tzinfo=clinic_timezone())
         )
     if date_from is not None:
-        queryset = queryset.filter(clinic_created_date__gte=date_from)
+        queryset = cast(Any, queryset).filter(clinic_created_date__gte=date_from)
     if date_to is not None:
-        queryset = queryset.filter(clinic_created_date__lte=date_to)
+        queryset = cast(Any, queryset).filter(clinic_created_date__lte=date_to)
     if tender_type is not None:
         if tender_type == "cash":
             queryset = queryset.filter(cash_amount_rial__gt=0)
@@ -878,9 +878,9 @@ def list_cashbox_movements(
             clinic_created_date=TruncDate("created_at", tzinfo=clinic_timezone())
         )
     if date_from is not None:
-        queryset = queryset.filter(clinic_created_date__gte=date_from)
+        queryset = cast(Any, queryset).filter(clinic_created_date__gte=date_from)
     if date_to is not None:
-        queryset = queryset.filter(clinic_created_date__lte=date_to)
+        queryset = cast(Any, queryset).filter(clinic_created_date__lte=date_to)
     if normalized_direction is not None:
         queryset = queryset.filter(direction=normalized_direction)
     if normalized_type is not None:
