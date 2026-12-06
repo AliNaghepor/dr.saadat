@@ -1,0 +1,42 @@
+[CmdletBinding()]
+param()
+
+$ErrorActionPreference = "Stop"
+Set-StrictMode -Version Latest
+
+$repoRoot = Split-Path -Parent $PSScriptRoot
+$tempRoot = Join-Path ([System.IO.Path]::GetTempPath()) ("dr-offline-bundle-test-" + [guid]::NewGuid().ToString("N"))
+$bundleRoot = Join-Path $tempRoot "offline"
+
+try {
+    $null = New-Item -ItemType Directory -Path (Join-Path $bundleRoot "wheelhouse") -Force
+    Set-Content -LiteralPath (Join-Path $bundleRoot "python-3.14.10-amd64.exe") -Value "test-python-payload"
+    Set-Content -LiteralPath (Join-Path $bundleRoot "postgresql-18.7-1-windows-x64.exe") -Value "test-postgresql-payload"
+    Set-Content -LiteralPath (Join-Path $bundleRoot "WinSW-x64.exe") -Value "test-service-wrapper-payload"
+    Set-Content -LiteralPath (Join-Path $bundleRoot "wheelhouse\sample-1.0-py3-none-any.whl") -Value "test-wheel-payload"
+
+    Push-Location $repoRoot
+    try {
+        & (Join-Path $PSScriptRoot "New-OfflinePrerequisiteManifest.ps1") -BundleRoot $bundleRoot
+        & (Join-Path $PSScriptRoot "Test-OfflinePrerequisiteBundle.ps1") -BundleRoot $bundleRoot
+
+        Add-Content -LiteralPath (Join-Path $bundleRoot "python-3.14.10-amd64.exe") -Value "tampered"
+        $rejectedTamper = $false
+        try {
+            & (Join-Path $PSScriptRoot "Test-OfflinePrerequisiteBundle.ps1") -BundleRoot $bundleRoot
+        } catch {
+            $rejectedTamper = $true
+        }
+        if (-not $rejectedTamper) {
+            throw "Verifier accepted a modified prerequisite; tamper detection is broken."
+        }
+
+        Write-Host "PASS: valid bundle accepted and modified prerequisite rejected."
+    } finally {
+        Pop-Location
+    }
+} finally {
+    if (Test-Path -LiteralPath $tempRoot) {
+        Remove-Item -LiteralPath $tempRoot -Recurse -Force
+    }
+}
