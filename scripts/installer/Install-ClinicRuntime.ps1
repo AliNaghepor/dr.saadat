@@ -176,12 +176,11 @@ $venvPython = Join-Path $backendRoot "venv\Scripts\python.exe"
 $serviceNames = @("SaadatClinicPostgreSQL", "SaadatClinicApi")
 
 $existingHostData = Test-Path -LiteralPath $postgresData
+$adminSecretExists = Test-Path -LiteralPath $adminSecretFile -PathType Leaf
+$apiSecretExists = Test-Path -LiteralPath $secretFile -PathType Leaf
 if (-not $existingHostData -and [string]::IsNullOrWhiteSpace($ClinicName)) { throw "First-time Host installation requires -ClinicName." }
-if ($existingHostData -and -not (Test-Path -LiteralPath $secretFile -PathType Leaf)) {
-    throw "Existing clinic data has no machine-protected service configuration. Refusing to guess or recreate database credentials."
-}
-if (-not $existingHostData -and (Test-Path -LiteralPath $secretFile -PathType Leaf)) {
-    throw "A protected service configuration exists without its PostgreSQL data directory. Manual recovery is required."
+if (($existingHostData -or $apiSecretExists) -and -not $adminSecretExists) {
+    throw "PostgreSQL data or API configuration exists without the protected administrator recovery secret. Refusing to reset database credentials."
 }
 $portProbe = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 5432)
 try {
