@@ -24,6 +24,8 @@ foreach ($path in $scriptPaths) {
 
 Import-Module $modulePath -Force
 
+Assert-ClinicWindowsHost -SkipAdministratorCheck
+
 $validOrigin = ConvertTo-ClinicApiOrigin -Value "https://clinic.example:8443"
 if ($validOrigin -ne "https://clinic.example:8443") {
     throw "HTTPS origin normalization returned an unexpected value."
