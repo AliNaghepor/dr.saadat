@@ -84,3 +84,18 @@ def test_clinic_make_aware_rejects_ambiguous_dst_time() -> None:
 def test_clinic_make_aware_rejects_already_aware_datetime() -> None:
     with pytest.raises(ValueError, match="naive"):
         clinic_make_aware(datetime(2026, 1, 15, 9, 30, tzinfo=UTC))
+
+
+@pytest.mark.django_db
+def test_workday_uses_clinic_local_date_for_system_business_day() -> None:
+    from unittest.mock import patch
+
+    from dr_saadat.apps.workdays.application.commands import get_or_create_workday
+
+    _configure_clinic_timezone("Europe/Berlin")
+    instant = datetime(2026, 12, 5, 22, 30, tzinfo=UTC)
+
+    with patch("django.utils.timezone.now", return_value=instant):
+        workday = get_or_create_workday()
+
+    assert workday.business_date.isoformat() == "2026-12-05"
