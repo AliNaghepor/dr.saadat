@@ -1,8 +1,8 @@
 # DR-09-01 — Windows deployment topology: Standalone and LAN Host/Client
 
-**Status:** Proposed target deployment contract for owner review  
-**Task:** DR-09-01 (DRTASK-75)  
-**Depends on:** DR-01-05 (merged PR #84; crosswalk is the requirements/architecture baseline)  
+**Status:** Proposed target deployment contract for owner review
+**Task:** DR-09-01 (DRTASK-75)
+**Depends on:** DR-01-05 (merged PR #84; crosswalk is the requirements/architecture baseline)
 **Scope:** Deployment topology, trust boundaries, network exposure, data ownership, and operational responsibilities. This document does not implement the installer, Windows services, TLS provisioning, or production firewall automation.
 
 ## 1. Product decision
