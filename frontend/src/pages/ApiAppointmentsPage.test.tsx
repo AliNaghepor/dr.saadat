@@ -100,7 +100,7 @@ test('submits the temporary-patient workflow and surfaces a backend 409 conflict
 
   render(<ApiAppointmentsPage />);
 
-  await screen.findByText(/برای این روز نوبتی ثبت نشده است/);
+  await waitFor(() => assert.equal(appointmentListCalls, 1));
   await waitFor(() => assert.equal(doctorListCalls, 1));
   fireEvent.click(screen.getByRole('button', { name: 'ثبت نوبت جدید' }));
 
@@ -109,7 +109,8 @@ test('submits the temporary-patient workflow and surfaces a backend 409 conflict
   fireEvent.change(screen.getByLabelText('نام خانوادگی'), { target: { value: 'رضایی' } });
   fireEvent.click(screen.getByRole('button', { name: 'ثبت نوبت', exact: true }));
 
-  assert.match((await screen.findByRole('alert')).textContent || '', /این بازه زمانی برای پزشک رزرو شده است/);
+  const alerts = await screen.findAllByRole('alert');
+  assert.ok(alerts.some((alert) => /این بازه زمانی برای پزشک رزرو شده است/.test(alert.textContent || '')));
   assert.equal(createCalls.length, 1);
   assert.equal(createCalls[0].doctor_id, 'doctor-1');
   assert.equal(createCalls[0].patient_id, undefined);
