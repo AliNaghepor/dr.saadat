@@ -36,8 +36,10 @@ foreach ($service in $services) {
     if (-not $registered) { continue }
 
     if (Test-Path -LiteralPath $service.Wrapper -PathType Leaf) {
-        & $service.Wrapper stop
-        if ($LASTEXITCODE -ne 0) { throw "Could not stop service $($service.Name)." }
+        if ($registered.Status -ne "Stopped") {
+            & $service.Wrapper stop
+            if ($LASTEXITCODE -ne 0) { throw "Could not stop service $($service.Name)." }
+        }
         & $service.Wrapper uninstall
         if ($LASTEXITCODE -ne 0) { throw "Could not unregister service $($service.Name)." }
     } else {
