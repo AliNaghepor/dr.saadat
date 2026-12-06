@@ -10,9 +10,11 @@ from typing import Any
 
 from django.core.exceptions import PermissionDenied
 from django.db.models import Count, F, Sum
+from django.db.models.functions import TruncDate
 from django.http import HttpResponse
 
 from dr_saadat.apps.appointments.models import Appointment
+from dr_saadat.apps.clinic.application.timezone import clinic_timezone
 from dr_saadat.apps.finance.application.reports import get_payment_breakdown_report
 from dr_saadat.apps.finance.models import PatientAccount, PatientLedgerEntry
 from dr_saadat.apps.patients.models import Patient
@@ -90,7 +92,12 @@ def build_clinic_report(
                 raise PermissionDenied(f"The {permission} permission is required.")
 
         if section == "patients":
-            patients = _date_scope(Patient.objects.all(), "created_at__date", date_from, date_to)
+            patients = Patient.objects.all()
+            if date_from is not None or date_to is not None:
+                patients = patients.annotate(
+                    clinic_created_date=TruncDate("created_at", tzinfo=clinic_timezone())
+                )
+            patients = _date_scope(patients, "clinic_created_date", date_from, date_to)
             result["sections"][section] = {"created_count": patients.count()}
 
         elif section == "appointments":
