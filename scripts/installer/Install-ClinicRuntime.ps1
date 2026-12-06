@@ -305,13 +305,21 @@ if (-not $isUpgrade) {
         }
     }
 }
-$portProbe = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 5432)
-try {
-    $portProbe.Start()
-} catch {
-    throw "TCP port 5432 on loopback is already in use; stop the conflicting service before installing the Host."
-} finally {
-    $portProbe.Stop()
+# During an in-place Host upgrade, the existing PostgreSQL service is
+# expected to own loopback port 5432. Keep the conflict check for fresh
+# installs and upgrades where that service is not currently running.
+$registeredPostgresService = Get-Service -Name "SaadatClinicPostgreSQL" -ErrorAction SilentlyContinue
+$existingPostgresServiceIsRunning = $isUpgrade -and $registeredPostgresService -and
+    $registeredPostgresService.Status -ne "Stopped"
+if (-not $existingPostgresServiceIsRunning) {
+    $portProbe = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 5432)
+    try {
+        $portProbe.Start()
+    } catch {
+        throw "TCP port 5432 on loopback is already in use; stop the conflicting service before installing the Host."
+    } finally {
+        $portProbe.Stop()
+    }
 }
 
 if ($ValidateOnly) {
