@@ -113,7 +113,7 @@ function Wait-ClinicHttpReady {
             $response = Invoke-WebRequest -Uri $Uri -Method Get -UseBasicParsing -TimeoutSec 5
             if ($response.StatusCode -eq 200) {
                 $payload = $response.Content | ConvertFrom-Json
-                if ($payload.status -eq "ready" -and $payload.database -eq "ok" -and $payload.installation -eq "configured") {
+                if ($payload.status -eq "ready" -and $payload.database -eq "ok" -and $payload.installation -eq "configured" -and $payload.clinic -eq "configured") {
                     return
                 }
             }
