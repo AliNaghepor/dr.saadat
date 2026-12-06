@@ -37,8 +37,8 @@ from dr_saadat.apps.appointments.application.commands import (
 )
 from dr_saadat.apps.appointments.application.schedule_rules import AppointmentScheduleConflict
 from dr_saadat.apps.appointments.models import Appointment
-from dr_saadat.apps.clinic.application.timezone import clinic_localdate, clinic_localtime
 from dr_saadat.apps.audit.application.record import record_event
+from dr_saadat.apps.clinic.application.timezone import clinic_localdate, clinic_localtime
 from dr_saadat.apps.core.api.exceptions import Conflict
 from dr_saadat.apps.core.api.pagination import BoundedPageNumberPagination
 from dr_saadat.apps.patients.application.appointment_references import patient_exists
