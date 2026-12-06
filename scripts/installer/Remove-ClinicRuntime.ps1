@@ -63,16 +63,18 @@ foreach ($service in $services) {
 
 $privatePythonRoot = Join-Path $installRootFull "runtime\python"
 $privatePythonExe = Join-Path $privatePythonRoot "python.exe"
-if (Test-Path -LiteralPath $privatePythonExe -PathType Leaf) {
+$pythonRegistrationPath = "HKLM:\SOFTWARE\Python\PythonCore\3.14\InstallPath"
+$pythonRegistration = Get-Item -LiteralPath $pythonRegistrationPath -ErrorAction SilentlyContinue
+$registeredPythonRoot = if ($pythonRegistration) { [string]$pythonRegistration.GetValue("") } else { "" }
+$hasPrivatePython = (Test-Path -LiteralPath $privatePythonExe -PathType Leaf) -or
+    [string]::Equals($registeredPythonRoot.TrimEnd('\'), $privatePythonRoot.TrimEnd('\'), [StringComparison]::OrdinalIgnoreCase)
+if ($hasPrivatePython) {
     if ([string]::IsNullOrWhiteSpace($PythonInstallerPath)) {
         $PythonInstallerPath = Join-Path (Split-Path -Parent $PSScriptRoot) "offline\python-3.14.10-amd64.exe"
     }
     if (-not (Test-Path -LiteralPath $PythonInstallerPath -PathType Leaf)) {
         throw "The bundled Python installer is required to unregister the private Python runtime safely."
     }
-    $pythonRegistrationPath = "HKLM:\SOFTWARE\Python\PythonCore\3.14\InstallPath"
-    $pythonRegistration = Get-Item -LiteralPath $pythonRegistrationPath -ErrorAction SilentlyContinue
-    $registeredPythonRoot = if ($pythonRegistration) { [string]$pythonRegistration.GetValue("") } else { "" }
     if (-not [string]::Equals(
         $registeredPythonRoot.TrimEnd('\'),
         $privatePythonRoot.TrimEnd('\'),
