@@ -7,8 +7,8 @@ from uuid import UUID
 
 from django.db import IntegrityError, transaction
 from django.db.models import Max, Q
-from django.utils import timezone
 
+from dr_saadat.apps.clinic.application.timezone import clinic_localdate
 from dr_saadat.apps.insurance.models import (
     InsuranceContract,
     Insurer,
@@ -167,7 +167,7 @@ def activate_contract(
         raise InsuranceReferenceUnavailable("The contract insurer is missing or inactive.")
     if contract.status != InsuranceContract.Status.DRAFT:
         raise InsuranceStateConflict("Only draft contracts can be activated.")
-    if contract.valid_to is not None and contract.valid_to < timezone.localdate():
+    if contract.valid_to is not None and contract.valid_to < clinic_localdate():
         raise InsuranceStateConflict("An expired contract cannot be activated.")
 
     before = contract_snapshot(contract)
