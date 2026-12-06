@@ -232,6 +232,16 @@ password_encryption = 'scram-sha-256'
     Set-ClinicRestrictedAcl -Path $logsRoot -Directory
     Set-ClinicRestrictedAcl -Path $backupsRoot -Directory
 
+    $postgresExecutable = Join-Path $postgresBin "postgres.exe"
+    $effectiveListenAddresses = (& $postgresExecutable -D $postgresData -C listen_addresses 2>&1 | Out-String).Trim()
+    if ($LASTEXITCODE -ne 0 -or $effectiveListenAddresses -ne "127.0.0.1") {
+        throw "PostgreSQL effective listen_addresses must be exactly 127.0.0.1; refusing to expose the database."
+    }
+    $effectivePostgresPort = (& $postgresExecutable -D $postgresData -C port 2>&1 | Out-String).Trim()
+    if ($LASTEXITCODE -ne 0 -or $effectivePostgresPort -ne "5432") {
+        throw "PostgreSQL effective port must be 5432; refusing to register the service."
+    }
+
     Copy-Item -LiteralPath $winSwSource -Destination $postgresWrapper
     Copy-Item -LiteralPath $winSwSource -Destination $apiWrapper
     New-ClinicWinSwConfig -Path $postgresXml -ServiceId "SaadatClinicPostgreSQL" -ServiceName "Saadat Clinic PostgreSQL" -Executable (Join-Path $postgresBin "postgres.exe") -Arguments ('-D "' + $postgresData + '"') -WorkingDirectory $postgresBin -LogPath $logsRoot
