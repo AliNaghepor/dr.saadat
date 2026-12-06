@@ -97,7 +97,7 @@ Function ClinicRuntimePageLeave
       MessageBox MB_ICONEXCLAMATION|MB_OK "نشانی HTTPS سرور Host برای نصب Client الزامی است."
       Abort
     ${EndIf}
-    ${StrStr} $ClinicUnsafeValue $ClinicApi '"'
+    ${StrStr} $ClinicUnsafeValue $ClinicApi "$\""
     ${If} $ClinicUnsafeValue != ""
       MessageBox MB_ICONEXCLAMATION|MB_OK "نشانی سرور دارای نویسه غیرمجاز است."
       Abort
@@ -105,27 +105,27 @@ Function ClinicRuntimePageLeave
   ${EndIf}
 
   ; Prevent quoted command-line argument injection. Unicode/Persian text is allowed.
-  ${StrStr} $ClinicUnsafeValue $ClinicName '"'
+  ${StrStr} $ClinicUnsafeValue $ClinicName "$\""
   ${If} $ClinicUnsafeValue != ""
     MessageBox MB_ICONEXCLAMATION|MB_OK "نام کلینیک دارای نویسه غیرمجاز است."
     Abort
   ${EndIf}
-  ${StrStr} $ClinicUnsafeValue $ClinicDoctor '"'
+  ${StrStr} $ClinicUnsafeValue $ClinicDoctor "$\""
   ${If} $ClinicUnsafeValue != ""
     MessageBox MB_ICONEXCLAMATION|MB_OK "نام پزشک دارای نویسه غیرمجاز است."
     Abort
   ${EndIf}
-  ${StrStr} $ClinicUnsafeValue $ClinicAddress '"'
+  ${StrStr} $ClinicUnsafeValue $ClinicAddress "$\""
   ${If} $ClinicUnsafeValue != ""
     MessageBox MB_ICONEXCLAMATION|MB_OK "نشانی دارای نویسه غیرمجاز است."
     Abort
   ${EndIf}
-  ${StrStr} $ClinicUnsafeValue $ClinicPhone '"'
+  ${StrStr} $ClinicUnsafeValue $ClinicPhone "$\""
   ${If} $ClinicUnsafeValue != ""
     MessageBox MB_ICONEXCLAMATION|MB_OK "تلفن دارای نویسه غیرمجاز است."
     Abort
   ${EndIf}
-  ${StrStr} $ClinicUnsafeValue $ClinicTimezone '"'
+  ${StrStr} $ClinicUnsafeValue $ClinicTimezone "$\""
   ${If} $ClinicUnsafeValue != ""
     MessageBox MB_ICONEXCLAMATION|MB_OK "منطقه زمانی دارای نویسه غیرمجاز است."
     Abort
