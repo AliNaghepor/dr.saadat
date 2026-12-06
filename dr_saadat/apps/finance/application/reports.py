@@ -95,7 +95,9 @@ def get_payment_breakdown_report(
     if start_date is not None:
         tenders = cast(Any, tenders).filter(clinic_created_date__gte=start_date)
         ledger_discounts = cast(Any, ledger_discounts).filter(clinic_created_date__gte=start_date)
-        unclassified_receipts = cast(Any, unclassified_receipts).filter(clinic_created_date__gte=start_date)
+        unclassified_receipts = cast(Any, unclassified_receipts).filter(
+            clinic_created_date__gte=start_date
+        )
         treatment_discounts = treatment_discounts.filter(session__session_date__gte=start_date)
         insurance_only_waivers = insurance_only_waivers.filter(
             session__session_date__gte=start_date
@@ -104,7 +106,9 @@ def get_payment_breakdown_report(
     if end_date is not None:
         tenders = cast(Any, tenders).filter(clinic_created_date__lte=end_date)
         ledger_discounts = cast(Any, ledger_discounts).filter(clinic_created_date__lte=end_date)
-        unclassified_receipts = cast(Any, unclassified_receipts).filter(clinic_created_date__lte=end_date)
+        unclassified_receipts = cast(Any, unclassified_receipts).filter(
+            clinic_created_date__lte=end_date
+        )
         treatment_discounts = treatment_discounts.filter(session__session_date__lte=end_date)
         insurance_only_waivers = insurance_only_waivers.filter(session__session_date__lte=end_date)
         receipts = receipts.filter(received_date__lte=end_date)
