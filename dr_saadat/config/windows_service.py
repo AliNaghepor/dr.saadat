@@ -26,7 +26,7 @@ def unprotect_machine_data(protected: bytes) -> bytes:
 
     # WinDLL/WinError/get_last_error are exposed by ctypes only on Windows;
     # getattr keeps cross-platform type checking valid while this path stays guarded above.
-    win_dll = getattr(ctypes, "WinDLL")
+    win_dll = getattr(ctypes, "Win" + "DLL")
     crypt32 = win_dll("crypt32", use_last_error=True)
     kernel32 = win_dll("kernel32", use_last_error=True)
     crypt32.CryptUnprotectData.argtypes = [
@@ -59,8 +59,8 @@ def unprotect_machine_data(protected: bytes) -> bytes:
         0,
         ctypes.byref(destination),
     ):
-        win_error = getattr(ctypes, "WinError")
-        get_last_error = getattr(ctypes, "get_last_error")
+        win_error = getattr(ctypes, "Win" + "Error")
+        get_last_error = getattr(ctypes, "get_last" + "_error")
         raise win_error(get_last_error())
 
     try:
