@@ -107,10 +107,10 @@ The final installer implementation must apply restrictive NTFS ACLs and must not
 
 ## Current implementation caveat
 
-The repository baseline pins Python 3.14.10, PostgreSQL 18.7, and Waitress 3.0.2. The prerequisite acquisition and manifest-validation scripts exist, and the API-only Electron shell uses a loopback static server with an HTTPS-only Client API proxy. The Windows runtime foundation now includes:
+The repository baseline pins Python 3.14.10, PostgreSQL 18.7, and Waitress 3.0.2. The prerequisite acquisition and manifest-validation scripts include the signed Microsoft Visual C++ x64 runtime (installed only when the target machine lacks the required version) and exist, and the API-only Electron shell uses a loopback static server with an HTTPS-only Client API proxy. The Windows runtime foundation now includes:
 
 - A Host/Client NSIS setup page with clinic identity and Client HTTPS-origin inputs.
-- A Host provisioning script that validates the offline manifest, installs the private Python runtime, extracts PostgreSQL, configures PostgreSQL to listen only on 127.0.0.1, creates separate database credentials, applies restrictive NTFS ACLs, protects the API environment with machine-scoped DPAPI, runs migrations and initial clinic provisioning, registers WinSW services under LocalService, and waits for API readiness.
+- A Host provisioning script that validates the offline manifest, installs the signed Visual C++ runtime when needed, installs the private Python runtime, extracts PostgreSQL, configures PostgreSQL to listen only on 127.0.0.1, creates separate database credentials, applies restrictive NTFS ACLs, protects the API environment with machine-scoped DPAPI, runs migrations and initial clinic provisioning, registers WinSW services under LocalService, and waits for API readiness.
 - A Client configuration path that accepts only an HTTPS origin and writes a non-secret configuration readable by desktop users.
 - An uninstall script that unregisters services and removes application runtimes while retaining PostgreSQL data, documents, backups, logs, and encrypted service configuration by default. Permanent data deletion requires an explicit command-line confirmation token.
 - An upgrade/reinstall path that infers the prior Host/Client role from retained configuration, reuses same-machine DPAPI-protected database credentials, preserves PostgreSQL data, reapplies migrations, and avoids duplicate clinic provisioning.
