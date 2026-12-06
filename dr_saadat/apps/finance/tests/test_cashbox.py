@@ -1,6 +1,7 @@
 """FIN-15 clinic payment channel, cashbox and expense invariants."""
 
-from datetime import date
+from datetime import UTC, date, datetime
+from unittest.mock import patch
 from typing import Any
 
 import pytest
@@ -8,6 +9,7 @@ from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied
 from django.db import DatabaseError, transaction
 
+from dr_saadat.apps.clinic.models import ClinicProfile, Installation
 from dr_saadat.apps.finance.application.cashbox import (
     CashboxDuplicateSource,
     CashboxInputInvalid,
@@ -840,3 +842,51 @@ def test_mixed_cash_card_and_transfer_tender_matches_one_receipt() -> None:
     assert tender.bank_account_id == bank.pk
     assert movement is not None
     assert movement.amount_rial == 1_000
+
+@pytest.mark.django_db
+def test_cashbox_movement_date_filter_uses_clinic_local_date() -> None:
+    actor = _actor()
+    patient = _patient(actor)
+    installation = Installation.objects.create()
+    ClinicProfile.objects.create(
+        installation=installation,
+        name="Berlin cashbox clinic",
+        timezone="Europe/Berlin",
+    )
+
+    with patch(
+        "dr_saadat.apps.finance.application.cashbox.assert_workday_open",
+        return_value=None,
+    ):
+        with patch(
+            "django.utils.timezone.now",
+            return_value=datetime(2026, 12, 5, 22, 30, tzinfo=UTC),
+        ):
+            record_patient_payment(
+                patient_id=patient.pk,
+                cash_amount_rial=1_000,
+                card_amount_rial=0,
+                actor=actor,
+                source_key="cashbox:clinic-date:included",
+            )
+        with patch(
+            "django.utils.timezone.now",
+            return_value=datetime(2026, 12, 5, 23, 30, tzinfo=UTC),
+        ):
+            record_patient_payment(
+                patient_id=patient.pk,
+                cash_amount_rial=2_000,
+                card_amount_rial=0,
+                actor=actor,
+                source_key="cashbox:clinic-date:excluded",
+            )
+
+    result = list_cashbox_movements(
+        actor=actor,
+        date_from=date(2026, 12, 5),
+        date_to=date(2026, 12, 5),
+    )
+
+    assert result["total_count"] == 1
+    assert len(result["entries"]) == 1
+    assert result["entries"][0].amount_rial == 1_000
