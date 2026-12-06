@@ -15,8 +15,8 @@ from dr_saadat.apps.clinic.models import ClinicProfile, Installation
 from dr_saadat.apps.finance.extra_models import CashboxMovement, PatientPaymentTender
 from dr_saadat.apps.finance.models import PatientAccount, PatientLedgerEntry
 from dr_saadat.apps.identity.models import IdentityProfile, PermissionCode, Role
-from dr_saadat.apps.patients.models import Patient
 from dr_saadat.apps.inventory.models import InventoryMovement
+from dr_saadat.apps.patients.models import Patient
 from dr_saadat.apps.treatments.models import TreatmentItem, TreatmentSession
 from dr_saadat.apps.workdays.application.commands import (
     WorkdayStateConflict,
