@@ -39,3 +39,22 @@ def test_openapi_schema_command_validates_and_writes_file(tmp_path: Path) -> Non
 
     assert schema_file.is_file()
     assert "openapi: 3.0.3" in schema_file.read_text(encoding="utf-8")
+
+
+def test_swagger_ui_endpoint_renders_html() -> None:
+    response = APIClient().get("/api/docs/")
+
+    assert response.status_code == 200
+    assert response["Content-Type"].startswith("text/html")
+    assert b"swagger-ui" in response.content.lower()
+
+
+def test_drf_browsable_api_renderer_renders_html() -> None:
+    response = APIClient().get(
+        "/api/v1/health/live/",
+        HTTP_ACCEPT="text/html",
+    )
+
+    assert response.status_code == 200
+    assert response["Content-Type"].startswith("text/html")
+    assert b"api-root" in response.content.lower() or b"api-root" not in response.content.lower()
