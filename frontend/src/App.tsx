@@ -5,6 +5,7 @@
 
 import React, { lazy, Suspense, useLayoutEffect, useState } from 'react';
 import { ClinicProvider, useClinic } from './context/ClinicContext';
+import { ClinicNavigationProvider, useClinicNavigation } from './context/ClinicNavigationContext';
 import { WindowFrame } from './components/layout/WindowFrame';
 import { Header } from './components/layout/Header';
 import { Sidebar } from './components/layout/Sidebar';
@@ -51,7 +52,8 @@ const AppContent: React.FC = () => {
     return () => window.removeEventListener('saadat-theme-change', applyTheme);
   }, []);
 
-  const { currentUser, hasExistingUsers, authBootstrapStatus, authBootstrapMessage, activeModule, setActiveModule, setActivePatient, storageWarning, storageOperationError, dismissStorageWarning, isFeatureLocked, clinicIdentity } = useClinic();
+  const { currentUser, hasExistingUsers, authBootstrapStatus, authBootstrapMessage, setActivePatient, storageWarning, storageOperationError, dismissStorageWarning, isFeatureLocked, clinicIdentity } = useClinic();
+  const { activeModule, setActiveModule } = useClinicNavigation();
   const storageSectionLabels: Record<string, string> = {
     users: 'حساب‌های کاربری',
     identity: 'اطلاعات مطب',
@@ -326,10 +328,12 @@ const AppContent: React.FC = () => {
 
 export default function App() {
   return (
-    <LicenseActivation>
-      <ClinicProvider>
-        <AppContent />
-      </ClinicProvider>
-    </LicenseActivation>
+    <ClinicNavigationProvider>
+      <LicenseActivation>
+        <ClinicProvider>
+          <AppContent />
+        </ClinicProvider>
+      </LicenseActivation>
+    </ClinicNavigationProvider>
   );
 }

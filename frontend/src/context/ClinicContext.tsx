@@ -50,6 +50,7 @@ import { canAccessPatientRecords, hasPermission, canAssignPermission, normalizeP
 import { applyReferralInsuranceCap, calculateCommissionAccrual, calculateInsuranceSettlement, DEFAULT_DOCTOR_COMMISSION_RATE, getInsuranceCommissionBase, getPatientCommissionBase, getReferralInsuranceUsage, sumSafeIntegerAmounts } from '../utils/financialCalculations';
 import { applyBaseDataPackage, createBaseDataPackage, parseBaseDataPackage, type BaseDataImportMode } from '../utils/baseDataPackage';
 import { normalizeAndValidateStaffRecord } from '../utils/staffValidation';
+import { useClinicNavigation } from './ClinicNavigationContext';
 
 const ROLE_RESTRICTED_PERMISSION_IDS = (permissionPolicy as { roleRestricted?: Record<string, string[]> }).roleRestricted || {};
 const permissionAllowedForRole = (permission: string, role: string) => {
@@ -406,6 +407,8 @@ function saveManyToStorage(data: Record<string, unknown>): void {
 }
 
 export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { activeModule, setActiveModule } = useClinicNavigation();
+
   // Section 13.3: First run always starts on Login Screen!
   const [currentUser, setCurrentUser] = useState<User | null>(() => {
     try { return isPackagedDesktopRuntime() ? ((window as any).clinicAuth?.getSession?.() || null) : null; } catch { return null; }
@@ -546,7 +549,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
     return loadFromStorage('identity', INITIAL_CLINIC_IDENTITY);
   });
-  const [activeModule, setActiveModule] = useState<string>('dashboard');
+  // Navigation state is owned by ClinicNavigationProvider; this context keeps a compatibility projection.
 
   // Active Patient Context (Starts null - Rule 12.1)
   const [patients, setPatients] = useState<Patient[]>(() => loadFromStorage<Patient[]>('patients', []));

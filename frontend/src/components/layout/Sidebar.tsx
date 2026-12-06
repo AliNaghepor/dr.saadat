@@ -21,6 +21,7 @@ import {
   Lock,
 } from 'lucide-react';
 import { useClinic } from '../../context/ClinicContext';
+import { useClinicNavigation } from '../../context/ClinicNavigationContext';
 import { canAccessClinicModule } from '../../utils/authorization';
 
 interface SidebarItem {
@@ -32,7 +33,8 @@ interface SidebarItem {
 }
 
 export const Sidebar: React.FC = () => {
-  const { activeModule, setActiveModule, logout, isFeatureLocked, currentUser } = useClinic();
+  const { logout, isFeatureLocked, currentUser } = useClinic();
+  const { activeModule, setActiveModule } = useClinicNavigation();
 
   const allNavItems: SidebarItem[] = [
     {
