@@ -76,6 +76,18 @@ function Set-ClinicRestrictedAcl {
     if ($LASTEXITCODE -ne 0) { throw "Could not apply the required LocalService/SYSTEM/Administrators ACL to $Path." }
 }
 
+function Set-ClinicSecretReadAcl {
+    param([Parameter(Mandatory)][string]$Path, [switch]$Directory)
+    if (-not (Test-Path -LiteralPath $Path)) {
+        throw "Cannot secure a missing secret path: $Path"
+    }
+    $serviceGrant = if ($Directory) { "*S-1-5-19:(OI)(CI)(RX)" } else { "*S-1-5-19:(R)" }
+    & icacls.exe $Path /inheritance:r /grant:r "*S-1-5-18:(F)" "*S-1-5-32-544:(F)" $serviceGrant /C
+    if ($LASTEXITCODE -ne 0) {
+        throw "Could not apply read-only LocalService access to secret path $Path."
+    }
+}
+
 function Write-ClinicProtectedEnvironment {
     param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][hashtable]$Environment)
     $json = $Environment | ConvertTo-Json -Depth 4
@@ -84,9 +96,9 @@ function Write-ClinicProtectedEnvironment {
         $protected = Protect-ClinicMachineSecret -Plaintext $plain
         $parent = Split-Path -Parent $Path
         $null = New-Item -ItemType Directory -Path $parent -Force
-        Set-ClinicRestrictedAcl -Path $parent -Directory
+        Set-ClinicSecretReadAcl -Path $parent -Directory
         [IO.File]::WriteAllBytes($Path, $protected)
-        Set-ClinicRestrictedAcl -Path $Path
+        Set-ClinicSecretReadAcl -Path $Path
     } finally {
         [Array]::Clear($plain, 0, $plain.Length)
     }
@@ -148,4 +160,4 @@ function Wait-ClinicTcpPort {
     throw "Timed out waiting for $HostName port $Port."
 }
 
-Export-ModuleMember -Function Assert-ClinicWindowsHost, Assert-ClinicInstallPaths, ConvertTo-ClinicApiOrigin, New-ClinicRandomSecret, Protect-ClinicMachineSecret, Unprotect-ClinicMachineSecret, Set-ClinicRestrictedAcl, Write-ClinicProtectedEnvironment, Invoke-ClinicNativeCommand, Wait-ClinicHttpReady, Wait-ClinicTcpPort
+Export-ModuleMember -Function Assert-ClinicWindowsHost, Assert-ClinicInstallPaths, ConvertTo-ClinicApiOrigin, New-ClinicRandomSecret, Protect-ClinicMachineSecret, Unprotect-ClinicMachineSecret, Set-ClinicRestrictedAcl, Write-ClinicProtectedEnvironment, Set-ClinicSecretReadAcl, Invoke-ClinicNativeCommand, Wait-ClinicHttpReady, Wait-ClinicTcpPort
