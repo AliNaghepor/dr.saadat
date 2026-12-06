@@ -154,21 +154,11 @@ class Migration(migrations.Migration):
             model_name="doctorscheduleexception",
             constraint=models.CheckConstraint(
                 condition=(
-                    models.Q(("start_time__isnull", True))
-                    | models.Q(("start_time__second", 0))
+                    models.Q(("start_time__isnull", True)) | models.Q(("start_time__second", 0))
                 )
-                & (
-                    models.Q(("end_time__isnull", True))
-                    | models.Q(("end_time__second", 0))
-                )
-                & (
-                    models.Q(("break_start__isnull", True))
-                    | models.Q(("break_start__second", 0))
-                )
-                & (
-                    models.Q(("break_end__isnull", True))
-                    | models.Q(("break_end__second", 0))
-                ),
+                & (models.Q(("end_time__isnull", True)) | models.Q(("end_time__second", 0)))
+                & (models.Q(("break_start__isnull", True)) | models.Q(("break_start__second", 0)))
+                & (models.Q(("break_end__isnull", True)) | models.Q(("break_end__second", 0))),
                 name="appt_exception_minute_precision",
             ),
         ),
