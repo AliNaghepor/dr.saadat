@@ -1,6 +1,6 @@
 """Workday lifecycle, immutable snapshots and closed-day write guards."""
 
-from datetime import date
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any
 from uuid import uuid4
@@ -10,13 +10,18 @@ from django.contrib.auth import get_user_model
 from django.utils import timezone
 from rest_framework.test import APIClient
 
+from dr_saadat.apps.clinic.models import ClinicProfile, Installation
+from dr_saadat.apps.finance.extra_models import CashboxMovement, PatientPaymentTender
+from dr_saadat.apps.finance.models import PatientAccount, PatientLedgerEntry
 from dr_saadat.apps.identity.models import IdentityProfile, PermissionCode, Role
+from dr_saadat.apps.patients.models import Patient
 from dr_saadat.apps.inventory.models import InventoryMovement
 from dr_saadat.apps.treatments.models import TreatmentItem, TreatmentSession
 from dr_saadat.apps.workdays.application.commands import (
     WorkdayStateConflict,
     assert_workday_open,
     capture_treatment_financial_snapshot,
+    capture_workday_totals,
 )
 from dr_saadat.apps.workdays.models import (
     TreatmentFinancialSnapshot,
@@ -300,3 +305,76 @@ def test_active_manager_with_close_permission_can_close_workday() -> None:
 
     assert response.status_code == 200, response.data
     assert Workday.objects.get(business_date=timezone.localdate()).closed_by == user
+
+
+@pytest.mark.django_db
+def test_workday_financial_totals_use_clinic_date_across_utc_midnight() -> None:
+    actor, _ = _admin()
+    installation = Installation.objects.create()
+    ClinicProfile.objects.create(
+        installation=installation,
+        name="Timezone finance test clinic",
+        timezone="Europe/Berlin",
+    )
+    patient_count = Patient.objects.count() + 1
+    patient = Patient.objects.create(
+        file_number=f"{patient_count:08d}",
+        alternate_identifier=f"WD-TZ-{patient_count}",
+        first_name="Timezone",
+        last_name="Finance",
+        created_by=actor,
+        updated_by=actor,
+    )
+    account = PatientAccount.objects.create(patient=patient)
+    ledger_entry = PatientLedgerEntry.objects.create(
+        account=account,
+        entry_type=PatientLedgerEntry.EntryType.RECEIPT,
+        amount_rial=1_000,
+        balance_delta_rial=-1_000,
+        created_by=actor,
+        created_at=datetime(2026, 12, 5, 23, 30, tzinfo=UTC),
+    )
+    PatientPaymentTender.objects.create(
+        ledger_entry=ledger_entry,
+        cash_amount_rial=1_000,
+        created_by=actor,
+        created_at=datetime(2026, 12, 5, 23, 30, tzinfo=UTC),
+    )
+    CashboxMovement.objects.create(
+        direction=CashboxMovement.Direction.IN,
+        movement_type=CashboxMovement.MovementType.ADJUSTMENT,
+        amount_rial=500,
+        source_key="wd-tz-before-local-day",
+        reason="Opening balance before clinic day",
+        created_by=actor,
+        created_at=datetime(2026, 12, 5, 22, 30, tzinfo=UTC),
+    )
+    CashboxMovement.objects.create(
+        direction=CashboxMovement.Direction.IN,
+        movement_type=CashboxMovement.MovementType.ADJUSTMENT,
+        amount_rial=1_000,
+        source_key="wd-tz-first-clinic-day",
+        reason="Cash movement after UTC midnight",
+        created_by=actor,
+        created_at=datetime(2026, 12, 5, 23, 30, tzinfo=UTC),
+    )
+    CashboxMovement.objects.create(
+        direction=CashboxMovement.Direction.IN,
+        movement_type=CashboxMovement.MovementType.ADJUSTMENT,
+        amount_rial=2_000,
+        source_key="wd-tz-last-clinic-day",
+        reason="Cash movement before clinic midnight",
+        created_by=actor,
+        created_at=datetime(2026, 12, 6, 22, 30, tzinfo=UTC),
+    )
+
+    totals = capture_workday_totals(date(2026, 12, 6))
+
+    assert totals["patient_ledger_entry_count"] == 1
+    assert totals["patient_receipt_count"] == 1
+    assert totals["patient_receipt_amount_rial"] == 1_000
+    assert totals["patient_payment_count"] == 1
+    assert totals["patient_payment_cash_rial"] == 1_000
+    assert totals["cashbox_in_rial"] == 3_000
+    assert totals["cashbox_opening_balance_rial"] == 500
+    assert totals["cashbox_closing_balance_rial"] == 3_500
