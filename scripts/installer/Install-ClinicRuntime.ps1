@@ -64,6 +64,7 @@ $logsRoot = Join-Path $dataRootFull "logs"
 $documentsRoot = Join-Path $dataRootFull "documents"
 $backupsRoot = Join-Path $dataRootFull "backups"
 $clientConfigPath = Join-Path $configRoot "client.json"
+$secretFile = Join-Path $secretsRoot "api-service.dpapi"
 
 if ($Role -eq "Client") {
     $validatedApiOrigin = ConvertTo-ClinicApiOrigin -Value $ApiBaseUrl
