@@ -23,6 +23,49 @@ function Invoke-ClinicService {
     if ($LASTEXITCODE -ne 0) { throw "$Description failed (exit code $LASTEXITCODE)." }
 }
 
+function Set-ClinicAdminSecretAcl {
+    param([Parameter(Mandatory)][string]$Path, [switch]$Directory)
+    $grants = if ($Directory) {
+        @("*S-1-5-18:(OI)(CI)(F)", "*S-1-5-32-544:(OI)(CI)(F)")
+    } else {
+        @("*S-1-5-18:(F)", "*S-1-5-32-544:(F)")
+    }
+    & icacls.exe $Path /inheritance:r /grant:r @grants /C
+    if ($LASTEXITCODE -ne 0) { throw "Could not restrict the PostgreSQL administrator secret ACL." }
+}
+
+function Write-ClinicAdminSecret {
+    param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][string]$Password)
+    $parent = Split-Path -Parent $Path
+    $null = New-Item -ItemType Directory -Path $parent -Force
+    Set-ClinicAdminSecretAcl -Path $parent -Directory
+    $plain = [Text.Encoding]::UTF8.GetBytes((@{ POSTGRES_ADMIN_PASSWORD = $Password } | ConvertTo-Json))
+    try {
+        $protected = Protect-ClinicMachineSecret -Plaintext $plain
+        [IO.File]::WriteAllBytes($Path, $protected)
+        Set-ClinicAdminSecretAcl -Path $Path
+    } finally {
+        [Array]::Clear($plain, 0, $plain.Length)
+    }
+}
+
+function Read-ClinicAdminSecret {
+    param([Parameter(Mandatory)][string]$Path)
+    Set-ClinicAdminSecretAcl -Path (Split-Path -Parent $Path) -Directory
+    Set-ClinicAdminSecretAcl -Path $Path
+    $ciphertext = [IO.File]::ReadAllBytes($Path)
+    $plain = Unprotect-ClinicMachineSecret -Ciphertext $ciphertext
+    try {
+        $stored = [Text.Encoding]::UTF8.GetString($plain) | ConvertFrom-Json
+        if ([string]::IsNullOrWhiteSpace($stored.POSTGRES_ADMIN_PASSWORD)) {
+            throw "Protected PostgreSQL administrator configuration is invalid."
+        }
+        return [string]$stored.POSTGRES_ADMIN_PASSWORD
+    } finally {
+        [Array]::Clear($plain, 0, $plain.Length)
+    }
+}
+
 function New-ClinicWinSwConfig {
     param(
         [string]$Path, [string]$ServiceId, [string]$ServiceName,
@@ -75,6 +118,8 @@ $documentsRoot = Join-Path $dataRootFull "documents"
 $backupsRoot = Join-Path $dataRootFull "backups"
 $clientConfigPath = Join-Path $configRoot "client.json"
 $secretFile = Join-Path $secretsRoot "api-service.dpapi"
+$adminSecretsRoot = Join-Path $dataRootFull "admin-secrets"
+$adminSecretFile = Join-Path $adminSecretsRoot "postgres-admin.dpapi"
 if ($Role -eq "Auto") {
     if (-not (Test-Path -LiteralPath $clientConfigPath -PathType Leaf)) {
         throw "Cannot upgrade because the previous Host/Client role configuration is missing."
@@ -164,7 +209,7 @@ $postgresXml = Join-Path $serviceRoot "SaadatClinicPostgreSQL.xml"
 $apiXml = Join-Path $serviceRoot "SaadatClinicApi.xml"
 $secretFile = Join-Path $secretsRoot "api-service.dpapi"
 $postgresPasswordFile = Join-Path $secretsRoot "postgresql-superuser.tmp"
-$databaseProvisioningFile = Join-Path $secretsRoot "database-provisioning.sql"
+$databaseProvisioningFile = Join-Path $adminSecretsRoot "database-provisioning.sql"
 $environmentNames = @(
     "DJANGO_SECRET_KEY", "DATABASE_URL", "DJANGO_DEBUG", "DJANGO_ALLOWED_HOSTS",
     "DJANGO_ALLOW_INSECURE_LOOPBACK_COOKIES", "DJANGO_SECURE_SSL_REDIRECT",
