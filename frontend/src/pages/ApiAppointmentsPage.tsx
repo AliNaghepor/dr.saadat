@@ -200,7 +200,7 @@ export const ApiAppointmentsPage: React.FC = () => {
     setActionError(null);
     try {
       const duration = parseOptionalAppointmentDuration(draft.duration_minutes);
-      if (!draft.doctor_id || !draft.appointment_date || !/^\\d{2}:\\d{2}$/.test(draft.start_time)) {
+      if (!draft.doctor_id || !draft.appointment_date || !/^\d{2}:\d{2}$/.test(draft.start_time)) {
         throw new Error('پزشک، تاریخ و ساعت معتبر را وارد کنید.');
       }
       const common = {
@@ -280,7 +280,7 @@ export const ApiAppointmentsPage: React.FC = () => {
     setActionError(null);
     try {
       const duration = parseOptionalAppointmentDuration(rescheduleDuration);
-      if (!rescheduleDate || !/^\\d{2}:\\d{2}$/.test(rescheduleTime)) {
+      if (!rescheduleDate || !/^\d{2}:\d{2}$/.test(rescheduleTime)) {
         throw new Error('تاریخ و ساعت معتبر وارد کنید.');
       }
       await appointmentsApi.reschedule(rescheduling.id, {
@@ -355,7 +355,7 @@ export const ApiAppointmentsPage: React.FC = () => {
         emptyMessage="برای این روز نوبتی ثبت نشده است."
         onRetry={error?.status === 'error' ? refresh : undefined}
       />
-      <ApiRequestState status={actionError?.status ?? 'idle'} message={actionError?.message} />
+      <ApiRequestState status={!draft && !editing && !rescheduling ? actionError?.status ?? 'idle' : 'idle'} message={actionError?.message} />
 
       <section className="overflow-hidden rounded-2xl border border-[#3D4050] bg-[#242631]">
         <div className="border-b border-[#30323E] px-4 py-4">
