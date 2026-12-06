@@ -11,7 +11,5 @@ class MinutePrecisionTimeField(serializers.TimeField):
     def to_internal_value(self, value: Any) -> Any:
         parsed = super().to_internal_value(value)
         if parsed.second != 0 or parsed.microsecond != 0:
-            raise serializers.ValidationError(
-                "Scheduling times must use HH:MM minute precision."
-            )
+            raise serializers.ValidationError("Scheduling times must use HH:MM minute precision.")
         return parsed
