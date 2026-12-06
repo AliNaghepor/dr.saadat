@@ -46,7 +46,7 @@ Import-Module $modulePath -Force
 
 Assert-ClinicWindowsHost -SkipAdministratorCheck
 
-$validOrigin = ConvertTo-ClinicApiOrigin -Value "https://clinic.example:8443"
+$validOrigin = ConvertTo-ClinicApiOrigin -Value "https://clinic.example:8443/"
 if ($validOrigin -ne "https://clinic.example:8443") {
     throw "HTTPS origin normalization returned an unexpected value."
 }
@@ -54,6 +54,10 @@ if ($validOrigin -ne "https://clinic.example:8443") {
 $invalidOrigins = @(
     "http://clinic.example",
     "https://clinic.example/api",
+    "https://clinic.example?",
+    "https://clinic.example#",
+    "https://clinic.example/path/..",
+    "https://clinic.example\\path",
     "https://user:password@clinic.example",
     "https://clinic.example?token=secret",
     "https://clinic.example#fragment"
