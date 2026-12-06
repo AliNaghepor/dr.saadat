@@ -843,6 +843,7 @@ def test_mixed_cash_card_and_transfer_tender_matches_one_receipt() -> None:
     assert movement is not None
     assert movement.amount_rial == 1_000
 
+
 @pytest.mark.django_db
 def test_cashbox_movement_date_filter_uses_clinic_local_date() -> None:
     actor = _actor()
