@@ -79,13 +79,16 @@ function Write-ClinicProtectedEnvironment {
     param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][hashtable]$Environment)
     $json = $Environment | ConvertTo-Json -Depth 4
     $plain = [Text.Encoding]::UTF8.GetBytes($json)
-    $protected = Protect-ClinicMachineSecret -Plaintext $plain
-    $parent = Split-Path -Parent $Path
-    $null = New-Item -ItemType Directory -Path $parent -Force
-    [IO.File]::WriteAllBytes($Path, $protected)
-    Set-ClinicRestrictedAcl -Path $parent -Directory
-    Set-ClinicRestrictedAcl -Path $Path
-    [Array]::Clear($plain, 0, $plain.Length)
+    try {
+        $protected = Protect-ClinicMachineSecret -Plaintext $plain
+        $parent = Split-Path -Parent $Path
+        $null = New-Item -ItemType Directory -Path $parent -Force
+        Set-ClinicRestrictedAcl -Path $parent -Directory
+        [IO.File]::WriteAllBytes($Path, $protected)
+        Set-ClinicRestrictedAcl -Path $Path
+    } finally {
+        [Array]::Clear($plain, 0, $plain.Length)
+    }
 }
 
 function Invoke-ClinicNativeCommand {
