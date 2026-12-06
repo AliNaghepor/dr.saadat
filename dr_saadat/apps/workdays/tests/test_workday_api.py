@@ -327,7 +327,10 @@ def test_workday_financial_totals_use_clinic_date_across_utc_midnight() -> None:
         updated_by=actor,
     )
     account = PatientAccount.objects.create(patient=patient)
-    with patch("django.utils.timezone.now", return_value=datetime(2026, 12, 5, 23, 30, tzinfo=UTC)):
+    with patch(
+        "django.utils.timezone.now",
+        return_value=datetime(2026, 12, 5, 23, 30, tzinfo=UTC),
+    ):
         ledger_entry = PatientLedgerEntry.objects.create(
             account=account,
             entry_type=PatientLedgerEntry.EntryType.RECEIPT,
@@ -340,7 +343,10 @@ def test_workday_financial_totals_use_clinic_date_across_utc_midnight() -> None:
             cash_amount_rial=1_000,
             created_by=actor,
         )
-    with patch("django.utils.timezone.now", return_value=datetime(2026, 12, 5, 22, 30, tzinfo=UTC)):
+    with patch(
+        "django.utils.timezone.now",
+        return_value=datetime(2026, 12, 5, 22, 30, tzinfo=UTC),
+    ):
         CashboxMovement.objects.create(
             direction=CashboxMovement.Direction.IN,
             movement_type=CashboxMovement.MovementType.ADJUSTMENT,
@@ -358,7 +364,10 @@ def test_workday_financial_totals_use_clinic_date_across_utc_midnight() -> None:
             reason="Cash movement after UTC midnight",
             created_by=actor,
         )
-    with patch("django.utils.timezone.now", return_value=datetime(2026, 12, 6, 22, 30, tzinfo=UTC)):
+    with patch(
+        "django.utils.timezone.now",
+        return_value=datetime(2026, 12, 6, 22, 30, tzinfo=UTC),
+    ):
         CashboxMovement.objects.create(
             direction=CashboxMovement.Direction.IN,
             movement_type=CashboxMovement.MovementType.ADJUSTMENT,
