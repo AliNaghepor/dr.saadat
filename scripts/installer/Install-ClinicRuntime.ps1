@@ -91,9 +91,9 @@ if ($Role -eq "Client") {
         $null = New-Item -ItemType Directory -Path $configRoot -Force
         $clientConfig = [ordered]@{ mode = "client"; apiBaseUrl = $validatedApiOrigin }
         [IO.File]::WriteAllText($clientConfigPath, ($clientConfig | ConvertTo-Json), [Text.UTF8Encoding]::new($false))
-        & icacls.exe $configRoot /inheritance:r /grant:r "SYSTEM:(OI)(CI)(F)" "BUILTIN\Administrators:(OI)(CI)(F)" "BUILTIN\Users:(OI)(CI)(RX)" /C
+        & icacls.exe $configRoot /inheritance:r /grant:r "*S-1-5-18:(OI)(CI)(F)" "*S-1-5-32-544:(OI)(CI)(F)" "*S-1-5-32-545:(OI)(CI)(RX)" /C
         if ($LASTEXITCODE -ne 0) { throw "Could not apply Client configuration ACL." }
-        & icacls.exe $clientConfigPath /inheritance:r /grant:r "SYSTEM:(F)" "BUILTIN\Administrators:(F)" "BUILTIN\Users:(R)" /C
+        & icacls.exe $clientConfigPath /inheritance:r /grant:r "*S-1-5-18:(F)" "*S-1-5-32-544:(F)" "*S-1-5-32-545:(R)" /C
         if ($LASTEXITCODE -ne 0) { throw "Could not apply Client configuration file ACL." }
     }
     Write-Host "Client configuration installed. No database or backend service was installed."
@@ -322,9 +322,9 @@ if __name__ == "__main__":
     $null = New-Item -ItemType Directory -Path $configRoot -Force
     $clientConfig = [ordered]@{ mode = "host"; apiBaseUrl = "http://127.0.0.1:8000" }
     [IO.File]::WriteAllText($clientConfigPath, ($clientConfig | ConvertTo-Json), [Text.UTF8Encoding]::new($false))
-    & icacls.exe $configRoot /inheritance:r /grant:r "SYSTEM:(OI)(CI)(F)" "BUILTIN\Administrators:(OI)(CI)(F)" "BUILTIN\Users:(OI)(CI)(RX)" "NT AUTHORITY\LOCAL SERVICE:(OI)(CI)(M)" /C
+    & icacls.exe $configRoot /inheritance:r /grant:r "*S-1-5-18:(OI)(CI)(F)" "*S-1-5-32-544:(OI)(CI)(F)" "*S-1-5-32-545:(OI)(CI)(RX)" "*S-1-5-19:(OI)(CI)(M)" /C
     if ($LASTEXITCODE -ne 0) { throw "Could not apply Host client configuration ACL." }
-    & icacls.exe $clientConfigPath /inheritance:r /grant:r "SYSTEM:(F)" "BUILTIN\Administrators:(F)" "BUILTIN\Users:(R)" "NT AUTHORITY\LOCAL SERVICE:(R)" /C
+    & icacls.exe $clientConfigPath /inheritance:r /grant:r "*S-1-5-18:(F)" "*S-1-5-32-544:(F)" "*S-1-5-32-545:(R)" "*S-1-5-19:(R)" /C
     if ($LASTEXITCODE -ne 0) { throw "Could not apply Host client configuration file ACL." }
 
     Write-Host "Host runtime installed. Clinic data is stored separately under $dataRootFull."
