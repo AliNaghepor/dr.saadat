@@ -9,9 +9,8 @@ from uuid import UUID
 from django.db import IntegrityError, transaction
 from django.db.models import Sum
 
-from dr_saadat.apps.clinic.application.timezone import clinic_localdate
-
 from dr_saadat.apps.appointments.application.references import appointment_matches_patient
+from dr_saadat.apps.clinic.application.timezone import clinic_localdate
 from dr_saadat.apps.identity.application.references import lock_active_staff_user
 from dr_saadat.apps.insurance.application.calculations import (
     calculate_franchise_amount,
