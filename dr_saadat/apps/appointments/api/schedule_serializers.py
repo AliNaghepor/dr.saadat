@@ -4,6 +4,11 @@ from typing import Any
 
 from rest_framework import serializers
 
+from dr_saadat.apps.appointments.api.fields import MinutePrecisionTimeField
+from dr_saadat.apps.appointments.constants import (
+    MAX_APPOINTMENT_DURATION_MINUTES,
+    MIN_APPOINTMENT_DURATION_MINUTES,
+)
 from dr_saadat.apps.appointments.models import (
     AppointmentSchedulingPolicy,
     DoctorScheduleException,
@@ -14,10 +19,10 @@ from dr_saadat.apps.core.api.serializers import StrictSerializer
 
 class ScheduleIntervalSerializer(StrictSerializer):
     is_working = serializers.BooleanField(default=True)
-    start_time = serializers.TimeField(required=False, allow_null=True)
-    end_time = serializers.TimeField(required=False, allow_null=True)
-    break_start = serializers.TimeField(required=False, allow_null=True)
-    break_end = serializers.TimeField(required=False, allow_null=True)
+    start_time = MinutePrecisionTimeField(required=False, allow_null=True)
+    end_time = MinutePrecisionTimeField(required=False, allow_null=True)
+    break_start = MinutePrecisionTimeField(required=False, allow_null=True)
+    break_end = MinutePrecisionTimeField(required=False, allow_null=True)
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         attrs.setdefault("start_time", None)
@@ -118,7 +123,11 @@ class DoctorScheduleExceptionReadSerializer(serializers.ModelSerializer):
 class AppointmentSchedulingPolicySerializer(StrictSerializer):
     allow_outside_working_hours = serializers.BooleanField(required=False)
     allow_on_non_working_days = serializers.BooleanField(required=False)
-    default_duration_minutes = serializers.IntegerField(min_value=1, max_value=480, required=False)
+    default_duration_minutes = serializers.IntegerField(
+        min_value=MIN_APPOINTMENT_DURATION_MINUTES,
+        max_value=MAX_APPOINTMENT_DURATION_MINUTES,
+        required=False,
+    )
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         if not attrs:

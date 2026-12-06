@@ -1,7 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Appointment } from '../types';
+import { parseOptionalAppointmentDuration } from './appointmentDuration';
 import { canTransitionAppointmentStatus, findAppointmentConflict, matchesAppointmentStatusFilter, prepareAppointmentCancellation, validateAppointmentSlot } from './appointmentConflict';
+
+test('optional duration preserves the clinic default and validates whole-minute bounds', () => {
+  assert.equal(parseOptionalAppointmentDuration(''), undefined);
+  assert.equal(parseOptionalAppointmentDuration('   '), undefined);
+  assert.equal(parseOptionalAppointmentDuration('۱'), 1);
+  assert.equal(parseOptionalAppointmentDuration('480'), 480);
+  assert.throws(() => parseOptionalAppointmentDuration('0'));
+  assert.throws(() => parseOptionalAppointmentDuration('481'));
+  assert.throws(() => parseOptionalAppointmentDuration('1.5'));
+});
 
 function appointment(overrides: Partial<Appointment> = {}): Appointment {
   return {
