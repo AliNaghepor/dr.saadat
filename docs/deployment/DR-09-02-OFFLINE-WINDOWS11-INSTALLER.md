@@ -7,13 +7,13 @@
 
 ## Product decision
 
-The first installer target is Windows 11 x64 only. The installation media must be self-contained: it carries the Electron application, the production Django application and its complete Python dependency wheelhouse, the pinned Python 3.14.10 x64 installer, the pinned PostgreSQL 18.7 x64 installer, and the Windows service wrapper/runtime assets required by the Host role.
+The first installer target is Windows 11 x64 only. The installation media must be self-contained: it carries the Electron application, the production Django application and its complete Python dependency wheelhouse, the pinned Python 3.14.10 x64 installer, the pinned PostgreSQL 18.7 x64 binary archive, and the Windows service wrapper/runtime assets required by the Host role.
 
 The installer must never invoke winget, Chocolatey, Windows Update, pip against an index, npm, or an external download URL. A machine with no network adapter or with all outbound traffic blocked must be installable from the supplied media.
 
 Build-time artifact acquisition is a separate, controlled release-engineering operation. It may use approved upstream sources on a connected build machine. The resulting release media, not the end-user machine, contains every prerequisite. Build-time downloads must be version-pinned, source-attributed, and SHA-256 verified before packaging. The installer itself only consumes local files.
 
-The current manifest generator records SHA-256 values for the local files, and the verifier detects changes made after manifest generation. **This is an integrity check, not proof of publisher authenticity.** Before a distributable release is approved, each third-party installer and service-wrapper binary must also be checked against a trusted checksum/signature published by its upstream maintainer; those upstream trust anchors must be recorded in the release pipeline. A locally generated manifest must never be treated as a substitute for upstream signature/checksum verification.
+`scripts/Download-OfflinePrerequisites.ps1` acquires the Python 3.14.10 installer, PostgreSQL 18.7 binary archive, WinSW 2.14.2 service wrapper, and the pinned Python runtime wheelhouse on a connected build machine. It checks Python's published SHA-256 and Authenticode signer, WinSW's published release SHA-256, and the PostgreSQL archive's EDB `.sha256` sidecar. `scripts/New-OfflinePrerequisiteManifest.ps1` then records SHA-256 values for the complete local payload; `scripts/Test-OfflinePrerequisiteBundle.ps1` detects changes made after manifest generation. **The generated manifest is an integrity check, not proof of publisher authenticity.** Before a distributable release is approved, each third-party installer and service-wrapper binary must also be checked against a trusted checksum/signature published by its upstream maintainer; those upstream trust anchors must be recorded in the release pipeline. A locally generated manifest must never be treated as a substitute for upstream signature/checksum verification.
 
 ## Runtime topology
 
@@ -31,11 +31,11 @@ The release bundle is expected to contain:
 | Asset | Pinned baseline | Purpose |
 |---|---|---|
 | Windows Python installer | CPython 3.14.10 x64 | Private application runtime; not a system-wide PATH dependency |
-| PostgreSQL installer | PostgreSQL 18.7 x64 | Host-only database service |
+| PostgreSQL binary archive | PostgreSQL 18.7 x64 (`postgresql-18.7-1-windows-x64-binaries.zip`) | Host-only database service |
 | Python wheelhouse | Exact project runtime dependency set for CPython 3.14 / win_amd64 | Offline backend installation; pip must use --no-index |
 | Backend application | Exact source revision packaged as a wheel | Django/DRF/Waitress application |
 | Electron application | Exact source revision, production API mode | Desktop UI and API client |
-| Windows service wrapper | Pinned, signed/verified x64 release | Start, stop, and recover the Django service |
+| Windows service wrapper | WinSW 2.14.2 x64 release, SHA-256 verified | Start, stop, and recover the Django service |
 | Installer scripts/configuration | Versioned with this repository | Provision, upgrade, repair, and uninstall |
 
 No SQLite database, SQLite storage bridge, or local mock-data fallback from the reference repository is part of this package.
@@ -85,4 +85,4 @@ The final installer implementation must apply restrictive NTFS ACLs and must not
 
 ## Current implementation caveat
 
-The repository baseline already pins Python 3.14.10, PostgreSQL 18.7, and Waitress 3.0.2, and provides a Windows-compatible Waitress entry point. However, the current frontend defaults to mock mode, and no completed Electron wrapper or Windows Host service installer is present in this repository. The installer must not conceal these gaps. This task will add the packaging/runtime foundation and explicitly report any remaining API-backed workflow blockers rather than presenting a mock-driven desktop shell as a complete clinic application.
+The repository baseline pins Python 3.14.10, PostgreSQL 18.7, and Waitress 3.0.2, and provides a Windows-compatible Waitress entry point. The prerequisite acquisition and manifest-validation scripts now exist; they do not yet install PostgreSQL, register services, or build the final Electron/NSIS installer. However, the current frontend defaults to mock mode, and no completed Electron wrapper or Windows Host service installer is present in this repository. The installer must not conceal these gaps. This task will add the packaging/runtime foundation and explicitly report any remaining API-backed workflow blockers rather than presenting a mock-driven desktop shell as a complete clinic application.
