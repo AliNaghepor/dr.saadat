@@ -2,6 +2,7 @@
 param(
     [string]$InstallRoot = "$env:ProgramFiles\SaadatClinic",
     [string]$DataRoot = "$env:ProgramData\SaadatClinic",
+    [string]$PythonInstallerPath,
     [switch]$PurgeClinicData,
     [string]$ConfirmClinicDataDeletion
 )
@@ -57,6 +58,41 @@ foreach ($service in $services) {
     }
     if (Get-Service -Name $service.Name -ErrorAction SilentlyContinue) {
         throw "Service $($service.Name) is still registered. Application files were not removed."
+    }
+}
+
+$privatePythonRoot = Join-Path $installRootFull "runtime\python"
+$privatePythonExe = Join-Path $privatePythonRoot "python.exe"
+if (Test-Path -LiteralPath $privatePythonExe -PathType Leaf) {
+    if ([string]::IsNullOrWhiteSpace($PythonInstallerPath)) {
+        $PythonInstallerPath = Join-Path (Split-Path -Parent $PSScriptRoot) "offline\python-3.14.10-amd64.exe"
+    }
+    if (-not (Test-Path -LiteralPath $PythonInstallerPath -PathType Leaf)) {
+        throw "The bundled Python installer is required to unregister the private Python runtime safely."
+    }
+    $pythonRegistrationPath = "HKLM:\SOFTWARE\Python\PythonCore\3.14\InstallPath"
+    $pythonRegistration = Get-Item -LiteralPath $pythonRegistrationPath -ErrorAction SilentlyContinue
+    $registeredPythonRoot = if ($pythonRegistration) { [string]$pythonRegistration.GetValue("") } else { "" }
+    if (-not [string]::Equals(
+        $registeredPythonRoot.TrimEnd('\'),
+        $privatePythonRoot.TrimEnd('\'),
+        [StringComparison]::OrdinalIgnoreCase
+    )) {
+        throw "The registered Python 3.14 installation does not match the private Saadat Clinic runtime. Refusing to uninstall another Python installation."
+    }
+    & $PythonInstallerPath /uninstall /quiet /norestart
+    if ($LASTEXITCODE -eq 3010) {
+        throw "Python removal requires a Windows restart. Restart Windows, then rerun the clinic uninstaller."
+    }
+    if ($LASTEXITCODE -ne 0) {
+        throw "The private Python runtime could not be unregistered (exit code $LASTEXITCODE)."
+    }
+    $pythonRegistration = Get-Item -LiteralPath $pythonRegistrationPath -ErrorAction SilentlyContinue
+    if ($pythonRegistration) {
+        $registeredPythonRoot = [string]$pythonRegistration.GetValue("")
+        if ([string]::Equals($registeredPythonRoot.TrimEnd('\'), $privatePythonRoot.TrimEnd('\'), [StringComparison]::OrdinalIgnoreCase)) {
+            throw "Python uninstaller left the Saadat Clinic runtime registered; application files were retained."
+        }
     }
 }
 
