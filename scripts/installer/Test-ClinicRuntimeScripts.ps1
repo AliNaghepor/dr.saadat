@@ -40,6 +40,12 @@ foreach ($removalContract in @(
 if (-not $installScriptContent.Contains('A non-Client installation already owns this machine configuration.')) {
     throw "Client installation must not overwrite an existing Host role configuration."
 }
+if (-not $installScriptContent.Contains('Host runtime or persistent data already exists on this machine.')) {
+    throw "Client installation must refuse orphaned Host services, database data, and protected secrets."
+}
+if (-not $installScriptContent.Contains('A non-Host installation already owns this machine configuration.')) {
+    throw "Host installation must not overwrite an existing Client role configuration."
+}
 foreach ($upgradeContract in @(
     '$isUpgrade = $Role -eq "Auto"',
     'foreach ($serviceName in @("SaadatClinicApi", "SaadatClinicPostgreSQL"))',
