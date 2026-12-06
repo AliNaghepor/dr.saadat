@@ -53,6 +53,28 @@ No SQLite database, SQLite storage bridge, or local mock-data fallback from the 
 9. **No premature migrations:** installation runs preflight and reviewed migrations once in the Host setup/upgrade path, not in every web-service process.
 10. **Honest signing status:** a build without a valid code-signing certificate is an unsigned validation artifact. It must not be described as signed.
 
+## Host loopback security profile
+
+The Host Electron shell uses a dynamically allocated HTTP origin bound only to
+`127.0.0.1`, while its local API upstream is `http://127.0.0.1:8000`. Because
+the browser must send session and CSRF cookies over this loopback HTTP channel,
+the Host service may opt into `DJANGO_ALLOW_INSECURE_LOOPBACK_COOKIES=true`.
+This exception is fail-closed and is valid only when all of the following hold:
+
+- `DJANGO_DEBUG=false`
+- `DJANGO_ALLOWED_HOSTS` contains only `127.0.0.1` and/or `localhost`
+- `DATABASE_URL` points to a PostgreSQL host on `127.0.0.1` or `localhost`
+- `DJANGO_SECURE_SSL_REDIRECT=false`
+- `DJANGO_SECURE_HSTS_SECONDS=0`
+
+In this profile, session and CSRF cookies remain HttpOnly and SameSite=Lax;
+only their Secure attribute is disabled for the loopback-only desktop channel.
+The setting is disabled by default. It must never be enabled for a LAN Client
+or for a Host whose API/database is reachable through a non-loopback interface.
+LAN Client traffic continues to require HTTPS and Secure cookies. The installer
+must refuse to create a Host service configuration if these invariants cannot
+be enforced.
+
 ## Proposed directory boundaries
 
 - Application: `%ProgramFiles%\\SaadatClinic\\`
