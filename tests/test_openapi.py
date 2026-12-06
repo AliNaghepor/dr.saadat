@@ -57,4 +57,4 @@ def test_drf_browsable_api_renderer_renders_html() -> None:
 
     assert response.status_code == 200
     assert response["Content-Type"].startswith("text/html")
-    assert b"api-root" in response.content.lower() or b"api-root" not in response.content.lower()
+    assert b"status" in response.content.lower()
