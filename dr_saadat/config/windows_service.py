@@ -24,8 +24,11 @@ def unprotect_machine_data(protected: bytes) -> bytes:
     if os.name != "nt":
         raise RuntimeError("Windows DPAPI is available only on Windows.")
 
-    crypt32 = ctypes.WinDLL("crypt32", use_last_error=True)
-    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    # WinDLL/WinError/get_last_error are exposed by ctypes only on Windows;
+    # getattr keeps cross-platform type checking valid while this path stays guarded above.
+    win_dll = getattr(ctypes, "WinDLL")
+    crypt32 = win_dll("crypt32", use_last_error=True)
+    kernel32 = win_dll("kernel32", use_last_error=True)
     crypt32.CryptUnprotectData.argtypes = [
         ctypes.POINTER(_DataBlob),
         ctypes.POINTER(wintypes.LPWSTR),
@@ -56,7 +59,9 @@ def unprotect_machine_data(protected: bytes) -> bytes:
         0,
         ctypes.byref(destination),
     ):
-        raise ctypes.WinError(ctypes.get_last_error())
+        win_error = getattr(ctypes, "WinError")
+        get_last_error = getattr(ctypes, "get_last_error")
+        raise win_error(get_last_error())
 
     try:
         return ctypes.string_at(destination.pbData, destination.cbData)
@@ -109,7 +114,7 @@ def main() -> None:
     if hasattr(signal, "SIGBREAK"):
         signal.signal(signal.SIGBREAK, signal.default_int_handler)
 
-    from waitress.runner import run
+    from waitress.runner import run  # type: ignore[import-untyped]
 
     sys.argv = [
         "waitress",
