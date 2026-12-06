@@ -157,7 +157,12 @@ function resolveStaticFile(urlPath) {
   const appRoot = app.isPackaged
     ? path.join(process.resourcesPath, 'app')
     : path.resolve(__dirname, '..', 'frontend', 'dist');
-  let requestedPath;\n  try {\n    requestedPath = decodeURIComponent(urlPath.split('?')[0]);\n  } catch {\n    return null;\n  }
+  let requestedPath;
+  try {
+    requestedPath = decodeURIComponent(urlPath.split('?')[0]);
+  } catch {
+    return null;
+  }
   const relativePath = requestedPath === '/' ? 'index.html' : requestedPath.replace(/^\/+/, '');
   const candidate = path.resolve(appRoot, relativePath);
   if (candidate !== appRoot && !candidate.startsWith(appRoot + path.sep)) return null;
