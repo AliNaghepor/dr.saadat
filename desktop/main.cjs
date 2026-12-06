@@ -1,0 +1,289 @@
+const { app, BrowserWindow, ipcMain, session } = require('electron');
+const fs = require('node:fs');
+const http = require('node:http');
+const https = require('node:https');
+const path = require('node:path');
+
+let mainWindow = null;
+let localServer = null;
+let localOrigin = null;
+
+const MIME_TYPES = {
+  '.css': 'text/css; charset=utf-8',
+  '.html': 'text/html; charset=utf-8',
+  '.ico': 'image/x-icon',
+  '.jpeg': 'image/jpeg',
+  '.jpg': 'image/jpeg',
+  '.js': 'text/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.png': 'image/png',
+  '.svg': 'image/svg+xml',
+  '.txt': 'text/plain; charset=utf-8',
+  '.webp': 'image/webp',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
+};
+
+function runtimeConfigPath() {
+  if (!app.isPackaged && process.env.DR_SAADAT_RUNTIME_CONFIG) {
+    return path.resolve(process.env.DR_SAADAT_RUNTIME_CONFIG);
+  }
+  return path.join(process.env.ProgramData || 'C:\\ProgramData', 'SaadatClinic', 'config', 'client.json');
+}
+
+function readRuntimeConfig() {
+  let raw;
+  try {
+    raw = JSON.parse(fs.readFileSync(runtimeConfigPath(), 'utf8'));
+  } catch {
+    return { mode: 'unconfigured', apiBaseUrl: null };
+  }
+
+  if (!raw || !['host', 'client'].includes(raw.mode) || typeof raw.apiBaseUrl !== 'string') {
+    throw new Error('Clinic runtime configuration is invalid.');
+  }
+
+  let parsed;
+  try {
+    parsed = new URL(raw.apiBaseUrl);
+  } catch {
+    throw new Error('Clinic API address is invalid.');
+  }
+
+  if (parsed.username || parsed.password || parsed.search || parsed.hash || parsed.pathname !== '/') {
+    throw new Error('Clinic API address must be an origin without credentials, path, query, or fragment.');
+  }
+
+  if (raw.mode === 'host') {
+    const loopbackHosts = new Set(['127.0.0.1', 'localhost', '[::1]']);
+    if (parsed.protocol !== 'http:' || !loopbackHosts.has(parsed.hostname)) {
+      throw new Error('Host API must use HTTP on loopback only.');
+    }
+  } else if (parsed.protocol !== 'https:') {
+    throw new Error('Client API connections must use HTTPS.');
+  }
+
+  return { mode: raw.mode, apiBaseUrl: parsed.origin };
+}
+
+function sendJson(response, statusCode, payload) {
+  const body = Buffer.from(JSON.stringify(payload));
+  response.writeHead(statusCode, {
+    'content-type': 'application/json; charset=utf-8',
+    'content-length': body.length,
+    'cache-control': 'no-store',
+    'x-content-type-options': 'nosniff',
+  });
+  response.end(body);
+}
+
+function proxyApiRequest(request, response) {
+  let config;
+  try {
+    config = readRuntimeConfig();
+  } catch (error) {
+    sendJson(response, 503, { error: { code: 'API_CONFIGURATION_INVALID', message: error.message } });
+    return;
+  }
+
+  if (!config.apiBaseUrl) {
+    sendJson(response, 503, {
+      error: {
+        code: 'API_NOT_CONFIGURED',
+        message: 'اتصال به سرور مطب هنوز پیکربندی نشده است.',
+      },
+    });
+    return;
+  }
+
+  const upstream = new URL(config.apiBaseUrl);
+  const target = new URL(request.url, upstream);
+  if (!target.pathname.startsWith('/api/')) {
+    sendJson(response, 404, { error: { code: 'NOT_FOUND', message: 'مسیر درخواست معتبر نیست.' } });
+    return;
+  }
+
+  const headers = { ...request.headers };
+  for (const header of ['connection', 'host', 'keep-alive', 'proxy-authenticate', 'proxy-authorization', 'te', 'trailer', 'transfer-encoding', 'upgrade']) {
+    delete headers[header];
+  }
+  headers.host = upstream.host;
+  headers.origin = upstream.origin;
+  headers.referer = upstream.origin + '/';
+  headers['x-forwarded-proto'] = upstream.protocol.slice(0, -1);
+
+  const transport = upstream.protocol === 'https:' ? https : http;
+  const proxyRequest = transport.request({
+    protocol: upstream.protocol,
+    hostname: upstream.hostname,
+    port: upstream.port || (upstream.protocol === 'https:' ? 443 : 80),
+    method: request.method,
+    path: target.pathname + target.search,
+    headers,
+    timeout: 30000,
+  }, (proxyResponse) => {
+    const responseHeaders = { ...proxyResponse.headers };
+    if (typeof responseHeaders.location === 'string') {
+      try {
+        const location = new URL(responseHeaders.location, upstream);
+        if (location.origin === upstream.origin) {
+          responseHeaders.location = localOrigin + location.pathname + location.search + location.hash;
+        }
+      } catch {
+        delete responseHeaders.location;
+      }
+    }
+    response.writeHead(proxyResponse.statusCode || 502, responseHeaders);
+    proxyResponse.pipe(response);
+  });
+
+  proxyRequest.on('timeout', () => proxyRequest.destroy(new Error('Clinic API request timed out.')));
+  proxyRequest.on('error', (error) => {
+    if (response.headersSent) {
+      response.destroy(error);
+      return;
+    }
+    sendJson(response, 503, {
+      error: {
+        code: 'API_UNAVAILABLE',
+        message: 'ارتباط با سرور مطب برقرار نشد. وضعیت سرویس میزبان را بررسی کنید.',
+      },
+    });
+  });
+  request.pipe(proxyRequest);
+}
+
+function resolveStaticFile(urlPath) {
+  const appRoot = app.isPackaged
+    ? path.join(process.resourcesPath, 'app')
+    : path.resolve(__dirname, '..', 'frontend', 'dist');
+  const requestedPath = decodeURIComponent(urlPath.split('?')[0]);
+  const relativePath = requestedPath === '/' ? 'index.html' : requestedPath.replace(/^\/+/, '');
+  const candidate = path.resolve(appRoot, relativePath);
+  if (candidate !== appRoot && !candidate.startsWith(appRoot + path.sep)) return null;
+  if (!fs.existsSync(candidate) || !fs.statSync(candidate).isFile()) {
+    if (!path.extname(relativePath)) return path.join(appRoot, 'index.html');
+    return null;
+  }
+  return candidate;
+}
+
+function createLocalServer() {
+  return http.createServer((request, response) => {
+    const requestUrl = new URL(request.url || '/', localOrigin || 'http://127.0.0.1');
+    if (requestUrl.pathname === '/__desktop/health') {
+      let config;
+      try {
+        config = readRuntimeConfig();
+      } catch {
+        config = { mode: 'invalid', apiBaseUrl: null };
+      }
+      sendJson(response, 200, { status: 'ok', mode: config.mode, apiConfigured: Boolean(config.apiBaseUrl) });
+      return;
+    }
+
+    if (requestUrl.pathname === '/api' || requestUrl.pathname.startsWith('/api/')) {
+      proxyApiRequest(request, response);
+      return;
+    }
+
+    if (request.method !== 'GET' && request.method !== 'HEAD') {
+      sendJson(response, 405, { error: { code: 'METHOD_NOT_ALLOWED', message: 'Method not allowed.' } });
+      return;
+    }
+
+    const filePath = resolveStaticFile(request.url || '/');
+    if (!filePath) {
+      sendJson(response, 404, { error: { code: 'NOT_FOUND', message: 'File not found.' } });
+      return;
+    }
+
+    const contentType = MIME_TYPES[path.extname(filePath).toLowerCase()] || 'application/octet-stream';
+    response.writeHead(200, {
+      'content-type': contentType,
+      'content-length': fs.statSync(filePath).size,
+      'cache-control': path.basename(filePath) === 'index.html' ? 'no-store' : 'public, max-age=31536000, immutable',
+      'x-content-type-options': 'nosniff',
+    });
+    if (request.method === 'HEAD') response.end();
+    else fs.createReadStream(filePath).pipe(response);
+  });
+}
+
+function getSenderWindow(event) {
+  if (event.senderFrame !== event.sender.mainFrame) return null;
+  const window = BrowserWindow.fromWebContents(event.sender);
+  if (!window || window !== mainWindow || window.isDestroyed()) return null;
+  return window;
+}
+
+ipcMain.on('clinic-window:minimize', (event) => getSenderWindow(event)?.minimize());
+ipcMain.on('clinic-window:toggle-maximize', (event) => {
+  const window = getSenderWindow(event);
+  if (!window) return;
+  if (window.isMaximized()) window.unmaximize();
+  else window.maximize();
+});
+ipcMain.on('clinic-window:close', (event) => getSenderWindow(event)?.close());
+
+async function startLocalServer() {
+  localServer = createLocalServer();
+  await new Promise((resolve, reject) => {
+    localServer.once('error', reject);
+    localServer.listen(0, '127.0.0.1', () => {
+      const address = localServer.address();
+      if (!address || typeof address === 'string') {
+        reject(new Error('Could not bind the desktop loopback server.'));
+        return;
+      }
+      localOrigin = 'http://127.0.0.1:' + address.port;
+      resolve();
+    });
+  });
+}
+
+async function createWindow() {
+  const preloadPath = path.join(__dirname, 'preload.cjs');
+  mainWindow = new BrowserWindow({
+    width: 1440,
+    height: 900,
+    minWidth: 1080,
+    minHeight: 720,
+    show: false,
+    frame: false,
+    autoHideMenuBar: true,
+    backgroundColor: '#171821',
+    webPreferences: {
+      preload: preloadPath,
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      webSecurity: true,
+      allowRunningInsecureContent: false,
+    },
+  });
+
+  mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  mainWindow.webContents.on('will-navigate', (event, url) => {
+    if (!url.startsWith(localOrigin + '/')) event.preventDefault();
+  });
+  mainWindow.once('ready-to-show', () => mainWindow?.show());
+  mainWindow.on('closed', () => { mainWindow = null; });
+  await mainWindow.loadURL(localOrigin + '/');
+}
+
+app.whenReady().then(async () => {
+  session.defaultSession.setPermissionRequestHandler((_webContents, _permission, callback) => callback(false));
+  await startLocalServer();
+  await createWindow();
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) void createWindow();
+  });
+}).catch((error) => {
+  console.error('Desktop startup failed:', error);
+  app.quit();
+});
+
+app.on('before-quit', () => {
+  if (localServer) localServer.close();
+});
