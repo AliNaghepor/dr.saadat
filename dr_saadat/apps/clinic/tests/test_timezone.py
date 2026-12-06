@@ -120,3 +120,18 @@ def test_liveness_middleware_does_not_query_clinic_profile() -> None:
 
     resolver.assert_not_called()
     assert response.content == settings.TIME_ZONE.encode()
+
+@pytest.mark.django_db
+def test_request_middleware_serializes_drf_datetimes_in_clinic_timezone() -> None:
+    from rest_framework.fields import DateTimeField
+
+    _configure_clinic_timezone("Europe/Berlin")
+    request = RequestFactory().get("/api/v1/health/ready/")
+    instant = datetime(2026, 12, 5, 22, 30, tzinfo=UTC)
+    middleware = ClinicTimezoneMiddleware(
+        lambda _request: HttpResponse(DateTimeField().to_representation(instant))
+    )
+
+    response = middleware(request)
+
+    assert response.content == b"2026-12-05T23:30:00+01:00"
