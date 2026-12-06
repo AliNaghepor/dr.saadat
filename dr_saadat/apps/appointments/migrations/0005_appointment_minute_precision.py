@@ -15,7 +15,9 @@ def ensure_existing_times_are_minute_aligned(apps: Any, schema_editor: Any) -> N
     for model_name, fields in model_fields.items():
         model = apps.get_model("appointments", model_name)
         for field in fields:
-            invalid_count = model.objects.using(database).filter(**{f"{field}__second__gt": 0}).count()
+            invalid_count = (
+                model.objects.using(database).filter(**{f"{field}__second__gt": 0}).count()
+            )
             if invalid_count:
                 raise RuntimeError(
                     f"Cannot enforce minute precision: {model_name}.{field} has "
