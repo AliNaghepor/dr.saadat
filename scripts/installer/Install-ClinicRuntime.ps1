@@ -85,12 +85,11 @@ function New-ClinicWinSwConfig {
         [string]$StopExecutable = "",
         [string]$StopArguments = ""
     )
-    $escape = [System.Security.SecurityElement]
     if ($StopArguments) {
         if (-not $StopExecutable -or -not $StartArguments) {
             throw "WinSW graceful-stop configuration requires start arguments and a stop executable."
         }
-        $argumentsXml = '<startarguments>{0}</startarguments><stopexecutable>{1}</stopexecutable><stoparguments>{2}</stoparguments>' -f $escape::Escape($StartArguments), $escape::Escape($StopExecutable), $escape::Escape($StopArguments)
+        $argumentsXml = '<startarguments>{0}</startarguments><stopexecutable>{1}</stopexecutable><stoparguments>{2}</stoparguments>' -f [System.Security.SecurityElement]::Escape($StartArguments), $escape::Escape($StopExecutable), $escape::Escape($StopArguments)
     } else {
         $argumentsXml = '<arguments>{0}</arguments>' -f $escape::Escape($Arguments)
     }
