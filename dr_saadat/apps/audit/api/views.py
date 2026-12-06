@@ -9,8 +9,8 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from dr_saadat.apps.audit.api.serializers import AuditEventPageSerializer, AuditEventSerializer
-from dr_saadat.apps.clinic.application.timezone import clinic_make_aware
 from dr_saadat.apps.audit.models import AuditEvent
+from dr_saadat.apps.clinic.application.timezone import clinic_make_aware
 from dr_saadat.apps.core.api.pagination import BoundedPageNumberPagination
 
 
