@@ -55,6 +55,14 @@ foreach ($upgradeContract in @(
         throw "Installer is missing its in-place upgrade/data-preservation contract: $upgradeContract"
     }
 }
+$validateOnlyPosition = $installScriptContent.IndexOf('if ($ValidateOnly) {')
+$shouldProcessPosition = $installScriptContent.IndexOf('if (-not $PSCmdlet.ShouldProcess($installRootFull')
+$upgradeStopPosition = $installScriptContent.IndexOf('if ($isUpgrade) {', $shouldProcessPosition)
+$runtimePrerequisitePosition = $installScriptContent.IndexOf('Ensure-ClinicVisualCppRuntime -InstallerPath $vcRuntimeInstaller')
+if ($validateOnlyPosition -lt 0 -or $shouldProcessPosition -lt $validateOnlyPosition -or
+    $runtimePrerequisitePosition -lt $shouldProcessPosition -or $upgradeStopPosition -lt $runtimePrerequisitePosition) {
+    throw "Upgrade service teardown must occur only after validation, ShouldProcess approval, and prerequisite checks."
+}
 
 if ($nsisContent.Contains('\${')) { throw "NSIS macro references contain an invalid escaped prefix." }
 $desktopPackage = Get-Content -LiteralPath $desktopPackagePath -Raw | ConvertFrom-Json
