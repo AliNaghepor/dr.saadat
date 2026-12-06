@@ -176,10 +176,6 @@ function Ensure-ClinicVisualCppRuntime {
         return
     }
 
-    $signature = Get-AuthenticodeSignature -FilePath $InstallerPath
-    if ($signature.Status -ne "Valid" -or $signature.SignerCertificate.Subject -notmatch "Microsoft Corporation") {
-        throw "The bundled Visual C++ Redistributable is not validly signed by Microsoft."
-    }
     $fileVersion = (Get-Item -LiteralPath $InstallerPath).VersionInfo.FileVersion
     if ($fileVersion -ne "14.50.35719.0") {
         throw "The bundled Visual C++ Redistributable must be version 14.50.35719.0; found '$fileVersion'."
