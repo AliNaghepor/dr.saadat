@@ -40,37 +40,39 @@ Function ClinicRuntimePageCreate
     Abort
   ${EndIf}
 
-  ${NSD_CreateLabel} 0 0 100% 18u "روش استقرار را انتخاب کنید. Host پایگاه داده و API را اجرا می‌کند؛ Client به Host موجود متصل می‌شود."
+  ${NSD_CreateLabel} 0 0 100% 16u "روش استقرار را انتخاب کنید. Host پایگاه داده و API را اجرا می‌کند؛ Client به Host موجود متصل می‌شود."
   Pop $0
-  ${NSD_CreateRadioButton} 0 24u 48% 14u "Host / نصب مستقل"
+  ${NSD_CreateRadioButton} 0 20u 48% 14u "Host / نصب مستقل"
   Pop $ClinicHostRadio
   ${NSD_Check} $ClinicHostRadio
-  ${NSD_CreateRadioButton} 52% 24u 48% 14u "Client / اتصال به Host"
+  ${NSD_CreateRadioButton} 52% 20u 48% 14u "Client / اتصال به Host"
   Pop $ClinicClientRadio
 
-  ${NSD_CreateLabel} 0 48u 100% 12u "نام کلینیک (برای Host)"
+  ; Two-column layout keeps all controls inside the standard NSIS wizard page.
+  ${NSD_CreateLabel} 0 43u 47% 12u "نام کلینیک (برای Host)"
   Pop $0
-  ${NSD_CreateText} 0 61u 100% 13u "کلینیک دکتر سعادت"
+  ${NSD_CreateText} 0 55u 47% 13u "کلینیک دکتر سعادت"
   Pop $ClinicNameInput
-  ${NSD_CreateLabel} 0 79u 100% 12u "نام پزشک مسئول (برای Host)"
+  ${NSD_CreateLabel} 0 79u 47% 12u "نام پزشک مسئول (برای Host)"
   Pop $0
-  ${NSD_CreateText} 0 92u 100% 13u "دکتر سعادت"
+  ${NSD_CreateText} 0 91u 47% 13u "دکتر سعادت"
   Pop $ClinicDoctorInput
-  ${NSD_CreateLabel} 0 110u 100% 12u "نشانی کلینیک (اختیاری)"
+  ${NSD_CreateLabel} 0 115u 47% 12u "نشانی کلینیک (اختیاری)"
   Pop $0
-  ${NSD_CreateText} 0 123u 100% 13u ""
+  ${NSD_CreateText} 0 127u 47% 13u ""
   Pop $ClinicAddressInput
-  ${NSD_CreateLabel} 0 141u 100% 12u "تلفن کلینیک (اختیاری)"
+
+  ${NSD_CreateLabel} 52% 43u 48% 12u "تلفن کلینیک (اختیاری)"
   Pop $0
-  ${NSD_CreateText} 0 154u 100% 13u ""
+  ${NSD_CreateText} 52% 55u 48% 13u ""
   Pop $ClinicPhoneInput
-  ${NSD_CreateLabel} 0 172u 100% 12u "نشانی HTTPS سرور Host (برای Client)"
+  ${NSD_CreateLabel} 52% 79u 48% 12u "نشانی HTTPS سرور Host (برای Client)"
   Pop $0
-  ${NSD_CreateText} 0 185u 100% 13u "https://"
+  ${NSD_CreateText} 52% 91u 48% 13u "https://"
   Pop $ClinicApiInput
-  ${NSD_CreateLabel} 0 203u 100% 12u "منطقه زمانی (برای Host)"
+  ${NSD_CreateLabel} 52% 115u 48% 12u "منطقه زمانی (برای Host)"
   Pop $0
-  ${NSD_CreateText} 0 216u 100% 13u "Asia/Tehran"
+  ${NSD_CreateText} 52% 127u 48% 13u "Asia/Tehran"
   Pop $ClinicTimezoneInput
 
   nsDialogs::Show
