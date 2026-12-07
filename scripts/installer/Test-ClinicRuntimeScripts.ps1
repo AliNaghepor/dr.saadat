@@ -165,7 +165,7 @@ if ($initdbAclRestorePosition -le $initdbPasswordPosition) {
 
 $postgresConfigQueryContracts = @(
     "function Get-ClinicPostgresConfigValue",
-    'New-ScheduledTaskPrincipal -UserId "NT AUTHORITY\\LOCAL SERVICE" -LogonType ServiceAccount -RunLevel Limited',
+    'New-ScheduledTaskPrincipal -UserId "NT AUTHORITY\LOCAL SERVICE" -LogonType ServiceAccount -RunLevel Limited',
     'Get-ClinicPostgresConfigValue -Executable $postgresExecutable -DataDirectory $postgresData -Setting "listen_addresses"',
     'Get-ClinicPostgresConfigValue -Executable $postgresExecutable -DataDirectory $postgresData -Setting "port"',
     '[Text.Encoding]::Unicode.GetBytes($command)'
