@@ -268,14 +268,18 @@ FunctionEnd
 
   StrCpy $ClinicProvisioningCommand '"$SYSDIR\\WindowsPowerShell\\v1.0\\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "$INSTDIR\\resources\\installer\\Invoke-ClinicRuntimeInstaller.ps1" $ClinicProvisioningArguments'
 
-  ${If} ${Silent}
+  IfSilent ClinicProvisioningSilent ClinicProvisioningInteractive
+
+  ClinicProvisioningSilent:
     ExecWait '$ClinicProvisioningCommand' $0
     ${If} $0 != "0"
       MessageBox MB_ICONSTOP|MB_OK "پیکربندی سرویس‌های مدیریت مطب موفق نبود. گزارش کامل: C:\\ProgramData\\SaadatClinic\\logs\\installer-latest.log"
       Abort
     ${EndIf}
     StrCpy $ClinicProvisioningStatus "0"
-  ${Else}
+    Goto ClinicProvisioningLaunchComplete
+
+  ClinicProvisioningInteractive:
     System::Call 'kernel32::GetTickCount() i .r0'
     StrCpy $ClinicProvisioningStartTick $0
     Exec '$ClinicProvisioningCommand'
@@ -283,7 +287,8 @@ FunctionEnd
       MessageBox MB_ICONSTOP|MB_OK "اجرای فرآیند راه‌اندازی کلینیک ممکن نشد."
       Abort
     ${EndIf}
-  ${EndIf}
+
+  ClinicProvisioningLaunchComplete:
 !macroend
 
 !macro customUnInstall
