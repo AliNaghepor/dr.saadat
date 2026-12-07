@@ -1,5 +1,7 @@
 """Transport-layer health endpoints with explicit OpenAPI contracts."""
 
+import os
+
 from django.db import DatabaseError, connection
 from drf_spectacular.utils import extend_schema
 from rest_framework import serializers
@@ -22,6 +24,7 @@ class ReadyHealthResponseSerializer(serializers.Serializer):
     database = serializers.ChoiceField(choices=("ok",))
     installation = serializers.ChoiceField(choices=("configured",))
     clinic = serializers.ChoiceField(choices=("configured",))
+    runtime_instance_id = serializers.CharField(required=False, allow_blank=False)
 
 
 class APIErrorDetailSerializer(serializers.Serializer):
@@ -82,11 +85,13 @@ class ReadyHealthView(APIView):
         if not installation_is_configured:
             raise ServiceUnavailable()
 
-        return Response(
-            {
-                "status": "ready",
-                "database": "ok",
-                "installation": "configured",
-                "clinic": "configured",
-            }
-        )
+        payload = {
+            "status": "ready",
+            "database": "ok",
+            "installation": "configured",
+            "clinic": "configured",
+        }
+        runtime_instance_id = os.environ.get("DR_SAADAT_RUNTIME_INSTANCE_ID", "").strip()
+        if runtime_instance_id:
+            payload["runtime_instance_id"] = runtime_instance_id
+        return Response(payload)
