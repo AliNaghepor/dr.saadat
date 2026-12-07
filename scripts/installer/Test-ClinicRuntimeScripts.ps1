@@ -123,7 +123,7 @@ $postgresPasswordAclContracts = @(
     'Set-ClinicPostgresPasswordDirectoryBootstrapAcl -DirectoryPath $secretsRoot',
     "function Set-ClinicPostgresPasswordFileAcl",
     '[Security.Principal.WindowsIdentity]::GetCurrent().User.Value',
-    '$FilePath /grant:r "*$($installingUserSid):(F)" /C',
+    '$FilePath /grant:r "*S-1-5-19:(R)" "*$($installingUserSid):(F)" /C',
     'Set-ClinicPostgresPasswordFileAcl -DirectoryPath $secretsRoot -FilePath $postgresPasswordFile'
 )
 foreach ($contract in $postgresPasswordAclContracts) {
@@ -138,7 +138,7 @@ if ($postgresPasswordDirectoryAclPosition -le 0 -or $existingHostDataBranchPosit
 }
 $postgresPasswordAclPosition = $installScriptContent.IndexOf('Set-ClinicPostgresPasswordFileAcl -DirectoryPath $secretsRoot -FilePath $postgresPasswordFile')
 $postgresPasswordWritePosition = $installScriptContent.IndexOf('[IO.File]::WriteAllText($postgresPasswordFile')
-$initdbPasswordPosition = $installScriptContent.IndexOf('Invoke-ClinicNativeCommand -FilePath (Join-Path $postgresBin "initdb.exe")')
+$initdbPasswordPosition = $installScriptContent.IndexOf('Invoke-ClinicPostgresInitDb -Executable (Join-Path $postgresBin "initdb.exe")')
 if ($postgresPasswordDirectoryAclPosition -le 0 -or $postgresPasswordWritePosition -le $postgresPasswordDirectoryAclPosition -or $postgresPasswordAclPosition -le $postgresPasswordWritePosition -or $initdbPasswordPosition -le $postgresPasswordAclPosition) {
     throw "PostgreSQL bootstrap password-file ACL must be applied after writing the temporary secret and before initdb."
 }
@@ -162,6 +162,20 @@ if ($dataCreatePosition -lt 0 -or $dataRestrictedPosition -le $dataCreatePositio
 $initdbAclRestorePosition = $installScriptContent.IndexOf('Set-ClinicRestrictedAcl -Path $postgresData -Directory', $initdbPasswordPosition)
 if ($initdbAclRestorePosition -le $initdbPasswordPosition) {
     throw "PostgreSQL data-directory ACL must be restored immediately after initdb, including on failure."
+}
+
+$postgresInitDbContracts = @(
+    "function Invoke-ClinicPostgresInitDb",
+    'New-ScheduledTaskPrincipal -UserId "NT AUTHORITY\LOCAL SERVICE" -LogonType ServiceAccount -RunLevel Limited',
+    'Register-ScheduledTask -TaskName $taskName',
+    'Start-ScheduledTask -TaskName $taskName',
+    'Unregister-ScheduledTask -TaskName $taskName -Confirm:$false',
+    'Invoke-ClinicPostgresInitDb -Executable (Join-Path $postgresBin "initdb.exe")'
+)
+foreach ($contract in $postgresInitDbContracts) {
+    if (-not $installScriptContent.Contains($contract)) {
+        throw "PostgreSQL initdb must execute as the unprivileged LocalService account with bounded task cleanup."
+    }
 }
 
 $postgresRuntimeAclContracts = @(
