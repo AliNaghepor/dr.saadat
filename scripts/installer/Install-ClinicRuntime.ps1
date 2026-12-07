@@ -49,6 +49,47 @@ function Invoke-ClinicService {
     }
 }
 
+function Invoke-ClinicPostgresInitDb {
+    param(
+        [Parameter(Mandatory)][string]$Executable,
+        [Parameter(Mandatory)][string]$DataDirectory,
+        [Parameter(Mandatory)][string]$PasswordFile
+    )
+
+    # PostgreSQL refuses initdb when the caller belongs to the local
+    # Administrators group. Run the one-time bootstrap as the same
+    # unprivileged identity used by the installed database service.
+    $taskName = "SaadatClinic-PostgresInit-" + [Guid]::NewGuid().ToString("N")
+    $arguments = '-D "' + $DataDirectory + '" -U "postgres" --auth=scram-sha-256 --pwfile="' + $PasswordFile + '" --encoding=UTF8'
+    $action = New-ScheduledTaskAction -Execute $Executable -Argument $arguments -WorkingDirectory (Split-Path -Parent $Executable)
+    $principal = New-ScheduledTaskPrincipal -UserId "NT AUTHORITY\LOCAL SERVICE" -LogonType ServiceAccount -RunLevel Limited
+    $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Minutes 10) -StartWhenAvailable
+    $task = New-ScheduledTask -Action $action -Principal $principal -Settings $settings
+    $startedAt = [DateTime]::UtcNow
+
+    try {
+        Register-ScheduledTask -TaskName $taskName -InputObject $task -Force | Out-Null
+        Start-ScheduledTask -TaskName $taskName
+
+        $deadline = [DateTime]::UtcNow.AddMinutes(10)
+        do {
+            Start-Sleep -Seconds 1
+            $taskState = Get-ScheduledTask -TaskName $taskName -ErrorAction Stop
+            $taskInfo = Get-ScheduledTaskInfo -TaskName $taskName -ErrorAction Stop
+            if ($taskInfo.LastRunTime -gt $startedAt -and $taskState.State -ne "Running") {
+                if ($taskInfo.LastTaskResult -ne 0) {
+                    throw "PostgreSQL initialization under LocalService failed (task result $($taskInfo.LastTaskResult))."
+                }
+                return
+            }
+        } while ([DateTime]::UtcNow -lt $deadline)
+
+        throw "Timed out waiting for PostgreSQL initialization under LocalService."
+    } finally {
+        Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction SilentlyContinue
+    }
+}
+
 function Set-ClinicAdminSecretAcl {
     param([Parameter(Mandatory)][string]$Path, [switch]$Directory)
     $grants = if ($Directory) {
@@ -138,9 +179,9 @@ function Set-ClinicPostgresPasswordFileAcl {
     if ($LASTEXITCODE -ne 0) {
         throw "Could not grant the installing account traversal access to the PostgreSQL password directory."
     }
-    & icacls.exe $FilePath /grant:r "*$($installingUserSid):(F)" /C
+    & icacls.exe $FilePath /grant:r "*S-1-5-19:(R)" "*$($installingUserSid):(F)" /C
     if ($LASTEXITCODE -ne 0) {
-        throw "Could not grant the installing account read/delete access to the temporary PostgreSQL password file."
+        throw "Could not grant LocalService read access and installer cleanup access to the temporary PostgreSQL password file."
     }
 }
 
@@ -257,8 +298,7 @@ function Get-ClinicRegisteredPythonInstall {
             # Many uninstall registry entries do not define DisplayName.
             # Read the registry value directly so StrictMode does not turn an
             # absent optional value into a terminating property-access error.
-            $displayName = [string]$entry.GetValue("DisplayName", "")
-            if ($displayName -match '^Python 3\.14(?:\.\d+)? \(64-bit\)$') {
+            $displayName = [string]$entry.GetValue("DisplayName", "")            if ($displayName -match '^Python 3\.14(?:\.\d+)? \(64-bit\)$') {
                 return [pscustomobject]@{
                     Root = $null
                     Executable = $null
@@ -517,7 +557,6 @@ try {
                 Invoke-ClinicService -WrapperPath $wrapperPath -Action "stop"
             }
             Invoke-ClinicService -WrapperPath $wrapperPath -Action "uninstall"
-
             for ($attempt = 0; $attempt -lt 30; $attempt++) {
                 if (-not (Get-Service -Name $serviceName -ErrorAction SilentlyContinue)) { break }
                 Start-Sleep -Seconds 1
@@ -654,10 +693,7 @@ try {
         [IO.File]::WriteAllText($postgresPasswordFile, $postgresPassword, [Text.UTF8Encoding]::new($false))
         Set-ClinicPostgresPasswordFileAcl -DirectoryPath $secretsRoot -FilePath $postgresPasswordFile
         try {
-            Invoke-ClinicNativeCommand -FilePath (Join-Path $postgresBin "initdb.exe") -ArgumentList @(
-                "-D", $postgresData, "-U", "postgres", "--auth=scram-sha-256",
-                "--pwfile=$postgresPasswordFile", "--encoding=UTF8"
-            ) -FailureMessage "PostgreSQL database initialization failed"
+            Invoke-ClinicPostgresInitDb -Executable (Join-Path $postgresBin "initdb.exe") -DataDirectory $postgresData -PasswordFile $postgresPasswordFile
         } finally {
             # Remove the plaintext bootstrap credential and restore both restricted
             # ACLs even when initdb exits unsuccessfully.
@@ -777,8 +813,7 @@ if __name__ == "__main__":
         ) -FailureMessage "Creating the clinic installation profile failed"
     }
 
-    $envXml = ('<env name="DR_SAADAT_SECRETS_FILE" value="{0}" /><env name="PYTHONDONTWRITEBYTECODE" value="1" />' -f [System.Security.SecurityElement]::Escape($secretFile))
-    New-ClinicWinSwConfig -Path $apiXml -ServiceId "SaadatClinicApi" -ServiceName "Saadat Clinic API" -Executable $venvPython -Arguments "-m dr_saadat.config.windows_service" -WorkingDirectory $backendRoot -LogPath $logsRoot -EnvironmentXml $envXml -DependenciesXml "<depend>SaadatClinicPostgreSQL</depend>"
+    $envXml = ('<env name="DR_SAADAT_SECRETS_FILE" value="{0}" /><env name="PYTHONDONTWRITEBYTECODE" value="1" />' -f [System.Security.SecurityElement]::Escape($secretFile))    New-ClinicWinSwConfig -Path $apiXml -ServiceId "SaadatClinicApi" -ServiceName "Saadat Clinic API" -Executable $venvPython -Arguments "-m dr_saadat.config.windows_service" -WorkingDirectory $backendRoot -LogPath $logsRoot -EnvironmentXml $envXml -DependenciesXml "<depend>SaadatClinicPostgreSQL</depend>"
     Write-Host "[8/8] Registering API service and waiting for readiness."
     Invoke-ClinicService -WrapperPath $apiWrapper -Action "install"
     Invoke-ClinicService -WrapperPath $apiWrapper -Action "start"
