@@ -271,19 +271,19 @@ FunctionEnd
   InitPluginsDir
   StrCpy $ClinicProvisioningResultFile "$PLUGINSDIR\clinic-runtime-result.txt"
   Delete "$ClinicProvisioningResultFile"
-  StrCpy $ClinicProvisioningArguments '-InstallerScriptPath "$INSTDIR\resources\installer\Install-ClinicRuntime.ps1" -ResultFile "$ClinicProvisioningResultFile" -LogFile "$%ProgramData%\SaadatClinic\logs\installer-latest.log" -BundleRoot "$INSTDIR\resources\offline"'
+  StrCpy $ClinicProvisioningArguments "-InstallerScriptPath $\"$INSTDIR\resources\installer\Install-ClinicRuntime.ps1$\" -ResultFile $\"$ClinicProvisioningResultFile$\" -LogFile $\"$%ProgramData%\SaadatClinic\logs\installer-latest.log$\" -BundleRoot $\"$INSTDIR\resources\offline$\""
 
   ${If} ${isUpdated}
     StrCpy $ClinicProvisioningArguments "$ClinicProvisioningArguments -Role Auto"
   ${Else}
     ${If} $ClinicRole == "Host"
-      StrCpy $ClinicProvisioningArguments '$ClinicProvisioningArguments -Role Host -ClinicName "$ClinicName" -ResponsibleDoctorName "$ClinicDoctor" -ClinicAddress "$ClinicAddress" -ClinicPhoneNumber "$ClinicPhone" -Timezone "$ClinicTimezone"'
+      StrCpy $ClinicProvisioningArguments "$ClinicProvisioningArguments -Role Host -ClinicName $\"$ClinicName$\" -ResponsibleDoctorName $\"$ClinicDoctor$\" -ClinicAddress $\"$ClinicAddress$\" -ClinicPhoneNumber $\"$ClinicPhone$\" -Timezone $\"$ClinicTimezone$\""
     ${Else}
-      StrCpy $ClinicProvisioningArguments '$ClinicProvisioningArguments -Role Client -ApiBaseUrl "$ClinicApi"'
+      StrCpy $ClinicProvisioningArguments "$ClinicProvisioningArguments -Role Client -ApiBaseUrl $\"$ClinicApi$\""
     ${EndIf}
   ${EndIf}
 
-  StrCpy $ClinicProvisioningCommand '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "$INSTDIR\resources\installer\Invoke-ClinicRuntimeInstaller.ps1" $ClinicProvisioningArguments'
+  StrCpy $ClinicProvisioningCommand "$\"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe$\" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File $\"$INSTDIR\resources\installer\Invoke-ClinicRuntimeInstaller.ps1$\" $ClinicProvisioningArguments"
 
   IfSilent ClinicProvisioningSilent ClinicProvisioningInteractive
 
@@ -298,7 +298,7 @@ FunctionEnd
 
   ClinicProvisioningInteractive:
     ClearErrors
-    Exec '$ClinicProvisioningCommand'
+    Exec $ClinicProvisioningCommand
     ${If} ${Errors}
       MessageBox MB_ICONSTOP|MB_OK "اجرای فرآیند راه‌اندازی کلینیک ممکن نشد."
       Abort
