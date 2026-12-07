@@ -116,6 +116,7 @@ class InventoryUnitListCreateView(APIView):
                 name=values["name"],
                 decimal_places=values["decimal_places"],
                 actor=request.user,
+                request=request,
             )
         except (InventoryStateConflict, InventoryInputInvalid) as exc:
             _handle_command_error(exc)
@@ -163,6 +164,7 @@ class InventoryWarehouseListCreateView(APIView):
                 name=values["name"],
                 description=values.get("description", ""),
                 actor=request.user,
+                request=request,
             )
         except (InventoryStateConflict, InventoryReferenceUnavailable) as exc:
             _handle_command_error(exc)
@@ -224,6 +226,7 @@ class InventoryItemListCreateView(APIView):
                 unit_id=values["unit_id"],
                 reorder_threshold=values["reorder_threshold"],
                 actor=request.user,
+                request=request,
                 opening_warehouse_id=values.get("opening_warehouse_id"),
                 opening_quantity=values["opening_quantity"],
                 opening_date=values.get("opening_date"),
@@ -361,6 +364,7 @@ class InventoryMovementListCreateView(APIView):
                 reason=values["reason"],
                 idempotency_key=values["idempotency_key"],
                 actor=request.user,
+                request=request,
             )
         except (
             InventoryInputInvalid,
@@ -397,6 +401,7 @@ class InventoryStockAdjustmentCreateView(APIView):
                 reason=values["reason"],
                 idempotency_key=values["idempotency_key"],
                 actor=request.user,
+                request=request,
                 adjustment_direction=values["direction"],
             )
         except (
@@ -434,6 +439,7 @@ class InventoryTransferCreateView(APIView):
                 reason=values["reason"],
                 idempotency_key=values["idempotency_key"],
                 actor=request.user,
+                request=request,
             )
         except (
             InventoryInputInvalid,
@@ -474,6 +480,7 @@ class TreatmentMaterialConsumptionCreateView(APIView):
                 reason=values["reason"],
                 idempotency_key=values["idempotency_key"],
                 actor=request.user,
+                request=request,
             )
         except (
             InventoryInputInvalid,
