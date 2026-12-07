@@ -180,3 +180,24 @@ def test_audit_event_resolves_current_installation_clinic_and_exposes_scope() ->
     response = audit_client.get("/api/v1/admin/audit/events/")
     assert response.status_code == 200
     assert response.data["results"][0]["clinic_id"] == str(clinic.pk)
+
+
+@pytest.mark.django_db
+def test_audit_snapshots_redact_medication_and_dosage_details() -> None:
+    event = record_event(
+        action="patient.treatment.updated",
+        module="patients",
+        after_data={
+            "medication": "sensitive medication",
+            "medications": [{"name": "sensitive medication", "dosage": "20 mg"}],
+            "prescription": {"dose": "two tablets"},
+            "status": "active",
+        },
+    )
+
+    assert event.after_data == {
+        "medication": "[REDACTED]",
+        "medications": "[REDACTED]",
+        "prescription": "[REDACTED]",
+        "status": "active",
+    }
