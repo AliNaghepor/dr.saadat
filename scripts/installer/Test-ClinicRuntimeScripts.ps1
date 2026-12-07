@@ -130,6 +130,10 @@ foreach ($contract in $postgresPasswordAclContracts) {
     }
 }
 $postgresPasswordDirectoryAclPosition = $installScriptContent.IndexOf('Set-ClinicPostgresPasswordDirectoryBootstrapAcl -DirectoryPath $secretsRoot')
+$existingHostDataBranchPosition = $installScriptContent.IndexOf('if (-not $existingHostData)')
+if ($postgresPasswordDirectoryAclPosition -le 0 -or $existingHostDataBranchPosition -le $postgresPasswordDirectoryAclPosition) {
+    throw "Stale PostgreSQL bootstrap secrets must be cleaned before fresh-install versus existing-database branching."
+}
 $postgresPasswordAclPosition = $installScriptContent.IndexOf('Set-ClinicPostgresPasswordFileAcl -DirectoryPath $secretsRoot -FilePath $postgresPasswordFile')
 $postgresPasswordWritePosition = $installScriptContent.IndexOf('[IO.File]::WriteAllText($postgresPasswordFile')
 $initdbPasswordPosition = $installScriptContent.IndexOf('Invoke-ClinicNativeCommand -FilePath (Join-Path $postgresBin "initdb.exe")')
