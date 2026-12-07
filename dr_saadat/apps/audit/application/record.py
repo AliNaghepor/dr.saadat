@@ -1,4 +1,5 @@
 import json
+from itertools import islice
 from typing import Any
 from uuid import UUID
 
@@ -25,13 +26,28 @@ _SENSITIVE_KEYS = {
     "csrf_token",
     "date_of_birth",
     "diagnosis",
+    "document",
     "document_content",
+    "email",
+    "file",
     "file_content",
+    "first_name",
+    "full_name",
+    "image",
+    "insurance_number",
+    "last_name",
     "medical_history",
+    "medical_record_number",
+    "mobile",
+    "mobile_number",
     "national_code",
     "national_id",
     "new_password",
+    "note",
+    "notes",
     "password",
+    "patient_id",
+    "patient_name",
     "phone",
     "phone_number",
     "private_key",
@@ -57,7 +73,7 @@ def _sanitize_value(value: Any, *, key: str = "", depth: int = 0) -> Any:
                 key=str(child_key),
                 depth=depth + 1,
             )
-            for child_key, child_value in list(value.items())[:_MAX_COLLECTION_ITEMS]
+            for child_key, child_value in islice(value.items(), _MAX_COLLECTION_ITEMS)
         }
     if isinstance(value, (list, tuple)):
         return [
