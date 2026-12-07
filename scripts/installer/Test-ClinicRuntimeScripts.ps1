@@ -127,8 +127,7 @@ $postgresPasswordAclContracts = @(
     'Set-ClinicPostgresPasswordFileAcl -DirectoryPath $secretsRoot -FilePath $postgresPasswordFile'
 )
 foreach ($contract in $postgresPasswordAclContracts) {
-    if (-not $installScriptContent.Contains($contract)) {
-        throw "PostgreSQL bootstrap password-file access is missing its restricted installing-account ACL contract: $contract"
+    if (-not $installScriptContent.Contains($contract)) {        throw "PostgreSQL bootstrap password-file access is missing its restricted installing-account ACL contract: $contract"
     }
 }
 $postgresPasswordDirectoryAclPosition = $installScriptContent.IndexOf('Set-ClinicPostgresPasswordDirectoryBootstrapAcl -DirectoryPath $secretsRoot')
@@ -190,7 +189,7 @@ foreach ($contract in $postgresRuntimeAclContracts) {
 }
 $postgresBinPosition = $installScriptContent.IndexOf('$postgresBin = $pgCtl.Directory.FullName')
 $postgresAclPosition = $installScriptContent.IndexOf('Set-ClinicPostgresRuntimeReadAcl -Path (Split-Path -Parent $postgresBin)')
-$initdbPosition = $installScriptContent.IndexOf('Invoke-ClinicNativeCommand -FilePath (Join-Path $postgresBin "initdb.exe")')
+$initdbPosition = $installScriptContent.IndexOf('Invoke-ClinicPostgresInitDb -Executable (Join-Path $postgresBin "initdb.exe")')
 if ($postgresBinPosition -lt 0 -or $postgresAclPosition -le $postgresBinPosition -or $initdbPosition -le $postgresAclPosition) {
     throw "PostgreSQL restricted-token runtime ACL must be applied after binary discovery and before initdb."
 }
@@ -257,8 +256,7 @@ try {
     $loadedConfig = Read-ClinicRuntimeConfig -Path $configFixturePath
     if ($loadedConfig.clinicName -cne $expectedClinicName -or $loadedConfig.responsibleDoctorName -cne $expectedDoctorName) {
         throw "UTF-8 clinic profile values were not preserved when reading client.json."
-    }
-} finally {
+    }} finally {
     Remove-Item -LiteralPath $configFixtureRoot -Recurse -Force -ErrorAction SilentlyContinue
 }
 
