@@ -217,8 +217,7 @@ function Read-ClinicAdminSecret {
     }
 }
 
-function Read-ClinicApiEnvironment {
-    param([Parameter(Mandatory)][string]$Path)
+function Read-ClinicApiEnvironment {    param([Parameter(Mandatory)][string]$Path)
     Set-ClinicSecretReadAcl -Path (Split-Path -Parent $Path) -Directory | Out-Null
     Set-ClinicSecretReadAcl -Path $Path | Out-Null
     $ciphertext = [IO.File]::ReadAllBytes($Path)
@@ -437,8 +436,7 @@ if ($Role -eq "Client") {
         return
     }
     if (-not $PSCmdlet.ShouldProcess($clientConfigPath, "Write Client API configuration")) {
-        return
-    }
+        return    }
     Ensure-ClinicVisualCppRuntime -InstallerPath $vcRuntimeInstaller
     $null = New-Item -ItemType Directory -Path $configRoot -Force
     $clientConfig = [ordered]@{ mode = "client"; apiBaseUrl = $validatedApiOrigin }
@@ -477,7 +475,8 @@ if (Test-Path -LiteralPath $postgresData -PathType Leaf) {
     throw "PostgreSQL data path exists as a file; refusing to overwrite it."
 }
 $partialPostgresData = (Test-Path -LiteralPath $postgresData -PathType Container) -and
-    -not (Test-Path -LiteralPath (Join-Path $postgresData "PG_VERSION") -PathType Leaf)$existingHostData = Test-Path -LiteralPath (Join-Path $postgresData "PG_VERSION") -PathType Leaf
+    -not (Test-Path -LiteralPath (Join-Path $postgresData "PG_VERSION") -PathType Leaf)
+$existingHostData = Test-Path -LiteralPath (Join-Path $postgresData "PG_VERSION") -PathType Leaf
 $adminSecretExists = Test-Path -LiteralPath $adminSecretFile -PathType Leaf
 $apiSecretExists = Test-Path -LiteralPath $secretFile -PathType Leaf
 
@@ -657,8 +656,7 @@ try {
         Expand-Archive -LiteralPath $postgresArchive -DestinationPath $postgresRoot -Force
         $pgCtl = Get-ChildItem -LiteralPath $postgresRoot -Filter "pg_ctl.exe" -File -Recurse | Select-Object -First 1
     }
-    if (-not $pgCtl) {
-        throw "PostgreSQL archive does not contain pg_ctl.exe."
+    if (-not $pgCtl) {        throw "PostgreSQL archive does not contain pg_ctl.exe."
     }
     $postgresBin = $pgCtl.Directory.FullName
     foreach ($binary in @("initdb.exe", "postgres.exe", "psql.exe")) {
