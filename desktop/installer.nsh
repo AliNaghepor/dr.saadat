@@ -1,8 +1,5 @@
 !include "nsDialogs.nsh"
 !include "LogicLib.nsh"
-!include "StrFunc.nsh"
-${StrStr}
-
 Var ClinicRuntimeDialog
 Var ClinicRole
 Var ClinicHostRadio
@@ -27,6 +24,9 @@ Var ClinicUnsafeValue
 !macroend
 
 !ifndef BUILD_UNINSTALLER
+  !include "StrFunc.nsh"
+  ${StrStr}
+
 Function ClinicRuntimePageCreate
   nsDialogs::Create 1018
   Pop $ClinicRuntimeDialog
