@@ -91,6 +91,7 @@ if ($validateOnlyPosition -lt 0 -or $shouldProcessPosition -lt $validateOnlyPosi
 
 $pythonInstallContracts = @(
     "function Get-ClinicRegisteredPythonInstall",
+    '.GetValue("DisplayName", "")',
     "HKLM:\SOFTWARE\Python\PythonCore\3.14\InstallPath",
     "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall",
     'BundleRegistered = $true',
