@@ -217,8 +217,8 @@ function Read-ClinicAdminSecret {
     }
 }
 
-function Read-ClinicApiEnvironment {
-    param([Parameter(Mandatory)][string]$Path)    Set-ClinicSecretReadAcl -Path (Split-Path -Parent $Path) -Directory | Out-Null
+function Read-ClinicApiEnvironment {    param([Parameter(Mandatory)][string]$Path)
+    Set-ClinicSecretReadAcl -Path (Split-Path -Parent $Path) -Directory | Out-Null
     Set-ClinicSecretReadAcl -Path $Path | Out-Null
     $ciphertext = [IO.File]::ReadAllBytes($Path)
     $plain = Unprotect-ClinicMachineSecret -Ciphertext $ciphertext
@@ -437,7 +437,8 @@ if ($Role -eq "Client") {
     }
     if (-not $PSCmdlet.ShouldProcess($clientConfigPath, "Write Client API configuration")) {
         return    }
-    Ensure-ClinicVisualCppRuntime -InstallerPath $vcRuntimeInstaller    $null = New-Item -ItemType Directory -Path $configRoot -Force
+    Ensure-ClinicVisualCppRuntime -InstallerPath $vcRuntimeInstaller
+    $null = New-Item -ItemType Directory -Path $configRoot -Force
     $clientConfig = [ordered]@{ mode = "client"; apiBaseUrl = $validatedApiOrigin }
     [IO.File]::WriteAllText($clientConfigPath, ($clientConfig | ConvertTo-Json), [Text.UTF8Encoding]::new($false))
     & icacls.exe $configRoot /inheritance:r /grant:r "*S-1-5-18:(OI)(CI)(F)" "*S-1-5-32-544:(OI)(CI)(F)" "*S-1-5-32-545:(OI)(CI)(RX)" /C
@@ -656,9 +657,9 @@ try {
         $pgCtl = Get-ChildItem -LiteralPath $postgresRoot -Filter "pg_ctl.exe" -File -Recurse | Select-Object -First 1
     }
     if (-not $pgCtl) {        throw "PostgreSQL archive does not contain pg_ctl.exe."
-    }    $postgresBin = $pgCtl.Directory.FullName
-    foreach ($binary in @("initdb.exe", "postgres.exe", "psql.exe")) {
-        if (-not (Test-Path -LiteralPath (Join-Path $postgresBin $binary))) {
+    }
+    $postgresBin = $pgCtl.Directory.FullName
+    foreach ($binary in @("initdb.exe", "postgres.exe", "psql.exe")) {        if (-not (Test-Path -LiteralPath (Join-Path $postgresBin $binary))) {
             throw "PostgreSQL runtime is missing $binary."
         }
     }
