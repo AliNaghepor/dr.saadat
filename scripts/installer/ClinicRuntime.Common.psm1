@@ -1,5 +1,26 @@
 Set-StrictMode -Version Latest
 
+function Read-ClinicRuntimeConfig {
+    param([Parameter(Mandatory)][string]$Path)
+
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
+        throw "Clinic runtime configuration is missing: $Path"
+    }
+
+    try {
+        $rawJson = [IO.File]::ReadAllText($Path, [Text.Encoding]::UTF8)
+        $configuration = $rawJson | ConvertFrom-Json -ErrorAction Stop
+    } catch {
+        throw "Clinic runtime configuration is not valid UTF-8 JSON: $Path. $($_.Exception.Message)"
+    }
+
+    if ($null -eq $configuration -or $configuration -isnot [pscustomobject]) {
+        throw "Clinic runtime configuration must contain a JSON object: $Path"
+    }
+
+    return $configuration
+}
+
 function Assert-ClinicWindowsHost {
     param([switch]$SkipAdministratorCheck)
     $os = Get-CimInstance -ClassName Win32_OperatingSystem
@@ -225,4 +246,4 @@ function New-ClinicWinSwConfig {
     [IO.File]::WriteAllText($Path, $xml, [Text.UTF8Encoding]::new($false))
 }
 
-Export-ModuleMember -Function Assert-ClinicWindowsHost, Assert-ClinicInstallPaths, ConvertTo-ClinicApiOrigin, New-ClinicRandomSecret, Protect-ClinicMachineSecret, Unprotect-ClinicMachineSecret, Set-ClinicRestrictedAcl, Write-ClinicProtectedEnvironment, Set-ClinicSecretReadAcl, Invoke-ClinicNativeCommand, Wait-ClinicHttpReady, Wait-ClinicTcpPort, New-ClinicWinSwConfig
+Export-ModuleMember -Function Read-ClinicRuntimeConfig, Assert-ClinicWindowsHost, Assert-ClinicInstallPaths, ConvertTo-ClinicApiOrigin, New-ClinicRandomSecret, Protect-ClinicMachineSecret, Unprotect-ClinicMachineSecret, Set-ClinicRestrictedAcl, Write-ClinicProtectedEnvironment, Set-ClinicSecretReadAcl, Invoke-ClinicNativeCommand, Wait-ClinicHttpReady, Wait-ClinicTcpPort, New-ClinicWinSwConfig
