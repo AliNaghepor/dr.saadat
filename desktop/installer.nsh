@@ -1,22 +1,28 @@
 !include "nsDialogs.nsh"
 !include "LogicLib.nsh"
-Var ClinicRuntimeDialog
-Var ClinicRole
-Var ClinicHostRadio
-Var ClinicClientRadio
-Var ClinicNameInput
-Var ClinicDoctorInput
-Var ClinicAddressInput
-Var ClinicPhoneInput
-Var ClinicApiInput
-Var ClinicTimezoneInput
-Var ClinicName
-Var ClinicDoctor
-Var ClinicAddress
-Var ClinicPhone
-Var ClinicApi
-Var ClinicTimezone
-Var ClinicUnsafeValue
+
+; Installer-only state must not be declared while electron-builder compiles
+; the uninstaller (BUILD_UNINSTALLER). NSIS warns about unused variables and
+; electron-builder treats those warnings as fatal.
+!ifndef BUILD_UNINSTALLER
+  Var ClinicRuntimeDialog
+  Var ClinicRole
+  Var ClinicHostRadio
+  Var ClinicClientRadio
+  Var ClinicNameInput
+  Var ClinicDoctorInput
+  Var ClinicAddressInput
+  Var ClinicPhoneInput
+  Var ClinicApiInput
+  Var ClinicTimezoneInput
+  Var ClinicName
+  Var ClinicDoctor
+  Var ClinicAddress
+  Var ClinicPhone
+  Var ClinicApi
+  Var ClinicTimezone
+  Var ClinicUnsafeValue
+!endif ; BUILD_UNINSTALLER
 
 !macro customWelcomePage
   !insertmacro MUI_PAGE_WELCOME
