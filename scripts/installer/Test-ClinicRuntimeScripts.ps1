@@ -92,9 +92,11 @@ if ($validateOnlyPosition -lt 0 -or $shouldProcessPosition -lt $validateOnlyPosi
 $pythonInstallContracts = @(
     "function Get-ClinicRegisteredPythonInstall",
     "HKLM:\SOFTWARE\Python\PythonCore\3.14\InstallPath",
+    "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall",
+    "BundleRegistered = $true",
     "A registered CPython 3.14 runtime was found",
     "Python setup is in maintenance mode and cannot change its install directory",
-    "Copying it into the clinic-private runtime directory",
+    "copying it into the clinic-private runtime directory",
     "Set-ClinicRuntimeReadAcl -Path $targetRoot"
 )
 foreach ($contract in $pythonInstallContracts) {
