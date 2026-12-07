@@ -10,6 +10,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import Sum
 from django.utils import timezone
 
+from dr_saadat.apps.audit.application.record import record_event
 from dr_saadat.apps.finance.models import (
     PatientAccount,
     PatientLedgerAllocation,
@@ -59,6 +60,7 @@ def refund_patient_credit(
 
     PatientAccount.objects.get_or_create(patient_id=patient_id)
     account = PatientAccount.objects.select_for_update().get(patient_id=patient_id)
+    balance_before = account.balance_rial
     if account.balance_rial >= 0 or amount > -account.balance_rial:
         raise LedgerInputInvalid("A refund cannot exceed the patient's available positive credit.")
 
@@ -83,6 +85,20 @@ def refund_patient_credit(
     account.balance_rial += amount
     account.last_posted_at = timezone.now()
     account.save(update_fields=("balance_rial", "last_posted_at", "updated_at"))
+    record_event(
+        actor=actor,
+        action="finance.patient_ledger.refunded",
+        module="finance",
+        object_type="patient_ledger_entry",
+        object_id=str(entry.pk),
+        before_data={"balance_rial": balance_before},
+        after_data={
+            "entry_type": entry.entry_type,
+            "amount_rial": entry.amount_rial,
+            "balance_delta_rial": entry.balance_delta_rial,
+            "balance_rial": account.balance_rial,
+        },
+    )
     return entry
 
 
@@ -148,6 +164,7 @@ def post_patient_entry(
 
     PatientAccount.objects.get_or_create(patient_id=patient_id)
     account = PatientAccount.objects.select_for_update().get(patient_id=patient_id)
+    balance_before = account.balance_rial
     if normalized_type == PatientLedgerEntry.EntryType.DISCOUNT and (
         account.balance_rial <= 0 or amount > account.balance_rial
     ):
@@ -176,6 +193,20 @@ def post_patient_entry(
     account.balance_rial += delta
     account.last_posted_at = timezone.now()
     account.save(update_fields=("balance_rial", "last_posted_at", "updated_at"))
+    record_event(
+        actor=actor,
+        action="finance.patient_ledger.posted",
+        module="finance",
+        object_type="patient_ledger_entry",
+        object_id=str(entry.pk),
+        before_data={"balance_rial": balance_before},
+        after_data={
+            "entry_type": entry.entry_type,
+            "amount_rial": entry.amount_rial,
+            "balance_delta_rial": entry.balance_delta_rial,
+            "balance_rial": account.balance_rial,
+        },
+    )
     return entry
 
 
@@ -211,7 +242,7 @@ def issue_patient_zero_receipt(
         raise LedgerReferenceUnavailable("The patient financial account does not exist.")
 
     try:
-        return PatientZeroReceipt.objects.create(
+        receipt = PatientZeroReceipt.objects.create(
             account=account,
             cash_amount_rial=0,
             card_amount_rial=0,
@@ -226,6 +257,20 @@ def issue_patient_zero_receipt(
                 "This zero receipt source has already been recorded."
             ) from exc
         raise
+
+    record_event(
+        actor=actor,
+        action="finance.patient_zero_receipt.issued",
+        module="finance",
+        object_type="patient_zero_receipt",
+        object_id=str(receipt.pk),
+        after_data={
+            "cash_amount_rial": receipt.cash_amount_rial,
+            "card_amount_rial": receipt.card_amount_rial,
+            "net_amount_rial": receipt.net_amount_rial,
+        },
+    )
+    return receipt
 
 
 @transaction.atomic
@@ -294,7 +339,7 @@ def allocate_patient_credit(
 
     try:
         with transaction.atomic():
-            return PatientLedgerAllocation.objects.create(
+            allocation = PatientLedgerAllocation.objects.create(
                 credit_entry=credit,
                 obligation_entry=obligation,
                 amount_rial=amount,
@@ -307,6 +352,20 @@ def allocate_patient_credit(
                 "This allocation source has already been recorded."
             ) from exc
         raise
+
+    record_event(
+        actor=actor,
+        action="finance.patient_credit.allocated",
+        module="finance",
+        object_type="patient_ledger_allocation",
+        object_id=str(allocation.pk),
+        after_data={
+            "credit_entry_id": str(credit.pk),
+            "obligation_entry_id": str(obligation.pk),
+            "amount_rial": allocation.amount_rial,
+        },
+    )
+    return allocation
 
 
 @transaction.atomic
