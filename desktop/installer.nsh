@@ -27,7 +27,6 @@
   Var ClinicProvisioningMessage
   Var ClinicProvisioningCommand
   Var ClinicProvisioningArguments
-  Var ClinicProvisioningStartTick
   Var ClinicProvisioningDots
 !endif ; BUILD_UNINSTALLER
 
@@ -298,8 +297,6 @@ FunctionEnd
     Goto ClinicProvisioningLaunchComplete
 
   ClinicProvisioningInteractive:
-    System::Call 'kernel32::GetTickCount() i .r0'
-    StrCpy $ClinicProvisioningStartTick $0
     Exec '$ClinicProvisioningCommand'
     ${If} ${Errors}
       MessageBox MB_ICONSTOP|MB_OK "اجرای فرآیند راه‌اندازی کلینیک ممکن نشد."
