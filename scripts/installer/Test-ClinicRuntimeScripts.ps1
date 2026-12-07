@@ -32,6 +32,17 @@ $commonModuleContent = Get-Content -LiteralPath $modulePath -Raw
 if (-not $commonModuleContent.Contains("[Parameter(Mandatory)][AllowEmptyString()][string[]]`$ArgumentList")) {
     throw "Native process invocation must preserve intentionally empty optional command-line arguments."
 }
+$restrictedAclContracts = @(
+    '$systemGrant = "*S-1-5-18:$inheritance(F)"',
+    '$administratorsGrant = "*S-1-5-32-544:$inheritance(F)"',
+    '$serviceGrant = "*S-1-5-19:$inheritance(F)"',
+    '/grant:r $systemGrant $administratorsGrant $serviceGrant /C'
+)
+foreach ($contract in $restrictedAclContracts) {
+    if (-not $commonModuleContent.Contains($contract)) {
+        throw "Restricted directory ACLs must be inherited by child files for SYSTEM, Administrators, and LocalService."
+    }
+}
 if (-not $installScriptContent.Contains('("--address=" + $ClinicAddress)') -or
     -not $installScriptContent.Contains('("--responsible-doctor-name=" + $ResponsibleDoctorName)') -or
     -not $installScriptContent.Contains('("--phone-number=" + $ClinicPhoneNumber)')) {
