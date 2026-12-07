@@ -51,6 +51,7 @@ if ($installationConfig.mode -eq "client") {
     }
     Remove-Item -LiteralPath $clientConfigPath -Force
     Write-Host "Saadat Clinic Client configuration has been removed. Shared Host services, runtimes, and clinic data were not touched."
+    try { Stop-Transcript | Out-Null } catch {}
     return
 }
 if ($installationConfig.mode -ne "host") {
@@ -156,3 +157,4 @@ if ($PurgeClinicData -and (Test-Path -LiteralPath $dataRootFull)) {
 }
 
 Write-Host "Saadat Clinic services and application binaries have been removed."
+try { Stop-Transcript | Out-Null } catch {}
