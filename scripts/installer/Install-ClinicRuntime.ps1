@@ -159,9 +159,8 @@ function Get-ClinicRegisteredPythonInstall {
     foreach ($uninstallRoot in $uninstallRoots) {
         if (-not (Test-Path -LiteralPath $uninstallRoot)) { continue }
         foreach ($entry in Get-ChildItem -LiteralPath $uninstallRoot) {
-            # Many uninstall registry entries do not define DisplayName.
-            # Read the registry value directly so StrictMode does not turn an
-            # absent optional value into a terminating property-access error.
+            # Some uninstall registry entries do not define DisplayName.
+            # Read the optional value directly to remain compatible with StrictMode.
             $displayName = [string]$entry.GetValue("DisplayName", "")
             if ($displayName -match '^Python 3\.14(?:\.\d+)? \(64-bit\)
                 return [pscustomobject]@{
