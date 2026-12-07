@@ -718,3 +718,122 @@ def test_outside_hours_policy_does_not_allow_booking_during_breaks() -> None:
     )
     assert outside.status_code == 201
     assert during_break.status_code == 409
+
+
+@pytest.mark.django_db
+def test_booking_idempotency_replays_the_original_appointment() -> None:
+    admin = User.objects.create_superuser(
+        username="appointment-idempotency-admin",
+        password="Strong-test-password-123",
+    )
+    doctor, patient = _doctor(admin), _patient(admin)
+    client = APIClient()
+    client.force_authenticate(user=admin)
+    payload = _payload(doctor, patient)
+
+    first = client.post(
+        "/api/v1/appointments/",
+        payload,
+        format="json",
+        HTTP_IDEMPOTENCY_KEY="booking-attempt-001",
+    )
+    replay = client.post(
+        "/api/v1/appointments/",
+        payload,
+        format="json",
+        HTTP_IDEMPOTENCY_KEY="booking-attempt-001",
+    )
+
+    assert first.status_code == replay.status_code == 201
+    assert first.data["id"] == replay.data["id"]
+    assert replay["Idempotency-Replayed"] == "true"
+    assert Appointment.objects.count() == 1
+    assert AppointmentHistory.objects.filter(appointment_id=first.data["id"]).count() == 2
+    assert AuditEvent.objects.filter(
+        action="appointments.created", object_id=first.data["id"]
+    ).count() == 1
+
+
+@pytest.mark.django_db
+def test_booking_idempotency_key_rejects_a_different_payload() -> None:
+    admin = User.objects.create_superuser(
+        username="appointment-idempotency-conflict-admin",
+        password="Strong-test-password-123",
+    )
+    doctor, first_patient, second_patient = (
+        _doctor(admin),
+        _patient(admin),
+        _patient(admin),
+    )
+    client = APIClient()
+    client.force_authenticate(user=admin)
+    first = client.post(
+        "/api/v1/appointments/",
+        _payload(doctor, first_patient),
+        format="json",
+        HTTP_IDEMPOTENCY_KEY="booking-attempt-002",
+    )
+    conflict = client.post(
+        "/api/v1/appointments/",
+        _payload(doctor, second_patient),
+        format="json",
+        HTTP_IDEMPOTENCY_KEY="booking-attempt-002",
+    )
+
+    assert first.status_code == 201
+    assert conflict.status_code == 409
+    assert Appointment.objects.count() == 1
+
+
+@pytest.mark.django_db
+def test_booking_idempotency_key_rejects_invalid_header_values() -> None:
+    admin = User.objects.create_superuser(
+        username="appointment-idempotency-invalid-admin",
+        password="Strong-test-password-123",
+    )
+    doctor, patient = _doctor(admin), _patient(admin)
+    client = APIClient()
+    client.force_authenticate(user=admin)
+
+    response = client.post(
+        "/api/v1/appointments/",
+        _payload(doctor, patient),
+        format="json",
+        HTTP_IDEMPOTENCY_KEY="invalid key with spaces",
+    )
+
+    assert response.status_code == 400
+    assert Appointment.objects.count() == 0
+
+
+@pytest.mark.django_db(transaction=True)
+def test_concurrent_booking_retries_with_same_idempotency_key_create_once() -> None:
+    admin = User.objects.create_superuser(
+        username="appointment-idempotency-concurrency-admin",
+        password="Strong-test-password-123",
+    )
+    doctor, patient = _doctor(admin), _patient(admin)
+    barrier = Barrier(2)
+
+    def book() -> tuple[int, str]:
+        close_old_connections()
+        client = APIClient()
+        client.force_authenticate(user=admin)
+        barrier.wait(timeout=10)
+        try:
+            response = client.post(
+                "/api/v1/appointments/",
+                _payload(doctor, patient),
+                format="json",
+                HTTP_IDEMPOTENCY_KEY="booking-concurrent-001",
+            )
+            return response.status_code, response.data.get("id", "")
+        finally:
+            close_old_connections()
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        results = list(executor.map(lambda _: book(), range(2)))
+
+    assert [status_code for status_code, _ in results] == [201, 201]
+    assert len({appointment_id for _, appointment_id in results}) == 1
+    assert Appointment.objects.filter(idempotency_key="booking-concurrent-001").count() == 1
