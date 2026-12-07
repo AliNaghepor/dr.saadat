@@ -18,17 +18,13 @@ PostgreSQL rejects row updates and deletes through a database trigger. The API e
 
 The existing RequestIDMiddleware accepts only canonical UUIDv4 request IDs, replaces malformed values, stores the value on the request, and returns it in the X-Request-ID response header. The audit writer persists only a valid UUIDv4 value from that request context.
 
-## Initial event coverage
+## Observed event coverage
 
-- Successful and failed login
-- Logout
-- Password change
-- User creation and profile-name update
-- Account lock, unlock, activation, and deactivation
-- Administrator password reset (without recording password material)
-- User-role assignment
-- Role creation and permission changes
+The repository currently contains audit-writer call sites across identity, patients, appointments, treatments, insurance, finance, inventory, workdays, workforce, documents, and organizations, in addition to the shared audit API and writer. Identity coverage includes authentication outcomes and account/role administration. Business-module call-site presence is not, by itself, proof that every sensitive mutation is covered or that every snapshot and transaction boundary is correct; each workflow still requires behavior-level review and tests.
 
-## Remaining work
+## Known gaps and follow-up
 
-Sensitive business workflows in patients, appointments, treatments, insurance, finance, inventory, and workdays must call the shared audit writer inside the same transaction as their business mutation. Their snapshots must be allowlisted and PHI-minimized. Retention/export policy and security-event alerting remain separate follow-up work.
+- Inventory application commands currently call the writer without forwarding the originating HTTP request, so those events do not retain the request/correlation ID. Pass a minimal request context into these commands in a follow-up increment.
+- The shared redaction list is key-based. Callers must continue to provide minimal allowlisted snapshots; newly introduced PHI fields must be added to the redaction policy and covered by tests. Medication, medications, medication details, dosage, dose, and prescription keys are explicitly redacted.
+- Review transaction boundaries and actor/clinic/request context for each business workflow; verify failed mutations do not leave success events and successful mutations do not commit without their audit event.
+- Retention/export policy and security-event alerting remain separate follow-up work.
