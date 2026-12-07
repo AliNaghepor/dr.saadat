@@ -412,7 +412,7 @@ $postgresWrapper = Join-Path $serviceRoot "SaadatClinicPostgreSQL.exe"
 $apiWrapper = Join-Path $serviceRoot "SaadatClinicApi.exe"
 $postgresXml = Join-Path $serviceRoot "SaadatClinicPostgreSQL.xml"
 $apiXml = Join-Path $serviceRoot "SaadatClinicApi.xml"
-$postgresPasswordFile = Join-Path $secretsRoot "postgresql-superuser.tmp"
+$postgresPasswordFile = Join-Path $secretsRoot ("postgresql-superuser-" + [Guid]::NewGuid().ToString("N") + ".tmp")
 $databaseProvisioningFile = Join-Path $adminSecretsRoot "database-provisioning.sql"
 $serviceNames = @("SaadatClinicPostgreSQL", "SaadatClinicApi")
 if (Test-Path -LiteralPath $postgresData -PathType Leaf) {
