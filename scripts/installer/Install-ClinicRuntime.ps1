@@ -101,9 +101,16 @@ function Set-ClinicPostgresPasswordDirectoryBootstrapAcl {
     # Remove only stale plaintext bootstrap files left by interrupted installer runs.
     $stalePasswordFiles = @(Get-ChildItem -LiteralPath $DirectoryPath -Filter "postgresql-superuser-*.tmp" -File -ErrorAction Stop)
     foreach ($stalePasswordFile in $stalePasswordFiles) {
-        & icacls.exe $stalePasswordFile.FullName /grant "*$($installingUserSid):(D)" /C
+        # A previous installer run may have left this plaintext file with an
+        # owner/DACL that still blocks deletion after a simple DELETE grant.
+        # Take ownership as the elevated installer, grant full control, then delete.
+        & icacls.exe $stalePasswordFile.FullName /setowner "*$installingUserSid" /C
         if ($LASTEXITCODE -ne 0) {
-            throw "Could not grant delete access to a stale PostgreSQL bootstrap password file."
+            throw "Could not take ownership of a stale PostgreSQL bootstrap password file."
+        }
+        & icacls.exe $stalePasswordFile.FullName /grant:r "*$($installingUserSid):(F)" /C
+        if ($LASTEXITCODE -ne 0) {
+            throw "Could not grant cleanup access to a stale PostgreSQL bootstrap password file."
         }
         Remove-Item -LiteralPath $stalePasswordFile.FullName -Force -ErrorAction Stop
     }
