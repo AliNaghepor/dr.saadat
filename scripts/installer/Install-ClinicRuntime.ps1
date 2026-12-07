@@ -76,7 +76,7 @@ function Invoke-ClinicPostgresInitDb {
             Start-Sleep -Seconds 1
             $taskState = Get-ScheduledTask -TaskName $taskName -ErrorAction Stop
             $taskInfo = Get-ScheduledTaskInfo -TaskName $taskName -ErrorAction Stop
-            if ($taskInfo.LastRunTime -gt $startedAt -and $taskState.State -ne "Running") {
+            if ($taskInfo.LastRunTime -gt $startedAt.AddSeconds(-2) -and $taskState.State -ne "Running") {
                 if ($taskInfo.LastTaskResult -ne 0) {
                     throw "PostgreSQL initialization under LocalService failed (task result $($taskInfo.LastTaskResult))."
                 }
