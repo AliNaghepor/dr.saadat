@@ -1,10 +1,19 @@
 [CmdletBinding()]
 param(
-    [string]$LogoPath = (Join-Path $PSScriptRoot "..\assets\branding\saadat-logo.png"),
-    [string]$OutputDirectory = (Join-Path $PSScriptRoot "..\assets\branding\generated")
+    [string]$LogoPath = "",
+    [string]$OutputDirectory = ""
 )
 
 $ErrorActionPreference = "Stop"
+
+# Resolve defaults in the script body: automatic variables such as
+# $PSScriptRoot are not reliable while parameter default expressions bind.
+if ([string]::IsNullOrWhiteSpace($LogoPath)) {
+    $LogoPath = Join-Path -Path $PSScriptRoot -ChildPath "..\assets\branding\saadat-logo.png"
+}
+if ([string]::IsNullOrWhiteSpace($OutputDirectory)) {
+    $OutputDirectory = Join-Path -Path $PSScriptRoot -ChildPath "..\assets\branding\generated"
+}
 Add-Type -AssemblyName System.Drawing
 
 $logoFullPath = [System.IO.Path]::GetFullPath($LogoPath)
