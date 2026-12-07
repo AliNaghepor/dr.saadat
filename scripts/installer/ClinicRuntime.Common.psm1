@@ -143,7 +143,7 @@ function Write-ClinicProtectedEnvironment {
 function Invoke-ClinicNativeCommand {
     param(
         [Parameter(Mandatory)][string]$FilePath,
-        [Parameter(Mandatory)][string[]]$ArgumentList,
+        [Parameter(Mandatory)][AllowEmptyString()][string[]]$ArgumentList,
         [Parameter(Mandatory)][string]$FailureMessage
     )
     & $FilePath @ArgumentList
