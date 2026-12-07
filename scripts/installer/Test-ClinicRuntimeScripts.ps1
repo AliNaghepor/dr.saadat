@@ -28,6 +28,10 @@ foreach ($requiredMacro in @("!macro customWelcomePage", "!macro customFinishPag
     if (-not $nsisContent.Contains($requiredMacro)) { throw "NSIS installer include is missing required declaration: $requiredMacro" }
 }
 $installScriptContent = Get-Content -LiteralPath (Join-Path $installerRoot "Install-ClinicRuntime.ps1") -Raw
+if (-not $installScriptContent.Contains('Join-Path $PSScriptRoot "..\..\artifacts\offline"')) {
+    throw "Installer default bundle path must match the generated artifacts/offline prerequisite bundle."
+}
+
 $runnerContent = Get-Content -LiteralPath (Join-Path $installerRoot "Invoke-ClinicRuntimeInstaller.ps1") -Raw
 $customInstallStart = $nsisContent.IndexOf("!macro customInstall")
 $customInstallEnd = $nsisContent.IndexOf("!macroend", $customInstallStart)
