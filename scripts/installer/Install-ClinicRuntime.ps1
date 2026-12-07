@@ -109,9 +109,9 @@ function Set-ClinicPostgresDataBootstrapAcl {
         throw "Cannot grant PostgreSQL bootstrap access to a missing data directory."
     }
 
-    # initdb runs its bootstrap backend with a restricted token. The directory
-    # ACL must grant the installing account write access while the cluster is
-    # created; the normal LocalService-only ACL is restored immediately after.
+    # The one-time initdb task runs as LocalService, which already receives
+    # Full Control from the restricted data ACL. Keep temporary installer access
+    # as well so elevated setup can recover the directory if bootstrap fails.
     $installingUserSid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
     if ([string]::IsNullOrWhiteSpace($installingUserSid)) {
         throw "Could not determine the installing account SID for PostgreSQL data-directory bootstrap."
@@ -167,10 +167,10 @@ function Set-ClinicPostgresPasswordFileAcl {
         throw "Cannot grant PostgreSQL bootstrap access to a missing password-file path."
     }
 
-    # initdb starts its bootstrap backend with a restricted token. The token
-    # retains the installing account SID but drops the Administrators group.
-    # Grant full control to the elevated installer SID for deterministic cleanup
-    # after initdb; this ACL is temporary and the secrets directory is restricted again.
+    # initdb runs as LocalService through Task Scheduler, not as the elevated
+    # installer. Grant LocalService read access to the bootstrap password and
+    # retain installer Full Control for deterministic cleanup. Both grants are
+    # temporary; the secrets directory ACL is restored immediately afterward.
     $installingUserSid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
     if ([string]::IsNullOrWhiteSpace($installingUserSid)) {
         throw "Could not determine the installing account SID for PostgreSQL bootstrap."
