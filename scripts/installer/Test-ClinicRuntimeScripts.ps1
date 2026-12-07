@@ -116,7 +116,7 @@ if (-not $installScriptContent.Contains('$postgresPort = Get-ClinicAvailableLoop
 
 if (-not $installScriptContent.Contains('$databaseUrlForPort = [regex]::Match(') -or
     -not $installScriptContent.Contains('$databaseUrlForPort.Groups["prefix"].Value') -or
-    $installScriptContent.Contains("('$1' + `$postgresPort + '$2')")) {
+    $installScriptContent.Contains('(''$1'' + `$postgresPort + ''$2'')')) {
     throw "Host database port updates must rebuild the validated URL from captured components, not regex replacement tokens."
 }
 $databaseUrlFixture = "postgresql://dr_saadat:AbCdEf0123456789_-@127.0.0.1:5432/dr_saadat"
