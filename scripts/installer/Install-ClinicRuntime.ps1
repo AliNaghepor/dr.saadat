@@ -65,13 +65,13 @@ function Invoke-ClinicPostgresInitDb {
     $principal = New-ScheduledTaskPrincipal -UserId "NT AUTHORITY\LOCAL SERVICE" -LogonType ServiceAccount -RunLevel Limited
     $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Minutes 10) -StartWhenAvailable
     $task = New-ScheduledTask -Action $action -Principal $principal -Settings $settings
-    $startedAt = [DateTime]::UtcNow
+    $startedAt = [DateTime]::Now
 
     try {
         Register-ScheduledTask -TaskName $taskName -InputObject $task -Force | Out-Null
         Start-ScheduledTask -TaskName $taskName
 
-        $deadline = [DateTime]::UtcNow.AddMinutes(10)
+        $deadline = [DateTime]::Now.AddMinutes(10)
         do {
             Start-Sleep -Seconds 1
             $taskState = Get-ScheduledTask -TaskName $taskName -ErrorAction Stop
@@ -82,7 +82,7 @@ function Invoke-ClinicPostgresInitDb {
                 }
                 return
             }
-        } while ([DateTime]::UtcNow -lt $deadline)
+        } while ([DateTime]::Now -lt $deadline)
 
         throw "Timed out waiting for PostgreSQL initialization under LocalService."
     } finally {
