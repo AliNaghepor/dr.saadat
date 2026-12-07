@@ -24,7 +24,7 @@ The repository currently contains audit-writer call sites across identity, patie
 
 ## Known gaps and follow-up
 
-- Inventory application commands currently call the writer without forwarding the originating HTTP request, so those events do not retain the request/correlation ID. Pass a minimal request context into these commands in a follow-up increment.
+- Inventory HTTP commands now forward the originating request to the shared writer, preserving the validated request/correlation ID for API-originated inventory events. Non-HTTP callers may omit this optional context.
 - The shared redaction list is key-based. Callers must continue to provide minimal allowlisted snapshots; newly introduced PHI fields must be added to the redaction policy and covered by tests. Medication, medications, medication details, dosage, dose, and prescription keys are explicitly redacted.
 - Review transaction boundaries and actor/clinic/request context for each business workflow; verify failed mutations do not leave success events and successful mutations do not commit without their audit event.
 - Retention/export policy and security-event alerting remain separate follow-up work.
