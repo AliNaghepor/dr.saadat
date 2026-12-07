@@ -615,10 +615,16 @@ try {
         Set-ClinicPostgresDataBootstrapAcl -Path $postgresData
         [IO.File]::WriteAllText($postgresPasswordFile, $postgresPassword, [Text.UTF8Encoding]::new($false))
         Set-ClinicPostgresPasswordFileAcl -DirectoryPath $secretsRoot -FilePath $postgresPasswordFile
-        Invoke-ClinicNativeCommand -FilePath (Join-Path $postgresBin "initdb.exe") -ArgumentList @(
-            "-D", $postgresData, "-U", "postgres", "--auth=scram-sha-256",
-            "--pwfile=$postgresPasswordFile", "--encoding=UTF8"
-        ) -FailureMessage "PostgreSQL database initialization failed"
+        try {
+            Invoke-ClinicNativeCommand -FilePath (Join-Path $postgresBin "initdb.exe") -ArgumentList @(
+                "-D", $postgresData, "-U", "postgres", "--auth=scram-sha-256",
+                "--pwfile=$postgresPasswordFile", "--encoding=UTF8"
+            ) -FailureMessage "PostgreSQL database initialization failed"
+        } finally {
+            # Do not leave the installer account with persistent access to the
+            # database cluster, even when initdb exits unsuccessfully.
+            Set-ClinicRestrictedAcl -Path $postgresData -Directory
+        }
         Remove-Item -LiteralPath $postgresPasswordFile -Force
         $postgresConfig = Join-Path $postgresData "postgresql.conf"
         $pgHbaConfig = Join-Path $postgresData "pg_hba.conf"
