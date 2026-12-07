@@ -9,7 +9,7 @@ param(
     [string]$Timezone = "Asia/Tehran",
     [string]$InstallRoot = "$env:ProgramFiles\SaadatClinic",
     [string]$DataRoot = "$env:ProgramData\SaadatClinic",
-    [string]$BundleRoot = (Join-Path $PSScriptRoot "..\offline"),
+    [string]$BundleRoot = (Join-Path $PSScriptRoot "..\..\artifacts\offline"),
     [switch]$ValidateOnly
 )
 
