@@ -54,7 +54,7 @@ foreach ($removalContract in @(
 }
 if (-not (Get-Content -LiteralPath $modulePath -Raw).Contains("function Read-ClinicRuntimeConfig") -or
     -not (Get-Content -LiteralPath $modulePath -Raw).Contains('[IO.File]::ReadAllText($Path, [Text.Encoding]::UTF8)') -or
-    -not $installScriptContent.Contains("Read-ClinicRuntimeConfig -Path $clientConfigPath")) {
+    -not $installScriptContent.Contains('Read-ClinicRuntimeConfig -Path $clientConfigPath')) {
     throw "Host role recovery must read the UTF-8 client.json configuration without corrupting Persian clinic profile values."
 }
 if (-not $installScriptContent.Contains('A non-Client installation already owns this machine configuration.')) {
@@ -93,11 +93,11 @@ $pythonInstallContracts = @(
     "function Get-ClinicRegisteredPythonInstall",
     "HKLM:\SOFTWARE\Python\PythonCore\3.14\InstallPath",
     "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall",
-    "BundleRegistered = $true",
+    'BundleRegistered = $true',
     "A registered CPython 3.14 installer/runtime was found",
     "Python setup may enter maintenance mode and cannot change its install directory",
     "copying it into the clinic-private runtime directory",
-    "Set-ClinicRuntimeReadAcl -Path $targetRoot"
+    'Set-ClinicRuntimeReadAcl -Path $targetRoot'
 )
 foreach ($contract in $pythonInstallContracts) {
     if (-not $installScriptContent.Contains($contract)) {
