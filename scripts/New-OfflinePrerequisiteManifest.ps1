@@ -7,7 +7,7 @@ if (-not (Test-Path -LiteralPath $root -PathType Container)) { throw "Offline bu
 $required = @(
     @{ Name = "python"; Version = "3.14.10"; File = "python-3.14.10-amd64.exe"; Source = "https://www.python.org/ftp/python/3.14.10/python-3.14.10-amd64.exe" },
     @{ Name = "postgresql"; Version = "18.7"; File = "postgresql-18.7-1-windows-x64-binaries.zip"; Source = "https://get.enterprisedb.com/postgresql/postgresql-18.7-1-windows-x64-binaries.zip" },
-    @{ Name = "serviceWrapper"; Version = "2.14.2"; File = "WinSW-x64.exe"; Source = "https://github.com/winsw/winsw/releases/download/v2.14.2/WinSW-x64.exe" }
+    @{ Name = "serviceWrapper"; Version = "2.14.2"; File = "WinSW-x64.exe"; Source = "https://github.com/winsw/winsw/releases/download/v2.14.2/WinSW-x64.exe" },
     @{ Name = "vcRuntime"; Version = "14.52.37029.0"; File = "vc_redist.x64.exe"; Source = "https://aka.ms/vc14/vc_redist.x64.exe" }
 )
 $assets = @{}
