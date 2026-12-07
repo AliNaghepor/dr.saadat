@@ -131,7 +131,9 @@ def test_patient_balance_uses_positive_debt_and_negative_credit_convention() -> 
         action="finance.patient_ledger.posted",
     ).order_by("occurred_at", "pk")
     assert events.count() == 4
-    assert events.last().after_data == {
+    last_event = events.last()
+    assert last_event is not None
+    assert last_event.after_data == {
         "entry_type": PatientLedgerEntry.EntryType.CREDIT,
         "amount_rial": 6_000,
         "balance_delta_rial": -6_000,
