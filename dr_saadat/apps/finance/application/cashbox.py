@@ -316,6 +316,7 @@ def record_patient_payment(
             "payment_channel_id": str(channel.pk) if channel else None,
             "bank_account_id": str(bank_account.pk) if bank_account else None,
         },
+        request=request,
     )
     try:
         tender = PatientPaymentTender.objects.create(
