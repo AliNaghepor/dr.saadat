@@ -1,9 +1,13 @@
 """Permission-checked appointment endpoints."""
 
+import hashlib
+import json
 from collections.abc import Sequence
 from typing import Any
 from uuid import UUID
 
+from django.contrib.auth import get_user_model
+from django.core.serializers.json import DjangoJSONEncoder
 from django.db import transaction
 from django.db.models import Q, QuerySet
 from django.http import Http404
@@ -62,6 +66,11 @@ def _get_appointment(appointment_id: UUID) -> Appointment:
     if appointment is None:
         raise Http404
     return appointment
+
+
+def _appointment_request_hash(values: dict[str, Any]) -> str:
+    payload = json.dumps(values, cls=DjangoJSONEncoder, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
 class AppointmentListCreateView(APIView):
@@ -136,8 +145,41 @@ class AppointmentListCreateView(APIView):
             "patients.read"
         ):
             raise PermissionDenied("You do not have permission to book an existing patient.")
+        idempotency_key = request.headers.get("Idempotency-Key")
+        request_hash = ""
+        if idempotency_key is not None:
+            idempotency_key = idempotency_key.strip()
+            if (
+                not idempotency_key
+                or len(idempotency_key) > 128
+                or any(ord(char) < 33 or ord(char) > 126 for char in idempotency_key)
+            ):
+                raise ValidationError(
+                    {"Idempotency-Key": "Use 1-128 visible ASCII characters."}
+                )
+            request_hash = _appointment_request_hash(serializer.validated_data)
+            # Serialize requests for one actor before checking the unique key. The database
+            # constraint remains the final guard against duplicate bookings.
+            get_user_model().objects.select_for_update().get(pk=request.user.pk)
+            existing = Appointment.objects.filter(
+                created_by=request.user, idempotency_key=idempotency_key
+            ).first()
+            if existing is not None:
+                if existing.idempotency_request_hash != request_hash:
+                    raise Conflict("This Idempotency-Key was already used with a different request.")
+                replay = Response(
+                    AppointmentReadSerializer(existing).data,
+                    status=status.HTTP_201_CREATED,
+                )
+                replay["Idempotency-Replayed"] = "true"
+                return replay
         try:
-            appointment = create_appointment(actor=request.user, values=serializer.validated_data)
+            appointment = create_appointment(
+                actor=request.user,
+                values=serializer.validated_data,
+                idempotency_key=idempotency_key or "",
+                idempotency_request_hash=request_hash,
+            )
         except AppointmentReferenceUnavailable as exc:
             raise ValidationError(str(exc)) from exc
         except AppointmentTimeConflict as exc:
@@ -160,7 +202,12 @@ class AppointmentListCreateView(APIView):
             },
             request=request._request,
         )
-        return Response(AppointmentReadSerializer(appointment).data, status=status.HTTP_201_CREATED)
+        response = Response(
+            AppointmentReadSerializer(appointment).data, status=status.HTTP_201_CREATED
+        )
+        if idempotency_key is not None:
+            response["Idempotency-Replayed"] = "false"
+        return response
 
 
 class AppointmentDetailView(APIView):
