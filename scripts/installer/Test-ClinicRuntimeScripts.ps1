@@ -110,6 +110,23 @@ foreach ($contract in $pythonInstallContracts) {
     }
 }
 
+$postgresRuntimeAclContracts = @(
+    "function Set-ClinicPostgresRuntimeReadAcl",
+    "'*S-1-5-32-545:(OI)(CI)(RX)'",
+    "Set-ClinicPostgresRuntimeReadAcl -Path (Split-Path -Parent $postgresBin)"
+)
+foreach ($contract in $postgresRuntimeAclContracts) {
+    if (-not $installScriptContent.Contains($contract)) {
+        throw "PostgreSQL restricted-token runtime access is missing its ACL contract: $contract"
+    }
+}
+$postgresBinPosition = $installScriptContent.IndexOf('$postgresBin = $pgCtl.Directory.FullName')
+$postgresAclPosition = $installScriptContent.IndexOf('Set-ClinicPostgresRuntimeReadAcl -Path (Split-Path -Parent $postgresBin)')
+$initdbPosition = $installScriptContent.IndexOf('Invoke-ClinicNativeCommand -FilePath (Join-Path $postgresBin "initdb.exe")')
+if ($postgresBinPosition -lt 0 -or $postgresAclPosition -le $postgresBinPosition -or $initdbPosition -le $postgresAclPosition) {
+    throw "PostgreSQL restricted-token runtime ACL must be applied after binary discovery and before initdb."
+}
+
 if ($nsisContent.Contains('\${')) { throw "NSIS macro references contain an invalid escaped prefix." }
 $desktopPackage = Get-Content -LiteralPath $desktopPackagePath -Raw | ConvertFrom-Json
 if ($desktopPackage.build.files -notcontains "request-origin.cjs") {
