@@ -103,13 +103,13 @@ function New-BrandBitmap {
         $panel = New-RoundedRectanglePath $panelX $panelY $panelWidth $panelHeight 6
         $graphics.FillPath([System.Drawing.Brushes]::White, $panel)
         Draw-ContainedLogo $graphics $Logo ($panelX + 5) ($panelY + 4) ($panelWidth - 10) ($panelHeight - 8)
-        $accent = New-Object System.Drawing.SolidBrush($teal)
+        $accent = [System.Drawing.SolidBrush]::new($teal)
         $graphics.FillRectangle($accent, 0, ($Height - 3), $Width, 3)
         $accent.Dispose()
         $panel.Dispose()
     }
     else {
-        $accent = New-Object System.Drawing.SolidBrush($teal)
+        $accent = [System.Drawing.SolidBrush]::new($teal)
         $graphics.FillRectangle($accent, 0, 0, 6, $Height)
         $accent.Dispose()
         $panelWidth = $Width - 28
