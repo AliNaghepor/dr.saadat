@@ -162,7 +162,7 @@ def test_audit_event_captures_clinic_request_id_and_redacts_sensitive_snapshots(
     assert event.after_data == {
         "status": "active",
         "password": "[REDACTED]",
-        "patient": {"diagnosis": "[REDACTED]", "display_name": "Synthetic"},
+        "patient": "[REDACTED]",
         "session_key": "[REDACTED]",
     }
 
