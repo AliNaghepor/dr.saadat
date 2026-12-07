@@ -81,7 +81,7 @@ def _idempotent_result(
 
 @transaction.atomic
 def create_inventory_unit(
-    *, code: str, name: str, decimal_places: int, actor: Any
+    *, code: str, name: str, decimal_places: int, actor: Any, request: Any = None
 ) -> InventoryUnit:
     try:
         unit = InventoryUnit.objects.create(
@@ -98,13 +98,14 @@ def create_inventory_unit(
         object_type="InventoryUnit",
         object_id=str(unit.pk),
         after_data={"code": unit.code, "name": unit.name},
+        request=request,
     )
     return unit
 
 
 @transaction.atomic
 def create_inventory_warehouse(
-    *, code: str, name: str, description: str, actor: Any
+    *, code: str, name: str, description: str, actor: Any, request: Any = None
 ) -> InventoryWarehouse:
     try:
         warehouse = InventoryWarehouse.objects.create(
@@ -122,6 +123,7 @@ def create_inventory_warehouse(
         object_type="InventoryWarehouse",
         object_id=str(warehouse.pk),
         after_data={"code": warehouse.code, "name": warehouse.name},
+        request=request,
     )
     return warehouse
 
@@ -141,6 +143,7 @@ def create_inventory_item(
     opening_date: date | None = None,
     opening_reason: str = "",
     opening_idempotency_key: UUID | None = None,
+    request: Any = None,
 ) -> InventoryItem:
     unit = InventoryUnit.objects.filter(pk=unit_id, is_active=True).first()
     if unit is None:
@@ -208,12 +211,13 @@ def create_inventory_item(
             "opening_quantity": str(opening_quantity),
             "opening_warehouse_id": str(opening_warehouse_id) if opening_warehouse_id else None,
         },
+        request=request,
     )
     return item
 
 
 @transaction.atomic
-def update_inventory_item(item_id: int, *, values: dict[str, Any], actor: Any) -> InventoryItem:
+def update_inventory_item(item_id: int, *, values: dict[str, Any], actor: Any, request: Any = None) -> InventoryItem:
     item = InventoryItem.objects.select_for_update().filter(pk=item_id, is_active=True).first()
     if item is None:
         raise InventoryReferenceUnavailable("Active inventory item was not found.")
@@ -261,12 +265,13 @@ def update_inventory_item(item_id: int, *, values: dict[str, Any], actor: Any) -
             "unit_id": str(item.unit_id),
             "reorder_threshold": str(item.reorder_threshold),
         },
+        request=request,
     )
     return item
 
 
 @transaction.atomic
-def deactivate_inventory_item(item_id: int, *, actor: Any) -> InventoryItem:
+def deactivate_inventory_item(item_id: int, *, actor: Any, request: Any = None) -> InventoryItem:
     item = InventoryItem.objects.select_for_update().filter(pk=item_id, is_active=True).first()
     if item is None:
         raise InventoryReferenceUnavailable("Active inventory item was not found.")
@@ -281,6 +286,7 @@ def deactivate_inventory_item(item_id: int, *, actor: Any) -> InventoryItem:
         object_type="InventoryItem",
         object_id=str(item.pk),
         after_data={"code": item.code},
+        request=request,
     )
     return item
 
@@ -296,8 +302,10 @@ def record_stock_movement(
     reason: str,
     idempotency_key: UUID,
     actor: Any,
+    request: Any = None,
     treatment_item_id: UUID | None = None,
     adjustment_direction: str | None = None,
+    request: Any = None,
 ) -> InventoryMovement:
     if kind not in {
         InventoryMovement.Kind.INBOUND,
@@ -418,6 +426,7 @@ def record_stock_movement(
             "treatment_item_id": str(treatment_item_id) if treatment_item_id else None,
             "idempotency_key": str(idempotency_key),
         },
+        request=request,
     )
     return movement
 
@@ -433,6 +442,7 @@ def transfer_stock_between_warehouses(
     reason: str,
     idempotency_key: UUID,
     actor: Any,
+    request: Any = None,
 ) -> InventoryTransfer:
     if from_warehouse_id == to_warehouse_id:
         raise InventoryInputInvalid("Source and destination warehouses must be different.")
@@ -554,6 +564,7 @@ def transfer_stock_between_warehouses(
             "quantity": str(quantity),
             "idempotency_key": str(idempotency_key),
         },
+        request=request,
     )
     return transfer
 
@@ -569,6 +580,7 @@ def consume_material_for_treatment(
     reason: str,
     idempotency_key: UUID,
     actor: Any,
+    request: Any = None,
 ) -> InventoryMovement:
     treatment = TreatmentItem.objects.select_for_update().filter(pk=treatment_item_id).first()
     if treatment is None:
@@ -589,6 +601,7 @@ def consume_material_for_treatment(
         reason=reason,
         idempotency_key=idempotency_key,
         actor=actor,
+        request=request,
         treatment_item_id=treatment_item_id,
     )
 
