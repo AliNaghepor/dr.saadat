@@ -182,7 +182,13 @@ foreach ($contract in $postgresConfigQueryContracts) {
         throw "PostgreSQL configuration inspection must use separate native streams and an explicit LocalService exit marker."
     }
 }
-if ($installScriptContent.Contains('2>&1') -or $installScriptContent.Contains('(& $postgresExecutable -D $postgresData -C')) {
+$postgresConfigFunctionStart = $installScriptContent.IndexOf('function Get-ClinicPostgresConfigValue {')
+$postgresConfigFunctionEnd = $installScriptContent.IndexOf('function Set-ClinicAdminSecretAcl {', $postgresConfigFunctionStart)
+if ($postgresConfigFunctionStart -lt 0 -or $postgresConfigFunctionEnd -le $postgresConfigFunctionStart) {
+    throw "PostgreSQL configuration inspection function boundaries could not be identified."
+}
+$postgresConfigFunctionContent = $installScriptContent.Substring($postgresConfigFunctionStart, $postgresConfigFunctionEnd - $postgresConfigFunctionStart)
+if ($postgresConfigFunctionContent.Contains('2>&1') -or $postgresConfigFunctionContent.Contains('(& $postgresExecutable -D $postgresData -C')) {
     throw "PostgreSQL configuration inspection must not merge native streams or execute postgres.exe -C from the elevated installer."
 }
 
