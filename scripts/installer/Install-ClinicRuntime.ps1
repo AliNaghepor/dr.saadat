@@ -634,11 +634,12 @@ try {
         "-m", "pip", "install", "--no-index", "--find-links", $wheelhouse, "--upgrade", "dr-saadat-backend"
     ) -FailureMessage "Offline backend wheel installation failed"
 
+    $null = New-Item -ItemType Directory -Path $secretsRoot -Force
+    Set-ClinicSecretReadAcl -Path $secretsRoot -Directory
+    Set-ClinicPostgresPasswordDirectoryBootstrapAcl -DirectoryPath $secretsRoot
+
     if (-not $existingHostData) {
         Write-Host "[6/8] Initializing PostgreSQL with loopback-only network access."
-        $null = New-Item -ItemType Directory -Path $secretsRoot -Force
-        Set-ClinicSecretReadAcl -Path $secretsRoot -Directory
-        Set-ClinicPostgresPasswordDirectoryBootstrapAcl -DirectoryPath $secretsRoot
         $null = New-Item -ItemType Directory -Path $postgresData -Force
         Set-ClinicRestrictedAcl -Path $postgresData -Directory
         Set-ClinicPostgresDataBootstrapAcl -Path $postgresData
