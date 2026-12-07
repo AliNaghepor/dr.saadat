@@ -32,7 +32,7 @@ $runnerContent = Get-Content -LiteralPath (Join-Path $installerRoot "Invoke-Clin
 $customInstallStart = $nsisContent.IndexOf("!macro customInstall")
 $customInstallEnd = $nsisContent.IndexOf("!macroend", $customInstallStart)
 $customInstallContent = $nsisContent.Substring($customInstallStart, $customInstallEnd - $customInstallStart)
-if ($customInstallContent.Contains("nsExec::ExecToLog") -or -not $customInstallContent.Contains("Exec '$ClinicProvisioningCommand'") -or
+if ($customInstallContent.Contains("nsExec::ExecToLog") -or -not $customInstallContent.Contains("Exec $ClinicProvisioningCommand") -or
     -not $nsisContent.Contains("ClinicProvisioningPoll") -or -not $nsisContent.Contains("Page custom ClinicProvisioningPageCreate ClinicProvisioningPageLeave") -or
     -not $nsisContent.Contains("!insertmacro MUI_PAGE_FINISH")) {
     throw "Interactive Host/Client provisioning must run asynchronously and be monitored by a responsive NSIS progress page."
