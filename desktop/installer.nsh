@@ -180,7 +180,7 @@ FunctionEnd
 !macroend
 
 !macro customUnInstall
-  nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$INSTDIR\resources\installer\Remove-ClinicRuntime.ps1" -InstallRoot "$PROGRAMFILES64\SaadatClinic" -DataRoot "$COMMONAPPDATA\SaadatClinic" -PythonInstallerPath "$INSTDIR\resources\offline\python-3.14.10-amd64.exe"'
+  nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$INSTDIR\resources\installer\Remove-ClinicRuntime.ps1" -InstallRoot "$PROGRAMFILES64\SaadatClinic" -DataRoot "$%ProgramData%\SaadatClinic" -PythonInstallerPath "$INSTDIR\resources\offline\python-3.14.10-amd64.exe"'
   Pop $0
   ${If} $0 != "0"
     MessageBox MB_ICONSTOP|MB_OK "توقف سرویس‌ها یا حذف برنامه کامل نشد. برای جلوگیری از حذف ناقص، حذف نصب متوقف شد."
