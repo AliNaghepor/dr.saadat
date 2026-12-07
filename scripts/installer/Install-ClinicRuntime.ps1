@@ -62,6 +62,33 @@ function Set-ClinicAdminSecretAcl {
     }
 }
 
+function Set-ClinicPostgresPasswordFileAcl {
+    param(
+        [Parameter(Mandatory)][string]$DirectoryPath,
+        [Parameter(Mandatory)][string]$FilePath
+    )
+    if (-not (Test-Path -LiteralPath $DirectoryPath -PathType Container) -or
+        -not (Test-Path -LiteralPath $FilePath -PathType Leaf)) {
+        throw "Cannot grant PostgreSQL bootstrap access to a missing password-file path."
+    }
+
+    # initdb starts its bootstrap backend with a restricted token. The token
+    # retains the installing account SID but drops the Administrators group.
+    # Grant only that account traversal/read access to this short-lived secret.
+    $installingUserSid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    if ([string]::IsNullOrWhiteSpace($installingUserSid)) {
+        throw "Could not determine the installing account SID for PostgreSQL bootstrap."
+    }
+    & icacls.exe $DirectoryPath /grant "*$($installingUserSid):(RX)" /C
+    if ($LASTEXITCODE -ne 0) {
+        throw "Could not grant the installing account traversal access to the PostgreSQL password directory."
+    }
+    & icacls.exe $FilePath /grant "*$($installingUserSid):(R)" /C
+    if ($LASTEXITCODE -ne 0) {
+        throw "Could not grant the installing account read access to the temporary PostgreSQL password file."
+    }
+}
+
 function Write-ClinicAdminSecret {
     param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][string]$Password)
     $parent = Split-Path -Parent $Path
@@ -567,7 +594,7 @@ try {
         $null = New-Item -ItemType Directory -Path $postgresData -Force
         Set-ClinicRestrictedAcl -Path $postgresData -Directory
         [IO.File]::WriteAllText($postgresPasswordFile, $postgresPassword, [Text.UTF8Encoding]::new($false))
-        Set-ClinicAdminSecretAcl -Path $postgresPasswordFile
+        Set-ClinicPostgresPasswordFileAcl -DirectoryPath $secretsRoot -FilePath $postgresPasswordFile
         Invoke-ClinicNativeCommand -FilePath (Join-Path $postgresBin "initdb.exe") -ArgumentList @(
             "-D", $postgresData, "-U", "postgres", "--auth=scram-sha-256",
             "--pwfile=$postgresPasswordFile", "--encoding=UTF8"
