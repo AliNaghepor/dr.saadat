@@ -153,9 +153,33 @@ function Invoke-ClinicNativeCommand {
     if ($LASTEXITCODE -ne 0) { throw "$FailureMessage (exit code $LASTEXITCODE)." }
 }
 
+function Get-ClinicAvailableLoopbackPort {
+    $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0)
+    try {
+        $listener.Start()
+        return [int]$listener.LocalEndpoint.Port
+    } finally {
+        $listener.Stop()
+    }
+}
+
+function Test-ClinicLoopbackPortAvailable {
+    param([Parameter(Mandatory)][ValidateRange(1, 65535)][int]$Port)
+    $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, $Port)
+    try {
+        $listener.Start()
+        return $true
+    } catch {
+        return $false
+    } finally {
+        $listener.Stop()
+    }
+}
+
 function Wait-ClinicHttpReady {
     param(
         [Parameter(Mandatory)][string]$Uri,
+        [Parameter(Mandatory)][ValidatePattern('^[0-9a-fA-F-]{36}$')][string]$ExpectedRuntimeInstanceId,
         [ValidateRange(1, 300)][int]$TimeoutSeconds = 90
     )
     $deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
@@ -164,7 +188,7 @@ function Wait-ClinicHttpReady {
             $response = Invoke-WebRequest -Uri $Uri -Method Get -UseBasicParsing -TimeoutSec 5
             if ($response.StatusCode -eq 200) {
                 $payload = $response.Content | ConvertFrom-Json
-                if ($payload.status -eq "ready" -and $payload.database -eq "ok" -and $payload.installation -eq "configured" -and $payload.clinic -eq "configured") {
+                if ($payload.status -eq "ready" -and $payload.database -eq "ok" -and $payload.installation -eq "configured" -and $payload.clinic -eq "configured" -and $payload.runtime_instance_id -eq $ExpectedRuntimeInstanceId) {
                     return
                 }
             }
@@ -173,7 +197,7 @@ function Wait-ClinicHttpReady {
         }
         Start-Sleep -Seconds 2
     }
-    throw "Clinic API did not report database and installation readiness at $Uri."
+    throw "The configured Clinic API instance did not report database and installation readiness at $Uri."
 }
 
 function Wait-ClinicTcpPort {
@@ -249,4 +273,4 @@ function New-ClinicWinSwConfig {
     [IO.File]::WriteAllText($Path, $xml, [Text.UTF8Encoding]::new($false))
 }
 
-Export-ModuleMember -Function Read-ClinicRuntimeConfig, Assert-ClinicWindowsHost, Assert-ClinicInstallPaths, ConvertTo-ClinicApiOrigin, New-ClinicRandomSecret, Protect-ClinicMachineSecret, Unprotect-ClinicMachineSecret, Set-ClinicRestrictedAcl, Write-ClinicProtectedEnvironment, Set-ClinicSecretReadAcl, Invoke-ClinicNativeCommand, Wait-ClinicHttpReady, Wait-ClinicTcpPort, New-ClinicWinSwConfig
+Export-ModuleMember -Function Read-ClinicRuntimeConfig, Assert-ClinicWindowsHost, Assert-ClinicInstallPaths, ConvertTo-ClinicApiOrigin, New-ClinicRandomSecret, Protect-ClinicMachineSecret, Unprotect-ClinicMachineSecret, Set-ClinicRestrictedAcl, Write-ClinicProtectedEnvironment, Set-ClinicSecretReadAcl, Invoke-ClinicNativeCommand, Wait-ClinicHttpReady, Wait-ClinicTcpPort, Get-ClinicAvailableLoopbackPort, Test-ClinicLoopbackPortAvailable, New-ClinicWinSwConfig
