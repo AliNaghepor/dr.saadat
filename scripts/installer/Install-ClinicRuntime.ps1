@@ -736,12 +736,18 @@ try {
         $postgresPort = Get-ClinicAvailableLoopbackPort
     }
 
-    # Avoid regex replacement tokens ($1/$2) when inserting a dynamic port.
-    # Rebuild the validated local URL from captured components so PowerShell/.NET
-    # replacement-string parsing can never merge the credential with the port.
+    # Rebuild the validated local URL from captured components; do not use
+    # regex replacement tokens when inserting the dynamically selected port.
     $databaseUrlForPort = [regex]::Match(
         [string]$serviceEnvironment.DATABASE_URL,
-        '^(?<prefix>postgresql://dr_saadat:[A-Za-z0-9_-]+@127\.0\.0\.1:)(?<port>[0-9]{1,5})(?<suffix>/dr_saadat)
+        '^(?<prefix>postgresql://dr_saadat:[A-Za-z0-9_-]+@127\.0\.0\.1:)(?<port>[0-9]{1,5})(?<suffix>/dr_saadat)\z'
+    )
+    if (-not $databaseUrlForPort.Success) {
+        throw "Protected PostgreSQL connection URL is invalid; refusing to rewrite its port."
+    }
+    $serviceEnvironment.DATABASE_URL = $databaseUrlForPort.Groups["prefix"].Value +
+        $postgresPort.ToString([Globalization.CultureInfo]::InvariantCulture) +
+        $databaseUrlForPort.Groups["suffix"].Value
     $serviceEnvironment.DR_SAADAT_API_PORT = [string]$apiPort
     $runtimeInstanceId = [Guid]::NewGuid().ToString()
     $serviceEnvironment.DR_SAADAT_RUNTIME_INSTANCE_ID = $runtimeInstanceId
