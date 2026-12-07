@@ -23,6 +23,9 @@ Var ClinicUnsafeValue
 
 !macro customWelcomePage
   !insertmacro MUI_PAGE_WELCOME
+!macroend
+
+!macro customPageAfterChangeDir
   Page custom ClinicRuntimePageCreate ClinicRuntimePageLeave
 !macroend
 
