@@ -19,7 +19,7 @@ $sourceLogo = [System.Drawing.Image]::FromFile($logoFullPath)
 
 function New-RoundedRectanglePath {
     param([float]$X, [float]$Y, [float]$Width, [float]$Height, [float]$Radius)
-    $path = New-Object System.Drawing.Drawing2D.GraphicsPath
+    $path = [System.Drawing.Drawing2D.GraphicsPath]::new()
     $diameter = $Radius * 2
     $path.AddArc($X, $Y, $diameter, $diameter, 180, 90)
     $path.AddArc(($X + $Width - $diameter), $Y, $diameter, $diameter, 270, 90)
@@ -55,7 +55,7 @@ function New-BrandBitmap {
     )
 
     $pixelFormat = if ($Kind -eq "Icon") { [System.Drawing.Imaging.PixelFormat]::Format32bppArgb } else { [System.Drawing.Imaging.PixelFormat]::Format24bppRgb }
-    $bitmap = New-Object System.Drawing.Bitmap($Width, $Height, $pixelFormat)
+    $bitmap = [System.Drawing.Bitmap]::new($Width, $Height, $pixelFormat)
     $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
     $graphics.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
     $graphics.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
@@ -64,7 +64,7 @@ function New-BrandBitmap {
     $navy = [System.Drawing.Color]::FromArgb(255, 10, 29, 48)
     $blue = [System.Drawing.Color]::FromArgb(255, 22, 65, 91)
     $teal = [System.Drawing.Color]::FromArgb(255, 35, 183, 166)
-    $brush = New-Object System.Drawing.Drawing2D.LinearGradientBrush(
+    $brush = [System.Drawing.Drawing2D.LinearGradientBrush]::new(
         [System.Drawing.Rectangle]::new(0, 0, $Width, $Height),
         $navy,
         $blue,
@@ -77,7 +77,7 @@ function New-BrandBitmap {
         $outer = New-RoundedRectanglePath 5 5 ($Width - 10) ($Height - 10) ([Math]::Max(12, $Width * 0.16))
         $graphics.SetClip($outer)
         $graphics.Clear($navy)
-        $fill = New-Object System.Drawing.Drawing2D.LinearGradientBrush(
+        $fill = [System.Drawing.Drawing2D.LinearGradientBrush]::new(
             [System.Drawing.Rectangle]::new(0, 0, $Width, $Height), $navy, $blue, 45
         )
         $graphics.FillRectangle($fill, 0, 0, $Width, $Height)
@@ -89,7 +89,7 @@ function New-BrandBitmap {
         $panel = New-RoundedRectanglePath $panelX $panelY $panelWidth $panelHeight ([Math]::Max(4, $Width * 0.055))
         $graphics.FillPath([System.Drawing.Brushes]::White, $panel)
         Draw-ContainedLogo $graphics $Logo ($panelX + 7) ($panelY + 7) ($panelWidth - 14) ($panelHeight - 14)
-        $accent = New-Object System.Drawing.SolidBrush($teal)
+        $accent = [System.Drawing.SolidBrush]::new($teal)
         $graphics.FillRectangle($accent, ($Width * 0.34), ($Height * 0.83), ($Width * 0.32), ([Math]::Max(2, $Height * 0.025)))
         $accent.Dispose()
         $outer.Dispose()
@@ -120,7 +120,7 @@ function New-BrandBitmap {
         $graphics.FillPath([System.Drawing.Brushes]::White, $panel)
         Draw-ContainedLogo $graphics $Logo ($panelX + 8) ($panelY + 8) ($panelWidth - 16) ($panelHeight - 16)
         $panel.Dispose()
-        $line = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(70, 255, 255, 255))
+        $line = [System.Drawing.SolidBrush]::new([System.Drawing.Color]::FromArgb(70, 255, 255, 255))
         $graphics.FillRectangle($line, 25, ($Height - 34), ($Width - 50), 1)
         $line.Dispose()
     }
@@ -131,7 +131,7 @@ function New-BrandBitmap {
 
 function Convert-BitmapToPngBytes {
     param([System.Drawing.Bitmap]$Bitmap)
-    $stream = New-Object System.IO.MemoryStream
+    $stream = [System.IO.MemoryStream]::new()
     $Bitmap.Save($stream, [System.Drawing.Imaging.ImageFormat]::Png)
     $bytes = $stream.ToArray()
     $stream.Dispose()
@@ -149,7 +149,7 @@ function Write-MultiSizeIco {
     }
 
     $stream = [System.IO.File]::Open($Path, [System.IO.FileMode]::Create, [System.IO.FileAccess]::Write)
-    $writer = New-Object System.IO.BinaryWriter($stream)
+    $writer = [System.IO.BinaryWriter]::new($stream)
     try {
         $writer.Write([UInt16]0)
         $writer.Write([UInt16]1)
