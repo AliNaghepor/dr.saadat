@@ -346,7 +346,7 @@ function Assert-ClinicApiEnvironment {
         -not [string]::Equals([string]$Environment.DOCUMENT_STORAGE_ROOT, $DocumentsRoot, [StringComparison]::OrdinalIgnoreCase)) {
         throw "Protected Host environment does not satisfy the loopback-only production security contract."
     }
-    return $Matches.password
+    return $databaseUrlMatch.Groups["password"].Value
 }
 
 function Assert-ClinicClientApiOrigin {
