@@ -16,7 +16,7 @@ from dr_saadat.apps.finance.models import (
     PatientLedgerEntry,
     PatientZeroReceipt,
 )
-from dr_saadat.apps.patients.models import Patient
+from dr_saadat.apps.patients.application.references import patient_exists
 from dr_saadat.apps.workdays.application.commands import assert_workday_open
 
 
@@ -54,12 +54,11 @@ def refund_patient_credit(
     if source_key and PatientLedgerEntry.objects.filter(source_key=source_key).exists():
         raise LedgerDuplicateSource("This refund source has already been posted.")
 
-    patient = Patient.objects.filter(pk=patient_id).first()
-    if patient is None:
+    if not patient_exists(patient_id):
         raise LedgerReferenceUnavailable("The selected patient does not exist.")
 
-    PatientAccount.objects.get_or_create(patient=patient)
-    account = PatientAccount.objects.select_for_update().get(patient=patient)
+    PatientAccount.objects.get_or_create(patient_id=patient_id)
+    account = PatientAccount.objects.select_for_update().get(patient_id=patient_id)
     if account.balance_rial >= 0 or amount > -account.balance_rial:
         raise LedgerInputInvalid("A refund cannot exceed the patient's available positive credit.")
 
@@ -144,12 +143,11 @@ def post_patient_entry(
     if source_key and PatientLedgerEntry.objects.filter(source_key=source_key).exists():
         raise LedgerDuplicateSource("This source event has already been posted.")
 
-    patient = Patient.objects.filter(pk=patient_id).first()
-    if patient is None:
+    if not patient_exists(patient_id):
         raise LedgerReferenceUnavailable("The selected patient does not exist.")
 
-    PatientAccount.objects.get_or_create(patient=patient)
-    account = PatientAccount.objects.select_for_update().get(patient=patient)
+    PatientAccount.objects.get_or_create(patient_id=patient_id)
+    account = PatientAccount.objects.select_for_update().get(patient_id=patient_id)
     if normalized_type == PatientLedgerEntry.EntryType.DISCOUNT and (
         account.balance_rial <= 0 or amount > account.balance_rial
     ):
