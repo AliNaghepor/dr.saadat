@@ -159,7 +159,7 @@ function Get-ClinicPostgresConfigValue {
 }
 
 function Set-ClinicPostgresNetworkConfig {
-    param([Parameter(Mandatory)][string]$Path)
+    param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][ValidateRange(1, 65535)][int]$Port)
 
     if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
         throw "PostgreSQL configuration file is missing: $Path"
@@ -171,7 +171,7 @@ function Set-ClinicPostgresNetworkConfig {
     $managedBlock = @"
 # BEGIN SAADAT CLINIC MANAGED NETWORK SETTINGS
 listen_addresses = '127.0.0.1'
-port = 5432
+port = $Port
 password_encryption = 'scram-sha-256'
 # END SAADAT CLINIC MANAGED NETWORK SETTINGS
 "@
@@ -330,10 +330,11 @@ function Read-ClinicApiEnvironment {
 
 function Assert-ClinicApiEnvironment {
     param([Parameter(Mandatory)][hashtable]$Environment, [Parameter(Mandatory)][string]$DocumentsRoot)
-    if ($Environment.DATABASE_URL -notmatch '^postgresql://dr_saadat:(?<password>[A-Za-z0-9_-]+)@127\.0\.0\.1:5432/dr_saadat$') {
+    if ($Environment.DATABASE_URL -notmatch '^postgresql://dr_saadat:(?<password>[A-Za-z0-9_-]+)@127\.0\.0\.1:(?<port>[0-9]{1,5})/dr_saadat$') {
         throw "Protected database URL must use the local PostgreSQL role and loopback endpoint."
     }
-    if ([string]::IsNullOrWhiteSpace($Environment.DJANGO_SECRET_KEY) -or
+    if ([int]$Matches.port -lt 1 -or [int]$Matches.port -gt 65535 -or
+        [string]::IsNullOrWhiteSpace($Environment.DJANGO_SECRET_KEY) -or
         $Environment.DJANGO_DEBUG -ne "false" -or
         $Environment.DJANGO_ALLOWED_HOSTS -ne "127.0.0.1,localhost" -or
         $Environment.DJANGO_ALLOW_INSECURE_LOOPBACK_COOKIES -ne "true" -or
@@ -460,6 +461,7 @@ $secretFile = Join-Path $secretsRoot "api-service.dpapi"
 $adminSecretFile = Join-Path $adminSecretsRoot "postgres-admin.dpapi"
 
 $isUpgrade = $Role -eq "Auto"
+$existingApiPort = 8000
 
 if ($Role -eq "Auto") {
     if (-not (Test-Path -LiteralPath $clientConfigPath -PathType Leaf)) {
@@ -471,6 +473,13 @@ if ($Role -eq "Auto") {
         throw "The previous installation role configuration is invalid; refusing to guess."
     }
     if ($previousConfig.mode -eq "host") {
+        $previousApiUri = $null
+        if (-not [Uri]::TryCreate([string]$previousConfig.apiBaseUrl, [UriKind]::Absolute, [ref]$previousApiUri) -or
+            $previousApiUri.Scheme -ne "http" -or
+            $previousApiUri.Host -notin @("127.0.0.1", "localhost")) {
+            throw "The previous Host API address is invalid; refusing to guess its runtime port."
+        }
+        $existingApiPort = [int]$previousApiUri.Port
         $Role = "Host"
         if ($previousConfigProperties -contains "clinicName" -and [string]::IsNullOrWhiteSpace($ClinicName)) { $ClinicName = [string]$previousConfig.clinicName }
         if ($previousConfigProperties -contains "responsibleDoctorName" -and [string]::IsNullOrWhiteSpace($ResponsibleDoctorName)) { $ResponsibleDoctorName = [string]$previousConfig.responsibleDoctorName }
@@ -588,22 +597,7 @@ if (-not $isUpgrade) {
         }
     }
 }
-# During an in-place Host upgrade, the existing PostgreSQL service is
-# expected to own loopback port 5432. Keep the conflict check for fresh
-# installs and upgrades where that service is not currently running.
-$registeredPostgresService = Get-Service -Name "SaadatClinicPostgreSQL" -ErrorAction SilentlyContinue
-$existingPostgresServiceIsRunning = $isUpgrade -and $registeredPostgresService -and
-    $registeredPostgresService.Status -ne "Stopped"
-if (-not $existingPostgresServiceIsRunning) {
-    $portProbe = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 5432)
-    try {
-        $portProbe.Start()
-    } catch {
-        throw "TCP port 5432 on loopback is already in use; stop the conflicting service before installing the Host."
-    } finally {
-        $portProbe.Stop()
-    }
-}
+# Host service ports are selected after an approved upgrade has stopped its own services.
 
 if ($ValidateOnly) {
     Write-Host "VALID: Windows 11 x64 target; offline manifest and bundled file hashes are valid."
@@ -632,6 +626,9 @@ $postgresPassword = $null
 $applicationPassword = $null
 $djangoSecret = $null
 $serviceEnvironment = $null
+$postgresPort = 5432
+$apiPort = $existingApiPort
+$runtimeInstanceId = $null
 
 try {
     if ($isUpgrade) {
@@ -685,6 +682,13 @@ try {
         $serviceEnvironment = Read-ClinicApiEnvironment -Path $secretFile
         $applicationPassword = Assert-ClinicApiEnvironment -Environment $serviceEnvironment -DocumentsRoot $documentsRoot
         $djangoSecret = $serviceEnvironment.DJANGO_SECRET_KEY
+        if ($serviceEnvironment.DATABASE_URL -notmatch '^postgresql://dr_saadat:[A-Za-z0-9_-]+@127\.0\.0\.1:(?<port>[0-9]{1,5})/dr_saadat$') {
+            throw "Protected PostgreSQL connection port is invalid; refusing to change existing database configuration."
+        }
+        $postgresPort = [int]$Matches.port
+        if ($postgresPort -lt 1 -or $postgresPort -gt 65535) {
+            throw "Protected PostgreSQL connection port is outside the valid TCP range."
+        }
     } else {
         $applicationPassword = New-ClinicRandomSecret -ByteCount 48
         $djangoSecret = New-ClinicRandomSecret -ByteCount 64
@@ -700,11 +704,34 @@ try {
             DOCUMENT_STORAGE_ROOT = $documentsRoot
             DJANGO_SETTINGS_MODULE = "dr_saadat.config.settings"
         }
-        Write-ClinicProtectedEnvironment -Path $secretFile -Environment $serviceEnvironment
     }
 
+    if ($isUpgrade) {
+        if (-not (Test-ClinicLoopbackPortAvailable -Port $apiPort)) {
+            Write-Warning "Previous Host API port $apiPort is occupied by another process; selecting a free loopback port."
+            $apiPort = Get-ClinicAvailableLoopbackPort
+        }
+        if (-not (Test-ClinicLoopbackPortAvailable -Port $postgresPort)) {
+            Write-Warning "Previous Host PostgreSQL port $postgresPort is occupied by another process; selecting a free loopback port."
+            $postgresPort = Get-ClinicAvailableLoopbackPort
+        }
+    } else {
+        $apiPort = Get-ClinicAvailableLoopbackPort
+        $postgresPort = Get-ClinicAvailableLoopbackPort
+    }
+
+    $serviceEnvironment.DATABASE_URL = [regex]::Replace(
+        [string]$serviceEnvironment.DATABASE_URL,
+        '(@127\.0\.0\.1:)[0-9]{1,5}(/dr_saadat$)',
+        ('$1' + $postgresPort + '$2')
+    )
+    $serviceEnvironment.DR_SAADAT_API_PORT = [string]$apiPort
+    $runtimeInstanceId = [Guid]::NewGuid().ToString()
+    $serviceEnvironment.DR_SAADAT_RUNTIME_INSTANCE_ID = $runtimeInstanceId
+    Write-ClinicProtectedEnvironment -Path $secretFile -Environment $serviceEnvironment
+
     $null = New-Item -ItemType Directory -Path $configRoot -Force
-    $hostConfig = [ordered]@{ mode = "host"; apiBaseUrl = "http://127.0.0.1:8000"; clinicName = $ClinicName; responsibleDoctorName = $ResponsibleDoctorName; clinicAddress = $ClinicAddress; clinicPhoneNumber = $ClinicPhoneNumber; timezone = $Timezone }
+    $hostConfig = [ordered]@{ mode = "host"; apiBaseUrl = ("http://127.0.0.1:" + $apiPort); clinicName = $ClinicName; responsibleDoctorName = $ResponsibleDoctorName; clinicAddress = $ClinicAddress; clinicPhoneNumber = $ClinicPhoneNumber; timezone = $Timezone }
     [IO.File]::WriteAllText($clientConfigPath, ($hostConfig | ConvertTo-Json), [Text.UTF8Encoding]::new($false))
     & icacls.exe $configRoot /inheritance:r /grant:r "*S-1-5-18:(OI)(CI)(F)" "*S-1-5-32-544:(OI)(CI)(F)" "*S-1-5-32-545:(OI)(CI)(RX)" "*S-1-5-19:(OI)(CI)(M)" /C
     if ($LASTEXITCODE -ne 0) { throw "Could not apply Host configuration directory ACL." }
@@ -810,7 +837,7 @@ try {
     # clusters. A previous interrupted install may already have PG_VERSION
     # while still retaining initdb's unsafe default listen_addresses = '*'.
     $postgresConfig = Join-Path $postgresData "postgresql.conf"
-    Set-ClinicPostgresNetworkConfig -Path $postgresConfig
+    Set-ClinicPostgresNetworkConfig -Path $postgresConfig -Port $postgresPort
 
     Set-ClinicRestrictedAcl -Path $postgresData -Directory
     Set-ClinicRestrictedAcl -Path $documentsRoot -Directory
@@ -823,8 +850,8 @@ try {
         throw "PostgreSQL effective listen_addresses must be exactly 127.0.0.1; refusing to expose the database."
     }
     $effectivePostgresPort = Get-ClinicPostgresConfigValue -Executable $postgresExecutable -DataDirectory $postgresData -Setting "port"
-    if ($LASTEXITCODE -ne 0 -or $effectivePostgresPort -ne "5432") {
-        throw "PostgreSQL effective port must be 5432; refusing to register the service."
+    if ($LASTEXITCODE -ne 0 -or $effectivePostgresPort -ne [string]$postgresPort) {
+        throw "PostgreSQL effective port must match the protected runtime configuration; refusing to register the service."
     }
 
     Copy-Item -LiteralPath $winSwSource -Destination $postgresWrapper -Force
@@ -832,12 +859,12 @@ try {
     New-ClinicWinSwConfig -Path $postgresXml -ServiceId "SaadatClinicPostgreSQL" -ServiceName "Saadat Clinic PostgreSQL" -Executable $postgresExecutable -WorkingDirectory $postgresBin -LogPath $logsRoot -StartArguments ('-D "' + $postgresData + '"') -StopExecutable (Join-Path $postgresBin "pg_ctl.exe") -StopArguments ('-D "' + $postgresData + '" -m fast stop')
     Invoke-ClinicService -WrapperPath $postgresWrapper -Action "install"
     Invoke-ClinicService -WrapperPath $postgresWrapper -Action "start"
-    Wait-ClinicTcpPort -HostName "127.0.0.1" -Port 5432 -TimeoutSeconds 90
+    Wait-ClinicTcpPort -HostName "127.0.0.1" -Port $postgresPort -TimeoutSeconds 90
 
     $env:PGPASSWORD = $postgresPassword
     try {
         $psql = Join-Path $postgresBin "psql.exe"
-        $roleState = (& $psql -h "127.0.0.1" -p "5432" -U "postgres" -d "postgres" -t -A -c "SELECT 1 FROM pg_roles WHERE rolname = 'dr_saadat';" | Out-String).Trim()
+        $roleState = (& $psql -h "127.0.0.1" -p ([string]$postgresPort) -U "postgres" -d "postgres" -t -A -c "SELECT 1 FROM pg_roles WHERE rolname = 'dr_saadat';" | Out-String).Trim()
         if ($LASTEXITCODE -ne 0) {
             throw "Could not inspect the application database role."
         }
@@ -851,23 +878,23 @@ try {
         [IO.File]::WriteAllText($databaseProvisioningFile, $roleSql, [Text.UTF8Encoding]::new($false))
         Set-ClinicAdminSecretAcl -Path $databaseProvisioningFile
         Invoke-ClinicNativeCommand -FilePath $psql -ArgumentList @(
-            "-h", "127.0.0.1", "-p", "5432", "-U", "postgres", "-d", "postgres",
+            "-h", "127.0.0.1", "-p", [string]$postgresPort, "-U", "postgres", "-d", "postgres",
             "-v", "ON_ERROR_STOP=1", "-f", $databaseProvisioningFile
         ) -FailureMessage "Creating/updating the application database role failed"
         Remove-Item -LiteralPath $databaseProvisioningFile -Force
 
-        $databaseState = (& $psql -h "127.0.0.1" -p "5432" -U "postgres" -d "postgres" -t -A -c "SELECT 1 FROM pg_database WHERE datname = 'dr_saadat';" | Out-String).Trim()
+        $databaseState = (& $psql -h "127.0.0.1" -p ([string]$postgresPort) -U "postgres" -d "postgres" -t -A -c "SELECT 1 FROM pg_database WHERE datname = 'dr_saadat';" | Out-String).Trim()
         if ($LASTEXITCODE -ne 0) {
             throw "Could not inspect the application database."
         }
         if ($databaseState -ne "1") {
             Invoke-ClinicNativeCommand -FilePath $psql -ArgumentList @(
-                "-h", "127.0.0.1", "-p", "5432", "-U", "postgres", "-d", "postgres",
+                "-h", "127.0.0.1", "-p", [string]$postgresPort, "-U", "postgres", "-d", "postgres",
                 "-v", "ON_ERROR_STOP=1", "-c", "CREATE DATABASE dr_saadat OWNER dr_saadat ENCODING 'UTF8';"
             ) -FailureMessage "Creating the application database failed"
         } else {
             Invoke-ClinicNativeCommand -FilePath $psql -ArgumentList @(
-                "-h", "127.0.0.1", "-p", "5432", "-U", "postgres", "-d", "postgres",
+                "-h", "127.0.0.1", "-p", [string]$postgresPort, "-U", "postgres", "-d", "postgres",
                 "-v", "ON_ERROR_STOP=1", "-c", "ALTER DATABASE dr_saadat OWNER TO dr_saadat;"
             ) -FailureMessage "Verifying application database ownership failed"
         }
@@ -917,10 +944,10 @@ if __name__ == "__main__":
     Write-Host "[8/8] Registering API service and waiting for readiness."
     Invoke-ClinicService -WrapperPath $apiWrapper -Action "install"
     Invoke-ClinicService -WrapperPath $apiWrapper -Action "start"
-    Wait-ClinicHttpReady -Uri "http://127.0.0.1:8000/api/v1/health/ready/" -TimeoutSeconds 90
+    Wait-ClinicHttpReady -Uri ("http://127.0.0.1:" + $apiPort + "/api/v1/health/ready/") -ExpectedRuntimeInstanceId $runtimeInstanceId -TimeoutSeconds 90
 
     Write-Host "Host runtime installed. Clinic data and machine-protected configuration are stored under $dataRootFull."
-    Write-Host "Verify readiness with: Invoke-WebRequest http://127.0.0.1:8000/api/v1/health/ready/"
+    Write-Host ("Verify readiness with: Invoke-WebRequest http://127.0.0.1:" + $apiPort + "/api/v1/health/ready/")
 } catch {
     Write-Error "Host installation failed. Clinic data and protected recovery credentials are intentionally retained: $_"
     throw
