@@ -217,7 +217,8 @@ function Read-ClinicAdminSecret {
     }
 }
 
-function Read-ClinicApiEnvironment {    param([Parameter(Mandatory)][string]$Path)
+function Read-ClinicApiEnvironment {
+    param([Parameter(Mandatory)][string]$Path)
     Set-ClinicSecretReadAcl -Path (Split-Path -Parent $Path) -Directory | Out-Null
     Set-ClinicSecretReadAcl -Path $Path | Out-Null
     $ciphertext = [IO.File]::ReadAllBytes($Path)
