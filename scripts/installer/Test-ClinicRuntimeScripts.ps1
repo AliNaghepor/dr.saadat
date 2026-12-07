@@ -115,6 +115,7 @@ $postgresPasswordAclContracts = @(
     '[Security.Principal.WindowsIdentity]::GetCurrent().User.Value',
     'Set-ClinicPostgresDataBootstrapAcl -Path $postgresData',
     "function Set-ClinicPostgresPasswordDirectoryBootstrapAcl",
+    'Set-ClinicPostgresPasswordDirectoryBootstrapAcl -DirectoryPath $secretsRoot',
     "Set-ClinicPostgresPasswordDirectoryBootstrapAcl -DirectoryPath $secretsRoot",
     "function Set-ClinicPostgresPasswordFileAcl",
     '[Security.Principal.WindowsIdentity]::GetCurrent().User.Value',
@@ -131,6 +132,15 @@ $postgresPasswordWritePosition = $installScriptContent.IndexOf('[IO.File]::Write
 $initdbPasswordPosition = $installScriptContent.IndexOf('Invoke-ClinicNativeCommand -FilePath (Join-Path $postgresBin "initdb.exe")')
 if ($postgresPasswordDirectoryAclPosition -le 0 -or $postgresPasswordWritePosition -le $postgresPasswordDirectoryAclPosition -or $postgresPasswordAclPosition -le $postgresPasswordWritePosition -or $initdbPasswordPosition -le $postgresPasswordAclPosition) {
     throw "PostgreSQL bootstrap password-file ACL must be applied after writing the temporary secret and before initdb."
+}
+
+foreach ($cleanupContract in @(
+    'Remove-Item -LiteralPath $postgresPasswordFile -Force',
+    'Set-ClinicSecretReadAcl -Path $secretsRoot -Directory'
+)) {
+    if (-not $installScriptContent.Contains($cleanupContract)) {
+        throw "PostgreSQL bootstrap must remove its plaintext password and restore the restricted secrets ACL."
+    }
 }
 
 $dataCreatePosition = $installScriptContent.IndexOf('New-Item -ItemType Directory -Path $postgresData -Force')
