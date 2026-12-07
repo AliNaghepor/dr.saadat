@@ -51,6 +51,8 @@ class Appointment(models.Model):
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     appointment_number = models.CharField(max_length=10, unique=True, editable=False)
+    idempotency_key = models.CharField(max_length=128, blank=True, default="")
+    idempotency_request_hash = models.CharField(max_length=64, blank=True, default="")
     # References across bounded contexts are UUIDs, not cross-module ORM FKs.
     patient_id = models.UUIDField(null=True, blank=True, db_index=True)
     temporary_patient_info = models.JSONField(default=dict, blank=True)
@@ -80,6 +82,11 @@ class Appointment(models.Model):
     class Meta:
         ordering = ("appointment_date", "start_time", "pk")
         constraints = [
+            models.UniqueConstraint(
+                fields=("created_by", "idempotency_key"),
+                condition=~models.Q(idempotency_key=""),
+                name="appt_actor_idem_key_uniq",
+            ),
             models.CheckConstraint(
                 condition=models.Q(
                     duration_minutes__gt=MIN_APPOINTMENT_DURATION_MINUTES - 1,
