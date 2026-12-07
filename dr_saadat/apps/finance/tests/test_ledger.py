@@ -67,6 +67,22 @@ def test_ledger_rejects_patient_id_outside_patients_contract() -> None:
 
 
 @pytest.mark.django_db
+def test_refund_rejects_patient_id_outside_patients_contract() -> None:
+    actor = _actor()
+
+    with pytest.raises(LedgerReferenceUnavailable, match="selected patient does not exist"):
+        refund_patient_credit(
+            patient_id=uuid4(),
+            amount_rial=1_000,
+            reason="Refund regression for missing patient",
+            actor=actor,
+        )
+
+    assert PatientAccount.objects.count() == 0
+    assert PatientLedgerEntry.objects.count() == 0
+
+
+@pytest.mark.django_db
 def test_patient_balance_uses_positive_debt_and_negative_credit_convention() -> None:
     actor = _actor()
     patient = _patient(actor)
