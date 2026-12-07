@@ -217,7 +217,7 @@ Function ClinicProvisioningPoll
     ${If} $ClinicProvisioningStatus == "0"
       ${NSD_SetText} $ClinicProvisioningMessage "راه‌اندازی محیط کلینیک با موفقیت انجام شد."
     ${Else}
-      ${NSD_SetText} $ClinicProvisioningMessage "راه‌اندازی کامل نشد. گزارش خطا در مسیر C:\\ProgramData\\SaadatClinic\\logs\\installer-latest.log ذخیره شده است."
+      ${NSD_SetText} $ClinicProvisioningMessage "راه‌اندازی کامل نشد. گزارش خطا در مسیر C:\ProgramData\SaadatClinic\logs\installer-latest.log ذخیره شده است."
     ${EndIf}
     Return
 
@@ -238,7 +238,7 @@ FunctionEnd
 Function ClinicProvisioningPageLeave
   ${NSD_KillTimer} ClinicProvisioningPoll
   ${If} $ClinicProvisioningStatus != "0"
-    MessageBox MB_ICONSTOP|MB_OK "نصب محیط کلینیک ناموفق بود. گزارش کامل: C:\\ProgramData\\SaadatClinic\\logs\\installer-latest.log"
+    MessageBox MB_ICONSTOP|MB_OK "نصب محیط کلینیک ناموفق بود. گزارش کامل: C:\ProgramData\SaadatClinic\logs\installer-latest.log"
     SetErrorLevel 1
     Quit
   ${EndIf}
@@ -269,9 +269,9 @@ FunctionEnd
 
 !macro customInstall
   InitPluginsDir
-  StrCpy $ClinicProvisioningResultFile "$PLUGINSDIR\\clinic-runtime-result.txt"
+  StrCpy $ClinicProvisioningResultFile "$PLUGINSDIR\clinic-runtime-result.txt"
   Delete "$ClinicProvisioningResultFile"
-  StrCpy $ClinicProvisioningArguments '-InstallerScriptPath "$INSTDIR\\resources\\installer\\Install-ClinicRuntime.ps1" -ResultFile "$ClinicProvisioningResultFile" -LogFile "$%ProgramData%\\SaadatClinic\\logs\\installer-latest.log" -BundleRoot "$INSTDIR\\resources\\offline"'
+  StrCpy $ClinicProvisioningArguments '-InstallerScriptPath "$INSTDIR\resources\installer\Install-ClinicRuntime.ps1" -ResultFile "$ClinicProvisioningResultFile" -LogFile "$%ProgramData%\SaadatClinic\logs\installer-latest.log" -BundleRoot "$INSTDIR\resources\offline"'
 
   ${If} ${isUpdated}
     StrCpy $ClinicProvisioningArguments "$ClinicProvisioningArguments -Role Auto"
@@ -283,14 +283,14 @@ FunctionEnd
     ${EndIf}
   ${EndIf}
 
-  StrCpy $ClinicProvisioningCommand '"$SYSDIR\\WindowsPowerShell\\v1.0\\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "$INSTDIR\\resources\\installer\\Invoke-ClinicRuntimeInstaller.ps1" $ClinicProvisioningArguments'
+  StrCpy $ClinicProvisioningCommand '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "$INSTDIR\resources\installer\Invoke-ClinicRuntimeInstaller.ps1" $ClinicProvisioningArguments'
 
   IfSilent ClinicProvisioningSilent ClinicProvisioningInteractive
 
   ClinicProvisioningSilent:
     ExecWait '$ClinicProvisioningCommand' $0
     ${If} $0 != "0"
-      MessageBox MB_ICONSTOP|MB_OK "پیکربندی سرویس‌های مدیریت مطب موفق نبود. گزارش کامل: C:\\ProgramData\\SaadatClinic\\logs\\installer-latest.log"
+      MessageBox MB_ICONSTOP|MB_OK "پیکربندی سرویس‌های مدیریت مطب موفق نبود. گزارش کامل: C:\ProgramData\SaadatClinic\logs\installer-latest.log"
       Abort
     ${EndIf}
     StrCpy $ClinicProvisioningStatus "0"
