@@ -173,7 +173,7 @@ $postgresConfigQueryContracts = @(
     'postgres-config-" + $diagnosticId + ".err"',
     'postgres-config-" + $diagnosticId + ".exit"',
     "1> ''{3}'' 2> ''{4}''",
-    "[IO.File]::WriteAllText(''{5}'', [string]$exitCode); exit $exitCode",
+    "[IO.File]::WriteAllText(''{5}'', [string]`$exitCode); exit `$exitCode",
     'Test-Path -LiteralPath $exitFile -PathType Leaf',
     'foreach ($temporaryFile in @($outputFile, $errorFile, $exitFile))'
 )
