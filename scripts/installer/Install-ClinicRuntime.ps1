@@ -9,12 +9,20 @@ param(
     [string]$Timezone = "Asia/Tehran",
     [string]$InstallRoot = "$env:ProgramFiles\SaadatClinic",
     [string]$DataRoot = "$env:ProgramData\SaadatClinic",
-    [string]$BundleRoot = (Join-Path $PSScriptRoot "..\..\artifacts\offline"),
+    [string]$BundleRoot = "",
     [switch]$ValidateOnly
 )
 
 $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
+
+# Script automatic variables are not reliably populated while parameter defaults
+# are being evaluated by Windows PowerShell 5.1. Resolve the default only after
+# the param block, when the script root is available.
+if ([string]::IsNullOrWhiteSpace($BundleRoot)) {
+    $BundleRoot = Join-Path $PSScriptRoot "..\..\artifacts\offline"
+}
+
 Import-Module (Join-Path $PSScriptRoot "ClinicRuntime.Common.psm1") -Force
 
 function Set-ClinicRuntimeReadAcl {
