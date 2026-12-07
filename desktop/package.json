@@ -76,7 +76,8 @@
       "installerIcon": "assets/branding/generated/saadat.ico",
       "uninstallerIcon": "assets/branding/generated/saadat.ico",
       "installerHeader": "assets/branding/generated/installer-header.bmp",
-      "installerSidebar": "assets/branding/generated/installer-sidebar.bmp"
+      "installerSidebar": "assets/branding/generated/installer-sidebar.bmp",
+      "uninstallerSidebar": "assets/branding/generated/installer-sidebar.bmp"
     }
   },
   "overrides": {
