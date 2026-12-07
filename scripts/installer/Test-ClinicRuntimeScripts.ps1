@@ -32,12 +32,12 @@ $runnerContent = Get-Content -LiteralPath (Join-Path $installerRoot "Invoke-Clin
 $customInstallStart = $nsisContent.IndexOf("!macro customInstall")
 $customInstallEnd = $nsisContent.IndexOf("!macroend", $customInstallStart)
 $customInstallContent = $nsisContent.Substring($customInstallStart, $customInstallEnd - $customInstallStart)
-if ($customInstallContent.Contains("nsExec::ExecToLog") -or -not $customInstallContent.Contains("Exec $ClinicProvisioningCommand") -or -not $customInstallContent.Contains("ExecWait $ClinicProvisioningCommand $0") -or
+if ($customInstallContent.Contains("nsExec::ExecToLog") -or -not $customInstallContent.Contains('Exec $ClinicProvisioningCommand') -or -not $customInstallContent.Contains('ExecWait $ClinicProvisioningCommand $0') -or
     -not $nsisContent.Contains("ClinicProvisioningPoll") -or -not $nsisContent.Contains("Page custom ClinicProvisioningPageCreate ClinicProvisioningPageLeave") -or
     -not $nsisContent.Contains("!insertmacro MUI_PAGE_FINISH")) {
     throw "Interactive Host/Client provisioning must run asynchronously and be monitored by a responsive NSIS progress page."
 }
-foreach ($runnerContract in @("Start-Transcript", "Stop-Transcript", "Move-Item -LiteralPath $temporaryResult", "exit $exitCode")) {
+foreach ($runnerContract in @("Start-Transcript", "Stop-Transcript", 'Move-Item -LiteralPath $temporaryResult', 'exit $exitCode')) {
     if (-not $runnerContent.Contains($runnerContract)) {
         throw "Background installer runner is missing its logging/result contract: $runnerContract"
     }
