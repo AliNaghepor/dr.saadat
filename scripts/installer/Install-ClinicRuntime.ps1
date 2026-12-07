@@ -158,6 +158,32 @@ function Get-ClinicPostgresConfigValue {
     }
 }
 
+function Set-ClinicPostgresNetworkConfig {
+    param([Parameter(Mandatory)][string]$Path)
+
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
+        throw "PostgreSQL configuration file is missing: $Path"
+    }
+
+    $originalContent = [IO.File]::ReadAllText($Path)
+    $managedBlockPattern = '(?ms)^# BEGIN SAADAT CLINIC MANAGED NETWORK SETTINGS\r?\n.*?^# END SAADAT CLINIC MANAGED NETWORK SETTINGS(?:\r?\n|$)'
+    $updatedContent = [regex]::Replace($originalContent, $managedBlockPattern, '').TrimEnd()
+    $managedBlock = @"
+# BEGIN SAADAT CLINIC MANAGED NETWORK SETTINGS
+listen_addresses = '127.0.0.1'
+port = 5432
+password_encryption = 'scram-sha-256'
+# END SAADAT CLINIC MANAGED NETWORK SETTINGS
+"@
+    $updatedContent = $updatedContent + [Environment]::NewLine + $managedBlock + [Environment]::NewLine
+
+    if ($updatedContent -cne $originalContent) {
+        $backupPath = $Path + ".pre-saadat-network-" + [Guid]::NewGuid().ToString("N") + ".bak"
+        Copy-Item -LiteralPath $Path -Destination $backupPath
+        [IO.File]::WriteAllText($Path, $updatedContent, [Text.UTF8Encoding]::new($false))
+    }
+}
+
 function Set-ClinicAdminSecretAcl {
     param([Parameter(Mandatory)][string]$Path, [switch]$Directory)
     $grants = if ($Directory) {
@@ -776,11 +802,15 @@ try {
                 }
             }
         }
-        $postgresConfig = Join-Path $postgresData "postgresql.conf"
         $pgHbaConfig = Join-Path $postgresData "pg_hba.conf"
-        [IO.File]::AppendAllText($postgresConfig, [Environment]::NewLine + "listen_addresses = '127.0.0.1'" + [Environment]::NewLine + "port = 5432" + [Environment]::NewLine + "password_encryption = 'scram-sha-256'" + [Environment]::NewLine, [Text.UTF8Encoding]::new($false))
         [IO.File]::AppendAllText($pgHbaConfig, [Environment]::NewLine + "host all all 127.0.0.1/32 scram-sha-256" + [Environment]::NewLine, [Text.UTF8Encoding]::new($false))
     }
+
+    # Apply the managed loopback-only settings to both fresh and recovered
+    # clusters. A previous interrupted install may already have PG_VERSION
+    # while still retaining initdb's unsafe default listen_addresses = '*'.
+    $postgresConfig = Join-Path $postgresData "postgresql.conf"
+    Set-ClinicPostgresNetworkConfig -Path $postgresConfig
 
     Set-ClinicRestrictedAcl -Path $postgresData -Directory
     Set-ClinicRestrictedAcl -Path $documentsRoot -Directory
