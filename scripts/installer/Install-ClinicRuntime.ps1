@@ -668,7 +668,8 @@ try {
         }
     }
     Set-ClinicPostgresRuntimeReadAcl -Path (Split-Path -Parent $postgresBin)
-    $postgresVersion = & (Join-Path $postgresBin "postgres.exe") --version
+    $postgresVersionExecutable = Join-Path $postgresBin "postgres.exe"
+    $postgresVersion = & $postgresVersionExecutable "--version"
     if ($LASTEXITCODE -ne 0 -or $postgresVersion -notmatch 'PostgreSQL\) 18\.7') {
         throw "Private PostgreSQL runtime must be version 18.7."
     }
