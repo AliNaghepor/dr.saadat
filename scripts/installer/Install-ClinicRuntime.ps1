@@ -111,7 +111,7 @@ function Set-ClinicPostgresPasswordFileAcl {
 
     # initdb starts its bootstrap backend with a restricted token. The token
     # retains the installing account SID but drops the Administrators group.
-    # Grant only that account traversal/read access to this short-lived secret.
+    # Grant traversal/read access plus DELETE on this short-lived secret so the installer can remove it after initdb.
     $installingUserSid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
     if ([string]::IsNullOrWhiteSpace($installingUserSid)) {
         throw "Could not determine the installing account SID for PostgreSQL bootstrap."
@@ -120,9 +120,9 @@ function Set-ClinicPostgresPasswordFileAcl {
     if ($LASTEXITCODE -ne 0) {
         throw "Could not grant the installing account traversal access to the PostgreSQL password directory."
     }
-    & icacls.exe $FilePath /grant "*$($installingUserSid):(R)" /C
+    & icacls.exe $FilePath /grant "*$($installingUserSid):(RD)" /C
     if ($LASTEXITCODE -ne 0) {
-        throw "Could not grant the installing account read access to the temporary PostgreSQL password file."
+        throw "Could not grant the installing account read/delete access to the temporary PostgreSQL password file."
     }
 }
 
