@@ -79,7 +79,12 @@ def _assert_slot_available(
 
 @transaction.atomic
 def create_appointment(
-    *, actor: Any, values: dict[str, Any], exclude_appointment_id: UUID | None = None
+    *,
+    actor: Any,
+    values: dict[str, Any],
+    exclude_appointment_id: UUID | None = None,
+    idempotency_key: str = "",
+    idempotency_request_hash: str = "",
 ) -> Appointment:
     assert_workdays_open_or_future([values["appointment_date"]])
     doctor_id = values["doctor_id"]
@@ -114,6 +119,8 @@ def create_appointment(
         appointment_number=f"{number:010d}",
         created_by=actor,
         updated_by=actor,
+        idempotency_key=idempotency_key,
+        idempotency_request_hash=idempotency_request_hash,
         **values,
     )
     AppointmentHistory.objects.bulk_create(
