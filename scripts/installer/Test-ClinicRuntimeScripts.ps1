@@ -140,8 +140,8 @@ $configFixtureRoot = Join-Path ([IO.Path]::GetTempPath()) ("saadat-installer-con
 $null = New-Item -ItemType Directory -Path $configFixtureRoot -Force
 try {
     $configFixturePath = Join-Path $configFixtureRoot "client.json"
-    $expectedClinicName = "کلینیک دکتر سعادت"
-    $expectedDoctorName = "دکتر سعادت"
+    $expectedClinicName = [string]::Concat([char]0x06A9, [char]0x0644, [char]0x06CC, [char]0x0646, [char]0x06CC, [char]0x06A9, [char]0x0020, [char]0x062F, [char]0x06A9, [char]0x062A, [char]0x0631, [char]0x0020, [char]0x0633, [char]0x0639, [char]0x0627, [char]0x062F, [char]0x062A)
+    $expectedDoctorName = [string]::Concat([char]0x062F, [char]0x06A9, [char]0x062A, [char]0x0631, [char]0x0020, [char]0x0633, [char]0x0639, [char]0x0627, [char]0x062F, [char]0x062A)
     $configFixture = [ordered]@{
         mode = "host"
         clinicName = $expectedClinicName
