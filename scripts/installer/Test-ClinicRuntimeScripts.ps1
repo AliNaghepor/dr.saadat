@@ -182,6 +182,25 @@ foreach ($contract in $postgresConfigQueryContracts) {
         throw "PostgreSQL configuration inspection must use separate native streams and an explicit LocalService exit marker."
     }
 }
+$postgresNetworkConfigContracts = @(
+    "function Set-ClinicPostgresNetworkConfig",
+    "listen_addresses = '127.0.0.1'",
+    "port = 5432",
+    "password_encryption = 'scram-sha-256'",
+    '$backupPath = $Path + ".pre-saadat-network-"',
+    'Set-ClinicPostgresNetworkConfig -Path $postgresConfig'
+)
+foreach ($contract in $postgresNetworkConfigContracts) {
+    if (-not $installScriptContent.Contains($contract)) {
+        throw "PostgreSQL loopback-only network settings must be enforced idempotently for both fresh and recovered data directories."
+    }
+}
+$postgresNetworkConfigCallPosition = $installScriptContent.IndexOf('Set-ClinicPostgresNetworkConfig -Path $postgresConfig')
+$postgresListenValidationPosition = $installScriptContent.IndexOf('$effectiveListenAddresses = Get-ClinicPostgresConfigValue')
+if ($postgresNetworkConfigCallPosition -le $existingHostDataBranchPosition -or $postgresListenValidationPosition -le $postgresNetworkConfigCallPosition) {
+    throw "PostgreSQL loopback-only settings must be applied after fresh/existing data branching and before effective configuration validation."
+}
+
 $postgresConfigFunctionStart = $installScriptContent.IndexOf('function Get-ClinicPostgresConfigValue {')
 $postgresConfigFunctionEnd = $installScriptContent.IndexOf('function Set-ClinicAdminSecretAcl {', $postgresConfigFunctionStart)
 if ($postgresConfigFunctionStart -lt 0 -or $postgresConfigFunctionEnd -le $postgresConfigFunctionStart) {
