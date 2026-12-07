@@ -76,10 +76,7 @@ def _sanitize_value(value: Any, *, key: str = "", depth: int = 0) -> Any:
             for child_key, child_value in islice(value.items(), _MAX_COLLECTION_ITEMS)
         }
     if isinstance(value, (list, tuple)):
-        return [
-            _sanitize_value(item, depth=depth + 1)
-            for item in value[:_MAX_COLLECTION_ITEMS]
-        ]
+        return [_sanitize_value(item, depth=depth + 1) for item in value[:_MAX_COLLECTION_ITEMS]]
     if isinstance(value, str):
         return value[:_MAX_STRING_LENGTH]
     if value is None or isinstance(value, (bool, int, float)):
@@ -98,12 +95,10 @@ def _json_compatible(data: dict[str, Any] | None) -> dict[str, Any] | None:
 def _request_id(request: HttpRequest | None) -> str:
     if request is None:
         return ""
-    candidate = str(
-        getattr(request, "request_id", "") or request.META.get("HTTP_X_REQUEST_ID", "")
-    )
+    candidate = str(getattr(request, "request_id", "") or request.META.get("HTTP_X_REQUEST_ID", ""))
     try:
         parsed = UUID(candidate)
-    except (ValueError, TypeError, AttributeError):
+    except ValueError, TypeError, AttributeError:
         return ""
     if parsed.version != 4 or str(parsed) != candidate.lower():
         return ""
