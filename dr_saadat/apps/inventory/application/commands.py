@@ -305,7 +305,6 @@ def record_stock_movement(
     request: Any = None,
     treatment_item_id: UUID | None = None,
     adjustment_direction: str | None = None,
-    request: Any = None,
 ) -> InventoryMovement:
     if kind not in {
         InventoryMovement.Kind.INBOUND,
