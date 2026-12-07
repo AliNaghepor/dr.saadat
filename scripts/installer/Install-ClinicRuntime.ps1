@@ -616,7 +616,8 @@ Write-Host "[2/8] Visual C++ runtime is ready."
 $environmentNames = @(
     "DJANGO_SECRET_KEY", "DATABASE_URL", "DJANGO_DEBUG", "DJANGO_ALLOWED_HOSTS",
     "DJANGO_ALLOW_INSECURE_LOOPBACK_COOKIES", "DJANGO_SECURE_SSL_REDIRECT",
-    "DJANGO_SECURE_HSTS_SECONDS", "DOCUMENT_STORAGE_ROOT", "DJANGO_SETTINGS_MODULE", "PGPASSWORD"
+    "DJANGO_SECURE_HSTS_SECONDS", "DOCUMENT_STORAGE_ROOT", "DJANGO_SETTINGS_MODULE", "PGPASSWORD",
+    "DR_SAADAT_API_PORT", "DR_SAADAT_RUNTIME_INSTANCE_ID"
 )
 $oldEnvironment = @{}
 foreach ($name in $environmentNames) {
@@ -717,6 +718,10 @@ try {
         }
     } else {
         $apiPort = Get-ClinicAvailableLoopbackPort
+        $postgresPort = Get-ClinicAvailableLoopbackPort
+    }
+
+    while ($postgresPort -eq $apiPort) {
         $postgresPort = Get-ClinicAvailableLoopbackPort
     }
 
