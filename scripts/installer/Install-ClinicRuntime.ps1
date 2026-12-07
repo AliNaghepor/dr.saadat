@@ -122,6 +122,39 @@ function Assert-ClinicClientApiOrigin {
     return ConvertTo-ClinicApiOrigin -Value $Value
 }
 
+function Get-ClinicRegisteredPythonInstall {
+    $registryPaths = @(
+        "HKLM:\SOFTWARE\Python\PythonCore\3.14\InstallPath",
+        "HKCU:\SOFTWARE\Python\PythonCore\3.14\InstallPath"
+    )
+    foreach ($registryPath in $registryPaths) {
+        if (-not (Test-Path -LiteralPath $registryPath)) { continue }
+        $key = Get-Item -LiteralPath $registryPath
+        $registeredRoot = [string]$key.GetValue("")
+        if ([string]::IsNullOrWhiteSpace($registeredRoot)) {
+            $registeredExecutable = [string]$key.GetValue("ExecutablePath")
+            if (-not [string]::IsNullOrWhiteSpace($registeredExecutable)) {
+                $registeredRoot = Split-Path -Parent $registeredExecutable
+            }
+        }
+        if ([string]::IsNullOrWhiteSpace($registeredRoot)) { continue }
+
+        $registeredRoot = [IO.Path]::GetFullPath($registeredRoot)
+        $registeredExecutable = Join-Path $registeredRoot "python.exe"
+        $registeredVersion = $null
+        if (Test-Path -LiteralPath $registeredExecutable -PathType Leaf) {
+            $versionOutput = & $registeredExecutable -c "import sys; print('.'.join(map(str, sys.version_info[:3])))" 2>&1
+            if ($LASTEXITCODE -eq 0) { $registeredVersion = ([string]$versionOutput).Trim() }
+        }
+        return [pscustomobject]@{
+            Root = $registeredRoot
+            Executable = $registeredExecutable
+            Version = $registeredVersion
+        }
+    }
+    return $null
+}
+
 function Ensure-ClinicVisualCppRuntime {
     param([Parameter(Mandatory)][string]$InstallerPath)
     $requiredVersion = [version]"14.52.37029.0"
@@ -432,11 +465,28 @@ try {
 
     Write-Host "[3/8] Preparing private Python runtime."
     if (-not (Test-Path -LiteralPath $pythonExe)) {
-        Write-Host "Installing private CPython 3.14.10."
-        Invoke-ClinicNativeCommand -FilePath $pythonInstaller -ArgumentList @(
-            "/quiet", "InstallAllUsers=1", "TargetDir=$pythonRoot", "PrependPath=0",
-            "Include_launcher=0", "Include_test=0", "Include_pip=1", "Shortcuts=0"
-        ) -FailureMessage "Python installation failed"
+        $registeredPython = Get-ClinicRegisteredPythonInstall
+        if ($registeredPython) {
+            if ($registeredPython.Version -ne "3.14.10") {
+                throw "A registered CPython 3.14 runtime was found at '$($registeredPython.Root)' with version '$($registeredPython.Version)'. Python setup is in maintenance mode and cannot change its install directory; refusing to modify or uninstall the existing Python installation."
+            }
+            $sourceRoot = [IO.Path]::GetFullPath($registeredPython.Root).TrimEnd([IO.Path]::DirectorySeparatorChar)
+            $targetRoot = [IO.Path]::GetFullPath($pythonRoot).TrimEnd([IO.Path]::DirectorySeparatorChar)
+            if (-not [string]::Equals($sourceRoot, $targetRoot, [StringComparison]::OrdinalIgnoreCase)) {
+                Write-Host "Found registered CPython 3.14.10; copying it into the clinic-private runtime directory."
+                $null = New-Item -ItemType Directory -Path $targetRoot -Force
+                foreach ($item in Get-ChildItem -LiteralPath $sourceRoot -Force) {
+                    Copy-Item -LiteralPath $item.FullName -Destination $targetRoot -Recurse -Force
+                }
+                Set-ClinicRuntimeReadAcl -Path $targetRoot
+            }
+        } else {
+            Write-Host "Installing private CPython 3.14.10."
+            Invoke-ClinicNativeCommand -FilePath $pythonInstaller -ArgumentList @(
+                "/quiet", "InstallAllUsers=1", "TargetDir=$pythonRoot", "PrependPath=0",
+                "Include_launcher=0", "Include_test=0", "Include_pip=1", "Shortcuts=0"
+            ) -FailureMessage "Python installation failed"
+        }
     }
     if (-not (Test-Path -LiteralPath $pythonExe)) {
         throw "Private Python runtime was not installed at the expected path."
