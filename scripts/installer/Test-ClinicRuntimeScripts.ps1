@@ -81,7 +81,7 @@ foreach ($upgradeContract in @(
 # The script has separate Client and Host branches; inspect the final
 # Host-specific occurrences rather than matching the earlier Client path.
 $validateOnlyPosition = $installScriptContent.LastIndexOf('if ($ValidateOnly) {')
-$shouldProcessPosition = $installScriptContent.IndexOf('if (-not $PSCmdlet.ShouldProcess($installRootFull')
+$shouldProcessPosition = $installScriptContent.LastIndexOf('if (-not $PSCmdlet.ShouldProcess($installRootFull')
 $runtimePrerequisitePosition = $installScriptContent.LastIndexOf('Ensure-ClinicVisualCppRuntime -InstallerPath $vcRuntimeInstaller')
 $upgradeStopPosition = $installScriptContent.IndexOf('if ($isUpgrade) {', $runtimePrerequisitePosition)
 if ($validateOnlyPosition -lt 0 -or $shouldProcessPosition -lt $validateOnlyPosition -or
