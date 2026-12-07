@@ -97,6 +97,16 @@ function Set-ClinicPostgresPasswordDirectoryBootstrapAcl {
     if ($LASTEXITCODE -ne 0) {
         throw "Could not grant the installing account traversal access to the PostgreSQL password directory."
     }
+
+    # Remove only stale plaintext bootstrap files left by interrupted installer runs.
+    $stalePasswordFiles = @(Get-ChildItem -LiteralPath $DirectoryPath -Filter "postgresql-superuser-*.tmp" -File -ErrorAction Stop)
+    foreach ($stalePasswordFile in $stalePasswordFiles) {
+        & icacls.exe $stalePasswordFile.FullName /grant "*$($installingUserSid):(D)" /C
+        if ($LASTEXITCODE -ne 0) {
+            throw "Could not grant delete access to a stale PostgreSQL bootstrap password file."
+        }
+        Remove-Item -LiteralPath $stalePasswordFile.FullName -Force -ErrorAction Stop
+    }
 }
 
 function Set-ClinicPostgresPasswordFileAcl {
