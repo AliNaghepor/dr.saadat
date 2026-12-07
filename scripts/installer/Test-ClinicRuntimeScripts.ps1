@@ -220,7 +220,7 @@ foreach ($contract in $postgresConfigQueryContracts) {
 $postgresNetworkConfigContracts = @(
     "function Set-ClinicPostgresNetworkConfig",
     "listen_addresses = '127.0.0.1'",
-    "port = $Port",
+    'port = $Port',
     "password_encryption = 'scram-sha-256'",
     '$backupPath = $Path + ".pre-saadat-network-"',
     'Set-ClinicPostgresNetworkConfig -Path $postgresConfig -Port $postgresPort'
