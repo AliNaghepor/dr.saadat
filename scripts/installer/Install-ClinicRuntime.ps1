@@ -17,6 +17,27 @@ $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
 Import-Module (Join-Path $PSScriptRoot "ClinicRuntime.Common.psm1") -Force
 
+function Read-ClinicRuntimeConfig {
+    param([Parameter(Mandatory)][string]$Path)
+
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
+        throw "Clinic runtime configuration is missing: $Path"
+    }
+
+    try {
+        $rawJson = [IO.File]::ReadAllText($Path, [Text.Encoding]::UTF8)
+        $configuration = $rawJson | ConvertFrom-Json -ErrorAction Stop
+    } catch {
+        throw "Clinic runtime configuration is not valid UTF-8 JSON: $Path. $($_.Exception.Message)"
+    }
+
+    if ($null -eq $configuration -or $configuration -isnot [pscustomobject]) {
+        throw "Clinic runtime configuration must contain a JSON object: $Path"
+    }
+
+    return $configuration
+}
+
 function Set-ClinicRuntimeReadAcl {
     param([Parameter(Mandatory)][string]$Path)
     if (-not (Test-Path -LiteralPath $Path -PathType Container)) {
@@ -182,7 +203,7 @@ if ($Role -eq "Auto") {
     if (-not (Test-Path -LiteralPath $clientConfigPath -PathType Leaf)) {
         throw "Cannot upgrade because the previous Host/Client role configuration is missing."
     }
-    $previousConfig = Get-Content -LiteralPath $clientConfigPath -Raw | ConvertFrom-Json
+    $previousConfig = Read-ClinicRuntimeConfig -Path $clientConfigPath
     $previousConfigProperties = @($previousConfig.PSObject.Properties.Name)
     if ($previousConfigProperties -notcontains "mode") {
         throw "The previous installation role configuration is invalid; refusing to guess."
@@ -219,7 +240,7 @@ if ($Role -eq "Client") {
 # Host mode must not replace an existing Client identity or an unreadable role
 # marker. A deliberate migration requires explicit removal first.
 if ($Role -eq "Host" -and (Test-Path -LiteralPath $clientConfigPath -PathType Leaf)) {
-    $existingRoleConfig = Get-Content -LiteralPath $clientConfigPath -Raw | ConvertFrom-Json
+    $existingRoleConfig = Read-ClinicRuntimeConfig -Path $clientConfigPath
     if ($existingRoleConfig.mode -ne "host") {
         throw "A non-Host installation already owns this machine configuration. Uninstall or migrate it explicitly before configuring Host mode."
     }
