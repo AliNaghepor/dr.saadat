@@ -116,6 +116,8 @@ $postgresPasswordAclContracts = @(
     'Set-ClinicPostgresDataBootstrapAcl -Path $postgresData',
     "function Set-ClinicPostgresPasswordDirectoryBootstrapAcl",
     '$stalePasswordFiles = @(Get-ChildItem -LiteralPath $DirectoryPath -Filter "postgresql-superuser-*.tmp" -File -ErrorAction Stop)',
+    '/setowner "*$installingUserSid" /C',
+    '/grant:r "*$($installingUserSid):(F)" /C',
     'Remove-Item -LiteralPath $stalePasswordFile.FullName -Force -ErrorAction Stop',
     '$postgresPasswordFile = Join-Path $secretsRoot ("postgresql-superuser-" + [Guid]::NewGuid().ToString("N") + ".tmp")',
     'Set-ClinicPostgresPasswordDirectoryBootstrapAcl -DirectoryPath $secretsRoot',
