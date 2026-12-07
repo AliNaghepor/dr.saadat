@@ -217,7 +217,9 @@ def create_inventory_item(
 
 
 @transaction.atomic
-def update_inventory_item(item_id: int, *, values: dict[str, Any], actor: Any, request: Any = None) -> InventoryItem:
+def update_inventory_item(
+    item_id: int, *, values: dict[str, Any], actor: Any, request: Any = None
+) -> InventoryItem:
     item = InventoryItem.objects.select_for_update().filter(pk=item_id, is_active=True).first()
     if item is None:
         raise InventoryReferenceUnavailable("Active inventory item was not found.")
