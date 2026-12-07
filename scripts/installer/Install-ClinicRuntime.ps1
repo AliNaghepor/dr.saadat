@@ -642,11 +642,17 @@ try {
         } finally {
             # Remove the plaintext bootstrap credential and restore both restricted
             # ACLs even when initdb exits unsuccessfully.
-            if (Test-Path -LiteralPath $postgresPasswordFile -PathType Leaf) {
-                Remove-Item -LiteralPath $postgresPasswordFile -Force
+            try {
+                if (Test-Path -LiteralPath $postgresPasswordFile -PathType Leaf) {
+                    Remove-Item -LiteralPath $postgresPasswordFile -Force
+                }
+            } finally {
+                try {
+                    Set-ClinicSecretReadAcl -Path $secretsRoot -Directory
+                } finally {
+                    Set-ClinicRestrictedAcl -Path $postgresData -Directory
+                }
             }
-            Set-ClinicSecretReadAcl -Path $secretsRoot -Directory
-            Set-ClinicRestrictedAcl -Path $postgresData -Directory
         }
         $postgresConfig = Join-Path $postgresData "postgresql.conf"
         $pgHbaConfig = Join-Path $postgresData "pg_hba.conf"
