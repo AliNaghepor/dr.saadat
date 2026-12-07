@@ -7,7 +7,8 @@
   "scripts": {
     "start": "electron .",
     "dist:win": "node ./assert-release-ready.cjs && electron-builder --win nsis --x64 --publish never",
-    "test:security": "node --test ./request-origin.test.cjs"
+    "test:security": "node --test ./request-origin.test.cjs",
+    "pre-dist:win": "powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File ./scripts/Prepare-BrandingAssets.ps1"
   },
   "devDependencies": {
     "electron": "45.2.3",
@@ -60,7 +61,8 @@
             "x64"
           ]
         }
-      ]
+      ],
+      "icon": "assets/branding/generated/saadat.ico"
     },
     "nsis": {
       "oneClick": false,
@@ -70,7 +72,11 @@
       "createStartMenuShortcut": true,
       "shortcutName": "مدیریت مطب دکتر سعادت",
       "include": "installer.nsh",
-      "deleteAppDataOnUninstall": false
+      "deleteAppDataOnUninstall": false,
+      "installerIcon": "assets/branding/generated/saadat.ico",
+      "uninstallerIcon": "assets/branding/generated/saadat.ico",
+      "installerHeader": "assets/branding/generated/installer-header.bmp",
+      "installerSidebar": "assets/branding/generated/installer-sidebar.bmp"
     }
   },
   "overrides": {
