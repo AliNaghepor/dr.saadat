@@ -32,6 +32,11 @@ $commonModuleContent = Get-Content -LiteralPath $modulePath -Raw
 if (-not $commonModuleContent.Contains("[Parameter(Mandatory)][AllowEmptyString()][string[]]`$ArgumentList")) {
     throw "Native process invocation must preserve intentionally empty optional command-line arguments."
 }
+if (-not $installScriptContent.Contains('("--address=" + $ClinicAddress)') -or
+    -not $installScriptContent.Contains('("--responsible-doctor-name=" + $ResponsibleDoctorName)') -or
+    -not $installScriptContent.Contains('("--phone-number=" + $ClinicPhoneNumber)')) {
+    throw "Django provisioning must pass empty optional values as explicit --option=value arguments."
+}
 if (-not $installScriptContent.Contains('Join-Path $PSScriptRoot "..\..\artifacts\offline"')) {
     throw "Installer default bundle path must match the generated artifacts/offline prerequisite bundle."
 }
