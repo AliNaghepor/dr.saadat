@@ -168,15 +168,22 @@ $postgresConfigQueryContracts = @(
     'New-ScheduledTaskPrincipal -UserId "NT AUTHORITY\LOCAL SERVICE" -LogonType ServiceAccount -RunLevel Limited',
     'Get-ClinicPostgresConfigValue -Executable $postgresExecutable -DataDirectory $postgresData -Setting "listen_addresses"',
     'Get-ClinicPostgresConfigValue -Executable $postgresExecutable -DataDirectory $postgresData -Setting "port"',
-    '[Text.Encoding]::Unicode.GetBytes($command)'
+    '[Text.Encoding]::Unicode.GetBytes($command)',
+    'postgres-config-" + $diagnosticId + ".out"',
+    'postgres-config-" + $diagnosticId + ".err"',
+    'postgres-config-" + $diagnosticId + ".exit"',
+    "1> ''{3}'' 2> ''{4}''",
+    '[IO.File]::WriteAllText(''{5}'', [string]$exitCode); exit $exitCode',
+    'Test-Path -LiteralPath $exitFile -PathType Leaf',
+    'foreach ($temporaryFile in @($outputFile, $errorFile, $exitFile))'
 )
 foreach ($contract in $postgresConfigQueryContracts) {
     if (-not $installScriptContent.Contains($contract)) {
-        throw "PostgreSQL configuration inspection must run under the unprivileged LocalService identity."
+        throw "PostgreSQL configuration inspection must use separate native streams and an explicit LocalService exit marker."
     }
 }
-if ($installScriptContent.Contains('(& $postgresExecutable -D $postgresData -C')) {
-    throw "PostgreSQL configuration inspection must not execute postgres.exe -C from the elevated installer."
+if ($installScriptContent.Contains('2>&1') -or $installScriptContent.Contains('(& $postgresExecutable -D $postgresData -C')) {
+    throw "PostgreSQL configuration inspection must not merge native streams or execute postgres.exe -C from the elevated installer."
 }
 
 $postgresInitDbContracts = @(
