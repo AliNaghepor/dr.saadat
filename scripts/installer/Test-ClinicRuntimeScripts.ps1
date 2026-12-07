@@ -52,6 +52,11 @@ foreach ($removalContract in @(
         throw "Uninstaller is missing its role-isolation contract: $removalContract"
     }
 }
+if (-not $installScriptContent.Contains("function Read-ClinicRuntimeConfig") -or
+    -not $installScriptContent.Contains("[IO.File]::ReadAllText($Path, [Text.Encoding]::UTF8)") -or
+    -not $installScriptContent.Contains("Read-ClinicRuntimeConfig -Path $clientConfigPath")) {
+    throw "Host role recovery must read the UTF-8 client.json configuration without corrupting Persian clinic profile values."
+}
 if (-not $installScriptContent.Contains('A non-Client installation already owns this machine configuration.')) {
     throw "Client installation must not overwrite an existing Host role configuration."
 }
@@ -128,6 +133,27 @@ foreach ($origin in $invalidOrigins) {
     $rejected = $false
     try { [void](ConvertTo-ClinicApiOrigin -Value $origin) } catch { $rejected = $true }
     if (-not $rejected) { throw "Unsafe Client API origin was accepted: $origin" }
+}
+
+
+$configFixtureRoot = Join-Path ([IO.Path]::GetTempPath()) ("saadat-installer-config-test-" + [guid]::NewGuid().ToString("N"))
+$null = New-Item -ItemType Directory -Path $configFixtureRoot -Force
+try {
+    $configFixturePath = Join-Path $configFixtureRoot "client.json"
+    $expectedClinicName = "کلینیک دکتر سعادت"
+    $expectedDoctorName = "دکتر سعادت"
+    $configFixture = [ordered]@{
+        mode = "host"
+        clinicName = $expectedClinicName
+        responsibleDoctorName = $expectedDoctorName
+    }
+    [IO.File]::WriteAllText($configFixturePath, ($configFixture | ConvertTo-Json), [Text.UTF8Encoding]::new($false))
+    $loadedConfig = Read-ClinicRuntimeConfig -Path $configFixturePath
+    if ($loadedConfig.clinicName -cne $expectedClinicName -or $loadedConfig.responsibleDoctorName -cne $expectedDoctorName) {
+        throw "UTF-8 clinic profile values were not preserved when reading client.json."
+    }
+} finally {
+    Remove-Item -LiteralPath $configFixtureRoot -Recurse -Force -ErrorAction SilentlyContinue
 }
 
 $tempRoot = Join-Path ([IO.Path]::GetTempPath()) ("saadat-installer-path-test-" + [guid]::NewGuid().ToString("N"))
