@@ -23,12 +23,10 @@ Var ClinicUnsafeValue
 
 !macro customWelcomePage
   !insertmacro MUI_PAGE_WELCOME
-!macroend
-
-!macro customPageAfterChangeDir
   Page custom ClinicRuntimePageCreate ClinicRuntimePageLeave
 !macroend
 
+!ifndef BUILD_UNINSTALLER
 Function ClinicRuntimePageCreate
   nsDialogs::Create 1018
   Pop $ClinicRuntimeDialog
@@ -165,6 +163,7 @@ Function ClinicRuntimePageLeave
     Abort
   ${EndIf}
 FunctionEnd
+!endif ; BUILD_UNINSTALLER
 
 !macro customInstall
   ${If} ${isUpdated}
