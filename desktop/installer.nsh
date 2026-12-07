@@ -21,7 +21,8 @@ Var ClinicApi
 Var ClinicTimezone
 Var ClinicUnsafeValue
 
-!macro customPageAfterChangeDir
+!macro customWelcomePage
+  !insertmacro MUI_PAGE_WELCOME
   Page custom ClinicRuntimePageCreate ClinicRuntimePageLeave
 !macroend
 
