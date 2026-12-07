@@ -330,10 +330,12 @@ function Read-ClinicApiEnvironment {
 
 function Assert-ClinicApiEnvironment {
     param([Parameter(Mandatory)][hashtable]$Environment, [Parameter(Mandatory)][string]$DocumentsRoot)
-    if ($Environment.DATABASE_URL -notmatch '^postgresql://dr_saadat:(?<password>[A-Za-z0-9_-]+)@127\.0\.0\.1:(?<port>[0-9]{1,5})/dr_saadat$') {
+    $databaseUrlMatch = [regex]::Match([string]$Environment.DATABASE_URL, '^postgresql://dr_saadat:(?<password>[A-Za-z0-9_-]+)@127\.0\.0\.1:(?<port>[0-9]{1,5})/dr_saadat$')
+    if (-not $databaseUrlMatch.Success) {
         throw "Protected database URL must use the local PostgreSQL role and loopback endpoint."
     }
-    if ([int]$Matches.port -lt 1 -or [int]$Matches.port -gt 65535 -or
+    $databasePort = [int]$databaseUrlMatch.Groups["port"].Value
+    if ($databasePort -lt 1 -or $databasePort -gt 65535 -or
         [string]::IsNullOrWhiteSpace($Environment.DJANGO_SECRET_KEY) -or
         $Environment.DJANGO_DEBUG -ne "false" -or
         $Environment.DJANGO_ALLOWED_HOSTS -ne "127.0.0.1,localhost" -or
@@ -683,10 +685,11 @@ try {
         $serviceEnvironment = Read-ClinicApiEnvironment -Path $secretFile
         $applicationPassword = Assert-ClinicApiEnvironment -Environment $serviceEnvironment -DocumentsRoot $documentsRoot
         $djangoSecret = $serviceEnvironment.DJANGO_SECRET_KEY
-        if ($serviceEnvironment.DATABASE_URL -notmatch '^postgresql://dr_saadat:[A-Za-z0-9_-]+@127\.0\.0\.1:(?<port>[0-9]{1,5})/dr_saadat$') {
+        $existingDatabaseUrlMatch = [regex]::Match([string]$serviceEnvironment.DATABASE_URL, '^postgresql://dr_saadat:[A-Za-z0-9_-]+@127\.0\.0\.1:(?<port>[0-9]{1,5})/dr_saadat$')
+        if (-not $existingDatabaseUrlMatch.Success) {
             throw "Protected PostgreSQL connection port is invalid; refusing to change existing database configuration."
         }
-        $postgresPort = [int]$Matches.port
+        $postgresPort = [int]$existingDatabaseUrlMatch.Groups["port"].Value
         if ($postgresPort -lt 1 -or $postgresPort -gt 65535) {
             throw "Protected PostgreSQL connection port is outside the valid TCP range."
         }
