@@ -61,9 +61,21 @@ try {
 }
 catch {
     $exitCode = 1
-    Write-Output "SAADAT_INSTALLER_ERROR: $($_.Exception.Message)"
+    $failureMessage = "SAADAT_INSTALLER_ERROR: $($_.Exception.Message)"
+    Write-Output $failureMessage
     if ($_.ScriptStackTrace) {
         Write-Output $_.ScriptStackTrace
+    }
+    if (-not $transcriptStarted) {
+        try {
+            Add-Content -LiteralPath $LogFile -Value $failureMessage -Encoding UTF8
+            if ($_.ScriptStackTrace) {
+                Add-Content -LiteralPath $LogFile -Value $_.ScriptStackTrace -Encoding UTF8
+            }
+        }
+        catch {
+            # Result marker is still written below even if diagnostics cannot be persisted.
+        }
     }
 }
 finally {
