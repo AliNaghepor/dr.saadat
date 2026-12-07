@@ -7,11 +7,13 @@ import pytest
 from django.contrib.auth import get_user_model
 from django.db import DatabaseError, transaction
 
+from dr_saadat.apps.audit.models import AuditEvent
 from dr_saadat.apps.finance.application.ledger import (
     LedgerDuplicateSource,
     LedgerInputInvalid,
     LedgerReferenceUnavailable,
     allocate_patient_credit,
+    issue_patient_zero_receipt,
     post_patient_entry,
     rebuild_patient_account_balance,
     refund_patient_credit,
@@ -20,6 +22,7 @@ from dr_saadat.apps.finance.models import (
     PatientAccount,
     PatientLedgerAllocation,
     PatientLedgerEntry,
+    PatientZeroReceipt,
 )
 from dr_saadat.apps.identity.models import IdentityProfile
 from dr_saadat.apps.patients.models import Patient
@@ -123,6 +126,17 @@ def test_patient_balance_uses_positive_debt_and_negative_credit_convention() -> 
     assert discount.balance_delta_rial == -1_000
     assert credit.balance_delta_rial == -6_000
     assert account.balance_rial == -1_000
+    events = AuditEvent.objects.filter(
+        module="finance",
+        action="finance.patient_ledger.posted",
+    ).order_by("occurred_at", "pk")
+    assert events.count() == 4
+    assert events.last().after_data == {
+        "entry_type": PatientLedgerEntry.EntryType.CREDIT,
+        "amount_rial": 6_000,
+        "balance_delta_rial": -6_000,
+        "balance_rial": -1_000,
+    }
 
 
 @pytest.mark.django_db
@@ -157,6 +171,65 @@ def test_credit_allocation_is_distinct_from_balance_movement() -> None:
     assert allocation.amount_rial == 3_000
     assert account.balance_rial == balance_before == 3_000
     assert PatientLedgerAllocation.objects.filter(credit_entry=receipt).count() == 1
+    event = AuditEvent.objects.get(
+        module="finance",
+        action="finance.patient_credit.allocated",
+        object_id=str(allocation.pk),
+    )
+    assert event.after_data == {
+        "credit_entry_id": str(receipt.pk),
+        "obligation_entry_id": str(obligation.pk),
+        "amount_rial": 3_000,
+    }
+
+
+@pytest.mark.django_db
+def test_refund_and_zero_receipt_are_audited_without_patient_details() -> None:
+    actor = _actor()
+    patient = _patient(actor)
+    post_patient_entry(
+        patient_id=patient.pk,
+        entry_type=PatientLedgerEntry.EntryType.CREDIT,
+        amount_rial=1_000,
+        actor=actor,
+    )
+
+    refund = refund_patient_credit(
+        patient_id=patient.pk,
+        amount_rial=400,
+        reason="Do not copy this free-text reason into audit.",
+        actor=actor,
+    )
+    refund_event = AuditEvent.objects.get(
+        module="finance",
+        action="finance.patient_ledger.refunded",
+        object_id=str(refund.pk),
+    )
+    assert refund_event.after_data == {
+        "entry_type": PatientLedgerEntry.EntryType.REFUND,
+        "amount_rial": 400,
+        "balance_delta_rial": 400,
+        "balance_rial": -600,
+    }
+    assert "reason" not in refund_event.after_data
+
+    account = PatientAccount.objects.get(patient=patient)
+    zero_receipt = issue_patient_zero_receipt(
+        account_id=account.pk,
+        reason="Do not copy this free-text reason into audit.",
+        actor=actor,
+    )
+    assert isinstance(zero_receipt, PatientZeroReceipt)
+    zero_event = AuditEvent.objects.get(
+        module="finance",
+        action="finance.patient_zero_receipt.issued",
+        object_id=str(zero_receipt.pk),
+    )
+    assert zero_event.after_data == {
+        "cash_amount_rial": 0,
+        "card_amount_rial": 0,
+        "net_amount_rial": 0,
+    }
 
 
 @pytest.mark.django_db
