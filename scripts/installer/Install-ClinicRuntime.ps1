@@ -62,6 +62,25 @@ function Set-ClinicAdminSecretAcl {
     }
 }
 
+function Set-ClinicPostgresDataBootstrapAcl {
+    param([Parameter(Mandatory)][string]$Path)
+    if (-not (Test-Path -LiteralPath $Path -PathType Container)) {
+        throw "Cannot grant PostgreSQL bootstrap access to a missing data directory."
+    }
+
+    # initdb runs its bootstrap backend with a restricted token. The directory
+    # ACL must grant the installing account write access while the cluster is
+    # created; the normal LocalService-only ACL is restored immediately after.
+    $installingUserSid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    if ([string]::IsNullOrWhiteSpace($installingUserSid)) {
+        throw "Could not determine the installing account SID for PostgreSQL data-directory bootstrap."
+    }
+    & icacls.exe $Path /grant "*$($installingUserSid):(OI)(CI)(F)" /C
+    if ($LASTEXITCODE -ne 0) {
+        throw "Could not grant the installing account temporary PostgreSQL data-directory access."
+    }
+}
+
 function Set-ClinicPostgresPasswordFileAcl {
     param(
         [Parameter(Mandatory)][string]$DirectoryPath,
@@ -593,6 +612,7 @@ try {
         Set-ClinicSecretReadAcl -Path $secretsRoot -Directory
         $null = New-Item -ItemType Directory -Path $postgresData -Force
         Set-ClinicRestrictedAcl -Path $postgresData -Directory
+        Set-ClinicPostgresDataBootstrapAcl -Path $postgresData
         [IO.File]::WriteAllText($postgresPasswordFile, $postgresPassword, [Text.UTF8Encoding]::new($false))
         Set-ClinicPostgresPasswordFileAcl -DirectoryPath $secretsRoot -FilePath $postgresPasswordFile
         Invoke-ClinicNativeCommand -FilePath (Join-Path $postgresBin "initdb.exe") -ArgumentList @(
