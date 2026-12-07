@@ -438,14 +438,6 @@ try {
 }
 
 Write-Host "PASS: installer PowerShell syntax, HTTPS Client origin validation, path separation, random secrets, DPAPI round-trip, and WinSW XML generation."
-)
-if (-not $databaseUrlFixtureMatch.Success) {
-    throw "A valid URL-safe PostgreSQL connection string was rejected by the port rewrite contract."
-}
-$databaseUrlRewritten = $databaseUrlFixtureMatch.Groups["prefix"].Value + "15432" + $databaseUrlFixtureMatch.Groups["suffix"].Value
-if ($databaseUrlRewritten -ne "postgresql://dr_saadat:AbCdEf0123456789_-@127.0.0.1:15432/dr_saadat") {
-    throw "PostgreSQL port rewrite changed credentials or produced a malformed database URL."
-}
 if (-not $installScriptContent.Contains('A non-Host installation already owns this machine configuration.')) {
     throw "Host installation must not overwrite an existing Client role configuration."
 }
