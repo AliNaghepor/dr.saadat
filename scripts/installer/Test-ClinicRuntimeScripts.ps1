@@ -59,8 +59,10 @@ if (-not $installScriptContent.Contains('("--address=" + $ClinicAddress)') -or
     -not $installScriptContent.Contains('("--phone-number=" + $ClinicPhoneNumber)')) {
     throw "Django provisioning must pass empty optional values as explicit --option=value arguments."
 }
-if (-not $installScriptContent.Contains('Join-Path $PSScriptRoot "..\..\artifacts\offline"')) {
-    throw "Installer default bundle path must match the generated artifacts/offline prerequisite bundle."
+if (-not $installScriptContent.Contains('[string]$BundleRoot = ""') -or
+    -not $installScriptContent.Contains('if ([string]::IsNullOrWhiteSpace($BundleRoot)) {') -or
+    -not $installScriptContent.Contains('$BundleRoot = Join-Path $PSScriptRoot "..\..\artifacts\offline"')) {
+    throw "Installer default bundle path must be resolved after parameter binding for Windows PowerShell 5.1."
 }
 
 $runnerContent = Get-Content -LiteralPath (Join-Path $installerRoot "Invoke-ClinicRuntimeInstaller.ps1") -Raw
