@@ -22,6 +22,13 @@
   Var ClinicApi
   Var ClinicTimezone
   Var ClinicUnsafeValue
+  Var ClinicProvisioningResultFile
+  Var ClinicProvisioningStatus
+  Var ClinicProvisioningMessage
+  Var ClinicProvisioningCommand
+  Var ClinicProvisioningArguments
+  Var ClinicProvisioningStartTick
+  Var ClinicProvisioningDots
 !endif ; BUILD_UNINSTALLER
 
 !macro customWelcomePage
@@ -171,22 +178,111 @@ Function ClinicRuntimePageLeave
     Abort
   ${EndIf}
 FunctionEnd
+
+Function ClinicProvisioningPageCreate
+  nsDialogs::Create 1018
+  Pop $ClinicRuntimeDialog
+  ${If} $ClinicRuntimeDialog == error
+    Abort
+  ${EndIf}
+
+  ${NSD_CreateLabel} 0 0 100% 20u "در حال راه‌اندازی محیط کلینیک"
+  Pop $ClinicProvisioningMessage
+  ${NSD_CreateLabel} 0 28u 100% 34u "در حال نصب و پیکربندی Python، PostgreSQL، پایگاه داده و سرویس API هستیم. این مرحله ممکن است چند دقیقه طول بکشد. لطفاً پنجره را نبندید."
+  Pop $0
+
+  StrCpy $ClinicProvisioningDots 0
+  GetDlgItem $0 $HWNDPARENT 1
+  EnableWindow $0 0
+  GetDlgItem $0 $HWNDPARENT 2
+  EnableWindow $0 0
+
+  ${NSD_CreateTimer} ClinicProvisioningPoll 1000
+  nsDialogs::Show
+FunctionEnd
+
+Function ClinicProvisioningPoll
+  IfFileExists "$ClinicProvisioningResultFile" ClinicProvisioningReadResult ClinicProvisioningShowProgress
+
+  ClinicProvisioningReadResult:
+    FileOpen $0 "$ClinicProvisioningResultFile" r
+    IfErrors ClinicProvisioningShowProgress
+    FileRead $0 $ClinicProvisioningStatus
+    FileClose $0
+    StrCpy $ClinicProvisioningStatus $ClinicProvisioningStatus 1
+    ${NSD_KillTimer} ClinicProvisioningPoll
+    GetDlgItem $0 $HWNDPARENT 1
+    EnableWindow $0 1
+    GetDlgItem $0 $HWNDPARENT 2
+    EnableWindow $0 1
+    ${If} $ClinicProvisioningStatus == "0"
+      ${NSD_SetText} $ClinicProvisioningMessage "راه‌اندازی محیط کلینیک با موفقیت انجام شد."
+    ${Else}
+      ${NSD_SetText} $ClinicProvisioningMessage "راه‌اندازی کامل نشد. گزارش خطا در مسیر C:\\ProgramData\\SaadatClinic\\logs\\installer-latest.log ذخیره شده است."
+    ${EndIf}
+    Return
+
+  ClinicProvisioningShowProgress:
+    IntOp $ClinicProvisioningDots $ClinicProvisioningDots + 1
+    ${If} $ClinicProvisioningDots > 3
+      StrCpy $ClinicProvisioningDots 1
+    ${EndIf}
+    ${If} $ClinicProvisioningDots == 1
+      ${NSD_SetText} $ClinicProvisioningMessage "در حال نصب و پیکربندی اجزای کلینیک."
+    ${ElseIf} $ClinicProvisioningDots == 2
+      ${NSD_SetText} $ClinicProvisioningMessage "در حال نصب و پیکربندی اجزای کلینیک.."
+    ${Else}
+      ${NSD_SetText} $ClinicProvisioningMessage "در حال نصب و پیکربندی اجزای کلینیک..."
+    ${EndIf}
+FunctionEnd
+
+Function ClinicProvisioningPageLeave
+  ${NSD_KillTimer} ClinicProvisioningPoll
+  ${If} $ClinicProvisioningStatus != "0"
+    MessageBox MB_ICONSTOP|MB_OK "نصب محیط کلینیک ناموفق بود. گزارش کامل: C:\\ProgramData\\SaadatClinic\\logs\\installer-latest.log"
+    SetErrorLevel 1
+    Quit
+  ${EndIf}
+FunctionEnd
+
+!macro customFinishPage
+  Page custom ClinicProvisioningPageCreate ClinicProvisioningPageLeave
+!macroend
 !endif ; BUILD_UNINSTALLER
 
 !macro customInstall
+  InitPluginsDir
+  StrCpy $ClinicProvisioningResultFile "$PLUGINSDIR\\clinic-runtime-result.txt"
+  Delete "$ClinicProvisioningResultFile"
+  StrCpy $ClinicProvisioningArguments '-InstallerScriptPath "$INSTDIR\\resources\\installer\\Install-ClinicRuntime.ps1" -ResultFile "$ClinicProvisioningResultFile" -LogFile "$%ProgramData%\\SaadatClinic\\logs\\installer-latest.log" -BundleRoot "$INSTDIR\\resources\\offline"'
+
   ${If} ${isUpdated}
-    nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$INSTDIR\resources\installer\Install-ClinicRuntime.ps1" -Role Auto -BundleRoot "$INSTDIR\resources\offline"'
+    StrCpy $ClinicProvisioningArguments "$ClinicProvisioningArguments -Role Auto"
   ${Else}
     ${If} $ClinicRole == "Host"
-      nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$INSTDIR\resources\installer\Install-ClinicRuntime.ps1" -Role Host -ClinicName "$ClinicName" -ResponsibleDoctorName "$ClinicDoctor" -ClinicAddress "$ClinicAddress" -ClinicPhoneNumber "$ClinicPhone" -Timezone "$ClinicTimezone" -BundleRoot "$INSTDIR\resources\offline"'
+      StrCpy $ClinicProvisioningArguments '$ClinicProvisioningArguments -Role Host -ClinicName "$ClinicName" -ResponsibleDoctorName "$ClinicDoctor" -ClinicAddress "$ClinicAddress" -ClinicPhoneNumber "$ClinicPhone" -Timezone "$ClinicTimezone"'
     ${Else}
-      nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$INSTDIR\resources\installer\Install-ClinicRuntime.ps1" -Role Client -ApiBaseUrl "$ClinicApi" -BundleRoot "$INSTDIR\resources\offline"'
+      StrCpy $ClinicProvisioningArguments '$ClinicProvisioningArguments -Role Client -ApiBaseUrl "$ClinicApi"'
     ${EndIf}
   ${EndIf}
-  Pop $0
-  ${If} $0 != "0"
-    MessageBox MB_ICONSTOP|MB_OK "پیکربندی سرویس‌های مدیریت مطب موفق نبود. نصب متوقف می‌شود؛ داده‌های موجود حذف نمی‌شوند."
-    Abort
+
+  StrCpy $ClinicProvisioningCommand '"$SYSDIR\\WindowsPowerShell\\v1.0\\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "$INSTDIR\\resources\\installer\\Invoke-ClinicRuntimeInstaller.ps1" $ClinicProvisioningArguments'
+
+  ${If} ${Silent}
+    ExecWait '$ClinicProvisioningCommand' $0
+    ${If} $0 != "0"
+      MessageBox MB_ICONSTOP|MB_OK "پیکربندی سرویس‌های مدیریت مطب موفق نبود. گزارش کامل: C:\\ProgramData\\SaadatClinic\\logs\\installer-latest.log"
+      Abort
+    ${EndIf}
+    StrCpy $ClinicProvisioningStatus "0"
+  ${Else}
+    System::Call 'kernel32::GetTickCount() i .r0'
+    StrCpy $ClinicProvisioningStartTick $0
+    Exec '$ClinicProvisioningCommand'
+    ${If} ${Errors}
+      MessageBox MB_ICONSTOP|MB_OK "اجرای فرآیند راه‌اندازی کلینیک ممکن نشد."
+      Abort
+    ${EndIf}
   ${EndIf}
 !macroend
 
