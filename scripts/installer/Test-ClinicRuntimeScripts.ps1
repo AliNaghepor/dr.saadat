@@ -163,6 +163,22 @@ if ($initdbAclRestorePosition -le $initdbPasswordPosition) {
     throw "PostgreSQL data-directory ACL must be restored immediately after initdb, including on failure."
 }
 
+$postgresConfigQueryContracts = @(
+    "function Get-ClinicPostgresConfigValue",
+    'New-ScheduledTaskPrincipal -UserId "NT AUTHORITY\\LOCAL SERVICE" -LogonType ServiceAccount -RunLevel Limited',
+    'Get-ClinicPostgresConfigValue -Executable $postgresExecutable -DataDirectory $postgresData -Setting "listen_addresses"',
+    'Get-ClinicPostgresConfigValue -Executable $postgresExecutable -DataDirectory $postgresData -Setting "port"',
+    '[Text.Encoding]::Unicode.GetBytes($command)'
+)
+foreach ($contract in $postgresConfigQueryContracts) {
+    if (-not $installScriptContent.Contains($contract)) {
+        throw "PostgreSQL configuration inspection must run under the unprivileged LocalService identity."
+    }
+}
+if ($installScriptContent.Contains('(& $postgresExecutable -D $postgresData -C')) {
+    throw "PostgreSQL configuration inspection must not execute postgres.exe -C from the elevated installer."
+}
+
 $postgresInitDbContracts = @(
     "function Invoke-ClinicPostgresInitDb",
     'New-ScheduledTaskPrincipal -UserId "NT AUTHORITY\LOCAL SERVICE" -LogonType ServiceAccount -RunLevel Limited',
