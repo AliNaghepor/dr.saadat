@@ -119,6 +119,7 @@ $postgresPasswordAclContracts = @(
     'Set-ClinicPostgresPasswordDirectoryBootstrapAcl -DirectoryPath $secretsRoot',
     "function Set-ClinicPostgresPasswordFileAcl",
     '[Security.Principal.WindowsIdentity]::GetCurrent().User.Value',
+    '$FilePath /grant "*$($installingUserSid):(RD)" /C',
     'Set-ClinicPostgresPasswordFileAcl -DirectoryPath $secretsRoot -FilePath $postgresPasswordFile'
 )
 foreach ($contract in $postgresPasswordAclContracts) {
