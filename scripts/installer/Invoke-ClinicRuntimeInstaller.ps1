@@ -22,13 +22,6 @@ $resultDirectory = Split-Path -Parent $ResultFile
 $logDirectory = Split-Path -Parent $LogFile
 
 try {
-    if (-not (Test-Path -LiteralPath $InstallerScriptPath -PathType Leaf)) {
-        throw "Clinic runtime installer script is missing: $InstallerScriptPath"
-    }
-    if (-not (Test-Path -LiteralPath $BundleRoot -PathType Container)) {
-        throw "Offline prerequisite bundle is missing: $BundleRoot"
-    }
-
     $null = New-Item -ItemType Directory -Path $resultDirectory -Force
     $null = New-Item -ItemType Directory -Path $logDirectory -Force
     Remove-Item -LiteralPath $ResultFile -Force -ErrorAction SilentlyContinue
@@ -38,6 +31,13 @@ try {
 
     Write-Output "Saadat Clinic runtime provisioning started: $(Get-Date -Format o)"
     Write-Output "Selected installation role: $Role"
+
+    if (-not (Test-Path -LiteralPath $InstallerScriptPath -PathType Leaf)) {
+        throw "Clinic runtime installer script is missing: $InstallerScriptPath"
+    }
+    if (-not (Test-Path -LiteralPath $BundleRoot -PathType Container)) {
+        throw "Offline prerequisite bundle is missing: $BundleRoot"
+    }
 
     $installerArguments = @{
         Role = $Role
