@@ -41,6 +41,7 @@ def refund_patient_credit(
     reason: str,
     actor: Any,
     source_key: str = "",
+    request: Any = None,
 ) -> PatientLedgerEntry:
     """Refund only the patient's unallocated positive credit; never reverse settled debt."""
     _require_permission(actor, "payments.refund")
@@ -98,6 +99,7 @@ def refund_patient_credit(
             "balance_delta_rial": entry.balance_delta_rial,
             "balance_rial": account.balance_rial,
         },
+        request=request,
     )
     return entry
 
@@ -126,6 +128,7 @@ def post_patient_entry(
     description: str = "",
     reason: str = "",
     metadata: dict[str, Any] | None = None,
+    request: Any = None,
 ) -> PatientLedgerEntry:
     """Append one event and update the patient's balance projection atomically."""
     assert_workday_open()
@@ -206,6 +209,7 @@ def post_patient_entry(
             "balance_delta_rial": entry.balance_delta_rial,
             "balance_rial": account.balance_rial,
         },
+        request=request,
     )
     return entry
 
@@ -225,6 +229,7 @@ def issue_patient_zero_receipt(
     reason: str,
     actor: Any,
     source_key: str = "",
+    request: Any = None,
 ) -> PatientZeroReceipt:
     """Record a reasoned zero-value receipt without creating a ledger credit."""
     _require_permission(actor, "finance.create_zero_receipt")
@@ -269,6 +274,7 @@ def issue_patient_zero_receipt(
             "card_amount_rial": receipt.card_amount_rial,
             "net_amount_rial": receipt.net_amount_rial,
         },
+        request=request,
     )
     return receipt
 
@@ -281,6 +287,7 @@ def allocate_patient_credit(
     amount_rial: int,
     actor: Any,
     source_key: str = "",
+    request: Any = None,
 ) -> PatientLedgerAllocation:
     """Allocate an existing patient receipt/credit to an outstanding obligation.
 
@@ -364,6 +371,7 @@ def allocate_patient_credit(
             "obligation_entry_id": str(obligation.pk),
             "amount_rial": allocation.amount_rial,
         },
+        request=request,
     )
     return allocation
 
