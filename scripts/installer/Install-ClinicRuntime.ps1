@@ -813,7 +813,8 @@ if __name__ == "__main__":
         ) -FailureMessage "Creating the clinic installation profile failed"
     }
 
-    $envXml = ('<env name="DR_SAADAT_SECRETS_FILE" value="{0}" /><env name="PYTHONDONTWRITEBYTECODE" value="1" />' -f [System.Security.SecurityElement]::Escape($secretFile))    New-ClinicWinSwConfig -Path $apiXml -ServiceId "SaadatClinicApi" -ServiceName "Saadat Clinic API" -Executable $venvPython -Arguments "-m dr_saadat.config.windows_service" -WorkingDirectory $backendRoot -LogPath $logsRoot -EnvironmentXml $envXml -DependenciesXml "<depend>SaadatClinicPostgreSQL</depend>"
+    $envXml = ('<env name="DR_SAADAT_SECRETS_FILE" value="{0}" /><env name="PYTHONDONTWRITEBYTECODE" value="1" />' -f [System.Security.SecurityElement]::Escape($secretFile))
+    New-ClinicWinSwConfig -Path $apiXml -ServiceId "SaadatClinicApi" -ServiceName "Saadat Clinic API" -Executable $venvPython -Arguments "-m dr_saadat.config.windows_service" -WorkingDirectory $backendRoot -LogPath $logsRoot -EnvironmentXml $envXml -DependenciesXml "<depend>SaadatClinicPostgreSQL</depend>"
     Write-Host "[8/8] Registering API service and waiting for readiness."
     Invoke-ClinicService -WrapperPath $apiWrapper -Action "install"
     Invoke-ClinicService -WrapperPath $apiWrapper -Action "start"
