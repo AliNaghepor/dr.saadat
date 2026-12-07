@@ -28,6 +28,19 @@ function Set-ClinicRuntimeReadAcl {
     }
 }
 
+function Set-ClinicPostgresRuntimeReadAcl {
+    param([Parameter(Mandatory)][string]$Path)
+    if (-not (Test-Path -LiteralPath $Path -PathType Container)) {
+        throw "Cannot grant PostgreSQL runtime access on a missing directory: $Path"
+    }
+    # initdb re-executes itself with a restricted token that drops Administrators.
+    # Keep PostgreSQL binaries readable/executable by the remaining Users group.
+    & icacls.exe $Path /grant '*S-1-5-32-545:(OI)(CI)(RX)' /C
+    if ($LASTEXITCODE -ne 0) {
+        throw "Could not grant the restricted PostgreSQL bootstrap token read/execute access to $Path."
+    }
+}
+
 function Invoke-ClinicService {
     param([Parameter(Mandatory)][string]$WrapperPath, [Parameter(Mandatory)][string]$Action)
     & $WrapperPath $Action
@@ -533,6 +546,7 @@ try {
             throw "PostgreSQL runtime is missing $binary."
         }
     }
+    Set-ClinicPostgresRuntimeReadAcl -Path (Split-Path -Parent $postgresBin)
     $postgresVersion = & (Join-Path $postgresBin "postgres.exe") --version
     if ($LASTEXITCODE -ne 0 -or $postgresVersion -notmatch 'PostgreSQL\) 18\.7') {
         throw "Private PostgreSQL runtime must be version 18.7."
