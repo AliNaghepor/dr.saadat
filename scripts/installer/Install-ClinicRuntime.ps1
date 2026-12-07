@@ -231,6 +231,7 @@ if (-not (Test-Path -LiteralPath $bundleVerifier -PathType Leaf)) {
     throw "Offline prerequisite verifier is missing from the installation media."
 }
 & $bundleVerifier -BundleRoot $bundleFull
+Write-Host "[1/8] Offline prerequisite bundle verified."
 $vcRuntimeInstaller = Join-Path $bundleFull "vc_redist.x64.exe"
 
 if ($Role -eq "Client") {
@@ -332,8 +333,9 @@ if (-not $PSCmdlet.ShouldProcess($installRootFull, "Install offline Saadat Clini
     return
 }
 
+Write-Host "[2/8] Checking Microsoft Visual C++ runtime."
 Ensure-ClinicVisualCppRuntime -InstallerPath $vcRuntimeInstaller
-
+Write-Host "[2/8] Visual C++ runtime is ready."
 
 $environmentNames = @(
     "DJANGO_SECRET_KEY", "DATABASE_URL", "DJANGO_DEBUG", "DJANGO_ALLOWED_HOSTS",
@@ -428,6 +430,7 @@ try {
     & icacls.exe $clientConfigPath /inheritance:r /grant:r "*S-1-5-18:(F)" "*S-1-5-32-544:(F)" "*S-1-5-32-545:(R)" "*S-1-5-19:(R)" /C
     if ($LASTEXITCODE -ne 0) { throw "Could not apply Host configuration file ACL." }
 
+    Write-Host "[3/8] Preparing private Python runtime."
     if (-not (Test-Path -LiteralPath $pythonExe)) {
         Write-Host "Installing private CPython 3.14.10."
         Invoke-ClinicNativeCommand -FilePath $pythonInstaller -ArgumentList @(
@@ -443,7 +446,7 @@ try {
         throw "Private Python runtime must be exactly 3.14.10; found '$($installedPythonVersion.Trim())'."
     }
 
-    Write-Host "Preparing private PostgreSQL 18.7 runtime."
+    Write-Host "[4/8] Preparing private PostgreSQL 18.7 runtime."
     $null = New-Item -ItemType Directory -Path $postgresRoot -Force
     $pgCtl = Get-ChildItem -LiteralPath $postgresRoot -Filter "pg_ctl.exe" -File -Recurse | Select-Object -First 1
     if (-not $pgCtl) {
@@ -464,7 +467,7 @@ try {
         throw "Private PostgreSQL runtime must be version 18.7."
     }
 
-    Write-Host "Creating private Python environment and installing only bundled wheels."
+    Write-Host "[5/8] Creating the backend virtual environment and installing offline wheels."
     Invoke-ClinicNativeCommand -FilePath $pythonExe -ArgumentList @(
         "-m", "venv", "--clear", (Join-Path $backendRoot "venv")
     ) -FailureMessage "Creating the backend virtual environment failed"
@@ -473,7 +476,7 @@ try {
     ) -FailureMessage "Offline backend wheel installation failed"
 
     if (-not $existingHostData) {
-        Write-Host "Initializing PostgreSQL with loopback-only network access."
+        Write-Host "[6/8] Initializing PostgreSQL with loopback-only network access."
         $null = New-Item -ItemType Directory -Path $secretsRoot -Force
         Set-ClinicSecretReadAcl -Path $secretsRoot -Directory
         $null = New-Item -ItemType Directory -Path $postgresData -Force
@@ -569,6 +572,7 @@ if __name__ == "__main__":
     execute_from_command_line(sys.argv)
 "@
     [IO.File]::WriteAllText($managePath, $manageSource, [Text.UTF8Encoding]::new($false))
+    Write-Host "[7/8] Applying Django database migrations."
     Invoke-ClinicNativeCommand -FilePath $venvPython -ArgumentList @(
         $managePath, "migrate", "--noinput"
     ) -FailureMessage "Applying database migrations failed"
@@ -590,6 +594,7 @@ if __name__ == "__main__":
 
     $envXml = ('<env name="DR_SAADAT_SECRETS_FILE" value="{0}" /><env name="PYTHONDONTWRITEBYTECODE" value="1" />' -f [System.Security.SecurityElement]::Escape($secretFile))
     New-ClinicWinSwConfig -Path $apiXml -ServiceId "SaadatClinicApi" -ServiceName "Saadat Clinic API" -Executable $venvPython -Arguments "-m dr_saadat.config.windows_service" -WorkingDirectory $backendRoot -LogPath $logsRoot -EnvironmentXml $envXml -DependenciesXml "<depend>SaadatClinicPostgreSQL</depend>"
+    Write-Host "[8/8] Registering API service and waiting for readiness."
     Invoke-ClinicService -WrapperPath $apiWrapper -Action "install"
     Invoke-ClinicService -WrapperPath $apiWrapper -Action "start"
     Wait-ClinicHttpReady -Uri "http://127.0.0.1:8000/api/v1/health/ready/" -TimeoutSeconds 90
