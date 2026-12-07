@@ -113,7 +113,7 @@ foreach ($contract in $pythonInstallContracts) {
 $postgresRuntimeAclContracts = @(
     "function Set-ClinicPostgresRuntimeReadAcl",
     "'*S-1-5-32-545:(OI)(CI)(RX)'",
-    "Set-ClinicPostgresRuntimeReadAcl -Path (Split-Path -Parent $postgresBin)"
+    'Set-ClinicPostgresRuntimeReadAcl -Path (Split-Path -Parent $postgresBin)'
 )
 foreach ($contract in $postgresRuntimeAclContracts) {
     if (-not $installScriptContent.Contains($contract)) {
