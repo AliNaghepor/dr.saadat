@@ -9,6 +9,22 @@ param(
 
 $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
+
+# Keep a diagnostic trail for failures raised by the NSIS customUnInstall hook.
+$uninstallLogRoot = Join-Path $env:TEMP "SaadatClinic"
+$uninstallLogPath = Join-Path $uninstallLogRoot "runtime-uninstall.log"
+$null = New-Item -ItemType Directory -Path $uninstallLogRoot -Force
+try {
+    Start-Transcript -Path $uninstallLogPath -Append -Force | Out-Null
+} catch {
+    # Transcript failure must not prevent a safe uninstall attempt.
+}
+trap {
+    Write-Host "UNINSTALL_ERROR: $($_.Exception.Message)"
+    try { Stop-Transcript | Out-Null } catch {}
+    exit 1
+}
+
 Import-Module (Join-Path $PSScriptRoot "ClinicRuntime.Common.psm1") -Force
 Assert-ClinicWindowsHost
 Assert-ClinicInstallPaths -InstallRoot $InstallRoot -DataRoot $DataRoot
@@ -18,7 +34,15 @@ $dataRootFull = [IO.Path]::GetFullPath($DataRoot)
 $serviceRoot = Join-Path $installRootFull "services"
 $clientConfigPath = Join-Path (Join-Path $dataRootFull "config") "client.json"
 if (-not (Test-Path -LiteralPath $clientConfigPath -PathType Leaf)) {
-    throw "Installation role configuration is missing; refusing to guess which runtime may be removed."
+    # Older desktop-only installations may predate the Host/Client runtime
+    # provisioning contract. There is no trustworthy role marker, so do not
+    # guess which services or shared runtimes belong to this application.
+    # Returning success allows NSIS to replace/remove the desktop shell while
+    # leaving all unclassified machine services and clinic data untouched.
+    Write-Warning "No Host/Client role marker exists at '$clientConfigPath'. Skipping runtime cleanup to preserve unclassified services and data."
+    Write-Host "Legacy desktop-only uninstall completed; no shared runtime resources were changed."
+    try { Stop-Transcript | Out-Null } catch {}
+    return
 }
 $installationConfig = Get-Content -LiteralPath $clientConfigPath -Raw | ConvertFrom-Json
 if ($installationConfig.mode -eq "client") {
