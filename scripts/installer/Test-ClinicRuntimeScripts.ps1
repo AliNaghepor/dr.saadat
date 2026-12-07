@@ -114,6 +114,8 @@ $postgresPasswordAclContracts = @(
     "function Set-ClinicPostgresDataBootstrapAcl",
     '[Security.Principal.WindowsIdentity]::GetCurrent().User.Value',
     'Set-ClinicPostgresDataBootstrapAcl -Path $postgresData',
+    "function Set-ClinicPostgresPasswordDirectoryBootstrapAcl",
+    "Set-ClinicPostgresPasswordDirectoryBootstrapAcl -DirectoryPath $secretsRoot",
     "function Set-ClinicPostgresPasswordFileAcl",
     '[Security.Principal.WindowsIdentity]::GetCurrent().User.Value',
     'Set-ClinicPostgresPasswordFileAcl -DirectoryPath $secretsRoot -FilePath $postgresPasswordFile'
@@ -123,10 +125,11 @@ foreach ($contract in $postgresPasswordAclContracts) {
         throw "PostgreSQL bootstrap password-file access is missing its restricted installing-account ACL contract: $contract"
     }
 }
+$postgresPasswordDirectoryAclPosition = $installScriptContent.IndexOf('Set-ClinicPostgresPasswordDirectoryBootstrapAcl -DirectoryPath $secretsRoot')
 $postgresPasswordAclPosition = $installScriptContent.IndexOf('Set-ClinicPostgresPasswordFileAcl -DirectoryPath $secretsRoot -FilePath $postgresPasswordFile')
 $postgresPasswordWritePosition = $installScriptContent.IndexOf('[IO.File]::WriteAllText($postgresPasswordFile')
 $initdbPasswordPosition = $installScriptContent.IndexOf('Invoke-ClinicNativeCommand -FilePath (Join-Path $postgresBin "initdb.exe")')
-if ($postgresPasswordWritePosition -lt 0 -or $postgresPasswordAclPosition -le $postgresPasswordWritePosition -or $initdbPasswordPosition -le $postgresPasswordAclPosition) {
+if ($postgresPasswordDirectoryAclPosition -le 0 -or $postgresPasswordWritePosition -le $postgresPasswordDirectoryAclPosition -or $postgresPasswordAclPosition -le $postgresPasswordWritePosition -or $initdbPasswordPosition -le $postgresPasswordAclPosition) {
     throw "PostgreSQL bootstrap password-file ACL must be applied after writing the temporary secret and before initdb."
 }
 
