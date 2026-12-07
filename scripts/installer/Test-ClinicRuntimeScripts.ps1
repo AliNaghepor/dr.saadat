@@ -28,6 +28,10 @@ foreach ($requiredMacro in @("!macro customWelcomePage", "!macro customFinishPag
     if (-not $nsisContent.Contains($requiredMacro)) { throw "NSIS installer include is missing required declaration: $requiredMacro" }
 }
 $installScriptContent = Get-Content -LiteralPath (Join-Path $installerRoot "Install-ClinicRuntime.ps1") -Raw
+$commonModuleContent = Get-Content -LiteralPath $modulePath -Raw
+if (-not $commonModuleContent.Contains("[Parameter(Mandatory)][AllowEmptyString()][string[]]`$ArgumentList")) {
+    throw "Native process invocation must preserve intentionally empty optional command-line arguments."
+}
 if (-not $installScriptContent.Contains('Join-Path $PSScriptRoot "..\..\artifacts\offline"')) {
     throw "Installer default bundle path must match the generated artifacts/offline prerequisite bundle."
 }
