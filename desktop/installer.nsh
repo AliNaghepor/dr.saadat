@@ -288,7 +288,7 @@ FunctionEnd
   IfSilent ClinicProvisioningSilent ClinicProvisioningInteractive
 
   ClinicProvisioningSilent:
-    ExecWait '$ClinicProvisioningCommand' $0
+    ExecWait $ClinicProvisioningCommand $0
     ${If} $0 != "0"
       MessageBox MB_ICONSTOP|MB_OK "پیکربندی سرویس‌های مدیریت مطب موفق نبود. گزارش کامل: C:\ProgramData\SaadatClinic\logs\installer-latest.log"
       Abort
