@@ -1,10 +1,12 @@
 import pytest
 from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
+from django.test import RequestFactory
 from rest_framework.test import APIClient
 
 from dr_saadat.apps.audit.application.record import record_event
 from dr_saadat.apps.audit.models import AuditEvent
+from dr_saadat.apps.clinic.models import ClinicProfile, Installation
 from dr_saadat.apps.identity.models import IdentityProfile, PermissionCode, Role
 
 User = get_user_model()
@@ -126,3 +128,55 @@ def test_audit_events_cannot_be_updated_or_deleted() -> None:
             AuditEvent.objects.filter(pk=event.pk).delete()
 
     assert AuditEvent.objects.filter(pk=event.pk).exists()
+
+
+@pytest.mark.django_db
+def test_audit_event_captures_clinic_request_id_and_redacts_sensitive_snapshots() -> None:
+    clinic = ClinicProfile.objects.create(
+        installation=Installation.objects.create(),
+        name="Synthetic clinic",
+    )
+    request_id = "8f04d88e-f85a-4c79-99a8-88c7280e2e77"
+    request = RequestFactory().post("/", HTTP_X_REQUEST_ID=request_id)
+    request.request_id = request_id
+
+    event = record_event(
+        action="patient.record.updated",
+        module="patients",
+        clinic_id=str(clinic.pk),
+        object_type="patient",
+        object_id="synthetic-patient-1",
+        before_data={"status": "active", "national_code": "1234567890"},
+        after_data={
+            "status": "active",
+            "password": "must-not-persist",
+            "patient": {"diagnosis": "sensitive diagnosis", "display_name": "Synthetic"},
+            "session_key": "must-not-persist-either",
+        },
+        request=request,
+    )
+
+    assert event.clinic_id == str(clinic.pk)
+    assert event.request_id == request_id
+    assert event.before_data == {"status": "active", "national_code": "[REDACTED]"}
+    assert event.after_data == {
+        "status": "active",
+        "password": "[REDACTED]",
+        "patient": {"diagnosis": "[REDACTED]", "display_name": "Synthetic"},
+        "session_key": "[REDACTED]",
+    }
+
+
+@pytest.mark.django_db
+def test_audit_event_resolves_current_installation_clinic_and_exposes_scope() -> None:
+    clinic = ClinicProfile.objects.create(
+        installation=Installation.objects.create(),
+        name="Synthetic clinic",
+    )
+    _, audit_client = _user_with_permission("audit_scope_reader", "audit.read")
+    event = record_event(action="clinic.updated", module="clinic", object_id="clinic-1")
+
+    assert event.clinic_id == str(clinic.pk)
+    response = audit_client.get("/api/v1/admin/audit/events/")
+    assert response.status_code == 200
+    assert response.data["results"][0]["clinic_id"] == str(clinic.pk)

@@ -2,30 +2,33 @@
 
 ## Scope
 
-This increment introduces an append-only audit event store and a permission-protected read API. It records authentication outcomes and identity-administration changes. It is the shared audit foundation for future patient, appointment, clinical, financial, backup, and migration workflows.
+This increment provides a shared append-only audit event store and a permission-protected read API. It records authentication outcomes and identity-administration changes, and supplies the common writer contract for sensitive application workflows.
 
 ## Event contract
 
-Each event stores a UUID, optional actor, stable action code, module, optional record type/id, timestamp, before/after JSON snapshots, description, outcome, and request ID. Credentials, session cookies, CSRF tokens, and raw request bodies are never copied into audit events.
+Each event stores a UUID, optional actor, clinic profile identifier, stable action code, module, optional resource type/id, timestamp, before/after JSON snapshots, description, outcome, and validated request/correlation ID. The clinic identifier is resolved through the clinic application's reference contract for the single-clinic installation; callers may pass an explicit trusted clinic identifier when a workflow has already resolved its clinic context.
+
+Credentials, session cookies, CSRF tokens, raw request bodies, national identifiers, phone numbers, addresses, diagnoses, medical history, allergies, medication details, and document/file contents must not be copied into audit events. The shared writer redacts known sensitive keys recursively, bounds snapshot depth/size, and truncates free-text fields. Callers remain responsible for supplying minimal allowlisted business snapshots rather than whole model instances or request payloads.
 
 ## Integrity and access
 
-PostgreSQL rejects row updates and deletes through a database trigger. The API exposes read-only paginated results at /api/v1/admin/audit/events/; access requires the existing audit.read permission. Supported filters are user ID, ISO-8601 time bounds, action, module, record type, and record ID.
+PostgreSQL rejects row updates and deletes through a database trigger. The API exposes read-only paginated results at /api/v1/admin/audit/events/; access requires the existing audit.read permission. Supported filters are user ID, ISO-8601 time bounds, action, module, record type, and record ID. The read serializer includes clinic scope and does not expose a write path.
+
+## Request correlation
+
+The existing RequestIDMiddleware accepts only canonical UUIDv4 request IDs, replaces malformed values, stores the value on the request, and returns it in the X-Request-ID response header. The audit writer persists only a valid UUIDv4 value from that request context.
 
 ## Initial event coverage
 
 - Successful and failed login
 - Logout
+- Password change
 - User creation and profile-name update
 - Account lock, unlock, activation, and deactivation
 - Administrator password reset (without recording password material)
 - User-role assignment
 - Role creation and permission changes
 
-## Login throttling
-
-Login attempts are limited using HMAC-derived bucket identifiers, so raw usernames and source IP addresses are not stored. The account/IP bucket allows five failures in 15 minutes; the source-IP bucket allows 20 failures in 15 minutes. A newly locked bucket emits one audit event and returns HTTP 429 with Retry-After for 15 minutes on subsequent attempts without generating an audit row for every blocked request. A successful login clears both matching buckets.
-
 ## Remaining work
 
-Future module commands must call the shared audit writer inside the same transaction as the business mutation. Additional work includes audit coverage for patient/clinical/financial operations, retention and export policy, and security-event alerting.
+Sensitive business workflows in patients, appointments, treatments, insurance, finance, inventory, and workdays must call the shared audit writer inside the same transaction as their business mutation. Their snapshots must be allowlisted and PHI-minimized. Retention/export policy and security-event alerting remain separate follow-up work.

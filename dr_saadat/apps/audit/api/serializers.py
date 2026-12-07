@@ -13,6 +13,7 @@ class AuditEventSerializer(serializers.ModelSerializer):
             "event_id",
             "actor_id",
             "actor_username",
+            "clinic_id",
             "action",
             "module",
             "object_type",

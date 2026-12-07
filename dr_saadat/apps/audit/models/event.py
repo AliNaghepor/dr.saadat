@@ -20,6 +20,7 @@ class AuditEvent(models.Model):
         blank=True,
         related_name="audit_events",
     )
+    clinic_id = models.CharField(max_length=64, blank=True, db_index=True)
     action = models.CharField(max_length=80)
     module = models.CharField(max_length=64)
     object_type = models.CharField(max_length=100, blank=True)
