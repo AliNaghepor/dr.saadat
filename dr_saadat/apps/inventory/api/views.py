@@ -260,7 +260,7 @@ class InventoryItemDetailView(APIView):
         serializer.is_valid(raise_exception=True)
         try:
             item = update_inventory_item(
-                item_id, values=serializer.validated_data, actor=request.user
+                item_id, values=serializer.validated_data, actor=request.user, request=request
             )
         except (InventoryReferenceUnavailable, InventoryStateConflict) as exc:
             _handle_command_error(exc)
@@ -275,7 +275,7 @@ class InventoryItemDetailView(APIView):
         if request.data:
             raise ValidationError({"body": "This operation does not accept a request body."})
         try:
-            item = deactivate_inventory_item(item_id, actor=request.user)
+            item = deactivate_inventory_item(item_id, actor=request.user, request=request)
         except (InventoryReferenceUnavailable, InventoryStateConflict) as exc:
             _handle_command_error(exc)
         return Response(InventoryItemReadSerializer(item).data)
