@@ -1,6 +1,7 @@
 """Patient ledger invariants and allocation regression tests."""
 
 from typing import Any
+from uuid import uuid4
 
 import pytest
 from django.contrib.auth import get_user_model
@@ -9,6 +10,7 @@ from django.db import DatabaseError, transaction
 from dr_saadat.apps.finance.application.ledger import (
     LedgerDuplicateSource,
     LedgerInputInvalid,
+    LedgerReferenceUnavailable,
     allocate_patient_credit,
     post_patient_entry,
     rebuild_patient_account_balance,
@@ -45,6 +47,22 @@ def _patient(actor: Any) -> Patient:
         created_by=actor,
         updated_by=actor,
     )
+
+
+@pytest.mark.django_db
+def test_ledger_rejects_patient_id_outside_patients_contract() -> None:
+    actor = _actor()
+
+    with pytest.raises(LedgerReferenceUnavailable, match="selected patient does not exist"):
+        post_patient_entry(
+            patient_id=uuid4(),
+            entry_type=PatientLedgerEntry.EntryType.OBLIGATION,
+            amount_rial=1_000,
+            actor=actor,
+        )
+
+    assert PatientAccount.objects.count() == 0
+    assert PatientLedgerEntry.objects.count() == 0
 
 
 @pytest.mark.django_db
