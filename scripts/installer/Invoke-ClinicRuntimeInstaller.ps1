@@ -82,8 +82,14 @@ finally {
         Move-Item -LiteralPath $temporaryResult -Destination $ResultFile -Force
     }
     catch {
-        # The NSIS progress page will remain waiting if the result marker cannot be committed.
-        # The transcript is still available at LogFile when it was successfully started.
+        # Fall back to a direct write so NSIS can still leave its progress page on a filesystem
+        # that does not support an atomic rename for the temporary marker.
+        try {
+            [IO.File]::WriteAllText($ResultFile, [string]$exitCode, [Text.UTF8Encoding]::new($false))
+        }
+        catch {
+            # The transcript is still available at LogFile when it was successfully started.
+        }
     }
 }
 
