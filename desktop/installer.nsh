@@ -297,6 +297,7 @@ FunctionEnd
     Goto ClinicProvisioningLaunchComplete
 
   ClinicProvisioningInteractive:
+    ClearErrors
     Exec '$ClinicProvisioningCommand'
     ${If} ${Errors}
       MessageBox MB_ICONSTOP|MB_OK "اجرای فرآیند راه‌اندازی کلینیک ممکن نشد."
