@@ -903,10 +903,12 @@ if __name__ == "__main__":
         if ([string]::IsNullOrWhiteSpace($ClinicName)) {
             throw "Clinic profile is missing; rerun Host installation with -ClinicName to complete provisioning."
         }
+        # Use --option=value tokens so Windows PowerShell 5.1 preserves
+        # intentionally empty optional values when invoking the Python CLI.
         Invoke-ClinicNativeCommand -FilePath $venvPython -ArgumentList @(
-            $managePath, "provision_installation", "--name", $ClinicName,
-            "--responsible-doctor-name", $ResponsibleDoctorName, "--address", $ClinicAddress,
-            "--phone-number", $ClinicPhoneNumber, "--timezone", $Timezone
+            $managePath, "provision_installation", ("--name=" + $ClinicName),
+            ("--responsible-doctor-name=" + $ResponsibleDoctorName), ("--address=" + $ClinicAddress),
+            ("--phone-number=" + $ClinicPhoneNumber), ("--timezone=" + $Timezone)
         ) -FailureMessage "Creating the clinic installation profile failed"
     }
 
