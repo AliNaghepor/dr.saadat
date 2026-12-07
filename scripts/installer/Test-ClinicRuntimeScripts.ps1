@@ -110,6 +110,23 @@ foreach ($contract in $pythonInstallContracts) {
     }
 }
 
+$postgresPasswordAclContracts = @(
+    "function Set-ClinicPostgresPasswordFileAcl",
+    '[Security.Principal.WindowsIdentity]::GetCurrent().User.Value',
+    'Set-ClinicPostgresPasswordFileAcl -DirectoryPath $secretsRoot -FilePath $postgresPasswordFile'
+)
+foreach ($contract in $postgresPasswordAclContracts) {
+    if (-not $installScriptContent.Contains($contract)) {
+        throw "PostgreSQL bootstrap password-file access is missing its restricted installing-account ACL contract: $contract"
+    }
+}
+$postgresPasswordAclPosition = $installScriptContent.IndexOf('Set-ClinicPostgresPasswordFileAcl -DirectoryPath $secretsRoot -FilePath $postgresPasswordFile')
+$postgresPasswordWritePosition = $installScriptContent.IndexOf('[IO.File]::WriteAllText($postgresPasswordFile')
+$initdbPasswordPosition = $installScriptContent.IndexOf('Invoke-ClinicNativeCommand -FilePath (Join-Path $postgresBin "initdb.exe")')
+if ($postgresPasswordWritePosition -lt 0 -or $postgresPasswordAclPosition -le $postgresPasswordWritePosition -or $initdbPasswordPosition -le $postgresPasswordAclPosition) {
+    throw "PostgreSQL bootstrap password-file ACL must be applied after writing the temporary secret and before initdb."
+}
+
 $postgresRuntimeAclContracts = @(
     "function Set-ClinicPostgresRuntimeReadAcl",
     "'*S-1-5-32-545:(OI)(CI)(RX)'",
