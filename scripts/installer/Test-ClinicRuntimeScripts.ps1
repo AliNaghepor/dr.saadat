@@ -75,6 +75,12 @@ foreach ($runnerContract in @("Start-Transcript", "Stop-Transcript", 'Move-Item 
         throw "Background installer runner is missing its logging/result contract: $runnerContract"
     }
 }
+if (-not $commonModuleContent.Contains('$payload.runtime_instance_id -eq $ExpectedRuntimeInstanceId') -or
+    -not $installScriptContent.Contains('-ExpectedRuntimeInstanceId $runtimeInstanceId') -or
+    -not $windowsServiceContent.Contains('environment.get("DR_SAADAT_API_PORT", "8000")')) {
+    throw "Host readiness must identify the configured API instance and use its protected listen port."
+}
+
 $removeScriptContent = Get-Content -LiteralPath (Join-Path $installerRoot "Remove-ClinicRuntime.ps1") -Raw
 foreach ($removalContract in @(
     '$installationConfig.mode -eq "client"',
@@ -96,8 +102,8 @@ if (-not $installScriptContent.Contains('A non-Client installation already owns 
 if (-not $installScriptContent.Contains('Host runtime or persistent data already exists on this machine.')) {
     throw "Client installation must refuse orphaned Host services, database data, and protected secrets."
 }
-if (-not $installScriptContent.Contains('$existingPostgresServiceIsRunning = $isUpgrade -and $registeredPostgresService -and')) {
-    throw "Host upgrade must recognize its running PostgreSQL service before probing the database port."
+if (-not $installScriptContent.Contains('$postgresPort = Get-ClinicAvailableLoopbackPort') -or -not $commonModuleContent.Contains("function Get-ClinicAvailableLoopbackPort")) {
+    throw "Host runtime must select collision-free loopback ports instead of assuming fixed ports."
 }
 if (-not $installScriptContent.Contains('A non-Host installation already owns this machine configuration.')) {
     throw "Host installation must not overwrite an existing Client role configuration."
@@ -214,10 +220,10 @@ foreach ($contract in $postgresConfigQueryContracts) {
 $postgresNetworkConfigContracts = @(
     "function Set-ClinicPostgresNetworkConfig",
     "listen_addresses = '127.0.0.1'",
-    "port = 5432",
+    "port = $Port",
     "password_encryption = 'scram-sha-256'",
     '$backupPath = $Path + ".pre-saadat-network-"',
-    'Set-ClinicPostgresNetworkConfig -Path $postgresConfig'
+    'Set-ClinicPostgresNetworkConfig -Path $postgresConfig -Port $postgresPort'
 )
 foreach ($contract in $postgresNetworkConfigContracts) {
     if (-not $installScriptContent.Contains($contract)) {
@@ -292,6 +298,19 @@ foreach ($path in $scriptPaths) {
 }
 
 Import-Module $modulePath -Force
+
+$allocatedApiPort = Get-ClinicAvailableLoopbackPort
+$allocatedDatabasePort = Get-ClinicAvailableLoopbackPort
+while ($allocatedDatabasePort -eq $allocatedApiPort) {
+    $allocatedDatabasePort = Get-ClinicAvailableLoopbackPort
+}
+if ($allocatedApiPort -lt 1 -or $allocatedApiPort -gt 65535 -or
+    $allocatedDatabasePort -lt 1 -or $allocatedDatabasePort -gt 65535 -or
+    $allocatedApiPort -eq $allocatedDatabasePort -or
+    -not (Test-ClinicLoopbackPortAvailable -Port $allocatedApiPort) -or
+    -not (Test-ClinicLoopbackPortAvailable -Port $allocatedDatabasePort)) {
+    throw "Dynamic loopback port allocation did not return two distinct bindable ports."
+}
 
 Assert-ClinicWindowsHost -SkipAdministratorCheck
 
