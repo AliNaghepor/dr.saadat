@@ -29,6 +29,15 @@ foreach ($requiredMacro in @("!macro customWelcomePage", "!macro customFinishPag
 }
 $installScriptContent = Get-Content -LiteralPath (Join-Path $installerRoot "Install-ClinicRuntime.ps1") -Raw
 $commonModuleContent = Get-Content -LiteralPath $modulePath -Raw
+
+$windowsServicePath = Join-Path $repoRoot "dr_saadat\config\windows_service.py"
+$windowsServiceContent = Get-Content -LiteralPath $windowsServicePath -Raw
+if (-not $windowsServiceContent.Contains('raise SystemExit(run(waitress_arguments))') -or
+    -not $windowsServiceContent.Contains('waitress_arguments = @(') -and
+    -not $windowsServiceContent.Contains('waitress_arguments = [') -or
+    $windowsServiceContent.Contains('sys.argv = [')) {
+    throw "Windows API service must pass its explicit Waitress argument vector; waitress.runner.run captures sys.argv at import time."
+}
 if (-not $commonModuleContent.Contains("[Parameter(Mandatory)][AllowEmptyString()][string[]]`$ArgumentList")) {
     throw "Native process invocation must preserve intentionally empty optional command-line arguments."
 }
