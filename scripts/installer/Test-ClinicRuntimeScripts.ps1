@@ -137,6 +137,11 @@ if ($dataCreatePosition -lt 0 -or $dataRestrictedPosition -le $dataCreatePositio
     throw "PostgreSQL data-directory bootstrap ACL must grant the installing account access after the restricted ACL and before initdb."
 }
 
+$initdbAclRestorePosition = $installScriptContent.IndexOf('Set-ClinicRestrictedAcl -Path $postgresData -Directory', $initdbPasswordPosition)
+if ($initdbAclRestorePosition -le $initdbPasswordPosition) {
+    throw "PostgreSQL data-directory ACL must be restored immediately after initdb, including on failure."
+}
+
 $postgresRuntimeAclContracts = @(
     "function Set-ClinicPostgresRuntimeReadAcl",
     "'*S-1-5-32-545:(OI)(CI)(RX)'",
