@@ -81,6 +81,24 @@ function Set-ClinicPostgresDataBootstrapAcl {
     }
 }
 
+function Set-ClinicPostgresPasswordDirectoryBootstrapAcl {
+    param([Parameter(Mandatory)][string]$DirectoryPath)
+    if (-not (Test-Path -LiteralPath $DirectoryPath -PathType Container)) {
+        throw "Cannot grant PostgreSQL bootstrap access to a missing password directory."
+    }
+
+    # Set-ClinicSecretReadAcl removes inherited installer permissions. Restore
+    # traversal only for the current installer SID before creating the temp file.
+    $installingUserSid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    if ([string]::IsNullOrWhiteSpace($installingUserSid)) {
+        throw "Could not determine the installing account SID for PostgreSQL bootstrap."
+    }
+    & icacls.exe $DirectoryPath /grant "*$($installingUserSid):(RX)" /C
+    if ($LASTEXITCODE -ne 0) {
+        throw "Could not grant the installing account traversal access to the PostgreSQL password directory."
+    }
+}
+
 function Set-ClinicPostgresPasswordFileAcl {
     param(
         [Parameter(Mandatory)][string]$DirectoryPath,
@@ -610,6 +628,7 @@ try {
         Write-Host "[6/8] Initializing PostgreSQL with loopback-only network access."
         $null = New-Item -ItemType Directory -Path $secretsRoot -Force
         Set-ClinicSecretReadAcl -Path $secretsRoot -Directory
+        Set-ClinicPostgresPasswordDirectoryBootstrapAcl -DirectoryPath $secretsRoot
         $null = New-Item -ItemType Directory -Path $postgresData -Force
         Set-ClinicRestrictedAcl -Path $postgresData -Directory
         Set-ClinicPostgresDataBootstrapAcl -Path $postgresData
