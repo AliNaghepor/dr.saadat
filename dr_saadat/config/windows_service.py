@@ -116,13 +116,15 @@ def main() -> None:
 
     from waitress.runner import run  # type: ignore[import-untyped]
 
-    sys.argv = [
+    waitress_arguments = [
         "waitress",
         "--listen=127.0.0.1:8000",
         "--threads=4",
         "dr_saadat.config.wsgi:application",
     ]
-    raise SystemExit(run())
+    # waitress.runner.run captures sys.argv in its default argument at import time.
+    # Pass the complete argument vector explicitly instead of relying on that default.
+    raise SystemExit(run(waitress_arguments))
 
 
 if __name__ == "__main__":
