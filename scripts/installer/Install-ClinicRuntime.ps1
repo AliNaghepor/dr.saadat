@@ -237,7 +237,8 @@ function Read-ClinicApiEnvironment {
 
 function Assert-ClinicApiEnvironment {
     param([Parameter(Mandatory)][hashtable]$Environment, [Parameter(Mandatory)][string]$DocumentsRoot)
-    if ($Environment.DATABASE_URL -notmatch '^postgresql://dr_saadat:(?<password>[A-Za-z0-9_-]+)@127\.0\.0\.1:5432/dr_saadat$') {        throw "Protected database URL must use the local PostgreSQL role and loopback endpoint."
+    if ($Environment.DATABASE_URL -notmatch '^postgresql://dr_saadat:(?<password>[A-Za-z0-9_-]+)@127\.0\.0\.1:5432/dr_saadat$') {
+        throw "Protected database URL must use the local PostgreSQL role and loopback endpoint."
     }
     if ([string]::IsNullOrWhiteSpace($Environment.DJANGO_SECRET_KEY) -or
         $Environment.DJANGO_DEBUG -ne "false" -or
@@ -437,7 +438,8 @@ if ($Role -eq "Client") {
         return
     }
     if (-not $PSCmdlet.ShouldProcess($clientConfigPath, "Write Client API configuration")) {
-        return    }
+        return
+    }
     Ensure-ClinicVisualCppRuntime -InstallerPath $vcRuntimeInstaller
     $null = New-Item -ItemType Directory -Path $configRoot -Force
     $clientConfig = [ordered]@{ mode = "client"; apiBaseUrl = $validatedApiOrigin }
@@ -657,10 +659,12 @@ try {
         Expand-Archive -LiteralPath $postgresArchive -DestinationPath $postgresRoot -Force
         $pgCtl = Get-ChildItem -LiteralPath $postgresRoot -Filter "pg_ctl.exe" -File -Recurse | Select-Object -First 1
     }
-    if (-not $pgCtl) {        throw "PostgreSQL archive does not contain pg_ctl.exe."
+    if (-not $pgCtl) {
+        throw "PostgreSQL archive does not contain pg_ctl.exe."
     }
     $postgresBin = $pgCtl.Directory.FullName
-    foreach ($binary in @("initdb.exe", "postgres.exe", "psql.exe")) {        if (-not (Test-Path -LiteralPath (Join-Path $postgresBin $binary))) {
+    foreach ($binary in @("initdb.exe", "postgres.exe", "psql.exe")) {
+        if (-not (Test-Path -LiteralPath (Join-Path $postgresBin $binary))) {
             throw "PostgreSQL runtime is missing $binary."
         }
     }
