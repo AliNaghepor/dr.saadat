@@ -54,7 +54,8 @@ function New-BrandBitmap {
         [ValidateSet("Icon", "Header", "Sidebar")][string]$Kind
     )
 
-    $bitmap = New-Object System.Drawing.Bitmap($Width, $Height, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+    $pixelFormat = if ($Kind -eq "Icon") { [System.Drawing.Imaging.PixelFormat]::Format32bppArgb } else { [System.Drawing.Imaging.PixelFormat]::Format24bppRgb }
+    $bitmap = New-Object System.Drawing.Bitmap($Width, $Height, $pixelFormat)
     $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
     $graphics.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
     $graphics.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
