@@ -13,7 +13,7 @@ from django.db.models import Q, QuerySet
 from django.http import Http404
 from django.utils import timezone
 from django.utils.dateparse import parse_date
-from drf_spectacular.utils import extend_schema, inline_serializer
+from drf_spectacular.utils import OpenApiParameter, extend_schema, inline_serializer
 from rest_framework import serializers, status
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import BasePermission, IsAuthenticated
@@ -136,7 +136,22 @@ class AppointmentListCreateView(APIView):
         )
         return paginator.get_paginated_response(serializer.data)
 
-    @extend_schema(operation_id="appointments_create", request=AppointmentCreateSerializer)
+    @extend_schema(
+        operation_id="appointments_create",
+        request=AppointmentCreateSerializer,
+        parameters=[
+            OpenApiParameter(
+                name="Idempotency-Key",
+                location=OpenApiParameter.HEADER,
+                required=False,
+                type=str,
+                description=(
+                    "Reuse the same key for retries of one booking. Same key with a different "
+                    "validated payload returns HTTP 409."
+                ),
+            )
+        ],
+    )
     @transaction.atomic
     def post(self, request: Request) -> Response:
         serializer = AppointmentCreateSerializer(data=request.data)
@@ -166,7 +181,9 @@ class AppointmentListCreateView(APIView):
             ).first()
             if existing is not None:
                 if existing.idempotency_request_hash != request_hash:
-                    raise Conflict("This Idempotency-Key was already used with a different request.")
+                    raise Conflict(
+                        "This Idempotency-Key was already used with a different request."
+                    )
                 replay = Response(
                     AppointmentReadSerializer(existing).data,
                     status=status.HTTP_201_CREATED,
