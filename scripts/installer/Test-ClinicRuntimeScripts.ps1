@@ -116,13 +116,22 @@ if (-not $installScriptContent.Contains('$postgresPort = Get-ClinicAvailableLoop
 
 if (-not $installScriptContent.Contains('$databaseUrlForPort = [regex]::Match(') -or
     -not $installScriptContent.Contains('$databaseUrlForPort.Groups["prefix"].Value') -or
-    $installScriptContent.Contains("[regex]::Replace(")) {
+    $installScriptContent.Contains("('$1' + `$postgresPort + '$2')")) {
     throw "Host database port updates must rebuild the validated URL from captured components, not regex replacement tokens."
 }
 $databaseUrlFixture = "postgresql://dr_saadat:AbCdEf0123456789_-@127.0.0.1:5432/dr_saadat"
 $databaseUrlFixtureMatch = [regex]::Match(
     $databaseUrlFixture,
-    '^(?<prefix>postgresql://dr_saadat:[A-Za-z0-9_-]+@127\.0\.0\.1:)(?<port>[0-9]{1,5})(?<suffix>/dr_saadat)
+    '^(?<prefix>postgresql://dr_saadat:[A-Za-z0-9_-]+@127\.0\.0\.1:)(?<port>[0-9]{1,5})(?<suffix>/dr_saadat)\z'
+)
+if (-not $databaseUrlFixtureMatch.Success) {
+    throw "A valid URL-safe PostgreSQL connection string was rejected by the port rewrite contract."
+}
+$databaseUrlRewritten = $databaseUrlFixtureMatch.Groups["prefix"].Value + "15432" + $databaseUrlFixtureMatch.Groups["suffix"].Value
+if ($databaseUrlRewritten -ne "postgresql://dr_saadat:AbCdEf0123456789_-@127.0.0.1:15432/dr_saadat") {
+    throw "PostgreSQL port rewrite changed credentials or produced a malformed database URL."
+}
+
 if (-not $installScriptContent.Contains('A non-Host installation already owns this machine configuration.')) {
     throw "Host installation must not overwrite an existing Client role configuration."
 }
