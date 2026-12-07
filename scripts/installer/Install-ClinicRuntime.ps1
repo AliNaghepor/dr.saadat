@@ -237,8 +237,7 @@ function Read-ClinicApiEnvironment {
 
 function Assert-ClinicApiEnvironment {
     param([Parameter(Mandatory)][hashtable]$Environment, [Parameter(Mandatory)][string]$DocumentsRoot)
-    if ($Environment.DATABASE_URL -notmatch '^postgresql://dr_saadat:(?<password>[A-Za-z0-9_-]+)@127\.0\.0\.1:5432/dr_saadat$') {
-        throw "Protected database URL must use the local PostgreSQL role and loopback endpoint."
+    if ($Environment.DATABASE_URL -notmatch '^postgresql://dr_saadat:(?<password>[A-Za-z0-9_-]+)@127\.0\.0\.1:5432/dr_saadat$') {        throw "Protected database URL must use the local PostgreSQL role and loopback endpoint."
     }
     if ([string]::IsNullOrWhiteSpace($Environment.DJANGO_SECRET_KEY) -or
         $Environment.DJANGO_DEBUG -ne "false" -or
@@ -298,7 +297,8 @@ function Get-ClinicRegisteredPythonInstall {
             # Many uninstall registry entries do not define DisplayName.
             # Read the registry value directly so StrictMode does not turn an
             # absent optional value into a terminating property-access error.
-            $displayName = [string]$entry.GetValue("DisplayName", "")            if ($displayName -match '^Python 3\.14(?:\.\d+)? \(64-bit\)$') {
+            $displayName = [string]$entry.GetValue("DisplayName", "")
+            if ($displayName -match '^Python 3\.14(?:\.\d+)? \(64-bit\)$') {
                 return [pscustomobject]@{
                     Root = $null
                     Executable = $null
@@ -477,8 +477,7 @@ if (Test-Path -LiteralPath $postgresData -PathType Leaf) {
     throw "PostgreSQL data path exists as a file; refusing to overwrite it."
 }
 $partialPostgresData = (Test-Path -LiteralPath $postgresData -PathType Container) -and
-    -not (Test-Path -LiteralPath (Join-Path $postgresData "PG_VERSION") -PathType Leaf)
-$existingHostData = Test-Path -LiteralPath (Join-Path $postgresData "PG_VERSION") -PathType Leaf
+    -not (Test-Path -LiteralPath (Join-Path $postgresData "PG_VERSION") -PathType Leaf)$existingHostData = Test-Path -LiteralPath (Join-Path $postgresData "PG_VERSION") -PathType Leaf
 $adminSecretExists = Test-Path -LiteralPath $adminSecretFile -PathType Leaf
 $apiSecretExists = Test-Path -LiteralPath $secretFile -PathType Leaf
 
@@ -717,8 +716,7 @@ try {
     }
 
     Set-ClinicRestrictedAcl -Path $postgresData -Directory
-    Set-ClinicRestrictedAcl -Path $documentsRoot -Directory
-    Set-ClinicRestrictedAcl -Path $logsRoot -Directory
+    Set-ClinicRestrictedAcl -Path $documentsRoot -Directory    Set-ClinicRestrictedAcl -Path $logsRoot -Directory
     Set-ClinicRestrictedAcl -Path $backupsRoot -Directory
 
     $postgresExecutable = Join-Path $postgresBin "postgres.exe"
