@@ -17,27 +17,6 @@ $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
 Import-Module (Join-Path $PSScriptRoot "ClinicRuntime.Common.psm1") -Force
 
-function Read-ClinicRuntimeConfig {
-    param([Parameter(Mandatory)][string]$Path)
-
-    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
-        throw "Clinic runtime configuration is missing: $Path"
-    }
-
-    try {
-        $rawJson = [IO.File]::ReadAllText($Path, [Text.Encoding]::UTF8)
-        $configuration = $rawJson | ConvertFrom-Json -ErrorAction Stop
-    } catch {
-        throw "Clinic runtime configuration is not valid UTF-8 JSON: $Path. $($_.Exception.Message)"
-    }
-
-    if ($null -eq $configuration -or $configuration -isnot [pscustomobject]) {
-        throw "Clinic runtime configuration must contain a JSON object: $Path"
-    }
-
-    return $configuration
-}
-
 function Set-ClinicRuntimeReadAcl {
     param([Parameter(Mandatory)][string]$Path)
     if (-not (Test-Path -LiteralPath $Path -PathType Container)) {
