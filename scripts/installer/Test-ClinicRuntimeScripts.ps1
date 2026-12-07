@@ -113,6 +113,330 @@ if (-not $installScriptContent.Contains('$postgresPort = Get-ClinicAvailableLoop
     -not $commonModuleContent.Contains("function Get-ClinicAvailableLoopbackPort")) {
     throw "Host runtime must select collision-free loopback ports instead of assuming fixed ports."
 }
+
+if (-not $installScriptContent.Contains('$databaseUrlForPort = [regex]::Match(') -or
+    -not $installScriptContent.Contains('$databaseUrlForPort.Groups["prefix"].Value') -or
+    $installScriptContent.Contains("[regex]::Replace(")) {
+    throw "Host database port updates must rebuild the validated URL from captured components, not regex replacement tokens."
+}
+$databaseUrlFixture = "postgresql://dr_saadat:AbCdEf0123456789_-@127.0.0.1:5432/dr_saadat"
+$databaseUrlFixtureMatch = [regex]::Match(
+    $databaseUrlFixture,
+    '^(?<prefix>postgresql://dr_saadat:[A-Za-z0-9_-]+@127\.0\.0\.1:)(?<port>[0-9]{1,5})(?<suffix>/dr_saadat)
+if (-not $installScriptContent.Contains('A non-Host installation already owns this machine configuration.')) {
+    throw "Host installation must not overwrite an existing Client role configuration."
+}
+foreach ($upgradeContract in @(
+    '$isUpgrade = $Role -eq "Auto"',
+    'foreach ($serviceName in @("SaadatClinicApi", "SaadatClinicPostgreSQL"))',
+    'Clinic data and protected recovery credentials are intentionally retained'
+)) {
+    if (-not $installScriptContent.Contains($upgradeContract)) {
+        throw "Installer is missing its in-place upgrade/data-preservation contract: $upgradeContract"
+    }
+}
+# The script has separate Client and Host branches; inspect the final
+# Host-specific occurrences rather than matching the earlier Client path.
+$validateOnlyPosition = $installScriptContent.LastIndexOf('if ($ValidateOnly) {')
+$shouldProcessPosition = $installScriptContent.LastIndexOf('if (-not $PSCmdlet.ShouldProcess($installRootFull')
+$runtimePrerequisitePosition = $installScriptContent.LastIndexOf('Ensure-ClinicVisualCppRuntime -InstallerPath $vcRuntimeInstaller')
+$upgradeStopPosition = $installScriptContent.IndexOf('if ($isUpgrade) {', $runtimePrerequisitePosition)
+if ($validateOnlyPosition -lt 0 -or $shouldProcessPosition -lt $validateOnlyPosition -or
+    $runtimePrerequisitePosition -lt $shouldProcessPosition -or $upgradeStopPosition -lt $runtimePrerequisitePosition) {
+    throw "Upgrade service teardown must occur only after validation, ShouldProcess approval, and prerequisite checks."
+}
+
+$pythonInstallContracts = @(
+    "function Get-ClinicRegisteredPythonInstall",
+    '.GetValue("DisplayName", "")',
+    "HKLM:\SOFTWARE\Python\PythonCore\3.14\InstallPath",
+    "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall",
+    'BundleRegistered = $true',
+    "A registered CPython 3.14 installer/runtime was found",
+    "Python setup may enter maintenance mode and cannot change its install directory",
+    "copying it into the clinic-private runtime directory",
+    'Set-ClinicRuntimeReadAcl -Path $targetRoot'
+)
+foreach ($contract in $pythonInstallContracts) {
+    if (-not $installScriptContent.Contains($contract)) {
+        throw "Private Python provisioning is missing its safe existing-runtime handling contract: $contract"
+    }
+}
+
+$postgresPasswordAclContracts = @(
+    "function Set-ClinicPostgresDataBootstrapAcl",
+    '[Security.Principal.WindowsIdentity]::GetCurrent().User.Value',
+    'Set-ClinicPostgresDataBootstrapAcl -Path $postgresData',
+    "function Set-ClinicPostgresPasswordDirectoryBootstrapAcl",
+    '$stalePasswordFiles = @(Get-ChildItem -LiteralPath $DirectoryPath -Filter "postgresql-superuser-*.tmp" -File -ErrorAction Stop)',
+    '/setowner "*$installingUserSid" /C',
+    '/grant:r "*$($installingUserSid):(F)" /C',
+    'Remove-Item -LiteralPath $stalePasswordFile.FullName -Force -ErrorAction Stop',
+    '$postgresPasswordFile = Join-Path $secretsRoot ("postgresql-superuser-" + [Guid]::NewGuid().ToString("N") + ".tmp")',
+    'Set-ClinicPostgresPasswordDirectoryBootstrapAcl -DirectoryPath $secretsRoot',
+    "function Set-ClinicPostgresPasswordFileAcl",
+    '[Security.Principal.WindowsIdentity]::GetCurrent().User.Value',
+    '$FilePath /grant:r "*S-1-5-19:(R)" "*$($installingUserSid):(F)" /C',
+    'Set-ClinicPostgresPasswordFileAcl -DirectoryPath $secretsRoot -FilePath $postgresPasswordFile'
+)
+foreach ($contract in $postgresPasswordAclContracts) {
+    if (-not $installScriptContent.Contains($contract)) {        throw "PostgreSQL bootstrap password-file access is missing its restricted installing-account ACL contract: $contract"
+    }
+}
+$postgresPasswordDirectoryAclPosition = $installScriptContent.IndexOf('Set-ClinicPostgresPasswordDirectoryBootstrapAcl -DirectoryPath $secretsRoot')
+$existingHostDataBranchPosition = $installScriptContent.IndexOf('if (-not $existingHostData)')
+if ($postgresPasswordDirectoryAclPosition -le 0 -or $existingHostDataBranchPosition -le $postgresPasswordDirectoryAclPosition) {
+    throw "Stale PostgreSQL bootstrap secrets must be cleaned before fresh-install versus existing-database branching."
+}
+$postgresPasswordAclPosition = $installScriptContent.IndexOf('Set-ClinicPostgresPasswordFileAcl -DirectoryPath $secretsRoot -FilePath $postgresPasswordFile')
+$postgresPasswordWritePosition = $installScriptContent.IndexOf('[IO.File]::WriteAllText($postgresPasswordFile')
+$initdbPasswordPosition = $installScriptContent.IndexOf('Invoke-ClinicPostgresInitDb -Executable (Join-Path $postgresBin "initdb.exe")')
+if ($postgresPasswordDirectoryAclPosition -le 0 -or $postgresPasswordWritePosition -le $postgresPasswordDirectoryAclPosition -or $postgresPasswordAclPosition -le $postgresPasswordWritePosition -or $initdbPasswordPosition -le $postgresPasswordAclPosition) {
+    throw "PostgreSQL bootstrap password-file ACL must be applied after writing the temporary secret and before initdb."
+}
+
+foreach ($cleanupContract in @(
+    'Remove-Item -LiteralPath $postgresPasswordFile -Force',
+    'Set-ClinicSecretReadAcl -Path $secretsRoot -Directory'
+)) {
+    if (-not $installScriptContent.Contains($cleanupContract)) {
+        throw "PostgreSQL bootstrap must remove its plaintext password and restore the restricted secrets ACL."
+    }
+}
+
+$dataCreatePosition = $installScriptContent.IndexOf('New-Item -ItemType Directory -Path $postgresData -Force')
+$dataRestrictedPosition = $installScriptContent.IndexOf('Set-ClinicRestrictedAcl -Path $postgresData -Directory')
+$dataBootstrapAclPosition = $installScriptContent.IndexOf('Set-ClinicPostgresDataBootstrapAcl -Path $postgresData')
+if ($dataCreatePosition -lt 0 -or $dataRestrictedPosition -le $dataCreatePosition -or $dataBootstrapAclPosition -le $dataRestrictedPosition -or $initdbPasswordPosition -le $dataBootstrapAclPosition) {
+    throw "PostgreSQL data-directory bootstrap ACL must grant the installing account access after the restricted ACL and before initdb."
+}
+
+$initdbAclRestorePosition = $installScriptContent.IndexOf('Set-ClinicRestrictedAcl -Path $postgresData -Directory', $initdbPasswordPosition)
+if ($initdbAclRestorePosition -le $initdbPasswordPosition) {
+    throw "PostgreSQL data-directory ACL must be restored immediately after initdb, including on failure."
+}
+
+$postgresConfigQueryContracts = @(
+    "function Get-ClinicPostgresConfigValue",
+    'New-ScheduledTaskPrincipal -UserId "NT AUTHORITY\LOCAL SERVICE" -LogonType ServiceAccount -RunLevel Limited',
+    'Get-ClinicPostgresConfigValue -Executable $postgresExecutable -DataDirectory $postgresData -Setting "listen_addresses"',
+    'Get-ClinicPostgresConfigValue -Executable $postgresExecutable -DataDirectory $postgresData -Setting "port"',
+    '[Text.Encoding]::Unicode.GetBytes($command)',
+    'postgres-config-" + $diagnosticId + ".out"',
+    'postgres-config-" + $diagnosticId + ".err"',
+    'postgres-config-" + $diagnosticId + ".exit"',
+    "1> ''{3}'' 2> ''{4}''",
+    "[IO.File]::WriteAllText(''{5}'', [string]`$exitCode); exit `$exitCode",
+    'Test-Path -LiteralPath $exitFile -PathType Leaf',
+    'foreach ($temporaryFile in @($outputFile, $errorFile, $exitFile))'
+)
+foreach ($contract in $postgresConfigQueryContracts) {
+    if (-not $installScriptContent.Contains($contract)) {
+        throw "PostgreSQL configuration inspection must use separate native streams and an explicit LocalService exit marker."
+    }
+}
+$postgresNetworkConfigContracts = @(
+    "function Set-ClinicPostgresNetworkConfig",
+    "listen_addresses = '127.0.0.1'",
+    'port = $Port',
+    "password_encryption = 'scram-sha-256'",
+    '$backupPath = $Path + ".pre-saadat-network-"',
+    'Set-ClinicPostgresNetworkConfig -Path $postgresConfig -Port $postgresPort'
+)
+foreach ($contract in $postgresNetworkConfigContracts) {
+    if (-not $installScriptContent.Contains($contract)) {
+        throw "PostgreSQL loopback-only network settings must be enforced idempotently for both fresh and recovered data directories."
+    }
+}
+$postgresNetworkConfigCallPosition = $installScriptContent.IndexOf('Set-ClinicPostgresNetworkConfig -Path $postgresConfig')
+$postgresListenValidationPosition = $installScriptContent.IndexOf('$effectiveListenAddresses = Get-ClinicPostgresConfigValue')
+if ($postgresNetworkConfigCallPosition -le $existingHostDataBranchPosition -or $postgresListenValidationPosition -le $postgresNetworkConfigCallPosition) {
+    throw "PostgreSQL loopback-only settings must be applied after fresh/existing data branching and before effective configuration validation."
+}
+
+$postgresConfigFunctionStart = $installScriptContent.IndexOf('function Get-ClinicPostgresConfigValue {')
+$postgresConfigFunctionEnd = $installScriptContent.IndexOf('function Set-ClinicAdminSecretAcl {', $postgresConfigFunctionStart)
+if ($postgresConfigFunctionStart -lt 0 -or $postgresConfigFunctionEnd -le $postgresConfigFunctionStart) {
+    throw "PostgreSQL configuration inspection function boundaries could not be identified."
+}
+$postgresConfigFunctionContent = $installScriptContent.Substring($postgresConfigFunctionStart, $postgresConfigFunctionEnd - $postgresConfigFunctionStart)
+if ($postgresConfigFunctionContent.Contains('2>&1') -or $postgresConfigFunctionContent.Contains('(& $postgresExecutable -D $postgresData -C')) {
+    throw "PostgreSQL configuration inspection must not merge native streams or execute postgres.exe -C from the elevated installer."
+}
+
+$postgresInitDbContracts = @(
+    "function Invoke-ClinicPostgresInitDb",
+    'New-ScheduledTaskPrincipal -UserId "NT AUTHORITY\LOCAL SERVICE" -LogonType ServiceAccount -RunLevel Limited',
+    'Register-ScheduledTask -TaskName $taskName',
+    'Start-ScheduledTask -TaskName $taskName',
+    'Unregister-ScheduledTask -TaskName $taskName -Confirm:$false',
+    'Invoke-ClinicPostgresInitDb -Executable (Join-Path $postgresBin "initdb.exe")'
+)
+foreach ($contract in $postgresInitDbContracts) {
+    if (-not $installScriptContent.Contains($contract)) {
+        throw "PostgreSQL initdb must execute as the unprivileged LocalService account with bounded task cleanup."
+    }
+}
+
+$postgresRuntimeAclContracts = @(
+    "function Set-ClinicPostgresRuntimeReadAcl",
+    "'*S-1-5-32-545:(OI)(CI)(RX)'",
+    'Set-ClinicPostgresRuntimeReadAcl -Path (Split-Path -Parent $postgresBin)'
+)
+foreach ($contract in $postgresRuntimeAclContracts) {
+    if (-not $installScriptContent.Contains($contract)) {
+        throw "PostgreSQL restricted-token runtime access is missing its ACL contract: $contract"
+    }
+}
+$postgresBinPosition = $installScriptContent.IndexOf('$postgresBin = $pgCtl.Directory.FullName')
+$postgresAclPosition = $installScriptContent.IndexOf('Set-ClinicPostgresRuntimeReadAcl -Path (Split-Path -Parent $postgresBin)')
+$initdbPosition = $installScriptContent.IndexOf('Invoke-ClinicPostgresInitDb -Executable (Join-Path $postgresBin "initdb.exe")')
+if ($postgresBinPosition -lt 0 -or $postgresAclPosition -le $postgresBinPosition -or $initdbPosition -le $postgresAclPosition) {
+    throw "PostgreSQL restricted-token runtime ACL must be applied after binary discovery and before initdb."
+}
+
+if ($nsisContent.Contains('\${')) { throw "NSIS macro references contain an invalid escaped prefix." }
+$desktopPackage = Get-Content -LiteralPath $desktopPackagePath -Raw | ConvertFrom-Json
+if ($desktopPackage.build.files -notcontains "request-origin.cjs") {
+    throw "Electron packaging must include the request-origin security helper."
+}
+$installerResources = $desktopPackage.build.extraResources | Where-Object { $_.to -eq "installer" }
+if (-not $installerResources -or $installerResources.filter -notcontains "Invoke-ClinicRuntimeInstaller.ps1") {
+    throw "Electron packaging must include the background runtime installer runner."
+}
+
+foreach ($path in $scriptPaths) {
+    $tokens = $null
+    $parseErrors = $null
+    [void][System.Management.Automation.Language.Parser]::ParseFile($path, [ref]$tokens, [ref]$parseErrors)
+    if ($parseErrors.Count -gt 0) {
+        $messages = ($parseErrors | ForEach-Object { $_.Message }) -join "; "
+        throw "PowerShell syntax validation failed for '$path': $messages"
+    }
+}
+
+Import-Module $modulePath -Force
+
+$allocatedApiPort = Get-ClinicAvailableLoopbackPort
+$allocatedDatabasePort = Get-ClinicAvailableLoopbackPort
+while ($allocatedDatabasePort -eq $allocatedApiPort) {
+    $allocatedDatabasePort = Get-ClinicAvailableLoopbackPort
+}
+if ($allocatedApiPort -lt 1 -or $allocatedApiPort -gt 65535 -or
+    $allocatedDatabasePort -lt 1 -or $allocatedDatabasePort -gt 65535 -or
+    $allocatedApiPort -eq $allocatedDatabasePort -or
+    -not (Test-ClinicLoopbackPortAvailable -Port $allocatedApiPort) -or
+    -not (Test-ClinicLoopbackPortAvailable -Port $allocatedDatabasePort)) {
+    throw "Dynamic loopback port allocation did not return two distinct bindable ports."
+}
+
+Assert-ClinicWindowsHost -SkipAdministratorCheck
+
+$validOrigin = ConvertTo-ClinicApiOrigin -Value "https://clinic.example:8443/"
+if ($validOrigin -ne "https://clinic.example:8443") {
+    throw "HTTPS origin normalization returned an unexpected value."
+}
+
+$invalidOrigins = @(
+    "http://clinic.example",
+    "https://clinic.example/api",
+    "https://clinic.example?",
+    "https://clinic.example#",
+    "https://clinic.example/path/..",
+    "https://clinic.example\\path",
+    "https://user:password@clinic.example",
+    "https://clinic.example?token=secret",
+    "https://clinic.example#fragment"
+)
+foreach ($origin in $invalidOrigins) {
+    $rejected = $false
+    try { [void](ConvertTo-ClinicApiOrigin -Value $origin) } catch { $rejected = $true }
+    if (-not $rejected) { throw "Unsafe Client API origin was accepted: $origin" }
+}
+
+
+$configFixtureRoot = Join-Path ([IO.Path]::GetTempPath()) ("saadat-installer-config-test-" + [guid]::NewGuid().ToString("N"))
+$null = New-Item -ItemType Directory -Path $configFixtureRoot -Force
+try {
+    $configFixturePath = Join-Path $configFixtureRoot "client.json"
+    $expectedClinicName = [string]::Concat([char]0x06A9, [char]0x0644, [char]0x06CC, [char]0x0646, [char]0x06CC, [char]0x06A9, [char]0x0020, [char]0x062F, [char]0x06A9, [char]0x062A, [char]0x0631, [char]0x0020, [char]0x0633, [char]0x0639, [char]0x0627, [char]0x062F, [char]0x062A)
+    $expectedDoctorName = [string]::Concat([char]0x062F, [char]0x06A9, [char]0x062A, [char]0x0631, [char]0x0020, [char]0x0633, [char]0x0639, [char]0x0627, [char]0x062F, [char]0x062A)
+    $configFixture = [ordered]@{
+        mode = "host"
+        clinicName = $expectedClinicName
+        responsibleDoctorName = $expectedDoctorName
+    }
+    [IO.File]::WriteAllText($configFixturePath, ($configFixture | ConvertTo-Json), [Text.UTF8Encoding]::new($false))
+    $loadedConfig = Read-ClinicRuntimeConfig -Path $configFixturePath
+    if ($loadedConfig.clinicName -cne $expectedClinicName -or $loadedConfig.responsibleDoctorName -cne $expectedDoctorName) {
+        throw "UTF-8 clinic profile values were not preserved when reading client.json."
+    }} finally {
+    Remove-Item -LiteralPath $configFixtureRoot -Recurse -Force -ErrorAction SilentlyContinue
+}
+
+$tempRoot = Join-Path ([IO.Path]::GetTempPath()) ("saadat-installer-path-test-" + [guid]::NewGuid().ToString("N"))
+$installPath = Join-Path $tempRoot "application"
+$dataPath = Join-Path $tempRoot "persistent-data"
+Assert-ClinicInstallPaths -InstallRoot $installPath -DataRoot $dataPath
+
+$nestedRejected = $false
+try {
+    Assert-ClinicInstallPaths -InstallRoot $installPath -DataRoot (Join-Path $installPath "data")
+} catch {
+    $nestedRejected = $true
+}
+if (-not $nestedRejected) { throw "Nested application/data directories were accepted." }
+
+$secretA = New-ClinicRandomSecret -ByteCount 48
+$secretB = New-ClinicRandomSecret -ByteCount 48
+if ($secretA.Length -lt 60 -or $secretA -eq $secretB) {
+    throw "Cryptographic runtime secret generation did not produce distinct high-entropy values."
+}
+
+if ($env:OS -eq "Windows_NT") {
+    $plaintext = [Text.Encoding]::UTF8.GetBytes("installer-dpapi-roundtrip")
+    $protected = Protect-ClinicMachineSecret -Plaintext $plaintext
+    $unprotected = Unprotect-ClinicMachineSecret -Ciphertext $protected
+    if ([Text.Encoding]::UTF8.GetString($unprotected) -ne "installer-dpapi-roundtrip") {
+        throw "DPAPI LocalMachine protect/unprotect round-trip failed."
+    }
+    [Array]::Clear($plaintext, 0, $plaintext.Length)
+    [Array]::Clear($unprotected, 0, $unprotected.Length)
+}
+
+
+$tempServiceRoot = Join-Path ([IO.Path]::GetTempPath()) ("saadat-winsw-test-" + [guid]::NewGuid().ToString("N"))
+$null = New-Item -ItemType Directory -Path $tempServiceRoot -Force
+try {
+    $serviceXmlPath = Join-Path $tempServiceRoot "SaadatClinicApi.xml"
+    New-ClinicWinSwConfig -Path $serviceXmlPath -ServiceId "SaadatClinicApi" -ServiceName "Saadat Clinic API & Runtime" -Executable "C:\Clinic\python.exe" -Arguments "-m dr_saadat.config.windows_service" -WorkingDirectory "C:\Clinic\backend" -LogPath "C:\ProgramData\SaadatClinic\logs" -EnvironmentXml '<env name="DR_SAADAT_SECRETS_FILE" value="C:\ProgramData\SaadatClinic\secrets\api.dpapi" />'
+    [xml]$serviceXml = Get-Content -LiteralPath $serviceXmlPath -Raw
+    if ($serviceXml.service.id -ne "SaadatClinicApi" -or $serviceXml.service.name -ne "Saadat Clinic API & Runtime" -or $serviceXml.service.executable -ne "C:\Clinic\python.exe") {
+        throw "WinSW service XML did not preserve and safely encode its configuration values."
+    }
+    if ($serviceXml.service.serviceaccount.user -ne "LocalService") {
+        throw "WinSW API service must run as LocalService."
+    }
+
+    $postgresXmlPath = Join-Path $tempServiceRoot "SaadatClinicPostgreSQL.xml"
+    New-ClinicWinSwConfig -Path $postgresXmlPath -ServiceId "SaadatClinicPostgreSQL" -ServiceName "Saadat Clinic PostgreSQL" -Executable "C:\Clinic\postgres.exe" -WorkingDirectory "C:\Clinic" -LogPath "C:\Clinic\logs" -StartArguments '-D "C:\Clinic Data\postgresql"' -StopExecutable "C:\Clinic\pg_ctl.exe" -StopArguments '-D "C:\Clinic Data\postgresql" -m fast stop'
+    [xml]$postgresXml = Get-Content -LiteralPath $postgresXmlPath -Raw
+    if ($postgresXml.service.startarguments -notlike '*Clinic Data*' -or $postgresXml.service.stopexecutable -ne "C:\Clinic\pg_ctl.exe") {
+        throw "WinSW PostgreSQL graceful start/stop XML is invalid."
+    }
+} finally {
+    Remove-Item -LiteralPath $tempServiceRoot -Recurse -Force -ErrorAction SilentlyContinue
+}
+
+Write-Host "PASS: installer PowerShell syntax, HTTPS Client origin validation, path separation, random secrets, DPAPI round-trip, and WinSW XML generation."
+)
+if (-not $databaseUrlFixtureMatch.Success) {
+    throw "A valid URL-safe PostgreSQL connection string was rejected by the port rewrite contract."
+}
+$databaseUrlRewritten = $databaseUrlFixtureMatch.Groups["prefix"].Value + "15432" + $databaseUrlFixtureMatch.Groups["suffix"].Value
+if ($databaseUrlRewritten -ne "postgresql://dr_saadat:AbCdEf0123456789_-@127.0.0.1:15432/dr_saadat") {
+    throw "PostgreSQL port rewrite changed credentials or produced a malformed database URL."
+}
 if (-not $installScriptContent.Contains('A non-Host installation already owns this machine configuration.')) {
     throw "Host installation must not overwrite an existing Client role configuration."
 }
