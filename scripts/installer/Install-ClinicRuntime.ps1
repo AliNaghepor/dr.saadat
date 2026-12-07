@@ -93,7 +93,7 @@ function Set-ClinicPostgresPasswordDirectoryBootstrapAcl {
     if ([string]::IsNullOrWhiteSpace($installingUserSid)) {
         throw "Could not determine the installing account SID for PostgreSQL bootstrap."
     }
-    & icacls.exe $DirectoryPath /grant "*$($installingUserSid):(RX)" /C
+    & icacls.exe $DirectoryPath /grant "*$($installingUserSid):(M)" /C
     if ($LASTEXITCODE -ne 0) {
         throw "Could not grant the installing account traversal access to the PostgreSQL password directory."
     }
@@ -640,11 +640,14 @@ try {
                 "--pwfile=$postgresPasswordFile", "--encoding=UTF8"
             ) -FailureMessage "PostgreSQL database initialization failed"
         } finally {
-            # Do not leave the installer account with persistent access to the
-            # database cluster, even when initdb exits unsuccessfully.
+            # Remove the plaintext bootstrap credential and restore both restricted
+            # ACLs even when initdb exits unsuccessfully.
+            if (Test-Path -LiteralPath $postgresPasswordFile -PathType Leaf) {
+                Remove-Item -LiteralPath $postgresPasswordFile -Force
+            }
+            Set-ClinicSecretReadAcl -Path $secretsRoot -Directory
             Set-ClinicRestrictedAcl -Path $postgresData -Directory
         }
-        Remove-Item -LiteralPath $postgresPasswordFile -Force
         $postgresConfig = Join-Path $postgresData "postgresql.conf"
         $pgHbaConfig = Join-Path $postgresData "pg_hba.conf"
         [IO.File]::AppendAllText($postgresConfig, [Environment]::NewLine + "listen_addresses = '127.0.0.1'" + [Environment]::NewLine + "port = 5432" + [Environment]::NewLine + "password_encryption = 'scram-sha-256'" + [Environment]::NewLine, [Text.UTF8Encoding]::new($false))
