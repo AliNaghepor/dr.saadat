@@ -52,8 +52,8 @@ foreach ($removalContract in @(
         throw "Uninstaller is missing its role-isolation contract: $removalContract"
     }
 }
-if (-not $installScriptContent.Contains("function Read-ClinicRuntimeConfig") -or
-    -not $installScriptContent.Contains("[IO.File]::ReadAllText($Path, [Text.Encoding]::UTF8)") -or
+if (-not (Get-Content -LiteralPath $modulePath -Raw).Contains("function Read-ClinicRuntimeConfig") -or
+    -not (Get-Content -LiteralPath $modulePath -Raw).Contains("[IO.File]::ReadAllText($Path, [Text.Encoding]::UTF8)") -or
     -not $installScriptContent.Contains("Read-ClinicRuntimeConfig -Path $clientConfigPath")) {
     throw "Host role recovery must read the UTF-8 client.json configuration without corrupting Persian clinic profile values."
 }
