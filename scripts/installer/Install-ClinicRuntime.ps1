@@ -105,11 +105,11 @@ function Get-ClinicPostgresConfigValue {
     $escapedExecutable = $Executable.Replace("'", "''")
     $escapedDataDirectory = $DataDirectory.Replace("'", "''")
     $escapedOutputFile = $outputFile.Replace("'", "''")
-    $command = "& { \$value = & '$escapedExecutable' -D '$escapedDataDirectory' -C '$Setting' 2>&1; [IO.File]::WriteAllText('$escapedOutputFile', [string]\$value); exit \$LASTEXITCODE }"
+    $command = "& { `$value = & '$escapedExecutable' -D '$escapedDataDirectory' -C '$Setting' 2>&1; [IO.File]::WriteAllText('$escapedOutputFile', [string]`$value); exit `$LASTEXITCODE }"
     $encodedCommand = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($command))
     $powerShell = Join-Path $PSHOME "powershell.exe"
     $action = New-ScheduledTaskAction -Execute $powerShell -Argument "-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand $encodedCommand"
-    $principal = New-ScheduledTaskPrincipal -UserId "NT AUTHORITY\\LOCAL SERVICE" -LogonType ServiceAccount -RunLevel Limited
+    $principal = New-ScheduledTaskPrincipal -UserId "NT AUTHORITY\LOCAL SERVICE" -LogonType ServiceAccount -RunLevel Limited
     $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Minutes 2) -StartWhenAvailable
     $task = New-ScheduledTask -Action $action -Principal $principal -Settings $settings
     $startedAt = [DateTime]::Now
