@@ -116,9 +116,17 @@ def main() -> None:
 
     from waitress.runner import run  # type: ignore[import-untyped]
 
+    raw_api_port = environment.get("DR_SAADAT_API_PORT", "8000")
+    try:
+        api_port = int(raw_api_port)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("Protected clinic API port must be an integer.") from exc
+    if not 1 <= api_port <= 65535:
+        raise ValueError("Protected clinic API port must be between 1 and 65535.")
+
     waitress_arguments = [
         "waitress",
-        "--listen=127.0.0.1:8000",
+        f"--listen=127.0.0.1:{api_port}",
         "--threads=4",
         "dr_saadat.config.wsgi:application",
     ]
