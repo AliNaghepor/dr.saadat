@@ -191,6 +191,9 @@ def test_audit_snapshots_redact_medication_and_dosage_details() -> None:
             "medication": "sensitive medication",
             "medications": [{"name": "sensitive medication", "dosage": "20 mg"}],
             "prescription": {"dose": "two tablets"},
+            "dosage": "20 mg",
+            "dose": "two tablets",
+            "medication_details": {"name": "sensitive medication"},
             "status": "active",
         },
     )
@@ -199,5 +202,8 @@ def test_audit_snapshots_redact_medication_and_dosage_details() -> None:
         "medication": "[REDACTED]",
         "medications": "[REDACTED]",
         "prescription": "[REDACTED]",
+        "dosage": "[REDACTED]",
+        "dose": "[REDACTED]",
+        "medication_details": "[REDACTED]",
         "status": "active",
     }
