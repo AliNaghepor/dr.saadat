@@ -32,6 +32,8 @@ $commonModuleContent = Get-Content -LiteralPath $modulePath -Raw
 
 $windowsServicePath = Join-Path $repoRoot "dr_saadat\config\windows_service.py"
 $windowsServiceContent = Get-Content -LiteralPath $windowsServicePath -Raw
+$healthEndpointPath = Join-Path $repoRoot "dr_saadat\apps\core\api\health.py"
+$healthEndpointContent = Get-Content -LiteralPath $healthEndpointPath -Raw
 if (-not $windowsServiceContent.Contains('raise SystemExit(run(waitress_arguments))') -or
     -not $windowsServiceContent.Contains('waitress_arguments = @(') -and
     -not $windowsServiceContent.Contains('waitress_arguments = [') -or
@@ -77,7 +79,8 @@ foreach ($runnerContract in @("Start-Transcript", "Stop-Transcript", 'Move-Item 
 }
 if (-not $commonModuleContent.Contains('$payload.runtime_instance_id -eq $ExpectedRuntimeInstanceId') -or
     -not $installScriptContent.Contains('-ExpectedRuntimeInstanceId $runtimeInstanceId') -or
-    -not $windowsServiceContent.Contains('environment.get("DR_SAADAT_API_PORT", "8000")')) {
+    -not $windowsServiceContent.Contains('environment.get("DR_SAADAT_API_PORT", "8000")') -or
+    -not $healthEndpointContent.Contains('os.environ.get("DR_SAADAT_RUNTIME_INSTANCE_ID", "")')) {
     throw "Host readiness must identify the configured API instance and use its protected listen port."
 }
 
@@ -102,7 +105,10 @@ if (-not $installScriptContent.Contains('A non-Client installation already owns 
 if (-not $installScriptContent.Contains('Host runtime or persistent data already exists on this machine.')) {
     throw "Client installation must refuse orphaned Host services, database data, and protected secrets."
 }
-if (-not $installScriptContent.Contains('$postgresPort = Get-ClinicAvailableLoopbackPort') -or -not $commonModuleContent.Contains("function Get-ClinicAvailableLoopbackPort")) {
+if (-not $installScriptContent.Contains('$postgresPort = Get-ClinicAvailableLoopbackPort') -or
+    -not $installScriptContent.Contains('$existingApiPort = [int]$previousApiUri.Port') -or
+    -not $installScriptContent.Contains('$postgresPort = [int]$existingDatabaseUrlMatch.Groups["port"].Value') -or
+    -not $commonModuleContent.Contains("function Get-ClinicAvailableLoopbackPort")) {
     throw "Host runtime must select collision-free loopback ports instead of assuming fixed ports."
 }
 if (-not $installScriptContent.Contains('A non-Host installation already owns this machine configuration.')) {
