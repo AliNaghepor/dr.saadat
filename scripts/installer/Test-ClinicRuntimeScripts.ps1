@@ -95,7 +95,7 @@ $pythonInstallContracts = @(
     "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall",
     "BundleRegistered = $true",
     "A registered CPython 3.14 installer/runtime was found",
-    "Python setup is in maintenance mode and cannot change its install directory",
+    "Python setup may enter maintenance mode and cannot change its install directory",
     "copying it into the clinic-private runtime directory",
     "Set-ClinicRuntimeReadAcl -Path $targetRoot"
 )
