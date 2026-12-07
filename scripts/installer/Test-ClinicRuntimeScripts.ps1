@@ -8,6 +8,7 @@ $modulePath = Join-Path $installerRoot "ClinicRuntime.Common.psm1"
 $scriptPaths = @(
     $modulePath,
     (Join-Path $installerRoot "Install-ClinicRuntime.ps1"),
+    (Join-Path $installerRoot "Invoke-ClinicRuntimeInstaller.ps1"),
     (Join-Path $installerRoot "Remove-ClinicRuntime.ps1"),
     (Join-Path $installerRoot "Test-OfflinePrerequisiteBundle.ps1")
 )
@@ -23,10 +24,20 @@ $scriptPaths += @(
 )
 if (-not (Test-Path -LiteralPath $nsisPath -PathType Leaf)) { throw "NSIS installer include is missing." }
 $nsisContent = Get-Content -LiteralPath $nsisPath -Raw
-foreach ($requiredMacro in @("!macro customPageAfterChangeDir", "!macro customInstall", "!macro customUnInstall", '${StrStr}')) {
+foreach ($requiredMacro in @("!macro customWelcomePage", "!macro customFinishPage", "!macro customInstall", "!macro customUnInstall", '${StrStr}')) {
     if (-not $nsisContent.Contains($requiredMacro)) { throw "NSIS installer include is missing required declaration: $requiredMacro" }
 }
 $installScriptContent = Get-Content -LiteralPath (Join-Path $installerRoot "Install-ClinicRuntime.ps1") -Raw
+$runnerContent = Get-Content -LiteralPath (Join-Path $installerRoot "Invoke-ClinicRuntimeInstaller.ps1") -Raw
+if ($nsisContent.Contains("nsExec::ExecToLog") -or -not $nsisContent.Contains("Exec '$ClinicProvisioningCommand'") -or
+    -not $nsisContent.Contains("ClinicProvisioningPoll") -or -not $nsisContent.Contains("Page custom ClinicProvisioningPageCreate ClinicProvisioningPageLeave")) {
+    throw "Interactive Host/Client provisioning must run asynchronously and be monitored by a responsive NSIS progress page."
+}
+foreach ($runnerContract in @("Start-Transcript", "Stop-Transcript", "Move-Item -LiteralPath $temporaryResult", "exit $exitCode")) {
+    if (-not $runnerContent.Contains($runnerContract)) {
+        throw "Background installer runner is missing its logging/result contract: $runnerContract"
+    }
+}
 $removeScriptContent = Get-Content -LiteralPath (Join-Path $installerRoot "Remove-ClinicRuntime.ps1") -Raw
 foreach ($removalContract in @(
     '$installationConfig.mode -eq "client"',
@@ -73,6 +84,10 @@ if ($nsisContent.Contains('\${')) { throw "NSIS macro references contain an inva
 $desktopPackage = Get-Content -LiteralPath $desktopPackagePath -Raw | ConvertFrom-Json
 if ($desktopPackage.build.files -notcontains "request-origin.cjs") {
     throw "Electron packaging must include the request-origin security helper."
+}
+$installerResources = $desktopPackage.build.extraResources | Where-Object { $_.to -eq "installer" }
+if (-not $installerResources -or $installerResources.filter -notcontains "Invoke-ClinicRuntimeInstaller.ps1") {
+    throw "Electron packaging must include the background runtime installer runner."
 }
 
 foreach ($path in $scriptPaths) {
