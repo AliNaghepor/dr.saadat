@@ -247,6 +247,24 @@ FunctionEnd
 
 !macro customFinishPage
   Page custom ClinicProvisioningPageCreate ClinicProvisioningPageLeave
+
+  ; customFinishPage replaces electron-builder's default finish page.
+  ; Restore its standard run-after-install option after provisioning succeeds.
+  !ifndef HIDE_RUN_AFTER_FINISH
+    Function ClinicStartApp
+      ${if} ${isUpdated}
+        StrCpy $1 "--updated"
+      ${else}
+        StrCpy $1 ""
+      ${endif}
+      ${StdUtils.ExecShellAsUser} $0 "$launchLink" "open" "$1"
+    FunctionEnd
+
+    !define MUI_FINISHPAGE_RUN
+    !define MUI_FINISHPAGE_RUN_FUNCTION "ClinicStartApp"
+  !endif
+
+  !insertmacro MUI_PAGE_FINISH
 !macroend
 !endif ; BUILD_UNINSTALLER
 
