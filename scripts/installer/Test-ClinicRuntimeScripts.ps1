@@ -89,6 +89,20 @@ if ($validateOnlyPosition -lt 0 -or $shouldProcessPosition -lt $validateOnlyPosi
     throw "Upgrade service teardown must occur only after validation, ShouldProcess approval, and prerequisite checks."
 }
 
+$pythonInstallContracts = @(
+    "function Get-ClinicRegisteredPythonInstall",
+    "HKLM:\SOFTWARE\Python\PythonCore\3.14\InstallPath",
+    "A registered CPython 3.14 runtime was found",
+    "Python setup is in maintenance mode and cannot change its install directory",
+    "Copying it into the clinic-private runtime directory",
+    "Set-ClinicRuntimeReadAcl -Path $targetRoot"
+)
+foreach ($contract in $pythonInstallContracts) {
+    if (-not $installScriptContent.Contains($contract)) {
+        throw "Private Python provisioning is missing its safe existing-runtime handling contract: $contract"
+    }
+}
+
 if ($nsisContent.Contains('\${')) { throw "NSIS macro references contain an invalid escaped prefix." }
 $desktopPackage = Get-Content -LiteralPath $desktopPackagePath -Raw | ConvertFrom-Json
 if ($desktopPackage.build.files -notcontains "request-origin.cjs") {
