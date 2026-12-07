@@ -90,6 +90,56 @@ function Invoke-ClinicPostgresInitDb {
     }
 }
 
+function Get-ClinicPostgresConfigValue {
+    param(
+        [Parameter(Mandatory)][string]$Executable,
+        [Parameter(Mandatory)][string]$DataDirectory,
+        [Parameter(Mandatory)][ValidateSet("listen_addresses", "port")][string]$Setting
+    )
+
+    # postgres.exe -C starts PostgreSQL code and, like the server itself,
+    # refuses to run from an elevated Administrators token. Query settings
+    # under the unprivileged LocalService identity used by the database service.
+    $taskName = "SaadatClinic-PostgresConfig-" + [Guid]::NewGuid().ToString("N")
+    $outputFile = Join-Path $DataDirectory ("postgres-config-" + [Guid]::NewGuid().ToString("N") + ".tmp")
+    $escapedExecutable = $Executable.Replace("'", "''")
+    $escapedDataDirectory = $DataDirectory.Replace("'", "''")
+    $escapedOutputFile = $outputFile.Replace("'", "''")
+    $command = "& { \$value = & '$escapedExecutable' -D '$escapedDataDirectory' -C '$Setting' 2>&1; [IO.File]::WriteAllText('$escapedOutputFile', [string]\$value); exit \$LASTEXITCODE }"
+    $encodedCommand = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($command))
+    $powerShell = Join-Path $PSHOME "powershell.exe"
+    $action = New-ScheduledTaskAction -Execute $powerShell -Argument "-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand $encodedCommand"
+    $principal = New-ScheduledTaskPrincipal -UserId "NT AUTHORITY\\LOCAL SERVICE" -LogonType ServiceAccount -RunLevel Limited
+    $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Minutes 2) -StartWhenAvailable
+    $task = New-ScheduledTask -Action $action -Principal $principal -Settings $settings
+    $startedAt = [DateTime]::Now
+
+    try {
+        Register-ScheduledTask -TaskName $taskName -InputObject $task -Force | Out-Null
+        Start-ScheduledTask -TaskName $taskName
+        $deadline = [DateTime]::Now.AddMinutes(2)
+        do {
+            Start-Sleep -Seconds 1
+            $taskState = Get-ScheduledTask -TaskName $taskName -ErrorAction Stop
+            $taskInfo = Get-ScheduledTaskInfo -TaskName $taskName -ErrorAction Stop
+            if ($taskInfo.LastRunTime -gt $startedAt.AddSeconds(-2) -and $taskState.State -ne "Running") {
+                if ($taskInfo.LastTaskResult -ne 0) {
+                    $detail = if (Test-Path -LiteralPath $outputFile -PathType Leaf) { [IO.File]::ReadAllText($outputFile).Trim() } else { "No command output was captured." }
+                    throw "PostgreSQL configuration query '$Setting' under LocalService failed (task result $($taskInfo.LastTaskResult)): $detail"
+                }
+                if (-not (Test-Path -LiteralPath $outputFile -PathType Leaf)) {
+                    throw "PostgreSQL configuration query '$Setting' produced no output under LocalService."
+                }
+                return [IO.File]::ReadAllText($outputFile).Trim()
+            }
+        } while ([DateTime]::Now -lt $deadline)
+        throw "Timed out waiting for PostgreSQL configuration query '$Setting' under LocalService."
+    } finally {
+        Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $outputFile -Force -ErrorAction SilentlyContinue
+    }
+}
+
 function Set-ClinicAdminSecretAcl {
     param([Parameter(Mandatory)][string]$Path, [switch]$Directory)
     $grants = if ($Directory) {
@@ -723,11 +773,11 @@ try {
     Set-ClinicRestrictedAcl -Path $backupsRoot -Directory
 
     $postgresExecutable = Join-Path $postgresBin "postgres.exe"
-    $effectiveListenAddresses = (& $postgresExecutable -D $postgresData -C listen_addresses 2>&1 | Out-String).Trim()
+    $effectiveListenAddresses = Get-ClinicPostgresConfigValue -Executable $postgresExecutable -DataDirectory $postgresData -Setting "listen_addresses"
     if ($LASTEXITCODE -ne 0 -or $effectiveListenAddresses -ne "127.0.0.1") {
         throw "PostgreSQL effective listen_addresses must be exactly 127.0.0.1; refusing to expose the database."
     }
-    $effectivePostgresPort = (& $postgresExecutable -D $postgresData -C port 2>&1 | Out-String).Trim()
+    $effectivePostgresPort = Get-ClinicPostgresConfigValue -Executable $postgresExecutable -DataDirectory $postgresData -Setting "port"
     if ($LASTEXITCODE -ne 0 -or $effectivePostgresPort -ne "5432") {
         throw "PostgreSQL effective port must be 5432; refusing to register the service."
     }
