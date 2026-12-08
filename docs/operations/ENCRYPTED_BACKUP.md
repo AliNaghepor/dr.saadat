@@ -49,7 +49,7 @@ docker compose --profile scheduled-backups up -d backup-scheduler
 docker compose logs --tail 100 backup-scheduler
 ```
 
-The scheduler creates a backup immediately after it starts, then waits for `BACKUP_SCHEDULE_INTERVAL_SECONDS` (default 86,400 seconds). It continues after a failed attempt and logs a stable reason code without logging the encryption key, database password, SQL output or patient data. Run exactly one scheduler process per installation; multiple workers would create duplicate scheduled archives.
+The scheduler creates a backup immediately after it starts, then waits for `BACKUP_SCHEDULE_INTERVAL_SECONDS` (default 86,400 seconds) after a successful attempt. After a failed attempt it retries within five minutes rather than waiting a full daily interval. It logs a stable reason code without logging the encryption key, database password, SQL output or patient data. Run exactly one scheduler process per installation; multiple workers would create duplicate scheduled archives.
 
 For a one-off scheduled invocation by a service manager or Task Scheduler:
 
