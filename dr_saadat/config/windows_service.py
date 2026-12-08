@@ -6,7 +6,6 @@ import ctypes
 import json
 import os
 import signal
-import sys
 from ctypes import wintypes
 from pathlib import Path
 from typing import Any
