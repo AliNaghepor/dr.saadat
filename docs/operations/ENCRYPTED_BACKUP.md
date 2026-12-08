@@ -1,0 +1,76 @@
+# DR-09-03: Encrypted and scheduled backups
+
+## Scope and trust boundary
+
+Backups are created on the clinic Host, never by a desktop client. Each archive contains one PostgreSQL database dump and the associated private patient-document files. It is a portable encrypted file, but decryption requires the separate backup-encryption key. The key is deliberately never included in the archive.
+
+The implementation does not upload backups to a cloud provider or network share. Configure a protected external destination or copy the completed archive through an approved offline transfer process. The destination must be separate from the live database and document volume to protect against Host disk failure.
+
+## Archive format and protection
+
+- PostgreSQL is captured with the PostgreSQL 18 `pg_dump` client in custom format. The process receives its database password through its environment, never a command-line argument; stdout/stderr are suppressed so credentials and data are not written into the application log.
+- The private document storage tree is copied to a temporary snapshot. Symlinks and special files are rejected. Each document record in PostgreSQL must have a matching file with the recorded size and SHA-256 digest.
+- The database dump and document snapshot are packaged with a versioned manifest, then encrypted as one archive using AES-256-GCM. A per-archive key is derived from the separately provisioned 32-byte master key with HKDF-SHA-256 and a random salt. The authentication tag protects the complete archive against undetected modification.
+- The manifest records the installation UUID, creation time, database dump checksum, and each archived document's relative path, byte count, and SHA-256. It is inside the encrypted archive.
+- Output is written to a temporary file in the protected backup directory and atomically renamed to a `.drsb` file only after encryption completes. Failed attempts do not run retention.
+- Successful creation applies count-based retention; the default is the 14 newest successful backup files.
+
+The PostgreSQL client major version must be equal to or newer than the server's major version. The Docker development image installs the official PostgreSQL 18 client from the PostgreSQL APT repository. Windows Host deployments must provide a PostgreSQL 18-compatible `pg_dump.exe` and set `BACKUP_PG_DUMP_PATH` to its absolute path when it is not on PATH. The official PostgreSQL package instructions list the versioned client packages. (https://www.postgresql.org/download/linux/debian/)
+
+## Encryption key provisioning
+
+Set `BACKUP_ENCRYPTION_KEY` to the URL-safe Base64 encoding of exactly 32 cryptographically random bytes. It is independent of `DJANGO_SECRET_KEY` and must be provisioned through the Host's protected secret mechanism.
+
+PowerShell example for generating a new value (the output is the secret; do not paste it into source control, tickets, chat, logs, or this file):
+
+```powershell
+python -c "import secrets,base64; print(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode('ascii'))"
+```
+
+Store the value in the deployment secret store or protected service environment. Restrict access to the backup worker identity and designated administrators. Retain a protected offline copy in a separate location. A copied `.drsb` archive cannot be decrypted without the matching key. Do not rotate or replace the key until the previous key has been retained under the backup-retention policy and a migration/re-encryption plan exists. Do not put the key inside the backup destination.
+
+The key in `.env.docker` is for local development only. It is git-ignored and must never be reused in production. The development setup script creates a separate key for backups and will add one to an existing local `.env.docker` without changing the existing Django or database settings.
+
+## Commands
+
+Run these only on the Host or in its protected management container:
+
+```powershell
+python manage.py create_backup
+python manage.py verify_backup "D:\\ProtectedBackups\\dr-saadat-20261208T020000Z-xxxxxxxxxx.drsb"
+```
+
+`create_backup` creates an archive, prints its file name, byte count and SHA-256, and logs a safe success/failure event. `verify_backup` authenticates and decrypts the archive into a private temporary directory, validates the manifest and checks every database/document checksum, then removes the temporary plaintext. It does not restore the database or extract patient files to the filesystem.
+
+For the Docker development environment, the optional Compose profile starts one scheduler worker that shares the database, private-document volume and backup volume:
+
+```powershell
+docker compose --profile scheduled-backups up -d backup-scheduler
+docker compose logs --tail 100 backup-scheduler
+```
+
+The scheduler creates a backup immediately after it starts, then waits for `BACKUP_SCHEDULE_INTERVAL_SECONDS` (default 86,400 seconds). It continues after a failed attempt and logs a stable reason code without logging the encryption key, database password, SQL output or patient data. Run exactly one scheduler process per installation; multiple workers would create duplicate scheduled archives.
+
+For a one-off scheduled invocation by a service manager or Task Scheduler:
+
+```powershell
+python manage.py backup_scheduler --once
+```
+
+The Host supervisor must restart the long-running worker after a crash or Host restart. In production, run it under a dedicated least-privilege service identity and configure the service environment independently of an interactive administrator login.
+
+## Storage, access and monitoring
+
+- `BACKUP_STORAGE_ROOT` must be an absolute path outside the application directory and separate from `DOCUMENT_STORAGE_ROOT`. The default is a sibling `dr-saadat-data/backups` directory. Docker development mounts a dedicated named volume at `/var/lib/dr-saadat/backups`.
+- Protect the backup directory with Windows ACLs (or restrictive POSIX permissions) so only the backup service and authorized operators can read archives. A filesystem permission bit change is not a substitute for Windows ACL review.
+- Keep the backup destination on separate storage from the live PostgreSQL and document stores. Named Docker volumes are for local development, not a disaster-recovery destination.
+- The scheduler's success/failure events include only a backup filename, size, document count, installation UUID and a safe reason code. They do not include credentials, key material, patient names or file contents.
+- Check worker health and the newest successful archive regularly. A running scheduler process alone is not proof that backups are succeeding.
+
+## Recovery boundary
+
+This task creates and verifies archives only. It intentionally does not implement a restore command, database replacement, document overwrite, or destructive recovery workflow. Those operations belong to DR-09-04 and require an isolated target, a verified backup, a reviewed restore plan, and reconciliation of record counts and document hashes before the clinic is returned to service. A successful checksum verification is not a successful restore test.
+
+## Local validation
+
+Use synthetic data only. Run the new backup tests and the backend suite against the isolated PostgreSQL test database. The test fake for `pg_dump` exercises packaging, encryption, key handling, integrity validation and retention; a separate staging/local acceptance must also use the real installed `pg_dump` 18 binary and a PostgreSQL 18 database, verify a produced archive, and then complete the restore/reconciliation acceptance owned by DR-09-04.
