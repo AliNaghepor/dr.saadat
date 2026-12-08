@@ -179,3 +179,53 @@ def test_backup_fails_closed_when_document_record_does_not_match_storage(
         create_backup()
 
     assert list(backup_root.glob("*.drsb")) == []
+
+
+@pytest.mark.django_db(transaction=True)
+def test_real_pg_dump_creates_a_restorable_custom_format_database_archive(
+    backup_environment: tuple[Path, Path],
+) -> None:
+    import shutil
+    import subprocess
+    import tarfile
+    import tempfile
+
+    from django.conf import settings
+    from django.db import connection
+
+    from dr_saadat.apps.backup import services
+
+    pg_dump = str(settings.BACKUP_PG_DUMP_PATH)
+    if not (Path(pg_dump).is_file() if Path(pg_dump).parent != Path(".") else shutil.which(pg_dump)):
+        pytest.skip("A PostgreSQL-compatible pg_dump client is not installed.")
+    pg_restore = shutil.which("pg_restore")
+    if pg_restore is None:
+        pytest.skip("The PostgreSQL pg_restore client is not installed.")
+
+    # The backup service must use the active Django connection, which the
+    # pytest runner has redirected to the isolated test_ database.
+    assert str(connection.settings_dict["NAME"]).startswith("test_")
+    Installation.objects.create()
+
+    result = create_backup()
+    manifest = verify_backup(result.path)
+    assert manifest["database_dump"]["size_bytes"] > 0
+
+    with tempfile.TemporaryDirectory() as work:
+        payload = Path(work) / "payload.tar.gz"
+        dump = Path(work) / "database.dump"
+        services._decrypt_file(result.path, payload)
+        with tarfile.open(payload, mode="r:gz") as archive:
+            stream = archive.extractfile("database.dump")
+            assert stream is not None
+            with stream, dump.open("wb") as target:
+                target.write(stream.read())
+
+        restored_listing = subprocess.run(
+            [pg_restore, "--list", str(dump)],
+            check=False,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        assert restored_listing.returncode == 0
