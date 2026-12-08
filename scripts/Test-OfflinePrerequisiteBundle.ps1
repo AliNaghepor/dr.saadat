@@ -27,18 +27,7 @@ foreach ($name in $expected.Keys) {
     if ($actualHash -ne $entry.sha256) { throw "Bundled prerequisite SHA-256 mismatch: $($entry.file)" }
 }
 if ($null -eq $manifest.wheelhouse -or @($manifest.wheelhouse).Count -lt 2) { throw "Manifest does not contain the backend application wheel and runtime dependencies." }
-$backendWheels = @($manifest.wheelhouse | Where-Object { $_.file -match '^wheelhouse/dr_saadat_backend-0\.1\.1-[A-Za-z0-9_.-]+\.whl
-    if ($wheel.file -notmatch '^wheelhouse/[A-Za-z0-9_.+-]+\.whl$' -or $wheel.sha256 -notmatch '^[a-f0-9]{64}$') { throw "Invalid wheelhouse manifest entry." }
-    $path = Join-Path $root ($wheel.file -replace '/', [System.IO.Path]::DirectorySeparatorChar)
-    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Bundled Python wheel is missing: $($wheel.file)" }
-    $file = Get-Item -LiteralPath $path
-    if ($file.Length -ne [long]$wheel.sizeBytes) { throw "Python wheel size does not match the manifest: $($wheel.file)" }
-    $actualHash = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
-    if ($actualHash -ne $wheel.sha256) { throw "Python wheel SHA-256 mismatch: $($wheel.file)" }
-}
-Write-Host "Offline prerequisite bundle verified for Windows 11 x64."
-Write-Host "Verified prerequisites: $($expected.Count); Python wheels: $(@($manifest.wheelhouse).Count)"
- })
+$backendWheels = @($manifest.wheelhouse | Where-Object { $_.file -match '^wheelhouse/dr_saadat_backend-0\.1\.1-[A-Za-z0-9_.-]+\.whl$' })
 if ($backendWheels.Count -ne 1) {
     throw "Offline wheelhouse must contain exactly one dr-saadat-backend 0.1.1 application wheel."
 }
