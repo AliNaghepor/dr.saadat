@@ -471,7 +471,6 @@ def test_concurrent_bookings_for_one_doctor_cannot_take_the_same_slot() -> None:
     assert Appointment.objects.filter(doctor_id=doctor.pk).count() == 1
 
 
-
 @pytest.mark.django_db
 def test_appointment_booking_rolls_back_sequence_and_record_when_history_write_fails(
     monkeypatch: pytest.MonkeyPatch,
