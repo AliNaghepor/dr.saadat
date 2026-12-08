@@ -620,3 +620,53 @@ def test_inventory_serializers_reject_overposted_fields() -> None:
     )
     assert response.status_code == 400
     assert not InventoryUnit.objects.filter(code="piece").exists()
+
+@pytest.mark.django_db(transaction=True)
+def test_concurrent_transfers_cannot_overdraw_one_source_balance() -> None:
+    actor, client = _admin()
+    _, source, item = _catalog(client, opening="10.000")
+    destinations = []
+    for code in ("transfer-race-a", "transfer-race-b"):
+        response = client.post(
+            "/api/v1/inventory/warehouses/",
+            {"code": code, "name": f"Transfer race {code}"},
+            format="json",
+        )
+        assert response.status_code == 201, response.data
+        destinations.append(response.data)
+
+    barrier = Barrier(2)
+
+    def transfer(destination: dict) -> int:
+        close_old_connections()
+        worker = APIClient()
+        worker.force_authenticate(user=User.objects.get(pk=actor.pk))
+        barrier.wait()
+        try:
+            response = worker.post(
+                "/api/v1/inventory/transfers/",
+                {
+                    "item_id": item["id"],
+                    "from_warehouse_id": source["id"],
+                    "to_warehouse_id": destination["id"],
+                    "quantity": "7.000",
+                    "transfer_date": date.today().isoformat(),
+                    "reason": "Concurrent source-balance protection",
+                    "idempotency_key": str(uuid4()),
+                },
+                format="json",
+            )
+            return response.status_code
+        finally:
+            close_old_connections()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        statuses = list(pool.map(transfer, destinations))
+
+    assert sorted(statuses) == [201, 409]
+    source_balance = InventoryBalance.objects.get(
+        item_id=item["id"], warehouse_id=source["id"]
+    )
+    assert source_balance.current_quantity == Decimal("3.000")
+    assert InventoryTransfer.objects.count() == 1
+    assert InventoryMovement.objects.filter(kind__startswith="transfer_").count() == 2
