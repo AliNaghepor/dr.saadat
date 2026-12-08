@@ -3,7 +3,7 @@
 import hashlib
 import json
 from collections.abc import Sequence
-from typing import Any
+from typing import Any, cast
 from uuid import UUID
 
 from django.contrib.auth import get_user_model
@@ -173,9 +173,10 @@ class AppointmentListCreateView(APIView):
             request_hash = _appointment_request_hash(serializer.validated_data)
             # Serialize requests for one actor before checking the unique key. The database
             # constraint remains the final guard against duplicate bookings.
-            get_user_model().objects.select_for_update().get(pk=request.user.pk)
+            actor = cast(Any, request.user)
+            get_user_model().objects.select_for_update().get(pk=actor.pk)
             existing = Appointment.objects.filter(
-                created_by=request.user, idempotency_key=idempotency_key
+                created_by=actor, idempotency_key=idempotency_key
             ).first()
             if existing is not None:
                 if existing.idempotency_request_hash != request_hash:
