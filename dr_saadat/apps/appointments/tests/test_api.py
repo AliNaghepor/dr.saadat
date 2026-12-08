@@ -1,6 +1,7 @@
 """Appointment API regression tests."""
 
 from concurrent.futures import ThreadPoolExecutor
+from datetime import date, time
 from threading import Barrier
 from typing import Any
 
@@ -10,6 +11,7 @@ from django.db import close_old_connections
 from rest_framework.test import APIClient
 
 from dr_saadat.apps.appointments.api.schedule_serializers import ScheduleIntervalSerializer
+from dr_saadat.apps.appointments.application.commands import create_appointment
 from dr_saadat.apps.appointments.models import (
     Appointment,
     AppointmentHistory,
@@ -468,6 +470,35 @@ def test_concurrent_bookings_for_one_doctor_cannot_take_the_same_slot() -> None:
     assert sorted(results) == [201, 409]
     assert Appointment.objects.filter(doctor_id=doctor.pk).count() == 1
 
+
+
+@pytest.mark.django_db
+def test_appointment_booking_rolls_back_sequence_and_record_when_history_write_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    admin = User.objects.create_superuser(
+        username="appointment-rollback-admin",
+        password="Strong-test-password-123",
+    )
+    doctor, patient = _doctor(admin), _patient(admin)
+    values = _payload(doctor, patient)
+    values["doctor_id"] = doctor.pk
+    values["patient_id"] = patient.pk
+    values["appointment_date"] = date.fromisoformat(values["appointment_date"])
+    values["start_time"] = time.fromisoformat(values["start_time"])
+    history_manager = AppointmentHistory.objects
+
+    def fail_history_write(*args: object, **kwargs: object) -> None:
+        raise RuntimeError("injected failure while writing appointment history")
+
+    monkeypatch.setattr(history_manager, "bulk_create", fail_history_write)
+
+    with pytest.raises(RuntimeError, match="injected failure"):
+        create_appointment(actor=admin, values=values)
+
+    assert Appointment.objects.count() == 0
+    assert AppointmentHistory.objects.count() == 0
+    assert AppointmentNumberSequence.objects.count() == 0
 
 @pytest.mark.django_db
 def test_appointment_number_sequence_is_recreated_when_missing() -> None:
