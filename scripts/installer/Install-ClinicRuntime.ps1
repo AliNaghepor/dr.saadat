@@ -822,7 +822,7 @@ try {
         "-m", "venv", "--clear", (Join-Path $backendRoot "venv")
     ) -FailureMessage "Creating the backend virtual environment failed"
     Invoke-ClinicNativeCommand -FilePath $venvPython -ArgumentList @(
-        "-m", "pip", "install", "--no-index", "--find-links", $wheelhouse, "--upgrade", "dr-saadat-backend"
+        "-m", "pip", "install", "--no-index", "--find-links", $wheelhouse, "--upgrade", "dr-saadat-backend==0.1.1"
     ) -FailureMessage "Offline backend wheel installation failed"
 
     $null = New-Item -ItemType Directory -Path $secretsRoot -Force
