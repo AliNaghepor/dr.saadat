@@ -20,6 +20,8 @@ from dr_saadat.apps.workdays.application.commands import (
     WorkdayStateConflict,
     assert_workday_open,
     capture_treatment_financial_snapshot,
+    close_workday,
+    get_or_create_workday,
 )
 from dr_saadat.apps.workdays.models import (
     TreatmentFinancialSnapshot,
@@ -387,3 +389,35 @@ def test_workday_close_serializes_against_concurrent_inventory_posting() -> None
         assert snapshot.totals["inventory_movement_count"] == 2
     else:
         assert snapshot.totals["inventory_movement_count"] == 1
+
+
+
+@pytest.mark.django_db
+def test_workday_close_rolls_back_state_and_snapshot_when_final_event_write_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    actor, _ = _admin()
+    business_date = timezone.localdate()
+    workday = get_or_create_workday(business_date=business_date)
+    original_event_ids = set(workday.events.values_list("pk", flat=True))
+    assert workday.state == Workday.State.OPEN
+    assert WorkdayCloseSnapshot.objects.filter(workday=workday).count() == 0
+
+    def fail_final_event(**kwargs: object) -> WorkdayEvent:
+        raise RuntimeError("injected failure while writing workday close event")
+
+    monkeypatch.setattr(
+        "dr_saadat.apps.workdays.application.commands._append_event",
+        fail_final_event,
+    )
+
+    with pytest.raises(RuntimeError, match="injected failure"):
+        close_workday(actor=actor, business_date=business_date)
+
+    workday.refresh_from_db()
+    assert workday.state == Workday.State.OPEN
+    assert workday.closed_at is None
+    assert workday.closed_by_id is None
+    assert WorkdayCloseSnapshot.objects.filter(workday=workday).count() == 0
+    assert set(workday.events.values_list("pk", flat=True)) == original_event_ids
+    assert workday.events.filter(event_kind=WorkdayEvent.Kind.CLOSED).count() == 0
