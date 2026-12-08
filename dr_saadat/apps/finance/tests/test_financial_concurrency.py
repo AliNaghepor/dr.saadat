@@ -9,6 +9,7 @@ import pytest
 from django.contrib.auth import get_user_model
 from django.db import close_old_connections
 
+from dr_saadat.apps.audit.models.event import AuditEvent
 from dr_saadat.apps.finance.application.cashbox import (
     CashboxInputInvalid,
     record_clinic_expense,
@@ -20,7 +21,6 @@ from dr_saadat.apps.finance.application.ledger import (
     allocate_patient_credit,
     post_patient_entry,
 )
-from dr_saadat.apps.audit.models.event import AuditEvent
 from dr_saadat.apps.finance.models import (
     CashboxMovement,
     ClinicExpense,
@@ -277,7 +277,6 @@ def test_concurrent_expense_reversals_cannot_exceed_original_cash_expense() -> N
         ).count()
         == 1
     )
-
 
 
 @pytest.mark.django_db
