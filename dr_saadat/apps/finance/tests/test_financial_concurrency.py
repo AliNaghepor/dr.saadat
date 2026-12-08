@@ -16,6 +16,7 @@ from dr_saadat.apps.finance.application.cashbox import (
     reverse_clinic_expense,
 )
 from dr_saadat.apps.finance.application.ledger import (
+    LedgerDuplicateSource,
     LedgerInputInvalid,
     allocate_patient_credit,
     post_patient_entry,
@@ -64,12 +65,43 @@ def _parallel_call(barrier: Barrier, actor_id: int, operation: Any) -> str:
         barrier.wait(timeout=15)
         operation(actor)
         return "posted"
-    except LedgerInputInvalid:
+    except (LedgerDuplicateSource, LedgerInputInvalid):
         return "rejected"
     except CashboxInputInvalid:
         return "rejected"
     finally:
         close_old_connections()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_concurrent_ledger_posts_with_same_source_key_create_one_entry() -> None:
+    actor = _actor()
+    patient = _patient(actor)
+    barrier = Barrier(2)
+
+    def post(user: Any) -> Any:
+        return post_patient_entry(
+            patient_id=patient.pk,
+            entry_type=PatientLedgerEntry.EntryType.OBLIGATION,
+            amount_rial=1_000,
+            actor=user,
+            source_key="fin17:concurrent-duplicate-source",
+        )
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        results = list(
+            executor.map(
+                lambda _: _parallel_call(barrier, actor.pk, post),
+                range(2),
+            )
+        )
+
+    assert sorted(results) == ["posted", "rejected"]
+    account = PatientAccount.objects.get(patient=patient)
+    assert account.balance_rial == 1_000
+    assert PatientLedgerEntry.objects.filter(
+        source_key="fin17:concurrent-duplicate-source"
+    ).count() == 1
 
 
 @pytest.mark.django_db(transaction=True)
