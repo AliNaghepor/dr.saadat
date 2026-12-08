@@ -115,3 +115,53 @@ test('reschedules through the dedicated action and preserves its replacement res
   assert.equal(calls[0].options?.body, JSON.stringify(input));
   assert.deepEqual(result, response);
 });
+
+
+test('replaces a doctor's complete weekly schedule through the schedule endpoint', async () => {
+  calls.length = 0;
+  response = [];
+  const input = {
+    days: Array.from({ length: 7 }, (_, weekday) => ({
+      weekday,
+      is_working: weekday < 5,
+      start_time: weekday < 5 ? '09:00' : null,
+      end_time: weekday < 5 ? '17:00' : null,
+      break_start: null,
+      break_end: null,
+    })),
+  };
+
+  await appointmentsApi.replaceWeeklySchedule('doctor / 1', input);
+
+  assert.equal(calls[0].path, 'api/v1/appointments/schedules/doctor%20%2F%201/');
+  assert.equal(calls[0].options?.method, 'PUT');
+  assert.equal(calls[0].options?.body, JSON.stringify(input));
+});
+
+test('saves and deletes date exceptions through the doctor-scoped endpoints', async () => {
+  calls.length = 0;
+  response = { id: 12 };
+  const input = {
+    exception_date: '2026-12-10',
+    is_working: false,
+    start_time: null,
+    end_time: null,
+    break_start: null,
+    break_end: null,
+    reason: 'مرخصی',
+  };
+
+  await appointmentsApi.saveScheduleException('doctor-1', input);
+  await appointmentsApi.deleteScheduleException('doctor-1', 12);
+
+  assert.deepEqual(calls, [
+    {
+      path: 'api/v1/appointments/schedules/doctor-1/exceptions/',
+      options: { method: 'POST', body: JSON.stringify(input) },
+    },
+    {
+      path: 'api/v1/appointments/schedules/doctor-1/exceptions/12/',
+      options: { method: 'DELETE' },
+    },
+  ]);
+});
