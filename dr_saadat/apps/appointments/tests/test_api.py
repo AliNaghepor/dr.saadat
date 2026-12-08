@@ -749,9 +749,10 @@ def test_booking_idempotency_replays_the_original_appointment() -> None:
     assert replay["Idempotency-Replayed"] == "true"
     assert Appointment.objects.count() == 1
     assert AppointmentHistory.objects.filter(appointment_id=first.data["id"]).count() == 2
-    assert AuditEvent.objects.filter(
-        action="appointments.created", object_id=first.data["id"]
-    ).count() == 1
+    assert (
+        AuditEvent.objects.filter(action="appointments.created", object_id=first.data["id"]).count()
+        == 1
+    )
 
 
 @pytest.mark.django_db
