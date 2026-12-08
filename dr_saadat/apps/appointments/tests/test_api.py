@@ -796,14 +796,15 @@ def test_booking_idempotency_key_rejects_invalid_header_values() -> None:
     client = APIClient()
     client.force_authenticate(user=admin)
 
-    response = client.post(
-        "/api/v1/appointments/",
-        _payload(doctor, patient),
-        format="json",
-        HTTP_IDEMPOTENCY_KEY="invalid key with spaces",
-    )
+    for invalid_key in ("invalid key with spaces", " booking-attempt-003", "booking-attempt-003 "):
+        response = client.post(
+            "/api/v1/appointments/",
+            _payload(doctor, patient),
+            format="json",
+            HTTP_IDEMPOTENCY_KEY=invalid_key,
+        )
+        assert response.status_code == 400
 
-    assert response.status_code == 400
     assert Appointment.objects.count() == 0
 
 
