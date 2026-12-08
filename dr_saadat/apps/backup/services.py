@@ -178,7 +178,10 @@ def _dump_database(destination: Path) -> None:
         raise BackupOperationError("backup_requires_postgresql")
 
     executable = str(getattr(settings, "BACKUP_PG_DUMP_PATH", "pg_dump")).strip() or "pg_dump"
-    if not (Path(executable).is_file() if os.path.dirname(executable) else shutil.which(executable)):
+    executable_exists = (
+        Path(executable).is_file() if os.path.dirname(executable) else shutil.which(executable)
+    )
+    if not executable_exists:
         raise BackupOperationError("pg_dump_not_installed")
 
     command = [
@@ -534,7 +537,8 @@ def create_backup() -> BackupResult:
 
     created = datetime.now(UTC)
     created_text = created.isoformat(timespec="seconds").replace("+00:00", "Z")
-    filename = f"dr-saadat-{created.strftime('%Y%m%dT%H%M%SZ')}-{uuid.uuid4().hex[:10]}{BACKUP_SUFFIX}"
+    timestamp = created.strftime("%Y%m%dT%H%M%SZ")
+    filename = f"dr-saadat-{timestamp}-{uuid.uuid4().hex[:10]}{BACKUP_SUFFIX}"
     final_path = root / filename
     temporary_encrypted = root / f".{filename}.partial"
 
