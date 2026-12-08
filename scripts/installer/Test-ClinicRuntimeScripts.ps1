@@ -18,6 +18,7 @@ $nsisPath = Join-Path $repoRoot "desktop\installer.nsh"
 $desktopPackagePath = Join-Path $repoRoot "desktop\package.json"
 $scriptPaths += @(
     (Join-Path $repoRoot "scripts\Download-OfflinePrerequisites.ps1"),
+    (Join-Path $repoRoot "scripts\Refresh-OfflineBackendWheel.ps1"),
     (Join-Path $repoRoot "scripts\New-OfflinePrerequisiteManifest.ps1"),
     (Join-Path $repoRoot "scripts\Test-OfflinePrerequisiteBundle.ps1"),
     (Join-Path $repoRoot "scripts\Test-OfflinePrerequisiteBundle.Tests.ps1")
