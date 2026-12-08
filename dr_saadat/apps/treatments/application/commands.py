@@ -25,6 +25,8 @@ from dr_saadat.apps.patients.application.references import lock_patient
 from dr_saadat.apps.treatments.models import (
     PatientToothStatus,
     PatientToothStatusHistory,
+    PatientToothSurfaceStatus,
+    PatientToothSurfaceStatusHistory,
     Tooth,
     TreatmentItem,
     TreatmentItemHistory,
@@ -859,6 +861,67 @@ def update_treatment_item(
     if item.status == TreatmentItem.Status.COMPLETED and old_status != item.status:
         capture_treatment_financial_snapshot(treatment_item=item, actor=actor)
     return item
+
+ 
+@transaction.atomic
+def update_patient_tooth_surface_status(
+    *,
+    patient_id: UUID,
+    fdi_code: str,
+    surface_code: str,
+    status: str,
+    recorded_on: Any,
+    note: str,
+    actor: Any,
+) -> PatientToothSurfaceStatus:
+    assert_workday_open(recorded_on)
+    if not lock_patient(patient_id):
+        raise TreatmentReferenceUnavailable("The patient does not exist.")
+    tooth = Tooth.objects.filter(fdi_code=fdi_code).first()
+    if tooth is None:
+        raise TreatmentReferenceUnavailable("The FDI tooth code is not in the catalog.")
+    if surface_code not in TreatmentItemTooth.Surface.values:
+        raise TreatmentInputInvalid("The selected anatomical surface is not supported.")
+    _validate_surface(tooth, surface_code)
+
+    record = (
+        PatientToothSurfaceStatus.objects.select_for_update()
+        .filter(patient_id=patient_id, tooth=tooth, surface_code=surface_code)
+        .first()
+    )
+    before = (
+        {
+            "status": record.status,
+            "recorded_on": record.recorded_on.isoformat(),
+            "note": record.note,
+        }
+        if record is not None
+        else None
+    )
+    if record is None:
+        record = PatientToothSurfaceStatus.objects.create(
+            patient_id=patient_id, tooth=tooth, surface_code=surface_code,
+            status=status, recorded_on=recorded_on, note=note,
+            created_by=actor, updated_by=actor,
+        )
+    else:
+        record.status = status
+        record.recorded_on = recorded_on
+        record.note = note
+        record.updated_by = actor
+        record.save()
+
+    after = {
+        "status": record.status,
+        "recorded_on": record.recorded_on.isoformat(),
+        "note": record.note,
+    }
+    PatientToothSurfaceStatusHistory.objects.create(
+        patient_id=patient_id, tooth=tooth, surface_code=surface_code,
+        old_status=before["status"] if before else "", new_status=status,
+        before_data=before, after_data=after, note=note[:250], changed_by=actor,
+    )
+    return record
 
 
 @transaction.atomic

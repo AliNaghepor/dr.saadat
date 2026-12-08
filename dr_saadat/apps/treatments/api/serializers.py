@@ -10,6 +10,9 @@ from dr_saadat.apps.treatments.models import (
     DentalNotationPreference,
     PatientToothStatus,
     PatientToothStatusHistory,
+    PatientToothSurfaceStatus,
+    PatientToothSurfaceStatusHistory,
+    TreatmentItemTooth,
     Tooth,
     TreatmentItem,
     TreatmentItemHistory,
@@ -437,6 +440,19 @@ class PatientToothStatusUpdateSerializer(StrictSerializer):
     note = serializers.CharField(required=False, allow_blank=True, max_length=4000)
 
 
+class PatientToothSurfaceStatusUpdateSerializer(StrictSerializer):
+    status = serializers.ChoiceField(choices=PatientToothStatus.Status.choices)
+    recorded_on = serializers.DateField(required=False)
+    note = serializers.CharField(required=False, allow_blank=True, max_length=4000)
+
+
+class PatientToothSurfaceStatusChartItemSerializer(serializers.Serializer):
+    surface_code = serializers.ChoiceField(choices=TreatmentItemTooth.Surface.choices)
+    status = serializers.ChoiceField(choices=PatientToothStatus.Status.choices)
+    recorded_on = serializers.DateField()
+    note = serializers.CharField(allow_blank=True)
+
+
 class PatientToothChartItemSerializer(serializers.Serializer):
     fdi_code = serializers.CharField()
     palmer_code = serializers.CharField()
@@ -449,6 +465,7 @@ class PatientToothChartItemSerializer(serializers.Serializer):
     status = serializers.CharField()
     recorded_on = serializers.DateField(allow_null=True)
     note = serializers.CharField(allow_blank=True)
+    surfaces = PatientToothSurfaceStatusChartItemSerializer(many=True)
 
 
 class PatientToothStatusHistorySerializer(serializers.ModelSerializer):
@@ -468,6 +485,26 @@ class PatientToothStatusHistorySerializer(serializers.ModelSerializer):
             "changed_by_id",
             "changed_at",
         )
+
+
+class PatientToothSurfaceStatusHistorySerializer(serializers.ModelSerializer):
+    fdi_code = serializers.CharField(source="tooth.fdi_code", read_only=True)
+    changed_by_id = serializers.IntegerField(read_only=True)
+
+    class Meta:
+        model = PatientToothSurfaceStatusHistory
+        fields = (
+            "id", "fdi_code", "surface_code", "old_status", "new_status",
+            "before_data", "after_data", "note", "changed_by_id", "changed_at",
+        )
+
+
+class PatientToothSurfaceStatusReadSerializer(serializers.ModelSerializer):
+    fdi_code = serializers.CharField(source="tooth.fdi_code", read_only=True)
+
+    class Meta:
+        model = PatientToothSurfaceStatus
+        fields = ("fdi_code", "surface_code", "status", "recorded_on", "note")
 
 
 class PatientToothStatusReadSerializer(serializers.ModelSerializer):

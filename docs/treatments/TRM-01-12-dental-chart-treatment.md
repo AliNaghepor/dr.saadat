@@ -14,11 +14,12 @@ This bounded context implements the clinical dental chart and treatment record w
 
 ## Patient tooth chart
 
-- Each patient's tooth status is a separate clinical record keyed by patient UUID and catalog tooth.
+- Each patient's whole-tooth status is a separate clinical record keyed by patient UUID and catalog tooth.
+- Each anatomical surface (mesial, distal, occlusal, buccal, lingual, palatal, incisal, or facial) has an independent patient-specific status record; a surface status never overwrites the whole-tooth status or another surface.
 - Status options include healthy, caries, restored, crowned, root-canal-treated, missing, extracted, implant, fractured, and under observation.
 - A tooth without a recorded clinical status is returned as `unrecorded`; no false clinical state is inserted.
 - Registering a treatment item does not automatically alter the patient's tooth status.
-- Status changes create append-only history with old/new values, actor, timestamp, date, and note.
+- Whole-tooth and per-surface status changes create append-only history with old/new values, actor, timestamp, date, and note. Surface changes are validated against the tooth's anterior/posterior and upper/lower anatomy.
 - Patient charts have no archive state; read/write access is governed only by the relevant patient and treatment permissions.
 
 ## Treatment sessions and items
@@ -52,8 +53,12 @@ This bounded context implements the clinical dental chart and treatment record w
 - `GET /api/v1/treatments/sessions/{session_id}/history/`
 - `GET /api/v1/treatments/patients/{patient_id}/tooth-chart/`
 - `PATCH /api/v1/treatments/patients/{patient_id}/teeth/{fdi_code}/status/`
+- `PATCH /api/v1/treatments/patients/{patient_id}/teeth/{fdi_code}/surfaces/{surface_code}/status/`
+- `GET /api/v1/treatments/patients/{patient_id}/teeth/{fdi_code}/surfaces/{surface_code}/history/`
 - `GET /api/v1/treatments/patients/{patient_id}/teeth/{fdi_code}/history/`
 
 ## Verification status
+
+Per-surface status persistence, chart projection, permission enforcement, and per-surface history are implemented in the follow-up change. Focused API tests are added but still require local execution; migration application and migration-drift checks are pending.
 
 Implementation and regression tests are on branch `feature/TRM-01-12-dental-chart-treatment`. Local Ruff, mypy, Django checks, migration-drift checks, and pytest are pending. The migration file is committed to the branch but has not been executed against any database.
