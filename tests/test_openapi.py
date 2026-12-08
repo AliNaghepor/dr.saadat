@@ -58,3 +58,36 @@ def test_drf_browsable_api_renderer_renders_html() -> None:
     assert response.status_code == 200
     assert response["Content-Type"].startswith("text/html")
     assert b"status" in response.content.lower()
+
+
+def test_openapi_documents_the_runtime_error_envelope_and_response_headers() -> None:
+    schema = APIClient().get("/api/schema/?format=json").json()
+    operation = schema["paths"]["/api/v1/appointments/"]["get"]
+
+    for status in (
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "406",
+        "409",
+        "415",
+        "429",
+        "500",
+        "503",
+    ):
+        response = operation["responses"][status]
+        assert response["content"]["application/json"]["schema"] == {
+            "$ref": "#/components/schemas/ApiErrorEnvelope"
+        }
+        assert "X-Request-ID" in response["headers"]
+
+    assert "Retry-After" in operation["responses"]["429"]["headers"]
+    live_response = schema["paths"]["/api/v1/health/live/"]["get"]["responses"]["200"]
+    assert "X-Request-ID" in live_response["headers"]
+    error = schema["components"]["schemas"]["ApiErrorEnvelope"]
+    assert error["required"] == ["error"]
+    detail = schema["components"]["schemas"]["ApiErrorDetail"]
+    assert detail["required"] == ["field", "code", "message"]
+    assert detail["properties"]["field"]["nullable"] is True

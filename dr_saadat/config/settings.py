@@ -379,6 +379,10 @@ SPECTACULAR_SETTINGS = {
         "HealthOkEnum": [("ok", "ok")],
         "HealthReadyStatusEnum": [("ready", "ready")],
     },
+    "POSTPROCESSING_HOOKS": [
+        "drf_spectacular.hooks.postprocess_schema_enums",
+        "dr_saadat.apps.core.api.schema.add_standard_error_responses",
+    ],
 }
 
 LOGGING = {
