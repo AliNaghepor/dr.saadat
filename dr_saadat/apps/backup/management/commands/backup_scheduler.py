@@ -5,9 +5,9 @@ from __future__ import annotations
 import logging
 import signal
 import threading
-from collections.abc import Callable
 from typing import Any
 
+from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 
 from dr_saadat.apps.backup.services import BackupOperationError, create_backup
@@ -35,7 +35,7 @@ class Command(BaseCommand):
         interval = int(
             options["interval_seconds"]
             if options["interval_seconds"] is not None
-            else __import__("django.conf", fromlist=["settings"]).settings.BACKUP_SCHEDULE_INTERVAL_SECONDS
+            else settings.BACKUP_SCHEDULE_INTERVAL_SECONDS
         )
         if interval < 60:
             raise CommandError("--interval-seconds must be at least 60.")
