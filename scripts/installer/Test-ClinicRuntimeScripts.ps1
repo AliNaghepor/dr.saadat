@@ -44,12 +44,19 @@ $databaseCredentialRecoveryContracts = @(
     'postgresql://dr_saadat:$applicationPassword@127.0.0.1:$postgresPort/dr_saadat',
     '.pre-recovery-',
     'Unprotect-ClinicMachineSecret -Ciphertext $backupCiphertext',
-    '[IO.File]::Replace($temporaryPath, $Path, $null)'
+    '[IO.File]::Replace($temporaryPath, $Path, $null)',
+    '$roleSql | & $psql -X',
+    'DPAPI round-trip verification',
+    'Protected Host environment failed its DPAPI round-trip verification.'
 )
 foreach ($contract in $databaseCredentialRecoveryContracts) {
     if (-not $installScriptContent.Contains($contract) -and -not $commonModuleContent.Contains($contract)) {
         throw "Malformed database credential recovery contract is missing: $contract"
     }
+}
+if ($installScriptContent.Contains('WriteAllText($databaseProvisioningFile') -or
+    $installScriptContent.Contains('"-f", $databaseProvisioningFile')) {
+    throw "Application database passwords must not be written to a plaintext SQL provisioning file."
 }
 $backupPosition = $installScriptContent.IndexOf('.pre-recovery-')
 $protectedWritePosition = $installScriptContent.IndexOf('Write-ClinicProtectedEnvironment -Path $secretFile')
