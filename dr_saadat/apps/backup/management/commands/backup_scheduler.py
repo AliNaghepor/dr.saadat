@@ -80,20 +80,11 @@ class Command(BaseCommand):
         try:
             result = create_backup()
         except BackupOperationError as exc:
-            LOGGER.error(
-                "backup.schedule.attempt_failed",
-                extra={
-                    "event_code": "backup.schedule.attempt_failed",
-                    "reason_code": exc.reason_code,
-                },
-            )
+            LOGGER.error("backup.schedule.attempt_failed reason_code=%s", exc.reason_code)
             raise CommandError("Scheduled encrypted backup failed.") from None
         LOGGER.info(
-            "backup.schedule.attempt_succeeded",
-            extra={
-                "event_code": "backup.schedule.attempt_succeeded",
-                "backup_file": result.path.name,
-                "backup_size_bytes": result.size_bytes,
-                "document_count": result.document_count,
-            },
+            "backup.schedule.attempt_succeeded file=%s size_bytes=%s document_count=%s",
+            result.path.name,
+            result.size_bytes,
+            result.document_count,
         )
