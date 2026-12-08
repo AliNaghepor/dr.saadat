@@ -211,7 +211,10 @@ def _dump_database(destination: Path) -> None:
             if option_name in {"pool", "application_name"} or option_value is None:
                 continue
             if option_name == "options":
-                environment["PGOPTIONS"] = str(option_value)
+                # Backups may legitimately run longer than the API's interactive
+                # statement timeout. Keep the existing connection options but do
+                # not let the normal request timeout truncate a full database dump.
+                environment["PGOPTIONS"] = f"{option_value} -c statement_timeout=0".strip()
             elif option_name == "connect_timeout":
                 environment["PGCONNECT_TIMEOUT"] = str(option_value)
             elif option_name.isidentifier():
@@ -404,7 +407,12 @@ def _verify_payload_archive(payload_path: Path) -> dict[str, Any]:
                 raise BackupIntegrityError("backup_manifest_unreadable")
             with manifest_stream:
                 manifest_value = json.loads(manifest_stream.read().decode("utf-8"))
-            if not isinstance(manifest_value, dict) or manifest_value.get("format_version") != FORMAT_VERSION:
+            if (
+                not isinstance(manifest_value, dict)
+                or type(manifest_value.get("format_version")) is not int
+                or manifest_value.get("format_version") != FORMAT_VERSION
+                or manifest_value.get("product") != "dr-saadat"
+            ):
                 raise BackupIntegrityError("backup_manifest_invalid")
 
             database_info = manifest_value.get("database_dump")
@@ -419,7 +427,10 @@ def _verify_payload_archive(payload_path: Path) -> dict[str, Any]:
                 raise BackupIntegrityError("backup_database_dump_integrity_failed")
 
             files_value = manifest_value.get("documents")
-            if not isinstance(files_value, list):
+            if (
+                not isinstance(files_value, list)
+                or manifest_value.get("document_count") != len(files_value)
+            ):
                 raise BackupIntegrityError("backup_manifest_documents_invalid")
             expected_documents: set[str] = set()
             for item in files_value:
@@ -496,6 +507,9 @@ def _apply_retention(root: Path, keep_count: int) -> None:
 
 def create_backup() -> BackupResult:
     """Dump PostgreSQL and private documents into a single AES-GCM encrypted archive."""
+    # Fail before touching PostgreSQL or copying patient documents if key
+    # provisioning is missing or malformed.
+    _configured_master_key()
     root = _private_directory(Path(settings.BACKUP_STORAGE_ROOT))
     documents_root = assert_storage_outside_application(
         settings.DOCUMENT_STORAGE_ROOT,
