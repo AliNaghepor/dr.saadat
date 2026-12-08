@@ -589,7 +589,6 @@ $apiWrapper = Join-Path $serviceRoot "SaadatClinicApi.exe"
 $postgresXml = Join-Path $serviceRoot "SaadatClinicPostgreSQL.xml"
 $apiXml = Join-Path $serviceRoot "SaadatClinicApi.xml"
 $postgresPasswordFile = Join-Path $secretsRoot ("postgresql-superuser-" + [Guid]::NewGuid().ToString("N") + ".tmp")
-$databaseProvisioningFile = Join-Path $adminSecretsRoot "database-provisioning.sql"
 $serviceNames = @("SaadatClinicPostgreSQL", "SaadatClinicApi")
 if (Test-Path -LiteralPath $postgresData -PathType Leaf) {
     throw "PostgreSQL data path exists as a file; refusing to overwrite it."
@@ -939,15 +938,13 @@ try {
         } else {
             $roleSql = "CREATE ROLE dr_saadat LOGIN PASSWORD '$applicationPassword';"
         }
-        $null = New-Item -ItemType Directory -Path $adminSecretsRoot -Force
-        Set-ClinicAdminSecretAcl -Path $adminSecretsRoot -Directory
-        [IO.File]::WriteAllText($databaseProvisioningFile, $roleSql, [Text.UTF8Encoding]::new($false))
-        Set-ClinicAdminSecretAcl -Path $databaseProvisioningFile
-        Invoke-ClinicNativeCommand -FilePath $psql -ArgumentList @(
-            "-h", "127.0.0.1", "-p", [string]$postgresPort, "-U", "postgres", "-d", "postgres",
-            "-v", "ON_ERROR_STOP=1", "-f", $databaseProvisioningFile
-        ) -FailureMessage "Creating/updating the application database role failed"
-        Remove-Item -LiteralPath $databaseProvisioningFile -Force
+        # Feed password-bearing SQL over psql stdin; never persist it in a
+        # plaintext provisioning file or expose it in the process command line.
+        $roleSql | & $psql -X -h "127.0.0.1" -p ([string]$postgresPort) -U "postgres" -d "postgres" -v "ON_ERROR_STOP=1"
+        if ($LASTEXITCODE -ne 0) {
+            throw "Creating/updating the application database role failed (exit code $LASTEXITCODE)."
+        }
+        $roleSql = $null
 
         $databaseState = (& $psql -h "127.0.0.1" -p ([string]$postgresPort) -U "postgres" -d "postgres" -t -A -c "SELECT 1 FROM pg_database WHERE datname = 'dr_saadat';" | Out-String).Trim()
         if ($LASTEXITCODE -ne 0) {
@@ -966,7 +963,6 @@ try {
         }
     } finally {
         Remove-Item Env:\PGPASSWORD -ErrorAction SilentlyContinue
-        Remove-Item -LiteralPath $databaseProvisioningFile -Force -ErrorAction SilentlyContinue
     }
 
     foreach ($entry in $serviceEnvironment.GetEnumerator()) {
@@ -1019,7 +1015,6 @@ if __name__ == "__main__":
     throw
 } finally {
     Remove-Item -LiteralPath $postgresPasswordFile -Force -ErrorAction SilentlyContinue
-    Remove-Item -LiteralPath $databaseProvisioningFile -Force -ErrorAction SilentlyContinue
     Remove-Item Env:\PGPASSWORD -ErrorAction SilentlyContinue
     foreach ($name in $environmentNames) {
         [Environment]::SetEnvironmentVariable($name, $oldEnvironment[$name], "Process")
