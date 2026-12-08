@@ -23,16 +23,7 @@ $wheelhouse = Join-Path $root "wheelhouse"
 if (-not (Test-Path -LiteralPath $wheelhouse -PathType Container)) { throw "Offline Python wheelhouse is missing: $wheelhouse" }
 $wheels = @(Get-ChildItem -LiteralPath $wheelhouse -File -Filter "*.whl" | Sort-Object Name)
 if ($wheels.Count -lt 2) { throw "Offline Python wheelhouse must include backend runtime dependencies and the backend application wheel." }
-$backendWheels = @($wheels | Where-Object { $_.Name -match '^dr_saadat_backend-0\.1\.1-[A-Za-z0-9_.-]+\.whl    foreach ($wheel in $wheels) {
-        [ordered]@{ file = "wheelhouse/$($wheel.Name)"; sizeBytes = $wheel.Length; sha256 = (Get-FileHash -LiteralPath $wheel.FullName -Algorithm SHA256).Hash.ToLowerInvariant() }
-    }
-)
-$manifest = [ordered]@{ schemaVersion = 1; target = "windows-11-x64"; generatedAtUtc = [DateTime]::UtcNow.ToString("o"); assets = $assets; wheelhouse = $wheelEntries }
-$manifestPath = Join-Path $root "offline-prerequisites.manifest.json"
-$manifest | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $manifestPath -Encoding utf8
-Write-Host "Offline prerequisite manifest created: $manifestPath"
-Write-Host "Prerequisites: $($required.Count); Python wheels: $($wheels.Count)"
- })
+$backendWheels = @($wheels | Where-Object { $_.Name -match '^dr_saadat_backend-0\.1\.1-[A-Za-z0-9_.-]+\.whl$' })
 if ($backendWheels.Count -ne 1) {
     throw "Offline wheelhouse must contain exactly one dr-saadat-backend 0.1.1 application wheel. Rebuild the backend wheel from this checkout."
 }
