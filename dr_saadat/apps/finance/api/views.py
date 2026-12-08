@@ -18,6 +18,7 @@ from rest_framework.views import APIView
 
 from dr_saadat.apps.core.api.exceptions import Conflict
 from dr_saadat.apps.core.api.pagination import BoundedPageNumberPagination
+from dr_saadat.apps.core.application.idempotency import idempotent_command
 from dr_saadat.apps.finance.api.permissions import HasFinancePermissions
 from dr_saadat.apps.finance.api.serializers import (
     CashboxAdjustmentCreateSerializer,
@@ -151,6 +152,7 @@ class PaymentChannelListCreateView(APIView):
         request=PaymentChannelCreateSerializer,
         responses={201: PaymentChannelReadSerializer},
     )
+    @idempotent_command("finance.payment_channel_list_create")
     def post(self, request: Request) -> Response:
         serializer = PaymentChannelCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -182,6 +184,7 @@ class PaymentChannelDeactivateView(APIView):
         operation_id="finance_payment_channels_deactivate",
         responses={200: PaymentChannelReadSerializer},
     )
+    @idempotent_command("finance.payment_channel_deactivate")
     def post(self, request: Request, channel_id: UUID) -> Response:
         if request.data:
             raise ValidationError({"body": "This endpoint does not accept a request body."})
@@ -274,6 +277,7 @@ class PatientPaymentListCreateView(APIView):
         request=PatientPaymentCreateSerializer,
         responses={201: PatientPaymentReadSerializer},
     )
+    @idempotent_command("finance.patient_payment.create")
     def post(self, request: Request) -> Response:
         serializer = PatientPaymentCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -407,6 +411,7 @@ class CashboxAdjustmentCreateView(APIView):
         request=CashboxAdjustmentCreateSerializer,
         responses={201: CashboxMovementReadSerializer},
     )
+    @idempotent_command("finance.cashbox.adjustment.create")
     def post(self, request: Request) -> Response:
         serializer = CashboxAdjustmentCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -503,6 +508,7 @@ class ClinicExpenseListCreateView(APIView):
         request=ClinicExpenseCreateSerializer,
         responses={201: ClinicExpenseReadSerializer},
     )
+    @idempotent_command("finance.expense.create")
     def post(self, request: Request) -> Response:
         serializer = ClinicExpenseCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -541,6 +547,7 @@ class ClinicExpenseReversalCreateView(APIView):
         request=ClinicExpenseReversalCreateSerializer,
         responses={201: ClinicExpenseReversalReadSerializer},
     )
+    @idempotent_command("finance.expense.reverse")
     def post(self, request: Request, expense_id: UUID) -> Response:
         if not ClinicExpense.objects.filter(pk=expense_id).exists():
             raise Http404
