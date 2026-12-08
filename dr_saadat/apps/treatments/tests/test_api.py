@@ -959,6 +959,96 @@ def test_tariff_backed_treatment_rejects_legacy_mapping_and_uses_server_tariff()
     assert response.data["insurance_alternative_snapshot"] == {}
 
 
+@pytest.mark.django_db
+def test_tariff_and_discount_snapshots_survive_future_catalogue_changes() -> None:
+    actor, client = _admin()
+    patient = _patient(actor)
+    doctor = _doctor(actor)
+    historical_date = date(2026, 12, 1)
+    historical_session = _create_session(client, patient, session_date=historical_date)
+
+    category = TariffCategory.objects.create(
+        code="SNAP-CAT",
+        name="Snapshot category",
+        created_by=actor,
+        updated_by=actor,
+    )
+    tariff = Tariff.objects.create(
+        code="SNAP-001",
+        name="Original treatment name",
+        category=category,
+        created_by=actor,
+        updated_by=actor,
+    )
+    first_version = TariffVersion.objects.create(
+        tariff=tariff,
+        version_number=1,
+        price_rial=2_000_000,
+        valid_from=date(2026, 1, 1),
+        valid_to=date(2026, 12, 31),
+        created_by=actor,
+    )
+
+    historical_response = client.post(
+        f"/api/v1/treatments/sessions/{historical_session['id']}/items/",
+        {
+            "tariff_reference_id": str(tariff.pk),
+            "doctor_id": str(doctor.pk),
+            "discount_amount": "200000.00",
+            "discount_reason": "Approved clinic discount",
+        },
+        format="json",
+    )
+    assert historical_response.status_code == 201, historical_response.data
+    historical_id = historical_response.data["id"]
+    assert historical_response.data["treatment_name_snapshot"] == "Original treatment name"
+    assert historical_response.data["treatment_price_snapshot"] == "2000000.00"
+    assert historical_response.data["tariff_snapshot"]["version"]["id"] == str(first_version.pk)
+    assert historical_response.data["discount_amount"] == "200000.00"
+    assert historical_response.data["discount_reason"] == "Approved clinic discount"
+    assert historical_response.data["patient_share"] == "1800000.00"
+
+    second_version = TariffVersion.objects.create(
+        tariff=tariff,
+        version_number=2,
+        price_rial=2_500_000,
+        valid_from=date(2027, 1, 1),
+        valid_to=None,
+        created_by=actor,
+    )
+    tariff_update = client.patch(
+        f"/api/v1/insurance/tariffs/{tariff.pk}/",
+        {"name": "Updated treatment catalogue name"},
+        format="json",
+    )
+    assert tariff_update.status_code == 200, tariff_update.data
+
+    refreshed_historical = client.get(f"/api/v1/treatments/items/{historical_id}/")
+    assert refreshed_historical.status_code == 200, refreshed_historical.data
+    assert refreshed_historical.data["treatment_name_snapshot"] == "Original treatment name"
+    assert refreshed_historical.data["treatment_price_snapshot"] == "2000000.00"
+    assert refreshed_historical.data["tariff_snapshot"]["version"]["id"] == str(first_version.pk)
+    assert refreshed_historical.data["discount_amount"] == "200000.00"
+    assert refreshed_historical.data["discount_reason"] == "Approved clinic discount"
+    assert refreshed_historical.data["patient_share"] == "1800000.00"
+
+    future_session = _create_session(
+        client, patient, session_date=date(2027, 1, 2)
+    )
+    future_response = client.post(
+        f"/api/v1/treatments/sessions/{future_session['id']}/items/",
+        {
+            "tariff_reference_id": str(tariff.pk),
+            "doctor_id": str(doctor.pk),
+        },
+        format="json",
+    )
+    assert future_response.status_code == 201, future_response.data
+    assert future_response.data["treatment_name_snapshot"] == "Updated treatment catalogue name"
+    assert future_response.data["treatment_price_snapshot"] == "2500000.00"
+    assert future_response.data["tariff_snapshot"]["version"]["id"] == str(second_version.pk)
+
+
 @pytest.mark.django_db(transaction=True)
 def test_insurance_referral_capacity_is_safe_under_concurrent_treatment_creation() -> None:
     if connection.vendor != "postgresql":
