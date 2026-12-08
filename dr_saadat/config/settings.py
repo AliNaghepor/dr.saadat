@@ -318,6 +318,15 @@ AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
 ]
 
+
+# Login abuse controls. Tune these values for the clinic's deployment and threat model.
+LOGIN_THROTTLE_WINDOW_SECONDS = _positive_int("LOGIN_THROTTLE_WINDOW_SECONDS", 900)
+LOGIN_THROTTLE_LOCKOUT_SECONDS = _positive_int("LOGIN_THROTTLE_LOCKOUT_SECONDS", 900)
+LOGIN_THROTTLE_ACCOUNT_IP_MAX_ATTEMPTS = _positive_int(
+    "LOGIN_THROTTLE_ACCOUNT_IP_MAX_ATTEMPTS", 5
+)
+LOGIN_THROTTLE_IP_MAX_ATTEMPTS = _positive_int("LOGIN_THROTTLE_IP_MAX_ATTEMPTS", 20)
+
 APPOINTMENT_CALENDAR_PUBLIC_KEYS = _calendar_public_keys()
 
 
