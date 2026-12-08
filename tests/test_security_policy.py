@@ -198,3 +198,26 @@ def test_sensitive_api_routes_enforce_server_side_permissions(
     response = client.get(path)
 
     assert response.status_code == 403
+
+
+
+def test_structured_logging_redacts_database_urls_and_bearer_tokens() -> None:
+    secret_url = "postgresql://private-user:private-password@db.internal/clinic"
+    secret_token = "Bearer eyJhbGciOiJIUzI1NiJ9.private.payload"
+    record = logging.LogRecord(
+        "dr_saadat",
+        logging.ERROR,
+        __file__,
+        20,
+        "database_url=%s authorization=%s",
+        (secret_url, secret_token),
+        None,
+    )
+    record.exc_info = (RuntimeError, RuntimeError(secret_url), None)
+
+    serialized = SafeJSONFormatter().format(record)
+
+    assert secret_url not in serialized
+    assert "private-password" not in serialized
+    assert secret_token not in serialized
+    assert "Bearer [REDACTED]" in serialized

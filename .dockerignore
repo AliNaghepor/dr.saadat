@@ -21,3 +21,18 @@ media
 private
 backups
 logs
+
+
+# Never send secret material to the Docker build context
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.secret
+*.credentials
+*.token
+secrets/
+credentials/
+certs/private/
