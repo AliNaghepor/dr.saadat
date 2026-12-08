@@ -1,6 +1,10 @@
 from __future__ import annotations
 
 import os
+import sys
+from types import ModuleType
+
+from dr_saadat.config import windows_service
 
 import pytest
 
@@ -20,3 +24,69 @@ def test_service_environment_does_not_read_plaintext_configuration(tmp_path) -> 
 
     with pytest.raises(RuntimeError, match="only on Windows"):
         load_service_environment(secret_file)
+
+
+def test_windows_service_passes_explicit_waitress_arguments(monkeypatch) -> None:
+    captured: dict[str, list[str]] = {}
+
+    def fake_run(arguments: list[str]) -> int:
+        captured["arguments"] = arguments
+        return 0
+
+    waitress_package = ModuleType("waitress")
+    waitress_package.__path__ = []  # type: ignore[attr-defined]
+    waitress_runner = ModuleType("waitress.runner")
+    waitress_runner.run = fake_run  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "waitress", waitress_package)
+    monkeypatch.setitem(sys.modules, "waitress.runner", waitress_runner)
+    monkeypatch.setattr(windows_service.os, "name", "nt")
+    monkeypatch.setattr(
+        windows_service.os,
+        "environ",
+        {"DR_SAADAT_SECRETS_FILE": "C:/protected/api-service.dpapi"},
+    )
+    monkeypatch.setattr(
+        windows_service,
+        "load_service_environment",
+        lambda _path: {
+            "DJANGO_SECRET_KEY": "test-key",
+            "DATABASE_URL": "postgresql://test",
+            "DJANGO_DEBUG": "false",
+            "DJANGO_ALLOWED_HOSTS": "127.0.0.1",
+            "DR_SAADAT_API_PORT": "15432",
+        },
+    )
+
+    with pytest.raises(SystemExit) as exit_info:
+        windows_service.main()
+
+    assert exit_info.value.code == 0
+    assert captured["arguments"] == [
+        "waitress",
+        "--listen=127.0.0.1:15432",
+        "--threads=4",
+        "dr_saadat.config.wsgi:application",
+    ]
+
+
+def test_windows_service_rejects_invalid_api_port_before_starting_waitress(monkeypatch) -> None:
+    monkeypatch.setattr(windows_service.os, "name", "nt")
+    monkeypatch.setattr(
+        windows_service.os,
+        "environ",
+        {"DR_SAADAT_SECRETS_FILE": "C:/protected/api-service.dpapi"},
+    )
+    monkeypatch.setattr(
+        windows_service,
+        "load_service_environment",
+        lambda _path: {
+            "DJANGO_SECRET_KEY": "test-key",
+            "DATABASE_URL": "postgresql://test",
+            "DJANGO_DEBUG": "false",
+            "DJANGO_ALLOWED_HOSTS": "127.0.0.1",
+            "DR_SAADAT_API_PORT": "not-a-port",
+        },
+    )
+
+    with pytest.raises(ValueError, match="must be an integer"):
+        windows_service.main()
