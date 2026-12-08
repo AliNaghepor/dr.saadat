@@ -169,9 +169,7 @@ class AppointmentListCreateView(APIView):
                 or len(idempotency_key) > 128
                 or any(ord(char) < 33 or ord(char) > 126 for char in idempotency_key)
             ):
-                raise ValidationError(
-                    {"Idempotency-Key": "Use 1-128 visible ASCII characters."}
-                )
+                raise ValidationError({"Idempotency-Key": "Use 1-128 visible ASCII characters."})
             request_hash = _appointment_request_hash(serializer.validated_data)
             # Serialize requests for one actor before checking the unique key. The database
             # constraint remains the final guard against duplicate bookings.
