@@ -40,6 +40,7 @@ def test_windows_service_passes_explicit_waitress_arguments(monkeypatch) -> None
     monkeypatch.setitem(sys.modules, "waitress", waitress_package)
     monkeypatch.setitem(sys.modules, "waitress.runner", waitress_runner)
     monkeypatch.setattr(windows_service.os, "name", "nt")
+    monkeypatch.setattr(windows_service, "Path", lambda value: value)
     monkeypatch.setattr(
         windows_service.os,
         "environ",
@@ -71,6 +72,7 @@ def test_windows_service_passes_explicit_waitress_arguments(monkeypatch) -> None
 
 def test_windows_service_rejects_invalid_api_port_before_starting_waitress(monkeypatch) -> None:
     monkeypatch.setattr(windows_service.os, "name", "nt")
+    monkeypatch.setattr(windows_service, "Path", lambda value: value)
     monkeypatch.setattr(
         windows_service.os,
         "environ",
