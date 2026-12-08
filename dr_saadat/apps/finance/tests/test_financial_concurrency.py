@@ -1,4 +1,4 @@
-"""PostgreSQL concurrency regressions for discounts, payments and expense reversals."""
+""""PostgreSQL concurrency regressions for discounts, payments and expense reversals."""
 
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
@@ -99,9 +99,10 @@ def test_concurrent_ledger_posts_with_same_source_key_create_one_entry() -> None
     assert sorted(results) == ["posted", "rejected"]
     account = PatientAccount.objects.get(patient=patient)
     assert account.balance_rial == 1_000
-    assert PatientLedgerEntry.objects.filter(
-        source_key="fin17:concurrent-duplicate-source"
-    ).count() == 1
+    assert (
+        PatientLedgerEntry.objects.filter(source_key="fin17:concurrent-duplicate-source").count()
+        == 1
+    )
 
 
 @pytest.mark.django_db(transaction=True)
