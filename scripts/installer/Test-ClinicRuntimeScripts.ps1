@@ -28,12 +28,12 @@ $nsisContent = Get-Content -LiteralPath $nsisPath -Raw
 foreach ($requiredMacro in @("!macro customWelcomePage", "!macro customFinishPage", "!macro customInstall", "!macro customUnInstall", '${StrStr}')) {
     if (-not $nsisContent.Contains($requiredMacro)) { throw "NSIS installer include is missing required declaration: $requiredMacro" }
 }
+$installScriptContent = Get-Content -LiteralPath (Join-Path $installerRoot "Install-ClinicRuntime.ps1") -Raw
 $projectContent = Get-Content -LiteralPath (Join-Path $repoRoot "pyproject.toml") -Raw
 if (-not $projectContent.Contains('version = "0.1.1"') -or
     -not $installScriptContent.Contains('"dr-saadat-backend==0.1.1"')) {
     throw "Installer must install the exact backend wheel version produced by this source revision."
 }
-$installScriptContent = Get-Content -LiteralPath (Join-Path $installerRoot "Install-ClinicRuntime.ps1") -Raw
 $commonModuleContent = Get-Content -LiteralPath $modulePath -Raw
 
 $windowsServicePath = Join-Path $repoRoot "dr_saadat\config\windows_service.py"
