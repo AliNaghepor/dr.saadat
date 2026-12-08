@@ -196,7 +196,12 @@ def test_real_pg_dump_creates_a_restorable_custom_format_database_archive(
     from dr_saadat.apps.backup import services
 
     pg_dump = str(settings.BACKUP_PG_DUMP_PATH)
-    if not (Path(pg_dump).is_file() if Path(pg_dump).parent != Path(".") else shutil.which(pg_dump)):
+    pg_dump_exists = (
+        Path(pg_dump).is_file()
+        if Path(pg_dump).parent != Path(".")
+        else shutil.which(pg_dump)
+    )
+    if not pg_dump_exists:
         pytest.skip("A PostgreSQL-compatible pg_dump client is not installed.")
     pg_restore = shutil.which("pg_restore")
     if pg_restore is None:
