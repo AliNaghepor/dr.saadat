@@ -1,3 +1,5 @@
+from typing import Any
+
 from django.core.management.base import BaseCommand, CommandError
 
 from dr_saadat.apps.backup.services import BackupOperationError, verify_backup
@@ -6,7 +8,7 @@ from dr_saadat.apps.backup.services import BackupOperationError, verify_backup
 class Command(BaseCommand):
     help = "Authenticate and verify an encrypted portable backup without restoring it."
 
-    def add_arguments(self, parser: object) -> None:
+    def add_arguments(self, parser: Any) -> None:
         parser.add_argument("backup_file", type=str)
 
     def handle(self, *args: object, **options: object) -> None:
