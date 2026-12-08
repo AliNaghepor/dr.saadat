@@ -36,6 +36,32 @@ if (-not $projectContent.Contains('version = "0.1.1"') -or
 }
 $commonModuleContent = Get-Content -LiteralPath $modulePath -Raw
 
+$databaseCredentialRecoveryContracts = @(
+    '[switch]$AllowInvalidDatabaseUrl',
+    '-AllowInvalidDatabaseUrl:$isUpgrade',
+    '$recoverApplicationCredential = $true',
+    'Get-ClinicPostgresConfigValue -Executable $postgresExecutable -DataDirectory $postgresData -Setting "port"',
+    'postgresql://dr_saadat:$applicationPassword@127.0.0.1:$postgresPort/dr_saadat',
+    '.pre-recovery-',
+    'Unprotect-ClinicMachineSecret -Ciphertext $backupCiphertext',
+    '[IO.File]::Replace($temporaryPath, $Path, $null)'
+)
+foreach ($contract in $databaseCredentialRecoveryContracts) {
+    if (-not $installScriptContent.Contains($contract) -and -not $commonModuleContent.Contains($contract)) {
+        throw "Malformed database credential recovery contract is missing: $contract"
+    }
+}
+$backupPosition = $installScriptContent.IndexOf('.pre-recovery-')
+$protectedWritePosition = $installScriptContent.IndexOf('Write-ClinicProtectedEnvironment -Path $secretFile')
+if ($backupPosition -lt 0 -or $protectedWritePosition -le $backupPosition) {
+    throw "The existing DPAPI secret must be backed up and verified before replacement."
+}
+$recoveredPortPosition = $installScriptContent.IndexOf('$postgresExecutable = Join-Path $postgresBin')
+$networkConfigPosition = $installScriptContent.IndexOf('Set-ClinicPostgresNetworkConfig -Path $postgresConfig')
+if ($recoveredPortPosition -lt 0 -or $networkConfigPosition -le $recoveredPortPosition) {
+    throw "The existing PostgreSQL port must be recovered before managed network settings are rewritten."
+}
+
 $windowsServicePath = Join-Path $repoRoot "dr_saadat\config\windows_service.py"
 $windowsServiceContent = Get-Content -LiteralPath $windowsServicePath -Raw
 $healthEndpointPath = Join-Path $repoRoot "dr_saadat\apps\core\api\health.py"
