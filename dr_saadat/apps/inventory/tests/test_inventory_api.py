@@ -12,8 +12,9 @@ from django.contrib.auth import get_user_model
 from django.db import DatabaseError, close_old_connections, connection, transaction
 from rest_framework.test import APIClient
 
-from dr_saadat.apps.identity.models import IdentityProfile, PermissionCode, Role
 from dr_saadat.apps.audit.models.event import AuditEvent
+from dr_saadat.apps.identity.models import IdentityProfile, PermissionCode, Role
+from dr_saadat.apps.inventory.application.commands import transfer_stock_between_warehouses
 from dr_saadat.apps.inventory.models import (
     InventoryBalance,
     InventoryItem,
@@ -493,8 +494,6 @@ def test_inventory_transfer_rolls_back_parent_and_first_movement_when_second_fai
 
     monkeypatch.setattr(movement_manager, "create", fail_second_movement)
 
-    from dr_saadat.apps.inventory.application.commands import transfer_stock_between_warehouses
-
     with pytest.raises(RuntimeError, match="injected failure"):
         transfer_stock_between_warehouses(
             item_id=int(item["id"]),
@@ -523,6 +522,7 @@ def test_inventory_transfer_rolls_back_parent_and_first_movement_when_second_fai
         module="inventory",
         action="inventory.stock.transferred",
     ).count() == initial_audit_count
+
 
 def _limited_client(*permissions: str) -> APIClient:
     count = User.objects.count() + 1
