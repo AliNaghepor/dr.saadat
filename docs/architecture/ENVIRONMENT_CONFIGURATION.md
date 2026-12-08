@@ -31,7 +31,7 @@ Configuration is parsed while Django settings are imported. Missing or malformed
 | `BACKUP_STORAGE_ROOT` | sibling `dr-saadat-data/backups` directory | Absolute path outside the application tree, separate from document storage and preferably on a different physical/off-host destination. |
 | `BACKUP_RETENTION_COUNT` | `14` | Positive integer; retain this many newest successful encrypted archives. |
 | `BACKUP_DUMP_TIMEOUT_SECONDS` | `7200` | Positive integer timeout for the PostgreSQL dump process. |
-| `BACKUP_SCHEDULE_INTERVAL_SECONDS` | `86400` | Positive integer seconds between scheduler attempts; scheduler refuses intervals below 60 seconds. |
+| `BACKUP_SCHEDULE_INTERVAL_SECONDS` | `86400` | Positive integer seconds between successful scheduled backups; scheduler refuses intervals below 60 seconds and retries failures within five minutes. |
 | `BACKUP_PG_DUMP_PATH` | `pg_dump` | Executable name or absolute path to a PostgreSQL 18-compatible client binary. |
 
 PostgreSQL connection pooling is process-local. Capacity planning must account for `DB_POOL_MAX_SIZE × backend process count`, in addition to administrative and maintenance connections. Pool values are controlled by their dedicated environment variables; a `pool` query parameter in `DATABASE_URL` cannot override them. `connect_timeout` defaults to 5 seconds and, when supplied in the URL query, must be a positive integer. PostgreSQL statement, lock, and idle-in-transaction timeouts are applied through libpq startup options and are controlled by the three `DB_*_TIMEOUT_MS` variables above. Invalid or negative values fail startup. Zero disables an individual timeout.
