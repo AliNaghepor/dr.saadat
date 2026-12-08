@@ -64,11 +64,12 @@ class Command(BaseCommand):
             while not stop_event.is_set():
                 try:
                     self._run_once()
+                    next_attempt_seconds = interval
                 except CommandError:
-                    # Failure is already logged with a safe reason code. Keep the
-                    # worker alive and report the next attempt after the interval.
-                    pass
-                if stop_event.wait(interval):
+                    # Retry a failed startup/backup within five minutes instead of
+                    # sleeping for a full daily interval after a transient outage.
+                    next_attempt_seconds = min(interval, 300)
+                if stop_event.wait(next_attempt_seconds):
                     break
         finally:
             for signum, handler in previous_handlers.items():
