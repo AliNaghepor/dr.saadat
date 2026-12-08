@@ -499,29 +499,36 @@ def _apply_retention(root: Path, keep_count: int) -> None:
         try:
             old_path.unlink()
         except OSError:
-            LOGGER.warning(
-                "backup.retention.delete_failed",
-                extra={"event_code": "backup.retention.delete_failed"},
-            )
+            LOGGER.warning("backup.retention.delete_failed reason_code=filesystem_error")
 
 
 def create_backup() -> BackupResult:
     """Dump PostgreSQL and private documents into a single AES-GCM encrypted archive."""
     # Fail before touching PostgreSQL or copying patient documents if key
     # provisioning is missing or malformed.
-    _configured_master_key()
-    root = _private_directory(Path(settings.BACKUP_STORAGE_ROOT))
-    documents_root = assert_storage_outside_application(
-        settings.DOCUMENT_STORAGE_ROOT,
-        settings.BASE_DIR,
-    )
-    if root == documents_root or root in documents_root.parents or documents_root in root.parents:
-        raise BackupOperationError("backup_and_document_roots_overlap")
-
     try:
+        _configured_master_key()
+        root = _private_directory(Path(settings.BACKUP_STORAGE_ROOT))
+        documents_root = assert_storage_outside_application(
+            settings.DOCUMENT_STORAGE_ROOT,
+            settings.BASE_DIR,
+        )
+        if (
+            root == documents_root
+            or root in documents_root.parents
+            or documents_root in root.parents
+        ):
+            raise BackupOperationError("backup_and_document_roots_overlap")
         installation = Installation.objects.get()
     except (Installation.DoesNotExist, Installation.MultipleObjectsReturned):
+        LOGGER.error("backup.failed reason_code=installation_identity_unavailable")
         raise BackupOperationError("installation_identity_unavailable") from None
+    except BackupOperationError as exc:
+        LOGGER.error("backup.failed reason_code=%s", exc.reason_code)
+        raise
+    except Exception:
+        LOGGER.error("backup.failed reason_code=backup_preflight_failed")
+        raise BackupOperationError("backup_preflight_failed") from None
 
     created = datetime.now(UTC)
     created_text = created.isoformat(timespec="seconds").replace("+00:00", "Z")
@@ -569,14 +576,10 @@ def create_backup() -> BackupResult:
                     raise BackupOperationError("backup_permissions_failed") from None
             _apply_retention(root, int(settings.BACKUP_RETENTION_COUNT))
             LOGGER.info(
-                "backup.created",
-                extra={
-                    "event_code": "backup.created",
-                    "backup_file": filename,
-                    "backup_size_bytes": encrypted_size,
-                    "document_count": len(document_records),
-                    "installation_id": str(installation.installation_id),
-                },
+                "backup.created file=%s size_bytes=%s document_count=%s",
+                filename,
+                encrypted_size,
+                len(document_records),
             )
             return BackupResult(
                 path=final_path,
@@ -588,23 +591,11 @@ def create_backup() -> BackupResult:
             )
     except BackupOperationError as exc:
         temporary_encrypted.unlink(missing_ok=True)
-        LOGGER.error(
-            "backup.failed",
-            extra={
-                "event_code": "backup.failed",
-                "reason_code": exc.reason_code,
-            },
-        )
+        LOGGER.error("backup.failed reason_code=%s", exc.reason_code)
         raise
     except Exception:
         temporary_encrypted.unlink(missing_ok=True)
-        LOGGER.error(
-            "backup.failed",
-            extra={
-                "event_code": "backup.failed",
-                "reason_code": "backup_unexpected_failure",
-            },
-        )
+        LOGGER.error("backup.failed reason_code=backup_unexpected_failure")
         raise BackupOperationError("backup_unexpected_failure") from None
 
 
@@ -631,11 +622,8 @@ def verify_backup(path: str | Path) -> dict[str, Any]:
     except Exception:
         raise BackupIntegrityError("backup_verification_failed") from None
     LOGGER.info(
-        "backup.verified",
-        extra={
-            "event_code": "backup.verified",
-            "backup_file": candidate.name,
-            "installation_id": manifest["installation_id"],
-        },
+        "backup.verified file=%s installation_id=%s",
+        candidate.name,
+        manifest["installation_id"],
     )
     return manifest
