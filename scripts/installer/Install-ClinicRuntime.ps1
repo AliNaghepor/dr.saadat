@@ -337,13 +337,18 @@ function Read-ClinicApiEnvironment {
 }
 
 function Assert-ClinicApiEnvironment {
-    param([Parameter(Mandatory)][hashtable]$Environment, [Parameter(Mandatory)][string]$DocumentsRoot)
+    param(
+        [Parameter(Mandatory)][hashtable]$Environment,
+        [Parameter(Mandatory)][string]$DocumentsRoot,
+        [switch]$AllowInvalidDatabaseUrl
+    )
     $databaseUrlMatch = [regex]::Match([string]$Environment.DATABASE_URL, '^postgresql://dr_saadat:(?<password>[A-Za-z0-9_-]+)@127\.0\.0\.1:(?<port>[0-9]{1,5})/dr_saadat$')
-    if (-not $databaseUrlMatch.Success) {
+    if (-not $databaseUrlMatch.Success -and -not $AllowInvalidDatabaseUrl) {
         throw "Protected database URL must use the local PostgreSQL role and loopback endpoint."
     }
-    $databasePort = [int]$databaseUrlMatch.Groups["port"].Value
-    if ($databasePort -lt 1 -or $databasePort -gt 65535 -or
+    $databasePort = 0
+    if ($databaseUrlMatch.Success) { $databasePort = [int]$databaseUrlMatch.Groups["port"].Value }
+    if (($databaseUrlMatch.Success -and ($databasePort -lt 1 -or $databasePort -gt 65535)) -or
         [string]::IsNullOrWhiteSpace($Environment.DJANGO_SECRET_KEY) -or
         $Environment.DJANGO_DEBUG -ne "false" -or
         $Environment.DJANGO_ALLOWED_HOSTS -ne "127.0.0.1,localhost" -or
@@ -354,7 +359,8 @@ function Assert-ClinicApiEnvironment {
         -not [string]::Equals([string]$Environment.DOCUMENT_STORAGE_ROOT, $DocumentsRoot, [StringComparison]::OrdinalIgnoreCase)) {
         throw "Protected Host environment does not satisfy the loopback-only production security contract."
     }
-    return $databaseUrlMatch.Groups["password"].Value
+    if ($databaseUrlMatch.Success) { return $databaseUrlMatch.Groups["password"].Value }
+    return $null
 }
 
 function Assert-ClinicClientApiOrigin {
@@ -640,6 +646,7 @@ $serviceEnvironment = $null
 $postgresPort = 5432
 $apiPort = $existingApiPort
 $runtimeInstanceId = $null
+$recoverApplicationCredential = $false
 
 try {
     if ($isUpgrade) {
@@ -691,15 +698,19 @@ try {
 
     if ($apiSecretExists) {
         $serviceEnvironment = Read-ClinicApiEnvironment -Path $secretFile
-        $applicationPassword = Assert-ClinicApiEnvironment -Environment $serviceEnvironment -DocumentsRoot $documentsRoot
+        $applicationPassword = Assert-ClinicApiEnvironment -Environment $serviceEnvironment -DocumentsRoot $documentsRoot -AllowInvalidDatabaseUrl:$isUpgrade
         $djangoSecret = $serviceEnvironment.DJANGO_SECRET_KEY
         $existingDatabaseUrlMatch = [regex]::Match([string]$serviceEnvironment.DATABASE_URL, '^postgresql://dr_saadat:[A-Za-z0-9_-]+@127\.0\.0\.1:(?<port>[0-9]{1,5})/dr_saadat$')
-        if (-not $existingDatabaseUrlMatch.Success) {
-            throw "Protected PostgreSQL connection port is invalid; refusing to change existing database configuration."
-        }
-        $postgresPort = [int]$existingDatabaseUrlMatch.Groups["port"].Value
-        if ($postgresPort -lt 1 -or $postgresPort -gt 65535) {
-            throw "Protected PostgreSQL connection port is outside the valid TCP range."
+        if ($existingDatabaseUrlMatch.Success) {
+            $postgresPort = [int]$existingDatabaseUrlMatch.Groups["port"].Value
+            if ($postgresPort -lt 1 -or $postgresPort -gt 65535) {
+                throw "Protected PostgreSQL connection port is outside the valid TCP range."
+            }
+        } elseif ($isUpgrade) {
+            $applicationPassword = New-ClinicRandomSecret -ByteCount 48
+            $recoverApplicationCredential = $true
+        } else {
+            throw "Protected PostgreSQL connection URL is invalid outside an upgrade; refusing to reset database credentials."
         }
     } else {
         $applicationPassword = New-ClinicRandomSecret -ByteCount 48
@@ -738,19 +749,42 @@ try {
 
     # Rebuild the validated local URL from captured components; do not use
     # regex replacement tokens when inserting the dynamically selected port.
-    $databaseUrlForPort = [regex]::Match(
-        [string]$serviceEnvironment.DATABASE_URL,
-        '^(?<prefix>postgresql://dr_saadat:[A-Za-z0-9_-]+@127\.0\.0\.1:)(?<port>[0-9]{1,5})(?<suffix>/dr_saadat)\z'
-    )
-    if (-not $databaseUrlForPort.Success) {
-        throw "Protected PostgreSQL connection URL is invalid; refusing to rewrite its port."
+    if ($recoverApplicationCredential) {
+        $serviceEnvironment.DATABASE_URL = "postgresql://dr_saadat:$applicationPassword@127.0.0.1:$postgresPort/dr_saadat"
+    } else {
+        $databaseUrlForPort = [regex]::Match(
+            [string]$serviceEnvironment.DATABASE_URL,
+            '^(?<prefix>postgresql://dr_saadat:[A-Za-z0-9_-]+@127\.0\.0\.1:)(?<port>[0-9]{1,5})(?<suffix>/dr_saadat)\z'
+        )
+        if (-not $databaseUrlForPort.Success) {
+            throw "Protected PostgreSQL connection URL is invalid; refusing to rewrite its port."
+        }
+        $serviceEnvironment.DATABASE_URL = $databaseUrlForPort.Groups["prefix"].Value +
+            $postgresPort.ToString([Globalization.CultureInfo]::InvariantCulture) +
+            $databaseUrlForPort.Groups["suffix"].Value
     }
-    $serviceEnvironment.DATABASE_URL = $databaseUrlForPort.Groups["prefix"].Value +
-        $postgresPort.ToString([Globalization.CultureInfo]::InvariantCulture) +
-        $databaseUrlForPort.Groups["suffix"].Value
     $serviceEnvironment.DR_SAADAT_API_PORT = [string]$apiPort
     $runtimeInstanceId = [Guid]::NewGuid().ToString()
     $serviceEnvironment.DR_SAADAT_RUNTIME_INSTANCE_ID = $runtimeInstanceId
+    if ($recoverApplicationCredential) {
+        $apiSecretBackupPath = $secretFile + ".pre-recovery-" + [Guid]::NewGuid().ToString("N") + ".dpapi"
+        Copy-Item -LiteralPath $secretFile -Destination $apiSecretBackupPath -ErrorAction Stop
+        Set-ClinicSecretReadAcl -Path $apiSecretBackupPath
+        $backupCiphertext = [IO.File]::ReadAllBytes($apiSecretBackupPath)
+        $backupPlaintext = $null
+        try {
+            $backupPlaintext = Unprotect-ClinicMachineSecret -Ciphertext $backupCiphertext
+            $backupEnvironment = [Text.Encoding]::UTF8.GetString($backupPlaintext) | ConvertFrom-Json
+            if ([string]::IsNullOrWhiteSpace([string]$backupEnvironment.DJANGO_SECRET_KEY) -or
+                [string]::IsNullOrWhiteSpace([string]$backupEnvironment.DATABASE_URL)) {
+                throw "The protected API environment backup could not be verified; refusing credential recovery."
+            }
+        } finally {
+            if ($null -ne $backupPlaintext) { [Array]::Clear($backupPlaintext, 0, $backupPlaintext.Length) }
+            $backupEnvironment = $null
+        }
+        Write-Host "Verified a restricted DPAPI recovery backup before replacing the malformed database URL."
+    }
     Write-ClinicProtectedEnvironment -Path $secretFile -Environment $serviceEnvironment
 
     $null = New-Item -ItemType Directory -Path $configRoot -Force
@@ -856,6 +890,16 @@ try {
         [IO.File]::AppendAllText($pgHbaConfig, [Environment]::NewLine + "host all all 127.0.0.1/32 scram-sha-256" + [Environment]::NewLine, [Text.UTF8Encoding]::new($false))
     }
 
+    $postgresExecutable = Join-Path $postgresBin "postgres.exe"
+    if ($recoverApplicationCredential) {
+        $configuredPostgresPort = Get-ClinicPostgresConfigValue -Executable $postgresExecutable -DataDirectory $postgresData -Setting "port"
+        if ($LASTEXITCODE -ne 0 -or $configuredPostgresPort -notmatch '^[0-9]{1,5}$' -or
+            [int]$configuredPostgresPort -lt 1 -or [int]$configuredPostgresPort -gt 65535) {
+            throw "Could not safely recover the existing PostgreSQL port from its data-directory configuration."
+        }
+        $postgresPort = [int]$configuredPostgresPort
+    }
+
     # Apply the managed loopback-only settings to both fresh and recovered
     # clusters. A previous interrupted install may already have PG_VERSION
     # while still retaining initdb's unsafe default listen_addresses = '*'.
@@ -867,7 +911,6 @@ try {
     Set-ClinicRestrictedAcl -Path $logsRoot -Directory
     Set-ClinicRestrictedAcl -Path $backupsRoot -Directory
 
-    $postgresExecutable = Join-Path $postgresBin "postgres.exe"
     $effectiveListenAddresses = Get-ClinicPostgresConfigValue -Executable $postgresExecutable -DataDirectory $postgresData -Setting "listen_addresses"
     if ($LASTEXITCODE -ne 0 -or $effectiveListenAddresses -ne "127.0.0.1") {
         throw "PostgreSQL effective listen_addresses must be exactly 127.0.0.1; refusing to expose the database."
