@@ -391,7 +391,6 @@ def test_workday_close_serializes_against_concurrent_inventory_posting() -> None
         assert snapshot.totals["inventory_movement_count"] == 1
 
 
-
 @pytest.mark.django_db
 def test_workday_close_rolls_back_state_and_snapshot_when_final_event_write_fails(
     monkeypatch: pytest.MonkeyPatch,
