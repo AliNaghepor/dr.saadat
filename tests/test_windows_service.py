@@ -4,10 +4,9 @@ import os
 import sys
 from types import ModuleType
 
-from dr_saadat.config import windows_service
-
 import pytest
 
+from dr_saadat.config import windows_service
 from dr_saadat.config.windows_service import load_service_environment, unprotect_machine_data
 
 
