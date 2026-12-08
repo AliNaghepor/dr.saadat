@@ -163,7 +163,6 @@ class AppointmentListCreateView(APIView):
         idempotency_key = request.headers.get("Idempotency-Key")
         request_hash = ""
         if idempotency_key is not None:
-            idempotency_key = idempotency_key.strip()
             if (
                 not idempotency_key
                 or len(idempotency_key) > 128
