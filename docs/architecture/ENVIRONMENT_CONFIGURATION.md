@@ -27,6 +27,12 @@ Configuration is parsed while Django settings are imported. Missing or malformed
 | `DJANGO_SECURE_HSTS_SECONDS` | `31536000` when DEBUG is false, otherwise `0` | Non-negative integer. HSTS is sent only on HTTPS responses. |
 | `DJANGO_SECURE_HSTS_INCLUDE_SUBDOMAINS` | `0` | Strict boolean; opt in only when every subdomain is HTTPS-capable. |
 | `DJANGO_SECURE_HSTS_PRELOAD` | `0` | Strict boolean; opt in only after deliberate preload review. |
+| `BACKUP_ENCRYPTION_KEY` | empty | Required only when creating or verifying backups; URL-safe Base64 for exactly 32 random bytes. Must be stored separately from `DJANGO_SECRET_KEY` in the protected Host secret mechanism. |
+| `BACKUP_STORAGE_ROOT` | sibling `dr-saadat-data/backups` directory | Absolute path outside the application tree, separate from document storage and preferably on a different physical/off-host destination. |
+| `BACKUP_RETENTION_COUNT` | `14` | Positive integer; retain this many newest successful encrypted archives. |
+| `BACKUP_DUMP_TIMEOUT_SECONDS` | `7200` | Positive integer timeout for the PostgreSQL dump process. |
+| `BACKUP_SCHEDULE_INTERVAL_SECONDS` | `86400` | Positive integer seconds between scheduler attempts; scheduler refuses intervals below 60 seconds. |
+| `BACKUP_PG_DUMP_PATH` | `pg_dump` | Executable name or absolute path to a PostgreSQL 18-compatible client binary. |
 
 PostgreSQL connection pooling is process-local. Capacity planning must account for `DB_POOL_MAX_SIZE × backend process count`, in addition to administrative and maintenance connections. Pool values are controlled by their dedicated environment variables; a `pool` query parameter in `DATABASE_URL` cannot override them. `connect_timeout` defaults to 5 seconds and, when supplied in the URL query, must be a positive integer. PostgreSQL statement, lock, and idle-in-transaction timeouts are applied through libpq startup options and are controlled by the three `DB_*_TIMEOUT_MS` variables above. Invalid or negative values fail startup. Zero disables an individual timeout.
 
