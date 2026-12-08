@@ -453,7 +453,6 @@ def test_concurrent_outbound_movements_cannot_overdraw_one_warehouse() -> None:
     assert balance.current_quantity == Decimal("3.000")
 
 
-
 @pytest.mark.django_db
 def test_inventory_transfer_rolls_back_parent_and_first_movement_when_second_fails(
     monkeypatch: pytest.MonkeyPatch,
