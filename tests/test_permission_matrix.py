@@ -51,6 +51,31 @@ PROTECTED_OPERATIONS = [
     ("POST", "/api/v1/doctors/"),
     ("GET", "/api/v1/doctors/00000000-0000-4000-8000-000000000001/"),
     ("PATCH", "/api/v1/doctors/00000000-0000-4000-8000-000000000001/"),
+    # Appointment objects: every read/write action has its own permission boundary.
+    ("GET", "/api/v1/appointments/"),
+    ("POST", "/api/v1/appointments/"),
+    ("GET", "/api/v1/appointments/00000000-0000-4000-8000-000000000001/"),
+    ("PATCH", "/api/v1/appointments/00000000-0000-4000-8000-000000000001/"),
+    ("POST", "/api/v1/appointments/00000000-0000-4000-8000-000000000001/cancel/"),
+    ("GET", "/api/v1/appointments/00000000-0000-4000-8000-000000000001/history/"),
+    ("POST", "/api/v1/appointments/00000000-0000-4000-8000-000000000001/reschedule/"),
+    ("POST", "/api/v1/appointments/00000000-0000-4000-8000-000000000001/link-patient/"),
+    ("GET", "/api/v1/appointments/patients/00000000-0000-4000-8000-000000000001/upcoming/"),
+    ("GET", "/api/v1/appointments/schedules/00000000-0000-4000-8000-000000000001/"),
+    ("PUT", "/api/v1/appointments/schedules/00000000-0000-4000-8000-000000000001/"),
+    # Financial records and cashbox objects must not be discoverable without finance grants.
+    ("GET", "/api/v1/finance/payment-channels/"),
+    ("POST", "/api/v1/finance/payment-channels/"),
+    ("POST", "/api/v1/finance/payment-channels/00000000-0000-4000-8000-000000000001/deactivate/"),
+    ("GET", "/api/v1/finance/patient-payments/"),
+    ("POST", "/api/v1/finance/patient-payments/"),
+    ("GET", "/api/v1/finance/cashbox/"),
+    ("GET", "/api/v1/finance/cashbox/movements/"),
+    ("POST", "/api/v1/finance/cashbox/adjustments/"),
+    ("GET", "/api/v1/finance/expenses/"),
+    ("POST", "/api/v1/finance/expenses/"),
+    ("POST", "/api/v1/finance/expenses/00000000-0000-4000-8000-000000000001/reversals/"),
+    ("GET", "/api/v1/finance/reports/payment-breakdown/"),
 ]
 
 
