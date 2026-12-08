@@ -17,6 +17,19 @@ try {
     try {
         & (Join-Path $PSScriptRoot "New-OfflinePrerequisiteManifest.ps1") -BundleRoot $bundleRoot
         & (Join-Path $PSScriptRoot "Test-OfflinePrerequisiteBundle.ps1") -BundleRoot $bundleRoot
+        $backendWheel = Join-Path $bundleRoot "wheelhouse\dr_saadat_backend-0.1.1-py3-none-any.whl"
+        $staleBackendWheel = Join-Path $bundleRoot "wheelhouse\dr_saadat_backend-0.1.0-py3-none-any.whl"
+        Move-Item -LiteralPath $backendWheel -Destination $staleBackendWheel
+        $rejectedStaleBackend = $false
+        try {
+            & (Join-Path $PSScriptRoot "New-OfflinePrerequisiteManifest.ps1") -BundleRoot $bundleRoot
+        } catch {
+            $rejectedStaleBackend = $true
+        }
+        Move-Item -LiteralPath $staleBackendWheel -Destination $backendWheel
+        if (-not $rejectedStaleBackend) {
+            throw "Manifest generator accepted a stale backend wheel version."
+        }
         Add-Content -LiteralPath (Join-Path $bundleRoot "python-3.14.10-amd64.exe") -Value "tampered"
         $rejectedTamper = $false
         try { & (Join-Path $PSScriptRoot "Test-OfflinePrerequisiteBundle.ps1") -BundleRoot $bundleRoot } catch { $rejectedTamper = $true }
