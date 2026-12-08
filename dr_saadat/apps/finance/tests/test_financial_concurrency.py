@@ -65,7 +65,9 @@ def _parallel_call(barrier: Barrier, actor_id: int, operation: Any) -> str:
         barrier.wait(timeout=15)
         operation(actor)
         return "posted"
-    except (LedgerDuplicateSource, LedgerInputInvalid):
+    except LedgerDuplicateSource:
+        return "rejected"
+    except LedgerInputInvalid:
         return "rejected"
     except CashboxInputInvalid:
         return "rejected"
