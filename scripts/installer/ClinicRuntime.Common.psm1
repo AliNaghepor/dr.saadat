@@ -131,14 +131,25 @@ function Write-ClinicProtectedEnvironment {
     param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][hashtable]$Environment)
     $json = $Environment | ConvertTo-Json -Depth 4
     $plain = [Text.Encoding]::UTF8.GetBytes($json)
+    $temporaryPath = $null
     try {
         $protected = Protect-ClinicMachineSecret -Plaintext $plain
         $parent = Split-Path -Parent $Path
         $null = New-Item -ItemType Directory -Path $parent -Force
         Set-ClinicSecretReadAcl -Path $parent -Directory
-        [IO.File]::WriteAllBytes($Path, $protected)
+        $temporaryPath = Join-Path $parent (([IO.Path]::GetFileName($Path)) + ".tmp-" + [Guid]::NewGuid().ToString("N"))
+        [IO.File]::WriteAllBytes($temporaryPath, $protected)
+        Set-ClinicSecretReadAcl -Path $temporaryPath
+        if (Test-Path -LiteralPath $Path -PathType Leaf) {
+            [IO.File]::Replace($temporaryPath, $Path, $null)
+        } else {
+            [IO.File]::Move($temporaryPath, $Path)
+        }
         Set-ClinicSecretReadAcl -Path $Path
     } finally {
+        if ($temporaryPath -and (Test-Path -LiteralPath $temporaryPath -PathType Leaf)) {
+            Remove-Item -LiteralPath $temporaryPath -Force -ErrorAction SilentlyContinue
+        }
         [Array]::Clear($plain, 0, $plain.Length)
     }
 }
