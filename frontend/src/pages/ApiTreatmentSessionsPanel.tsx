@@ -95,6 +95,10 @@ export const ApiTreatmentSessionsPanel: React.FC<Props> = ({
   const [insurerTariffLoading, setInsurerTariffLoading] = useState(false);
   const [selectedInsurerTariffItemId, setSelectedInsurerTariffItemId] = useState('');
   const [insurerTariffError, setInsurerTariffError] = useState('');
+  const [toothCatalog, setToothCatalog] = useState<Array<{ fdi_code: string; display_code: string; tooth_name: string }>>([]);
+  const [toothCatalogLoading, setToothCatalogLoading] = useState(false);
+  const [selectedToothCode, setSelectedToothCode] = useState('');
+  const [selectedToothCodes, setSelectedToothCodes] = useState<string[]>([]);
   const selectedReferral = referrals.find(referral => referral.id === selectedReferralId);
 
   const load = useCallback(async () => {
@@ -116,6 +120,22 @@ export const ApiTreatmentSessionsPanel: React.FC<Props> = ({
   }, [canRead, patientId, sessionPage]);
 
   useEffect(() => { void load(); }, [load]);
+
+  useEffect(() => {
+    if (!itemCreateOpen) return;
+    let active = true;
+    setToothCatalogLoading(true);
+    treatmentsApi.getToothCatalog()
+      .then(result => { if (active) setToothCatalog(result); })
+      .catch(reason => {
+        if (active) {
+          setToothCatalog([]);
+          setError(reason instanceof Error ? reason.message : 'دریافت فهرست دندان‌ها ناموفق بود.');
+        }
+      })
+      .finally(() => { if (active) setToothCatalogLoading(false); });
+    return () => { active = false; };
+  }, [itemCreateOpen]);
 
   useEffect(() => {
     if (!itemCreateOpen || itemMode !== 'tariff' || !selectedTariffId || !selected) {
@@ -233,6 +253,8 @@ export const ApiTreatmentSessionsPanel: React.FC<Props> = ({
     setInsurerTariffItems([]);
     setSelectedInsurerTariffItemId('');
     setInsurerTariffError('');
+    setSelectedToothCode('');
+    setSelectedToothCodes([]);
     setItemCreateOpen(true);
     setDoctorsLoading(true);
     setTariffsLoading(canUseTariffs);
@@ -296,6 +318,7 @@ export const ApiTreatmentSessionsPanel: React.FC<Props> = ({
       const commonInput = {
         doctor_id: itemDoctorId,
         note: itemNote.trim(),
+        ...(selectedToothCodes.length ? { tooth_links: selectedToothCodes.map(fdi_code => ({ fdi_code })) } : {}),
         ...(selectedReferralId ? {
           insurance_referral_id: selectedReferralId,
           confirm_referral_cap_overflow: confirmReferralCapOverflow,
@@ -308,7 +331,7 @@ export const ApiTreatmentSessionsPanel: React.FC<Props> = ({
       setSelected(current => current ? { ...current, items: [...current.items, created] } : current);
       setSessions(current => current.map(item => item.id === selected.id ? { ...item, items: [...item.items, created] } : item));
       setItemCreateOpen(false);
-      setSuccess('خدمت دستی به جلسه درمان اضافه شد.');
+      setSuccess('خدمت به جلسه درمان اضافه شد.');
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'ثبت خدمت درمانی ناموفق بود.');
     } finally {
@@ -433,6 +456,20 @@ export const ApiTreatmentSessionsPanel: React.FC<Props> = ({
               <label className="block text-xs text-[#B9B8C8]">پزشک مسئول *<select required value={itemDoctorId} onChange={event => setItemDoctorId(event.target.value)} disabled={doctorsLoading || doctors.length === 0} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#171821] px-3 text-sm text-white"><option value="">انتخاب پزشک</option>{doctors.map(doctor => <option key={doctor.id} value={doctor.id}>{doctor.first_name} {doctor.last_name}{doctor.specialty ? ' · ' + doctor.specialty : ''}</option>)}</select>{doctorsLoading && <span className="mt-1 block text-[10px]">در حال دریافت فهرست پزشکان...</span>}</label>
               {!doctorsLoading && doctors.length === 0 && <p role="alert" className="rounded-lg bg-rose-400/10 p-2 text-[11px] text-rose-200">فهرست پزشکان فعال دریافت نشد یا پزشک فعالی در دسترس نیست؛ ثبت خدمت ممکن نیست.</p>}
               {canUseReferrals && selectedReferralId && itemMode === 'tariff' && canUseInsurerTariffItems && <label className="block rounded-lg border border-[#3D4050] bg-[#1D1F29] p-3 text-xs text-[#B9B8C8]">خدمت جایگزین از تعرفه بیمه (اختیاری)<select value={selectedInsurerTariffItemId} onChange={event => setSelectedInsurerTariffItemId(event.target.value)} disabled={insurerTariffLoading || insurerTariffItems.length === 0} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#171821] px-3 text-sm text-white"><option value="">استفاده از تعرفه کلینیک</option>{insurerTariffItems.map(item => <option key={item.id} value={item.id}>{item.code} · {item.description} · {money(String(item.price_rial))} ریال</option>)}</select>{insurerTariffLoading && <span className="mt-1 block text-[10px]">در حال دریافت تعرفه فعال بیمه...</span>}{insurerTariffError && <span role="alert" className="mt-1 block text-[10px] text-rose-200">{insurerTariffError}</span>}{!insurerTariffLoading && insurerTariffItems.length === 0 && !insurerTariffError && <span className="mt-1 block text-[10px] text-[#85869A]">نسخه فعال یا خدمت جایگزین بیمه‌ای موجود نیست؛ تعرفه کلینیک استفاده می‌شود.</span>}</label>}
+              <div className="space-y-2 rounded-lg border border-[#3D4050] bg-[#1D1F29] p-3">
+                <label className="block text-xs text-[#B9B8C8]">دندان‌های مرتبط با این خدمت (اختیاری)
+                  <div className="mt-1 flex gap-2">
+                    <select aria-label="انتخاب دندان" value={selectedToothCode} onChange={event => setSelectedToothCode(event.target.value)} disabled={toothCatalogLoading || toothCatalog.length === 0} className="h-10 min-w-0 flex-1 rounded-lg border border-[#3D4050] bg-[#171821] px-3 text-sm text-white">
+                      <option value="">انتخاب دندان</option>
+                      {toothCatalog.filter(tooth => !selectedToothCodes.includes(tooth.fdi_code)).map(tooth => <option key={tooth.fdi_code} value={tooth.fdi_code}>{tooth.display_code} · {tooth.tooth_name}</option>)}
+                    </select>
+                    <button type="button" disabled={!selectedToothCode} onClick={() => { setSelectedToothCodes(current => current.includes(selectedToothCode) ? current : [...current, selectedToothCode]); setSelectedToothCode(''); }} className="rounded-lg border border-[#3D4050] px-3 text-xs text-[#B9B8C8] disabled:opacity-40">افزودن دندان</button>
+                  </div>
+                </label>
+                {toothCatalogLoading && <p className="text-[10px] text-[#A6A7B8]">در حال دریافت فهرست دندان‌ها...</p>}
+                {!toothCatalogLoading && toothCatalog.length === 0 && <p role="alert" className="text-[10px] text-rose-200">فهرست دندان‌ها دریافت نشد؛ خدمت بدون اتصال دندان ثبت خواهد شد.</p>}
+                {selectedToothCodes.length > 0 && <ul className="flex flex-wrap gap-2">{selectedToothCodes.map(code => { const tooth = toothCatalog.find(item => item.fdi_code === code); return <li key={code} className="inline-flex items-center gap-2 rounded-md bg-[#343644] px-2 py-1 text-[11px] text-[#D4D3DF]"><span>{tooth?.display_code ?? code} · {tooth?.tooth_name ?? 'دندان'}</span><button type="button" aria-label={`حذف دندان ${code}`} onClick={() => setSelectedToothCodes(current => current.filter(value => value !== code))} className="text-[#F3A5A5]">×</button></li>; })}</ul>}
+              </div>
               {canUseReferrals && <div className="space-y-2 rounded-lg border border-[#3D4050] bg-[#1D1F29] p-3">
                 <label className="block text-xs text-[#B9B8C8]">ارجاع بیمه (اختیاری)<select value={selectedReferralId} onChange={event => { setSelectedReferralId(event.target.value); setConfirmReferralCapOverflow(false); }} disabled={referralsLoading} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#171821] px-3 text-sm text-white"><option value="">بدون ارجاع بیمه</option>{referrals.map(referral => <option key={referral.id} value={referral.id}>{referral.insurer_name} · {referral.referral_number}{referral.policy_number ? ' · ' + referral.policy_number : ''}</option>)}</select>{referralsLoading && <span className="mt-1 block text-[10px]">در حال دریافت ارجاع‌های بیمار...</span>}</label>
                 {!referralsLoading && referrals.length === 0 && <p className="text-[10px] text-[#85869A]">ارجاع بیمه قابل استفاده‌ای برای این بیمار و تاریخ جلسه پیدا نشد.</p>}
