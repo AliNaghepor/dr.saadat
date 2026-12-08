@@ -134,6 +134,14 @@ function Write-ClinicProtectedEnvironment {
     $temporaryPath = $null
     try {
         $protected = Protect-ClinicMachineSecret -Plaintext $plain
+        $roundTrip = Unprotect-ClinicMachineSecret -Ciphertext $protected
+        try {
+            if ([Text.Encoding]::UTF8.GetString($roundTrip) -cne $json) {
+                throw "Protected Host environment failed its DPAPI round-trip verification."
+            }
+        } finally {
+            [Array]::Clear($roundTrip, 0, $roundTrip.Length)
+        }
         $parent = Split-Path -Parent $Path
         $null = New-Item -ItemType Directory -Path $parent -Force
         Set-ClinicSecretReadAcl -Path $parent -Directory
