@@ -23,6 +23,7 @@ from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from django.conf import settings
+from django.db import connection
 
 from dr_saadat.apps.clinic.models.installation import Installation
 from dr_saadat.apps.documents.models import PatientDocument
@@ -171,7 +172,8 @@ def _copy_document_snapshot(source_root: Path, destination_root: Path) -> list[d
 
 
 def _dump_database(destination: Path) -> None:
-    database = settings.DATABASES["default"]
+    # Use the active connection configuration so test runners always dump their isolated DB.
+    database = connection.settings_dict
     if database.get("ENGINE") != "django.db.backends.postgresql":
         raise BackupOperationError("backup_requires_postgresql")
 
@@ -611,8 +613,8 @@ def verify_backup(path: str | Path) -> dict[str, Any]:
     if not candidate.is_file() or candidate.suffix.lower() != BACKUP_SUFFIX:
         raise BackupIntegrityError("backup_file_not_found")
 
-    root = _private_directory(Path(settings.BACKUP_STORAGE_ROOT))
     try:
+        root = _private_directory(Path(settings.BACKUP_STORAGE_ROOT))
         with tempfile.TemporaryDirectory(prefix=".backup-verify-", dir=root) as work:
             payload = Path(work) / "payload.tar.gz"
             _decrypt_file(candidate, payload)
