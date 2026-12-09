@@ -3,6 +3,7 @@
 import base64
 import hmac
 import logging
+import math
 import os
 
 from django.core.exceptions import RequestDataTooBig
@@ -32,12 +33,19 @@ def license_status(request: HttpRequest) -> JsonResponse:
                 "reason": "activation_required",
             }
             try:
-                check_host_license()
+                verified = check_host_license()
             except LicenseArtifactError as exc:
                 payload["reason"] = str(exc)
             else:
                 payload["licensed"] = True
                 payload["reason"] = "valid"
+                if verified.access_valid_until is not None and verified.observed_at is not None:
+                    payload["authorization_valid_until"] = verified.access_valid_until.isoformat()
+                    payload["days_remaining"] = max(
+                        0, math.ceil(
+                            (verified.access_valid_until - verified.observed_at).total_seconds() / 86400
+                        ),
+                    )
         response = JsonResponse(payload)
     except DatabaseError:
         response = JsonResponse(
