@@ -43,7 +43,32 @@ CREATE TABLE transfer_approval (
     artifact BLOB NOT NULL
 );
 CREATE INDEX transfer_approval_source ON transfer_approval(source_installation, issued_at);
-PRAGMA user_version=1;
+CREATE TABLE entitlement (
+    reference TEXT PRIMARY KEY NOT NULL,
+    current_installation TEXT NOT NULL UNIQUE,
+    created_at TEXT NOT NULL
+);
+CREATE TABLE entitlement_host (
+    installation_id TEXT PRIMARY KEY NOT NULL,
+    reference TEXT NOT NULL REFERENCES entitlement(reference),
+    retired_at TEXT,
+    retirement_review TEXT
+);
+CREATE TABLE issued_license (
+    license_id TEXT PRIMARY KEY NOT NULL,
+    request_id TEXT NOT NULL UNIQUE,
+    reference TEXT NOT NULL REFERENCES entitlement(reference),
+    installation_id TEXT NOT NULL REFERENCES entitlement_host(installation_id),
+    mode TEXT NOT NULL CHECK(mode IN ('purchase','renew','transfer')),
+    issued_at TEXT NOT NULL,
+    offline_valid_until TEXT NOT NULL,
+    artifact_sha256 TEXT NOT NULL UNIQUE,
+    artifact BLOB NOT NULL,
+    previous_installation TEXT,
+    review_reference TEXT
+);
+CREATE INDEX issued_license_entitlement ON issued_license(reference, issued_at);
+PRAGMA user_version=2;
 """
 
 
@@ -65,7 +90,7 @@ def _connect(path: Path) -> sqlite3.Connection:
     try:
         db.execute("PRAGMA foreign_keys=ON")
         db.execute("PRAGMA synchronous=FULL")
-        if db.execute("PRAGMA user_version").fetchone() != (1,):
+        if db.execute("PRAGMA user_version").fetchone() != (2,):
             raise TransferLedgerError("ledger_schema_invalid")
         return db
     except BaseException:
