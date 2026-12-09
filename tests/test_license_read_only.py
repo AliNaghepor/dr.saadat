@@ -1,0 +1,84 @@
+"""PostgreSQL acceptance: expiry is not a permission grant."""
+
+import base64
+import json
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from django.contrib.auth import get_user_model
+from django.test import Client, override_settings
+from django.utils import timezone
+
+from dr_saadat.apps.clinic.license_anchor import LicenseAnchor
+from dr_saadat.apps.clinic.license_host import check_host_license
+from dr_saadat.apps.clinic.models import Installation
+from dr_saadat.apps.identity.models import IdentityProfile, PermissionCode, Role
+from dr_saadat.config.settings import MIDDLEWARE
+from scripts.vendor.license_issuer import issue_artifact
+from scripts.vendor.revocation_issuer import issue_snapshot
+
+
+@pytest.mark.django_db(transaction=True)
+def test_expired_authorization_preserves_read_permissions_not_writes(tmp_path, monkeypatch):
+    installation = Installation.objects.create(setup_state="complete")
+    user = get_user_model().objects.create_user(username="reader")
+    profile = IdentityProfile.objects.create(user=user)
+    role = Role.objects.create(code="reader", name="Reader")
+    permission, _ = PermissionCode.objects.get_or_create(
+        code="patients.read", defaults={"description": "Read patients"}
+    )
+    role.permissions.add(permission)
+    profile.roles.add(role)
+
+    now = datetime(2026, 12, 9, tzinfo=UTC)
+    monkeypatch.setattr(timezone, "now", lambda: now)
+    key = Ed25519PrivateKey.generate()
+    anchor_path = tmp_path / "state.json"
+    state_key = b"q" * 32
+    LicenseAnchor(anchor_path, state_key).initialize(installation.installation_id)
+    monkeypatch.setenv("DR_LICENSE_ANCHOR_PATH", str(anchor_path))
+    monkeypatch.setenv("DR_LICENSE_STATE_KEY", base64.b64encode(state_key).decode())
+    monkeypatch.setenv("DR_LICENSE_PUBLIC_KEYS", json.dumps({
+        "test": base64.b64encode(key.public_key().public_bytes_raw()).decode()
+    }))
+    monkeypatch.setenv("DR_LICENSE_CLOCK_TOLERANCE_SECONDS", "0")
+    monkeypatch.setenv("DR_LICENSE_REVOCATION_MAX_SECONDS", "31536000")
+    deadline = now + timedelta(days=365)
+    snapshot = issue_snapshot(
+        key, key_id="test", version=1, issued_at=now, valid_until=deadline,
+        revoked_ids=[], maximum_lifetime=timedelta(days=365),
+    )
+    snapshot_path = anchor_path.with_name("revocations.json")
+    snapshot_path.write_bytes(snapshot)
+    artifact = issue_artifact(
+        key, key_id="test", installation_id=installation.installation_id,
+        issued_at=now, not_before=now, expires_at=deadline + timedelta(days=1),
+        offline_valid_until=deadline, features=["patients"],
+    )
+    accepted = check_host_license(artifact)
+    monkeypatch.setattr(timezone, "now", lambda: deadline)
+
+    with override_settings(MIDDLEWARE=MIDDLEWARE):
+        client = Client()
+        status = client.get("/api/v1/license/status/").json()
+        assert status["licensed"] is False
+        assert status["read_only"] is True
+        assert client.get("/api/v1/patients/").status_code == 401
+        client.force_login(user)
+        assert client.get("/api/v1/patients/").status_code == 200
+        denied = client.post("/api/v1/patients/", {}, content_type="application/json")
+        assert denied.status_code == 403
+        assert denied.json()["error"]["code"] == "LICENSE_READ_ONLY"
+        assert client.get("/api/v1/workdays/current/").status_code == 403
+        assert client.get("/api/v1/finance/patient-payments/").status_code == 403
+        snapshot_path.write_bytes(issue_snapshot(
+            key, key_id="test", version=2, issued_at=deadline,
+            valid_until=deadline + timedelta(days=1),
+            revoked_ids=[accepted.license_id], maximum_lifetime=timedelta(days=365),
+            previous_artifact=snapshot,
+        ))
+        status = client.get("/api/v1/license/status/").json()
+        assert status["reason"] == "license_revoked"
+        assert not status.get("read_only", False)
+        assert client.get("/api/v1/patients/").status_code == 403
