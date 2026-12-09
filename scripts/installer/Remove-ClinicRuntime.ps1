@@ -111,28 +111,28 @@ $privatePythonExe = Join-Path $privatePythonRoot "python.exe"
 $pythonRegistrationPath = "HKLM:\SOFTWARE\Python\PythonCore\3.14\InstallPath"
 $pythonRegistration = Get-Item -LiteralPath $pythonRegistrationPath -ErrorAction SilentlyContinue
 $registeredPythonRoot = if ($pythonRegistration) { [string]$pythonRegistration.GetValue("") } else { "" }
-$hasPrivatePython = (Test-Path -LiteralPath $privatePythonExe -PathType Leaf) -or
-    [string]::Equals($registeredPythonRoot.TrimEnd('\'), $privatePythonRoot.TrimEnd('\'), [StringComparison]::OrdinalIgnoreCase)
-if ($hasPrivatePython) {
+$registeredPythonIsClinicPrivate = -not [string]::IsNullOrWhiteSpace($registeredPythonRoot) -and
+    [string]::Equals(
+        $registeredPythonRoot.TrimEnd('\'),
+        $privatePythonRoot.TrimEnd('\'),
+        [StringComparison]::OrdinalIgnoreCase
+    )
+
+if ($registeredPythonIsClinicPrivate) {
+    # Only invoke the official Python uninstaller when its machine-wide
+    # registration proves that the installation belongs to this product.
     if ([string]::IsNullOrWhiteSpace($PythonInstallerPath)) {
         $PythonInstallerPath = Join-Path (Split-Path -Parent $PSScriptRoot) "offline\python-3.14.10-amd64.exe"
     }
     if (-not (Test-Path -LiteralPath $PythonInstallerPath -PathType Leaf)) {
-        throw "The bundled Python installer is required to unregister the private Python runtime safely."
-    }
-    if (-not [string]::Equals(
-        $registeredPythonRoot.TrimEnd('\'),
-        $privatePythonRoot.TrimEnd('\'),
-        [StringComparison]::OrdinalIgnoreCase
-    )) {
-        throw "The registered Python 3.14 installation does not match the private Saadat Clinic runtime. Refusing to uninstall another Python installation."
+        throw "The bundled Python installer is required to unregister the clinic-private Python runtime safely."
     }
     & $PythonInstallerPath /uninstall /quiet /norestart
     if ($LASTEXITCODE -eq 3010) {
         throw "Python removal requires a Windows restart. Restart Windows, then rerun the clinic uninstaller."
     }
     if ($LASTEXITCODE -ne 0) {
-        throw "The private Python runtime could not be unregistered (exit code $LASTEXITCODE)."
+        throw "The clinic-private Python runtime could not be unregistered (exit code $LASTEXITCODE)."
     }
     $pythonRegistration = Get-Item -LiteralPath $pythonRegistrationPath -ErrorAction SilentlyContinue
     if ($pythonRegistration) {
@@ -140,6 +140,15 @@ if ($hasPrivatePython) {
         if ([string]::Equals($registeredPythonRoot.TrimEnd('\'), $privatePythonRoot.TrimEnd('\'), [StringComparison]::OrdinalIgnoreCase)) {
             throw "Python uninstaller left the Saadat Clinic runtime registered; application files were retained."
         }
+    }
+} elseif (Test-Path -LiteralPath $privatePythonExe -PathType Leaf) {
+    # On machines where an existing CPython 3.14 installation was copied into
+    # the private runtime, remove only that copied directory with $installRoot.
+    # Never call the global Python uninstaller for a different installation.
+    if ([string]::IsNullOrWhiteSpace($registeredPythonRoot)) {
+        Write-Host "The clinic-private Python directory is an application-owned copy; no machine-wide Python registration will be removed."
+    } else {
+        Write-Host "Preserving pre-existing system Python at '$registeredPythonRoot'; only the clinic-private copy will be removed."
     }
 }
 
