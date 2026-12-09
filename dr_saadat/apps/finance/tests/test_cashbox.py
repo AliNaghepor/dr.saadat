@@ -1,8 +1,8 @@
 """FIN-15 clinic payment channel, cashbox and expense invariants."""
 
 from datetime import UTC, date, datetime
-from unittest.mock import patch
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 from django.contrib.auth import get_user_model
@@ -17,6 +17,7 @@ from dr_saadat.apps.finance.application.cashbox import (
     create_payment_channel,
     deactivate_payment_channel,
     get_cashbox_balance,
+    list_cashbox_movements,
     list_clinic_expenses,
     record_cashbox_adjustment,
     record_clinic_expense,

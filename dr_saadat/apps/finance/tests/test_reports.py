@@ -1,9 +1,9 @@
 """FIN-16 payment breakdown report aggregation, authorization and API tests."""
 
 from datetime import UTC, date, datetime, timedelta
-from unittest.mock import patch
 from decimal import Decimal
 from typing import Any
+from unittest.mock import patch
 from uuid import uuid4
 
 import pytest
