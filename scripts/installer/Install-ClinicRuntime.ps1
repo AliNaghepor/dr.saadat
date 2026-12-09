@@ -381,7 +381,7 @@ function Read-ClinicReleaseLicensePolicy {
         throw "An integer revocation maximum lifetime is required."
     }
     $revocationMaximum = [string]$policy.revocation_maximum_lifetime_seconds
-    if ($revocationMaximum -notmatch '^[1-9][0-9]{0,8}\z') { throw "Invalid revocation maximum lifetime." }
+    if ($revocationMaximum -notmatch '^[1-9][0-9]{0,8}\z' -or [long]$revocationMaximum -gt 31536000) { throw "Invalid revocation maximum lifetime." }
     return @{
         PublicKeys = ($policy.public_keys | ConvertTo-Json -Compress)
         ClockTolerance = $tolerance
