@@ -1,0 +1,115 @@
+import React, { useEffect, useState } from 'react';
+import { apiRequest } from '../../api/client';
+import { WindowFrame } from '../layout/WindowFrame';
+
+type LicenseStatus = {
+  licensed: boolean;
+  reason: string;
+  installation_id?: string;
+};
+
+const messages: Record<string, string> = {
+  activation_required: 'هنوز مجوزی برای این نصب ثبت نشده است.',
+  expired: 'اعتبار مجوز پایان یافته است.',
+  offline_window_expired: 'بازه اعتبار آفلاین پایان یافته است.',
+  clock_rollback: 'زمان سیستم با وضعیت ثبت‌شده سازگار نیست؛ با پشتیبانی تماس بگیرید.',
+  missing_or_corrupt_state: 'وضعیت مجوز نیازمند بازیابی امن است.',
+  host_license_configuration_unavailable: 'تنظیمات اعتبارسنجی Host آماده نیست؛ با مسئول نصب تماس بگیرید.',
+  installation_missing: 'هویت نصب هنوز ایجاد نشده است.',
+};
+
+export function ApiLicenseActivation({ children }: { children: React.ReactNode }) {
+  const [status, setStatus] = useState<LicenseStatus | null>(null);
+  const [revision, setRevision] = useState(0);
+  const [error, setError] = useState('');
+  const [artifact, setArtifact] = useState('');
+  const [authorization, setAuthorization] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    setStatus(null);
+    setError('');
+    apiRequest<LicenseStatus>('api/v1/license/status/', { cache: 'no-store' })
+      .then((value) => {
+        if (!active) return;
+        if (!value || typeof value.licensed !== 'boolean') {
+          setError('پاسخ معتبر وضعیت مجوز دریافت نشد.');
+          return;
+        }
+        setStatus(value);
+      })
+      .catch(() => {
+        if (active) setError('ارتباط با سرویس بررسی مجوز برقرار نشد.');
+      });
+    return () => { active = false; };
+  }, [revision]);
+
+  async function activate(event: React.FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      if (new TextEncoder().encode(artifact).length > 65536) {
+        setError('حجم فایل مجوز بیش از حد مجاز است.');
+        return;
+      }
+      // Preserve the exact artifact text: parsing and serializing in the
+      // renderer would erase duplicate JSON keys before server validation.
+      await apiRequest('api/v1/license/activate/', {
+        method: 'POST',
+        headers: { 'X-DR-Activation-Token': authorization.trim() },
+        body: artifact,
+      });
+      setArtifact('');
+      setAuthorization('');
+      setRevision((value) => value + 1);
+    } catch {
+      setError('فعال‌سازی رد شد. فایل مجوز و مجوز ثبت Host را بررسی کنید.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (status?.licensed === true) return <>{children}</>;
+
+  return (
+    <div dir="rtl" className="app-auth-screen w-screen h-screen flex flex-col bg-[#10131D] text-[#F4F3F8]">
+      <WindowFrame />
+      <main className="flex-1 overflow-auto grid place-items-center p-6">
+        <section className="w-full max-w-2xl rounded-3xl border border-white/10 bg-[#202431] p-8 space-y-5">
+          <h1 className="text-2xl font-black">فعال‌سازی مدیریت مطب دکتر سعادت</h1>
+          <p role="status" className="text-sm leading-7 text-[#B8BAC8]">
+            {status ? messages[status.reason] || 'مجوز معتبر در دسترس نیست.' : 'در حال بررسی وضعیت مجوز…'}
+          </p>
+          {status?.installation_id && (
+            <div className="space-y-2">
+              <p className="text-sm">شناسه نصب را برای صدور مجوز به فروشنده ارائه کنید.</p>
+              <input aria-label="شناسه نصب" readOnly dir="ltr" value={status.installation_id}
+                className="w-full select-text rounded-xl bg-[#171821] p-3 text-sm" />
+              <form onSubmit={activate} className="space-y-3">
+                <label htmlFor="api-license-artifact" className="block text-sm">محتوای فایل مجوز امضاشده</label>
+                <textarea id="api-license-artifact" required dir="ltr" rows={6} spellCheck={false}
+                  value={artifact} onChange={(event) => setArtifact(event.target.value)}
+                  className="w-full rounded-xl bg-[#171821] p-3 text-sm" />
+                <label htmlFor="api-license-authority" className="block text-sm">مجوز ثبت Host (دریافت از مسئول نصب)</label>
+                <input id="api-license-authority" required type="password" dir="ltr" autoComplete="off"
+                  value={authorization} onChange={(event) => setAuthorization(event.target.value)}
+                  className="w-full rounded-xl bg-[#171821] p-3 text-sm" />
+                <button disabled={busy || !artifact.trim() || !authorization.trim()}
+                  type="submit" className="w-full rounded-xl bg-[#7652C8] p-3 font-bold disabled:opacity-50">
+                  {busy ? 'در حال اعتبارسنجی…' : 'فعال‌سازی'}
+                </button>
+              </form>
+            </div>
+          )}
+          {error && <p role="alert" className="text-sm text-rose-300">{error}</p>}
+          <button type="button" disabled={busy} onClick={() => setRevision((value) => value + 1)}
+            className="rounded-xl border border-white/15 px-4 py-2 text-sm disabled:opacity-50">
+            بررسی مجدد
+          </button>
+        </section>
+      </main>
+    </div>
+  );
+}
