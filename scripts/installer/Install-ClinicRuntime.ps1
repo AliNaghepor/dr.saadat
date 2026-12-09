@@ -67,37 +67,72 @@ function Invoke-ClinicPostgresInitDb {
         [Parameter(Mandatory)][string]$PasswordFile
     )
 
-    # PostgreSQL refuses initdb when the caller belongs to the local
-    # Administrators group. Run the one-time bootstrap as the same
-    # unprivileged identity used by the installed database service.
-    $taskName = "SaadatClinic-PostgresInit-" + [Guid]::NewGuid().ToString("N")
-    $arguments = '-D "' + $DataDirectory + '" -U "postgres" --auth=scram-sha-256 --pwfile="' + $PasswordFile + '" --encoding=UTF8'
-    $action = New-ScheduledTaskAction -Execute $Executable -Argument $arguments -WorkingDirectory (Split-Path -Parent $Executable)
-    $principal = New-ScheduledTaskPrincipal -UserId "NT AUTHORITY\LOCAL SERVICE" -LogonType ServiceAccount -RunLevel Limited
-    $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Minutes 10) -StartWhenAvailable
-    $task = New-ScheduledTask -Action $action -Principal $principal -Settings $settings
-    $startedAt = [DateTime]::Now
-
+    # Keep initdb unprivileged. Its native exit code, not Task Scheduler's
+    # locale/time-dependent LastRunTime or cached State, is authoritative.
+    $diagnosticId = [Guid]::NewGuid().ToString("N")
+    $taskName = "SaadatClinic-PostgresInit-" + $diagnosticId
+    # initdb requires an empty data directory: keep markers outside PGDATA.
+    $resultRoot = Join-Path (Split-Path -Parent $DataDirectory) ("postgres-init-" + $diagnosticId)
+    $null = New-Item -ItemType Directory -Path $resultRoot -ErrorAction Stop
+    $registered = $false
+    $nativeCompleted = $false
     try {
+        Set-ClinicRestrictedAcl -Path $resultRoot -Directory
+        Set-ClinicPostgresDataBootstrapAcl -Path $resultRoot
+        $outputFile = Join-Path $resultRoot "initdb.out"
+        $errorFile = Join-Path $resultRoot "initdb.err"
+        $exitFile = Join-Path $resultRoot "initdb.exit"
+        $temporaryExitFile = Join-Path $resultRoot "initdb.exit.tmp"
+        # The command receives only the password FILE path, never its contents.
+        $values = @($Executable, $DataDirectory, $PasswordFile, $outputFile, $errorFile, $temporaryExitFile, $exitFile) |
+            ForEach-Object { $_.Replace("'", "''") }
+        $command = '$ErrorActionPreference = "Continue"; & ''{0}'' -D ''{1}'' -U postgres --auth=scram-sha-256 (''--pwfile={2}'') --encoding=UTF8 1> ''{3}'' 2> ''{4}''; $code = $LASTEXITCODE; $ErrorActionPreference = "Stop"; [IO.File]::WriteAllText(''{5}'', [string]$code); [IO.File]::Move(''{5}'', ''{6}''); exit $code' -f $values
+        $encodedCommand = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($command))
+        $powerShell = Join-Path $PSHOME "powershell.exe"
+        $action = New-ScheduledTaskAction -Execute $powerShell -Argument "-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand $encodedCommand" -WorkingDirectory (Split-Path -Parent $Executable)
+        $principal = New-ScheduledTaskPrincipal -UserId "NT AUTHORITY\LOCAL SERVICE" -LogonType ServiceAccount -RunLevel Limited
+        $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Minutes 10) -StartWhenAvailable
+        $task = New-ScheduledTask -Action $action -Principal $principal -Settings $settings
         Register-ScheduledTask -TaskName $taskName -InputObject $task -Force | Out-Null
+        $registered = $true
         Start-ScheduledTask -TaskName $taskName
 
-        $deadline = [DateTime]::Now.AddMinutes(10)
+        $timer = [Diagnostics.Stopwatch]::StartNew()
         do {
-            Start-Sleep -Seconds 1
-            $taskState = Get-ScheduledTask -TaskName $taskName -ErrorAction Stop
-            $taskInfo = Get-ScheduledTaskInfo -TaskName $taskName -ErrorAction Stop
-            if ($taskInfo.LastRunTime -gt $startedAt.AddSeconds(-2) -and $taskState.State -ne "Running") {
-                if ($taskInfo.LastTaskResult -ne 0) {
-                    throw "PostgreSQL initialization under LocalService failed (task result $($taskInfo.LastTaskResult))."
+            if (Test-Path -LiteralPath $exitFile -PathType Leaf) {
+                $exitCode = 1
+                $exitCodeText = [IO.File]::ReadAllText($exitFile).Trim()
+                if (-not [int]::TryParse($exitCodeText, [ref]$exitCode)) {
+                    throw "PostgreSQL initialization returned an invalid exit marker."
                 }
+                $nativeCompleted = $true
+                if ($exitCode -ne 0) {
+                    throw "PostgreSQL initialization under LocalService failed (native exit code $exitCode). Protected diagnostics: $resultRoot"
+                }
+                foreach ($required in @("PG_VERSION", "global\pg_control", "postgresql.conf", "pg_hba.conf")) {
+                    if (-not (Test-Path -LiteralPath (Join-Path $DataDirectory $required) -PathType Leaf)) {
+                        throw "PostgreSQL initialization reported success but is missing $required."
+                    }
+                }
+                Write-Host "PostgreSQL initialization completed successfully (native exit code 0)."
                 return
             }
-        } while ([DateTime]::Now -lt $deadline)
+            Start-Sleep -Seconds 1
+        } while ($timer.Elapsed -lt [TimeSpan]::FromMinutes(10))
 
-        throw "Timed out waiting for PostgreSQL initialization under LocalService."
+        throw "Timed out waiting for PostgreSQL native exit marker under LocalService. Protected diagnostics: $resultRoot"
     } finally {
-        Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction SilentlyContinue
+        if ($registered) {
+            if (-not $nativeCompleted) {
+                Stop-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
+            }
+            Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction SilentlyContinue
+        }
+        # Preserve restricted diagnostics on failure; never print native output
+        # or the bootstrap secret in installer logs.
+        if ($nativeCompleted -and $exitCode -eq 0) {
+            Remove-Item -LiteralPath $resultRoot -Recurse -Force -ErrorAction SilentlyContinue
+        }
     }
 }
 
