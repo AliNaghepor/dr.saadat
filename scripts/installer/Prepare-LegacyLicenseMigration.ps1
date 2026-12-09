@@ -84,10 +84,13 @@ def unique(pairs):
 try:
     policy = json.loads(Path(os.environ["DR_MIGRATION_POLICY"]).read_text(
         encoding="utf-8-sig"), object_pairs_hook=unique)
-    if set(policy) != {"public_keys", "clock_tolerance_seconds"}:
+    if set(policy) != {"public_keys", "clock_tolerance_seconds", "revocation_maximum_lifetime_seconds"}:
         raise ValueError("invalid policy")
     keys = policy["public_keys"]
     tolerance = policy["clock_tolerance_seconds"]
+    maximum = policy["revocation_maximum_lifetime_seconds"]
+    if type(maximum) is not int or not 1 <= maximum <= 999999999:
+        raise ValueError("invalid revocation policy")
     if not isinstance(keys, dict) or not keys or type(tolerance) is not int or not 0 <= tolerance <= 999999999:
         raise ValueError("invalid policy")
     for key_id, value in keys.items():
@@ -157,6 +160,7 @@ try {
     $policy = Get-Content -LiteralPath $policyPath -Raw -Encoding UTF8 | ConvertFrom-Json
     $settings["DR_LICENSE_PUBLIC_KEYS"] = $policy.public_keys | ConvertTo-Json -Compress
     $settings["DR_LICENSE_CLOCK_TOLERANCE_SECONDS"] = [string]$policy.clock_tolerance_seconds
+    $settings["DR_LICENSE_REVOCATION_MAX_SECONDS"] = [string]$policy.revocation_maximum_lifetime_seconds
     $settings["DR_LICENSE_STATE_KEY"] = New-Base64Secret
     $settings["DR_LICENSE_ACTIVATION_TOKEN"] = New-Base64Secret
     $settings["DR_INITIAL_SETUP_TOKEN"] = New-Base64Secret
