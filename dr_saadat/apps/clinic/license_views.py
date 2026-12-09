@@ -24,6 +24,7 @@ logger = logging.getLogger(__name__)
 def license_status(request: HttpRequest) -> JsonResponse:
     try:
         installation = Installation.objects.first()
+        payload: dict[str, object]
         if installation is None:
             payload = {"licensed": False, "reason": "installation_missing"}
         else:
