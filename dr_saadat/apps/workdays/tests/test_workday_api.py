@@ -344,9 +344,7 @@ def test_close_records_cash_variance_and_requires_reason(
         format="json",
     )
     assert opening_balance.status_code == 201, opening_balance.data
-    invalid = client.post(
-        "/api/v1/workdays/close/", {"cash_counted_rial": counted}, format="json"
-    )
+    invalid = client.post("/api/v1/workdays/close/", {"cash_counted_rial": counted}, format="json")
     assert invalid.status_code == 400
     assert WorkdayCloseSnapshot.objects.count() == 0
     assert Workday.objects.get(business_date=timezone.localdate()).state == Workday.State.OPEN

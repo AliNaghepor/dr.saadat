@@ -26,7 +26,9 @@ class WorkdayCloseSerializer(serializers.Serializer):
         reason = attrs.get("cash_variance_reason", "")
         if reason and "cash_counted_rial" not in attrs:
             raise serializers.ValidationError(
-                {"cash_variance_reason": "A physical cash count is required with a variance reason."}
+                {
+                    "cash_variance_reason": "A physical cash count is required with a variance reason."
+                }
             )
         return attrs
 
