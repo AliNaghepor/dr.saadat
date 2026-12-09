@@ -777,16 +777,36 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "Could not apply Host configuration file ACL." }
 
     Write-Host "[3/8] Preparing private Python runtime."
+    $pythonInstallerLog = Join-Path $logsRoot "python-installer.log"
     if (-not (Test-Path -LiteralPath $pythonExe)) {
         $registeredPython = Get-ClinicRegisteredPythonInstall
+        $registeredPythonIsTargetRoot = $false
+        if ($registeredPython -and -not [string]::IsNullOrWhiteSpace($registeredPython.Root)) {
+            $registeredPythonIsTargetRoot = [string]::Equals(
+                [IO.Path]::GetFullPath($registeredPython.Root).TrimEnd([IO.Path]::DirectorySeparatorChar),
+                [IO.Path]::GetFullPath($pythonRoot).TrimEnd([IO.Path]::DirectorySeparatorChar),
+                [StringComparison]::OrdinalIgnoreCase
+            )
+        }
+
+        # Preserve a partial directory from an interrupted installation before
+        # creating a new private runtime. Never move a registered runtime in place.
+        if ((Test-Path -LiteralPath $pythonRoot -PathType Container) -and -not $registeredPythonIsTargetRoot) {
+            $incompletePythonRoot = "$pythonRoot.incomplete-$([Guid]::NewGuid().ToString('N'))"
+            Move-Item -LiteralPath $pythonRoot -Destination $incompletePythonRoot
+            Write-Warning "An incomplete private Python directory was preserved at $incompletePythonRoot."
+        }
+
         if ($registeredPython) {
-            if ([string]::IsNullOrWhiteSpace($registeredPython.Root) -or $registeredPython.Version -ne "3.14.10") {
-                throw "A registered CPython 3.14 installer/runtime was found, but an exact 3.14.10 install path could not be verified. Python setup may enter maintenance mode and cannot change its install directory; refusing to modify or uninstall the existing Python installation."
+            if ([string]::IsNullOrWhiteSpace($registeredPython.Root) -or
+                -not (Test-ClinicPythonRuntimeVersion -Version $registeredPython.Version)) {
+                throw "A registered CPython 3.14 runtime was found, but its executable/version could not be verified. The installer will not modify or uninstall an existing system Python."
             }
+
             $sourceRoot = [IO.Path]::GetFullPath($registeredPython.Root).TrimEnd([IO.Path]::DirectorySeparatorChar)
             $targetRoot = [IO.Path]::GetFullPath($pythonRoot).TrimEnd([IO.Path]::DirectorySeparatorChar)
             if (-not [string]::Equals($sourceRoot, $targetRoot, [StringComparison]::OrdinalIgnoreCase)) {
-                Write-Host "Found registered CPython 3.14.10; copying it into the clinic-private runtime directory."
+                Write-Host "Found registered CPython $($registeredPython.Version); copying it into the clinic-private runtime directory without changing the existing system installation."
                 $null = New-Item -ItemType Directory -Path $targetRoot -Force
                 foreach ($item in Get-ChildItem -LiteralPath $sourceRoot -Force) {
                     Copy-Item -LiteralPath $item.FullName -Destination $targetRoot -Recurse -Force
@@ -795,7 +815,6 @@ try {
             }
         } else {
             $null = New-Item -ItemType Directory -Path $logsRoot -Force
-            $pythonInstallerLog = Join-Path $logsRoot "python-installer.log"
             $pythonInstallerArguments = @(
                 "/quiet",
                 "InstallAllUsers=1",
@@ -827,11 +846,16 @@ try {
         $pythonLogHint = if (Test-Path -LiteralPath $pythonInstallerLog -PathType Leaf) { $pythonInstallerLog } else { "no Python installer log was created" }
         throw "Private Python runtime was not installed at the expected path '$pythonExe'; $pythonLogHint."
     }
-    $installedPythonVersion = & $pythonExe -c "import sys; print('.'.join(map(str, sys.version_info[:3])))"
-    if ($LASTEXITCODE -ne 0 -or $installedPythonVersion.Trim() -ne "3.14.10") {
-        throw "Private Python runtime must be exactly 3.14.10; found '$($installedPythonVersion.Trim())'."
+    $installedPythonVersionOutput = & $pythonExe -c "import sys; print('.'.join(map(str, sys.version_info[:3])))"
+    if ($LASTEXITCODE -ne 0) {
+        throw "Private Python runtime failed its startup check. Inspect $pythonInstallerLog if available."
     }
-
+    $installedPythonVersion = ([string]$installedPythonVersionOutput).Trim()
+    if (-not (Test-ClinicPythonRuntimeVersion -Version $installedPythonVersion)) {
+        throw "Private Python runtime must use the supported CPython 3.14 ABI; found '$installedPythonVersion'."
+    }
+    Write-Host "Private CPython runtime verified: $installedPythonVersion."
+    
     Write-Host "[4/8] Preparing private PostgreSQL 18.7 runtime."
     $null = New-Item -ItemType Directory -Path $postgresRoot -Force
     $pgCtl = Get-ChildItem -LiteralPath $postgresRoot -Filter "pg_ctl.exe" -File -Recurse | Select-Object -First 1
