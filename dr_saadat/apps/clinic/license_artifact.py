@@ -14,7 +14,7 @@ import json
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
@@ -29,6 +29,7 @@ _OPTIONAL = {"customer_reference"}
 _IDENTIFIER = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}")
 _TIMESTAMP = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
 MAX_ARTIFACT_BYTES = 65536
+MAX_OFFLINE_AUTHORIZATION = timedelta(days=365)
 
 
 class LicenseArtifactError(ValueError):
@@ -172,6 +173,8 @@ def verify_license_artifact(
         raise LicenseArtifactError("binding_mismatch")
     if not issued <= not_before < offline_until <= expires:
         raise LicenseArtifactError("invalid_time_window")
+    if offline_until - issued > MAX_OFFLINE_AUTHORIZATION:
+        raise LicenseArtifactError("offline_window_too_long")
     if effective_time < not_before:
         raise LicenseArtifactError("not_yet_valid")
     if effective_time >= expires:
