@@ -21,10 +21,15 @@ def main() -> None:
     operations.add_argument("--rehearse", type=Path)
     operations.add_argument("--export-recovery-key", type=Path)
     parser.add_argument("--recovery-key", type=Path)
+    parser.add_argument("--transfer-authorization", type=Path)
+    parser.add_argument("--destination-license", type=Path)
     parser.add_argument("--target-port", type=int)
     parser.add_argument("--target-role")
     parser.add_argument("--confirm-isolated-cluster", action="store_true")
     args = parser.parse_args()
+    if args.transfer_authorization is not None or args.destination_license is not None:
+        if not (args.rehearse and args.recovery_key and args.transfer_authorization and args.destination_license):
+            parser.error("Transfer preflight requires rehearsal, source recovery capsule, transfer approval and destination license.")
     if args.recovery_key is not None and args.verify is None and args.rehearse is None:
         parser.error("A recovery capsule may only be used for verification or isolated rehearsal.")
     if (args.export_recovery_key is not None or args.recovery_key is not None) and not sys.stdin.isatty():
@@ -64,6 +69,37 @@ def main() -> None:
     from dr_saadat.apps.clinic.license_host import check_host_license
 
     try:
+        transfer_inputs = None
+        if args.transfer_authorization is not None:
+            from django.contrib.auth import get_user_model
+            from django.utils import timezone
+            from dr_saadat.apps.backup.restore_transfer import RestoreTransferInputs
+            from dr_saadat.apps.clinic.license_host import configured_anchor, configured_license_policy
+            from dr_saadat.apps.clinic.license_state import _open, _observe, _previous_revocation
+            from dr_saadat.apps.clinic.revocation_artifact import MAX_SNAPSHOT_BYTES, verify_revocation_snapshot
+
+            installation = Installation.objects.get()
+            if installation.setup_state != "pending" or installation.license_ever_activated or get_user_model().objects.exists():
+                raise LicenseArtifactError("restore_destination_not_fresh")
+            keys, state_key, tolerance, maximum = configured_license_policy()
+            anchor = configured_anchor()
+            anchor.assert_matches(installation.installation_id, installation.license_state)
+            record = _open(installation, state_key)
+            now = _observe(record, timezone.now(), tolerance)
+            with anchor.path.with_name("revocations.json").open("rb") as stream:
+                snapshot = stream.read(MAX_SNAPSHOT_BYTES + 1)
+            verify_revocation_snapshot(
+                snapshot, public_keys=keys, effective_time=now,
+                maximum_lifetime=maximum, previous=_previous_revocation(record),
+            )
+            with args.transfer_authorization.open("rb") as stream:
+                authorization = stream.read(16385)
+            with args.destination_license.open("rb") as stream:
+                destination_license = stream.read(65537)
+            transfer_inputs = RestoreTransferInputs(
+                authorization, destination_license, snapshot, keys,
+                installation.installation_id, now, maximum,
+            )
         if args.export_recovery_key is not None:
             output = args.export_recovery_key.resolve()
             host_root = args.protected_config.resolve().parent.parent
@@ -106,12 +142,15 @@ def main() -> None:
                         role=args.target_role,
                         password=getpass.getpass("Isolated PostgreSQL role password: "),
                         expected_installation_id=source_id,
+                        transfer_inputs=transfer_inputs,
                     )
                     print(
                         "RECOVERY_REHEARSAL_OK "
                         f"patients={result.patient_count} users={result.user_count} "
                         f"documents={result.document_count} archived_files={result.archived_file_count}"
                     )
+                    if result.verified_transfer_id is not None:
+                        print(f"RESTORE_TRANSFER_PREFLIGHT_OK {result.verified_transfer_id}")
                 else:
                     print("RECOVERED_KEY_BACKUP_VERIFIED")
             return
