@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import tarfile
 import tempfile
+import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -76,6 +77,79 @@ def _require_empty_cluster(admin: Any, port: int, role: str) -> None:
         )
         if cursor.fetchone() is not None:
             raise BackupOperationError("rehearsal_target_cluster_not_empty")
+
+
+def _document_parts(relative: str) -> tuple[str, ...]:
+    """Accept only unambiguous portable paths, including on Windows NTFS."""
+    parts = tuple(relative.split("/"))
+    for part in parts:
+        if (
+            not part or part in {".", ".."}
+            or part.endswith((" ", "."))
+            or any(ord(char) < 32 or char in '<>:"\|?*' for char in part)
+            or re.fullmatch(
+                r"(?i)(?:CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³]|CONIN\$|CONOUT\$)",
+                part.split(".", 1)[0].rstrip(" "),
+            )
+        ):
+            raise BackupIntegrityError("restore_document_path_unsafe")
+    return parts
+
+
+def _stage_documents(
+    payload: Path, manifest: dict[str, Any], destination: Path
+) -> None:
+    """Materialize verified files only in a new private rehearsal directory."""
+    # Validate all names and their directory prefixes before any output.
+    expected: dict[str, tuple[Path, str, int]] = {}
+    prefixes: dict[tuple[str, ...], tuple[str, ...]] = {}
+    files: set[tuple[str, ...]] = set()
+    for entry in manifest["documents"]:
+        relative = entry["path"]
+        parts = _document_parts(relative)
+        folded = tuple(unicodedata.normalize("NFC", part).casefold() for part in parts)
+        for length in range(1, len(parts) + 1):
+            prefix = folded[:length]
+            original = parts[:length]
+            prior = prefixes.setdefault(prefix, original)
+            if prior != original or (length < len(parts) and prefix in files):
+                raise BackupIntegrityError("restore_document_path_collision")
+        if folded in files or any(
+            len(prefix) > len(folded) and prefix[:len(folded)] == folded
+            for prefix in prefixes
+        ):
+            raise BackupIntegrityError("restore_document_path_collision")
+        files.add(folded)
+        expected["documents/" + relative] = (
+            destination.joinpath(*parts), entry["sha256"], entry["size_bytes"],
+        )
+
+    # Destination is created exclusively under a private TemporaryDirectory;
+    # neither archive paths nor the caller can select the live documents root.
+    destination.mkdir(mode=0o700, exist_ok=False)
+    seen: set[str] = set()
+    with tarfile.open(payload, mode="r|gz") as archive:
+        for member in archive:
+            if member.name not in expected:
+                continue
+            if member.name in seen or not member.isfile() or member.issym() or member.islnk():
+                raise BackupIntegrityError("restore_document_member_invalid")
+            target, digest, size = expected[member.name]
+            if member.size != size:
+                raise BackupIntegrityError("restore_document_integrity_failed")
+            target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            stream = archive.extractfile(member)
+            if stream is None:
+                raise BackupIntegrityError("restore_document_member_invalid")
+            with stream, target.open("xb") as output:
+                shutil.copyfileobj(stream, output)
+                output.flush()
+                os.fsync(output.fileno())
+            if _sha256_file(target) != (digest, size):
+                raise BackupIntegrityError("restore_document_integrity_failed")
+            seen.add(member.name)
+    if seen != set(expected):
+        raise BackupIntegrityError("restore_document_member_missing")
 
 
 def _reconcile(cursor: Any, manifest: dict[str, Any]) -> RehearsalResult:
@@ -157,6 +231,8 @@ def rehearse_restore(
             expected = manifest["database_dump"]
             if _sha256_file(dump) != (expected["sha256"], expected["size_bytes"]):
                 raise BackupIntegrityError("backup_database_dump_integrity_failed")
+
+            _stage_documents(payload, manifest, Path(work) / "restored-documents")
 
             with psycopg.connect(dbname="postgres", autocommit=True, **options) as admin:
                 _require_empty_cluster(admin, port, role)
