@@ -854,7 +854,15 @@ try {
     if (-not (Test-ClinicPythonRuntimeVersion -Version $installedPythonVersion)) {
         throw "Private Python runtime must use the supported CPython 3.14 ABI; found '$installedPythonVersion'."
     }
-    Write-Host "Private CPython runtime verified: $installedPythonVersion."
+    $pythonModuleSmokeTest = & $pythonExe -c "import ensurepip, ssl, sqlite3, venv; print('PYTHON_MODULES_READY')"
+    if ($LASTEXITCODE -ne 0 -or $pythonModuleSmokeTest -notcontains "PYTHON_MODULES_READY") {
+        throw "Private Python runtime is incomplete: required ensurepip, ssl, sqlite3, or venv modules are unavailable."
+    }
+    $pythonPipSmokeTest = & $pythonExe -m pip --version 2>&1
+    if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace(($pythonPipSmokeTest | Out-String).Trim())) {
+        throw "Private Python runtime cannot start pip; inspect $pythonInstallerLog and repair or remove the incomplete runtime before retrying."
+    }
+    Write-Host "Private CPython runtime verified: $installedPythonVersion; standard modules and pip are ready."
     
     Write-Host "[4/8] Preparing private PostgreSQL 18.7 runtime."
     $null = New-Item -ItemType Directory -Path $postgresRoot -Force
