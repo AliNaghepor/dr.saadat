@@ -70,7 +70,7 @@ def main() -> None:
             if output.suffix.lower() != ".drkey" or output.is_relative_to(host_root):
                 raise RecoveryKeyError("recovery_capsule_requires_separate_destination")
             installation = Installation.objects.get()
-            phrase = getpass.getpass("New backup recovery passphrase (at least 16 characters): ")
+            phrase = getpass.getpass("New backup recovery passphrase (at least 8 characters): ")
             if phrase != getpass.getpass("Confirm backup recovery passphrase: "):
                 raise RecoveryKeyError("recovery_passphrase_mismatch")
             capsule = create_capsule(
