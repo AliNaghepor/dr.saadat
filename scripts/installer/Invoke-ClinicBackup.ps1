@@ -4,13 +4,19 @@ param(
     [string]$DataRoot = "$env:ProgramData\SaadatClinic",
     [string]$VerifyFile = "",
     [string]$RehearseFile = "",
+    [string]$ExportRecoveryKey = "",
+    [string]$RecoveryKey = "",
     [int]$RehearsalPort = 0,
     [string]$RehearsalRole = "",
     [switch]$ConfirmIsolatedCluster
 )
 
 $ErrorActionPreference = "Stop"
-if ($VerifyFile -and $RehearseFile) { throw "Choose verification or restore rehearsal, not both." }
+$selectedOperations = @(@($VerifyFile, $RehearseFile, $ExportRecoveryKey) | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+if ($selectedOperations.Count -gt 1) { throw "Choose exactly one backup maintenance operation." }
+if ($RecoveryKey -and -not ($VerifyFile -or $RehearseFile)) {
+    throw "A recovery capsule is only accepted for verification or isolated rehearsal."
+}
 if ($RehearseFile) {
     if (-not $ConfirmIsolatedCluster -or $RehearsalPort -lt 1 -or $RehearsalPort -gt 65535 -or -not $RehearsalRole) {
         throw "Restore rehearsal requires an empty separate local cluster, port and dedicated role."
@@ -36,7 +42,7 @@ if ($config.mode -ne "host") { throw "Backup maintenance is available only on a 
 if ((Get-Service -Name "SaadatClinicPostgreSQL").Status -ne "Running") {
     throw "The clinic PostgreSQL service must be running."
 }
-if (-not $VerifyFile -and -not $RehearseFile -and (Get-Service -Name "SaadatClinicApi").Status -ne "Stopped") {
+if (-not $VerifyFile -and -not $RehearseFile -and -not $ExportRecoveryKey -and (Get-Service -Name "SaadatClinicApi").Status -ne "Stopped") {
     throw "Stop the clinic API during approved backup maintenance to prevent concurrent application writes."
 }
 $secret = Join-Path $root "secrets\api-service.dpapi"
@@ -65,7 +71,14 @@ $arguments = @(
     "--backup-root", $backupRoot
 )
 $operation = "Create and authenticate encrypted clinic backup"
-if ($VerifyFile) {
+if ($RecoveryKey) {
+    $arguments += @("--recovery-key", [IO.Path]::GetFullPath($RecoveryKey))
+}
+if ($ExportRecoveryKey) {
+    $output = [IO.Path]::GetFullPath($ExportRecoveryKey)
+    $arguments += @("--export-recovery-key", $output)
+    $operation = "Export encrypted backup recovery capsule to a separate protected location"
+} elseif ($VerifyFile) {
     $arguments += @("--verify", [IO.Path]::GetFullPath($VerifyFile))
     $operation = "Authenticate existing encrypted backup"
 } elseif ($RehearseFile) {
