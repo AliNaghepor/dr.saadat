@@ -344,6 +344,34 @@ function New-ClinicLicenseSecret {
     }
 }
 
+function Assert-ClinicBackupConfiguration {
+    param([Parameter(Mandatory)][hashtable]$Environment, [Parameter(Mandatory)][string]$BackupRoot)
+    if (Test-Path -LiteralPath $BackupRoot) {
+        $item = Get-Item -LiteralPath $BackupRoot -Force
+        if (-not $item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            throw "Backup storage must be a regular protected directory."
+        }
+    }
+    $hasKey = $Environment.ContainsKey("BACKUP_ENCRYPTION_KEY")
+    $hasRoot = $Environment.ContainsKey("BACKUP_STORAGE_ROOT")
+    if ($hasKey -ne $hasRoot) {
+        throw "Partial protected backup configuration; explicit recovery required."
+    }
+    if ($hasKey) {
+        $key = [string]$Environment["BACKUP_ENCRYPTION_KEY"]
+        if ($key -cnotmatch '^[A-Za-z0-9_-]{43}=\z') {
+            throw "Invalid protected backup key encoding."
+        }
+        Assert-ClinicLicenseBase64Key -Value ($key.Replace("-", "+").Replace("_", "/"))
+        if (-not [string]::Equals([string]$Environment["BACKUP_STORAGE_ROOT"], $BackupRoot, [StringComparison]::OrdinalIgnoreCase)) {
+            throw "Existing protected backup destination differs from this installation."
+        }
+    } elseif ((Test-Path -LiteralPath $BackupRoot) -and
+        @(Get-ChildItem -LiteralPath $BackupRoot -Force).Count -gt 0) {
+        throw "Existing backup files without their original protected key; refusing to generate a replacement."
+    }
+}
+
 function Read-ClinicReleaseLicensePolicy {
     param([Parameter(Mandatory)][string]$Path)
     if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
@@ -724,9 +752,12 @@ if ($apiSecretExists) {
         -not (Test-Path -LiteralPath $licenseAnchorPath -PathType Leaf)) {
         throw "Existing Host external license anchor is unavailable or has an unexpected path. Explicit recovery is required."
     }
+    Assert-ClinicBackupConfiguration -Environment $preservedLicenseEnvironment -BackupRoot $backupsRoot
     $preservedLicenseEnvironment = $null
 } elseif (Test-Path -LiteralPath $licenseAnchorRoot) {
     throw "Existing license anchor resources without protected Host configuration; refusing fresh provisioning."
+} else {
+    Assert-ClinicBackupConfiguration -Environment @{} -BackupRoot $backupsRoot
 }
 
 if (-not $existingHostData -and [string]::IsNullOrWhiteSpace($ClinicName)) {
@@ -765,7 +796,7 @@ $environmentNames = @(
     "DR_SAADAT_API_PORT", "DR_SAADAT_RUNTIME_INSTANCE_ID",
     "DR_LICENSE_PUBLIC_KEYS", "DR_LICENSE_CLOCK_TOLERANCE_SECONDS", "DR_LICENSE_STATE_KEY",
     "DR_LICENSE_ACTIVATION_TOKEN", "DR_INITIAL_SETUP_TOKEN", "DR_LICENSE_ANCHOR_PATH",
-    "DR_LICENSE_REVOCATION_MAX_SECONDS"
+    "DR_LICENSE_REVOCATION_MAX_SECONDS", "BACKUP_ENCRYPTION_KEY", "BACKUP_STORAGE_ROOT"
 )
 $oldEnvironment = @{}
 foreach ($name in $environmentNames) {
@@ -897,6 +928,11 @@ try {
     $serviceEnvironment.DR_SAADAT_API_PORT = [string]$apiPort
     $runtimeInstanceId = [Guid]::NewGuid().ToString()
     $serviceEnvironment.DR_SAADAT_RUNTIME_INSTANCE_ID = $runtimeInstanceId
+    Assert-ClinicBackupConfiguration -Environment $serviceEnvironment -BackupRoot $backupsRoot
+    if (-not $serviceEnvironment.ContainsKey("BACKUP_ENCRYPTION_KEY")) {
+        $serviceEnvironment["BACKUP_ENCRYPTION_KEY"] = (New-ClinicLicenseSecret).Replace("+", "-").Replace("/", "_")
+        $serviceEnvironment["BACKUP_STORAGE_ROOT"] = $backupsRoot
+    }
     Write-ClinicProtectedEnvironment -Path $secretFile -Environment $serviceEnvironment
 
     $null = New-Item -ItemType Directory -Path $configRoot -Force
@@ -1006,7 +1042,7 @@ try {
         throw "PostgreSQL archive does not contain pg_ctl.exe."
     }
     $postgresBin = $pgCtl.Directory.FullName
-    foreach ($binary in @("initdb.exe", "postgres.exe", "psql.exe")) {
+    foreach ($binary in @("initdb.exe", "postgres.exe", "psql.exe", "pg_dump.exe", "pg_restore.exe")) {
         if (-not (Test-Path -LiteralPath (Join-Path $postgresBin $binary))) {
             throw "PostgreSQL runtime is missing $binary."
         }
