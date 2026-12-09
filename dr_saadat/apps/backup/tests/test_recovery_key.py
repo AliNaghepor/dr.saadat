@@ -65,3 +65,11 @@ def test_capsule_file_never_overwrites_existing_recovery_copy(tmp_path: Path) ->
     with pytest.raises(FileExistsError):
         write_capsule(path, create_capsule(b"x" * 32, uuid4(), PASSPHRASE))
     assert read_capsule(path) == capsule
+
+
+def test_minimum_eight_character_recovery_passphrase() -> None:
+    installation = uuid4()
+    capsule = create_capsule(b"k" * 32, installation, "A7!mQ2#z")
+    assert open_capsule(capsule, "A7!mQ2#z") == (installation, b"k" * 32)
+    with pytest.raises(RecoveryKeyError, match="recovery_passphrase_length"):
+        create_capsule(b"k" * 32, installation, "1234567")
