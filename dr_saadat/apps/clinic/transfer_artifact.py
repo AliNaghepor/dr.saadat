@@ -8,6 +8,7 @@ and obtain evidence that the source can no longer use the old license.
 import base64
 import hashlib
 import json
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -40,6 +41,7 @@ class VerifiedTransfer:
     destination_installation_id: UUID
     destination_license_id: UUID
     digest: str
+    backup_sha256: str | None = None
 
 
 def verify_transfer(
@@ -52,6 +54,7 @@ def verify_transfer(
     destination_license_id: UUID,
     effective_time: datetime,
     maximum_lifetime: timedelta,
+    expected_backup_sha256: str | None = None,
 ) -> VerifiedTransfer:
     if effective_time.utcoffset() is None:
         raise LicenseArtifactError("invalid_effective_time")
@@ -73,8 +76,17 @@ def verify_transfer(
     if envelope["algorithm"] != "Ed25519":
         raise LicenseArtifactError("unsupported_algorithm")
     payload = envelope["payload"]
-    if not isinstance(payload, dict) or set(payload) != _FIELDS:
+    # Ordinary device transfers and backup-bound restore authorizations have
+    # distinct exact schemas. An ordinary transfer cannot authorize a restore.
+    required = _FIELDS if expected_backup_sha256 is None else _FIELDS | {"backup_sha256"}
+    if not isinstance(payload, dict) or set(payload) != required:
         raise LicenseArtifactError("invalid_transfer_claims")
+    if expected_backup_sha256 is not None and (
+        not isinstance(expected_backup_sha256, str)
+        or not re.fullmatch(r"[0-9a-f]{64}", expected_backup_sha256)
+        or payload["backup_sha256"] != expected_backup_sha256
+    ):
+        raise LicenseArtifactError("transfer_backup_binding_mismatch")
     if type(payload["schema_version"]) is not int or payload["schema_version"] != 1:
         raise LicenseArtifactError("unsupported_schema")
     if payload["product"] != "dr-saadat" or payload["action"] != "license_transfer":
@@ -117,5 +129,5 @@ def verify_transfer(
     return VerifiedTransfer(
         transfer_id, source_installation_id, source_license_id,
         destination_installation_id, destination_license_id,
-        hashlib.sha256(canonical).hexdigest(),
+        hashlib.sha256(canonical).hexdigest(), expected_backup_sha256,
     )
