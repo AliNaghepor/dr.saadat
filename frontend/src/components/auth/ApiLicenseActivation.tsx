@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { apiRequest } from '../../api/client';
+import { apiRequest, LICENSE_ACCESS_DENIED_EVENT } from '../../api/client';
 import { WindowFrame } from '../layout/WindowFrame';
 
 type LicenseStatus = {
@@ -52,6 +52,17 @@ export function ApiLicenseActivation({ children }: { children: React.ReactNode }
       });
     return () => { active = false; };
   }, [revision]);
+
+  useEffect(() => {
+    if (status?.licensed !== true) return;
+    const onLicenseDenied = () => {
+      // Remove the protected workspace before rechecking the Host.
+      setStatus(null);
+      setRevision((value) => value + 1);
+    };
+    window.addEventListener(LICENSE_ACCESS_DENIED_EVENT, onLicenseDenied);
+    return () => window.removeEventListener(LICENSE_ACCESS_DENIED_EVENT, onLicenseDenied);
+  }, [status?.licensed]);
 
   async function activate(event: React.FormEvent) {
     event.preventDefault();
