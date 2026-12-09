@@ -1,21 +1,26 @@
 import base64
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 import pytest
+from django.utils import timezone
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from dr_saadat.apps.clinic.license_artifact import (
     LicenseArtifactError,
+    VerifiedLicense,
     verify_license_artifact,
 )
+
+from dr_saadat.apps.clinic.license_state import accept_or_check_license
+from dr_saadat.apps.clinic.models import Installation
 
 INSTALLATION = UUID("dd1ca338-a8d1-4ba7-9f1d-63156652456e")
 NOW = datetime(2026, 12, 9, tzinfo=UTC)
 
 
-def claims() -> dict:
+def claims() -> dict[str, object]:
     return {
         "schema_version": 1,
         "product": "dr-saadat",
@@ -30,7 +35,7 @@ def claims() -> dict:
     }
 
 
-def envelope(payload: dict, key: Ed25519PrivateKey) -> dict:
+def envelope(payload: dict[str, object], key: Ed25519PrivateKey) -> dict:
     canonical = json.dumps(
         payload, sort_keys=True, separators=(",", ":"), ensure_ascii=True
     ).encode("ascii")
@@ -41,7 +46,7 @@ def envelope(payload: dict, key: Ed25519PrivateKey) -> dict:
     }
 
 
-def verify(raw: bytes, key: Ed25519PrivateKey, now: datetime = NOW):
+def verify(raw: bytes, key: Ed25519PrivateKey, now: datetime = NOW) -> VerifiedLicense:
     return verify_license_artifact(
         raw,
         public_keys={"test-key": key.public_key().public_bytes_raw()},
@@ -60,7 +65,7 @@ def test_valid_signature_and_claims() -> None:
     payload = claims()
     result = verify(encode(envelope(payload, key)), key)
     assert result.installation_id == INSTALLATION
-    assert result.license_id == UUID(payload["license_id"])
+    assert result.license_id == UUID(str(payload["license_id"]))
     assert result.features == frozenset({"patients", "finance"})
     assert len(result.payload_digest) == 64
 
@@ -143,3 +148,74 @@ def test_missing_verification_key_fails_closed() -> None:
             expected_installation_id=INSTALLATION,
             effective_time=NOW,
         )
+
+
+@pytest.mark.django_db
+def test_durable_license_state_and_clock_rollback(monkeypatch: pytest.MonkeyPatch) -> None:
+    installation = Installation.objects.create(installation_id=INSTALLATION)
+    key = Ed25519PrivateKey.generate()
+    def check(artifact: bytes | None = None) -> VerifiedLicense:
+        return accept_or_check_license(
+            public_keys={"test-key": key.public_key().public_bytes_raw()},
+            state_key=b"t" * 32,
+            expected_product="dr-saadat",
+            clock_tolerance=timedelta(seconds=2),
+            artifact=artifact,
+        )
+
+    monkeypatch.setattr(timezone, "now", lambda: NOW)
+    with pytest.raises(LicenseArtifactError, match="^activation_required$"):
+        check()
+    first = encode(envelope(claims(), key))
+    accepted = check(first)
+    assert check(first) == accepted
+    assert check() == accepted
+    monkeypatch.setattr(timezone, "now", lambda: NOW + timedelta(days=1))
+    assert check() == accepted
+    monkeypatch.setattr(timezone, "now", lambda: NOW)
+    with pytest.raises(LicenseArtifactError, match="^clock_rollback$"):
+        check()
+    installation.refresh_from_db()
+    assert installation.license_ever_activated
+    installation.license_state = None
+    installation.save(update_fields=["license_state"])
+    with pytest.raises(LicenseArtifactError, match="^missing_or_corrupt_state$"):
+        check(first)
+
+
+@pytest.mark.django_db
+def test_renewal_replay_and_expired_clock_observation(monkeypatch: pytest.MonkeyPatch) -> None:
+    Installation.objects.create(installation_id=INSTALLATION)
+    key = Ed25519PrivateKey.generate()
+
+    def check(artifact: bytes | None = None) -> VerifiedLicense:
+        return accept_or_check_license(
+            public_keys={"test-key": key.public_key().public_bytes_raw()},
+            state_key=b"t" * 32,
+            expected_product="dr-saadat",
+            clock_tolerance=timedelta(0),
+            artifact=artifact,
+        )
+
+    monkeypatch.setattr(timezone, "now", lambda: NOW)
+    first = claims()
+    first_raw = encode(envelope(first, key))
+    check(first_raw)
+    conflict = {**first, "features": ["patients"]}
+    with pytest.raises(LicenseArtifactError, match="^license_id_conflict$"):
+        check(encode(envelope(conflict, key)))
+    second = {
+        **claims(),
+        "issued_at": "2026-12-05T00:00:00Z",
+        "not_before": "2026-12-05T00:00:00Z",
+    }
+    renewed = check(encode(envelope(second, key)))
+    with pytest.raises(LicenseArtifactError, match="^stale_renewal$"):
+        check(first_raw)
+    assert check() == renewed
+    monkeypatch.setattr(timezone, "now", lambda: datetime(2026, 12, 20, tzinfo=UTC))
+    with pytest.raises(LicenseArtifactError, match="^offline_window_expired$"):
+        check()
+    monkeypatch.setattr(timezone, "now", lambda: NOW)
+    with pytest.raises(LicenseArtifactError, match="^clock_rollback$"):
+        check()
