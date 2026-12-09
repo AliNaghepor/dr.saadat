@@ -41,7 +41,7 @@ def decode_backup_key(value: str) -> bytes:
 
 
 def _derive(passphrase: str, salt: bytes) -> bytes:
-    if not isinstance(passphrase, str) or not 16 <= len(passphrase) <= 1024:
+    if not isinstance(passphrase, str) or not 8 <= len(passphrase) <= 1024:
         raise RecoveryKeyError("recovery_passphrase_length")
     try:
         password = passphrase.encode("utf-8")
