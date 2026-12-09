@@ -1,9 +1,15 @@
+import hashlib
+import io
+import tarfile
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
 
 from dr_saadat.apps.backup.restore_rehearsal import (
+    _document_parts,
     _reconcile,
+    _stage_documents,
     _require_empty_cluster,
     _validate_target,
 )
@@ -96,3 +102,55 @@ def test_rehearsal_rejects_another_installation_identity() -> None:
     cursor.fetchall.return_value = [("other-installation",)]
     with pytest.raises(BackupIntegrityError, match="^restored_installation_identity_mismatch$"):
         _reconcile(cursor, {"installation_id": "expected-installation", "documents": []})
+
+
+@pytest.mark.parametrize("relative", [
+    "../outside.pdf", "/absolute.pdf", "C:/file.pdf", "patients\\file.pdf",
+    "patients/file.pdf:alternate", "patients/CON.pdf", "patients/LPT1",
+    "patients/file.pdf.", "patients/file.pdf ", "patients//file.pdf",
+    "patients/./file.pdf", "patients/NUL.txt",
+])
+def test_restore_rejects_unsafe_document_paths(relative: str) -> None:
+    with pytest.raises(BackupIntegrityError, match="restore_document_path_unsafe"):
+        _document_parts(relative)
+
+
+@pytest.mark.parametrize("paths", [
+    ["patients/File.pdf", "patients/file.pdf"],
+    ["Patients/a.pdf", "patients/b.pdf"],
+    ["patients/a", "patients/a/b"],
+    ["patients/a/b", "patients/a"],
+    ["patients/a", "patients/a"],
+])
+def test_restore_rejects_document_path_collisions_before_writing(
+    tmp_path: Path, paths: list[str]
+) -> None:
+    manifest = {"documents": [
+        {"path": path, "sha256": "a" * 64, "size_bytes": 1} for path in paths
+    ]}
+    destination = tmp_path / "restored"
+    with pytest.raises(BackupIntegrityError, match="restore_document_path_collision"):
+        _stage_documents(tmp_path / "unused.tar.gz", manifest, destination)
+    assert not destination.exists()
+
+
+def test_restore_materializes_only_verified_document_members(tmp_path: Path) -> None:
+    payload = tmp_path / "payload.tar.gz"
+    contents = b"synthetic dental attachment"
+    with tarfile.open(payload, "w:gz") as archive:
+        member = tarfile.TarInfo("documents/patients/file.pdf")
+        member.size = len(contents)
+        archive.addfile(member, io.BytesIO(contents))
+    manifest = {"documents": [{
+        "path": "patients/file.pdf",
+        "sha256": hashlib.sha256(contents).hexdigest(),
+        "size_bytes": len(contents),
+    }]}
+    destination = tmp_path / "restored"
+    _stage_documents(payload, manifest, destination)
+    assert (destination / "patients" / "file.pdf").read_bytes() == contents
+    with pytest.raises(FileExistsError):
+        _stage_documents(payload, manifest, destination)
+    manifest["documents"][0]["sha256"] = "0" * 64
+    with pytest.raises(BackupIntegrityError, match="restore_document_integrity_failed"):
+        _stage_documents(payload, manifest, tmp_path / "tampered")
