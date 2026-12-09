@@ -485,6 +485,24 @@ $clientConfigPath = Join-Path $configRoot "client.json"
 $secretFile = Join-Path $secretsRoot "api-service.dpapi"
 $adminSecretFile = Join-Path $adminSecretsRoot "postgres-admin.dpapi"
 
+# Re-running setup in Host mode on a machine that already belongs to this
+# installation is a repair/upgrade operation, not a second fresh install.
+# Recover the saved clinic profile and enter the same guarded service migration
+# path used by installer-driven application upgrades.
+if ($Role -eq "Host" -and (Test-Path -LiteralPath $clientConfigPath -PathType Leaf)) {
+    $existingHostConfig = Read-ClinicRuntimeConfig -Path $clientConfigPath
+    if ($existingHostConfig.mode -eq "host") {
+        $ClinicName = [string]$existingHostConfig.clinicName
+        $ResponsibleDoctorName = [string]$existingHostConfig.responsibleDoctorName
+        $ClinicAddress = [string]$existingHostConfig.clinicAddress
+        $ClinicPhoneNumber = [string]$existingHostConfig.clinicPhoneNumber
+        $Timezone = [string]$existingHostConfig.timezone
+        $Role = "Auto"
+    } else {
+        throw "A non-Host installation already owns this machine configuration. Uninstall or migrate it explicitly before configuring Host mode."
+    }
+}
+
 $isUpgrade = $Role -eq "Auto"
 $existingApiPort = 8000
 
