@@ -44,9 +44,7 @@ class IdempotencyRecord(models.Model):
                 name="core_idem_complete_ck",
             ),
         ]
-        indexes = [
-            models.Index(fields=("created_at",), name="core_idempotency_created_idx")
-        ]
+        indexes = [models.Index(fields=("created_at",), name="core_idempotency_created_idx")]
 
     def __str__(self) -> str:
         return f"{self.command}:{self.user_id}:{self.key}"

@@ -11,7 +11,7 @@ from typing import Any
 
 from django.db import transaction
 from django.utils import timezone
-from rest_framework.exceptions import APIException, ValidationError
+from rest_framework.exceptions import APIException, NotAuthenticated, ValidationError
 from rest_framework.request import Request
 from rest_framework.response import Response
 
@@ -23,7 +23,9 @@ _KEY_PATTERN = re.compile(r"^[ -~]{1,128}$")
 class IdempotencyConflict(APIException):
     status_code = 409
     default_code = "idempotency_conflict"
-    default_detail = "The Idempotency-Key was already used for a different request or is still processing."
+    default_detail = (
+        "The Idempotency-Key was already used for a different request or is still processing."
+    )
 
 
 def _request_digest(request: Request) -> str:
@@ -40,7 +42,9 @@ def _request_digest(request: Request) -> str:
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
-def idempotent_command(command: str) -> Callable[[Callable[..., Response]], Callable[..., Response]]:
+def idempotent_command(
+    command: str,
+) -> Callable[[Callable[..., Response]], Callable[..., Response]]:
     """Replay successful JSON responses; keep reservation and business writes atomic.
 
     The header is opt-in during the compatibility rollout. Once all supported
@@ -63,16 +67,21 @@ def idempotent_command(command: str) -> Callable[[Callable[..., Response]], Call
                 raise ValidationError(
                     {"Idempotency-Key": "Use 1 to 128 printable ASCII characters."}
                 )
+            user_id = request.user.pk
+            if user_id is None:
+                raise NotAuthenticated()
+            method = request.method
+            if method is None:
+                raise APIException("The HTTP method is required for idempotent commands.")
             digest = _request_digest(request)
-            method = request.method.upper()
             route_scope = json.dumps(kwargs, sort_keys=True, separators=(",", ":"), default=str)
             route_digest = hashlib.sha256(route_scope.encode("utf-8")).hexdigest()[:32]
             scoped_command = f"{command}:{route_digest}"
 
             with transaction.atomic():
                 record, created = IdempotencyRecord.objects.get_or_create(
-                    user=request.user,
-                    method=method,
+                    user_id=user_id,
+                    method=method.upper(),
                     command=scoped_command,
                     key=key,
                     defaults={"request_digest": digest},
@@ -88,24 +97,22 @@ def idempotent_command(command: str) -> Callable[[Callable[..., Response]], Call
 
                 response = handler(view, request, *args, **kwargs)
                 if not isinstance(response, Response) or getattr(response, "streaming", False):
-                    raise APIException("Idempotency is supported only for non-streaming JSON responses.")
+                    raise APIException(
+                        "Idempotency is supported only for non-streaming JSON responses."
+                    )
                 if response.status_code >= 400:
                     record.delete()
                     return response
                 try:
                     # Force serializer evaluation while the command transaction is open.
-                    body = json.loads(
-                        json.dumps(response.data, ensure_ascii=False, default=str)
-                    )
+                    body = json.loads(json.dumps(response.data, ensure_ascii=False, default=str))
                 except (AttributeError, TypeError, ValueError) as exc:
                     raise APIException("The command response cannot be stored for replay.") from exc
 
                 record.response_status = response.status_code
                 record.response_body = body
                 record.completed_at = timezone.now()
-                record.save(
-                    update_fields=("response_status", "response_body", "completed_at")
-                )
+                record.save(update_fields=("response_status", "response_body", "completed_at"))
                 response["Idempotency-Replayed"] = "false"
                 return response
 

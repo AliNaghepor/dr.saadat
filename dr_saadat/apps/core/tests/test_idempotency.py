@@ -17,6 +17,8 @@ from dr_saadat.apps.finance.models import PatientLedgerEntry, PatientPaymentTend
 from dr_saadat.apps.finance.tests.test_cashbox_api import (
     _client_with_permissions,
     _create_terminal,
+)
+from dr_saadat.apps.finance.tests.test_cashbox_api import (
     _patient as finance_patient,
 )
 
@@ -160,7 +162,6 @@ def test_patient_payment_replays_original_financial_response() -> None:
     assert PatientPaymentTender.objects.count() == 1
 
 
-
 @pytest.mark.django_db(transaction=True)
 def test_concurrent_same_key_appointment_requests_create_exactly_once() -> None:
     actor = User.objects.create_superuser(
@@ -184,7 +185,11 @@ def test_concurrent_same_key_appointment_requests_create_exactly_once() -> None:
                 format="json",
                 HTTP_IDEMPOTENCY_KEY="appointment-concurrent-001",
             )
-            return response.status_code, dict(response.data), response.headers.get("Idempotency-Replayed", "")
+            return (
+                response.status_code,
+                dict(response.data),
+                response.headers.get("Idempotency-Replayed", ""),
+            )
         finally:
             close_old_connections()
 
@@ -196,7 +201,6 @@ def test_concurrent_same_key_appointment_requests_create_exactly_once() -> None:
     assert sorted(item[2] for item in results) == ["false", "true"]
     assert Appointment.objects.count() == 1
     assert AuditEvent.objects.filter(action="appointments.created").count() == 1
-
 
 
 @pytest.mark.django_db
