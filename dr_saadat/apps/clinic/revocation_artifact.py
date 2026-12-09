@@ -53,6 +53,7 @@ def verify_revocation_snapshot(
     effective_time: datetime,
     maximum_lifetime: timedelta,
     previous: VerifiedRevocationSnapshot | None = None,
+    allow_expired_for_read_only: bool = False,
 ) -> VerifiedRevocationSnapshot:
     if effective_time.utcoffset() is None:
         raise LicenseArtifactError("invalid_effective_time")
@@ -90,7 +91,7 @@ def verify_revocation_snapshot(
     until = _timestamp(payload["valid_until"])
     if not issued < until or until - issued > maximum_lifetime:
         raise LicenseArtifactError("invalid_revocation_window")
-    if not issued <= effective_time < until:
+    if effective_time < issued or (effective_time >= until and not allow_expired_for_read_only):
         raise LicenseArtifactError("revocation_outside_validity")
     entries = payload["revoked_license_ids"]
     if not isinstance(entries, list) or len(entries) > 20000:
@@ -115,6 +116,8 @@ def verify_revocation_snapshot(
     except (InvalidSignature, ValueError) as exc:
         raise LicenseArtifactError("invalid_signature") from exc
     digest = hashlib.sha256(canonical).hexdigest()
+    if effective_time >= until and (previous is None or digest != previous.digest):
+        raise LicenseArtifactError("revocation_outside_validity")
     if previous is not None:
         if version < previous.version or issued < previous.issued_at:
             raise LicenseArtifactError("stale_revocation_snapshot")
