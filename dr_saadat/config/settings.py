@@ -274,6 +274,7 @@ INSTALLED_APPS = [
     "dr_saadat.apps.identity.apps.IdentityConfig",
     "dr_saadat.apps.audit.apps.AuditConfig",
     "dr_saadat.apps.clinic.apps.ClinicConfig",
+    "dr_saadat.apps.backup.apps.BackupConfig",
     "dr_saadat.apps.patients.apps.PatientsConfig",
     "dr_saadat.apps.documents.apps.DocumentsConfig",
     "dr_saadat.apps.organizations.apps.OrganizationsConfig",
@@ -387,6 +388,29 @@ DOCUMENT_ANTIVIRUS_REQUIRED = _boolean("DOCUMENT_ANTIVIRUS_REQUIRED", not DEBUG)
 CLAMD_HOST = os.environ.get("CLAMD_HOST", "127.0.0.1").strip()
 CLAMD_PORT = _positive_int("CLAMD_PORT", 3310)
 CLAMD_TIMEOUT_SECONDS = _positive_int("CLAMD_TIMEOUT_SECONDS", 15)
+
+def _backup_storage_root() -> Path:
+    raw_value = os.environ.get(
+        "BACKUP_STORAGE_ROOT",
+        str(BASE_DIR.parent / "dr-saadat-data" / "backups"),
+    ).strip()
+    candidate = Path(raw_value).expanduser()
+    if not candidate.is_absolute():
+        raise ImproperlyConfigured("BACKUP_STORAGE_ROOT must be an absolute path.")
+    root = candidate.resolve()
+    if root == BASE_DIR or BASE_DIR in root.parents or root in BASE_DIR.parents:
+        raise ImproperlyConfigured("BACKUP_STORAGE_ROOT must be outside the application directory.")
+    return root
+
+
+BACKUP_STORAGE_ROOT = _backup_storage_root()
+# A separate 32-byte Base64 key protects portable backup archives. It is not
+# derived from or interchangeable with DJANGO_SECRET_KEY.
+BACKUP_ENCRYPTION_KEY = os.environ.get("BACKUP_ENCRYPTION_KEY", "").strip()
+BACKUP_RETENTION_COUNT = _positive_int("BACKUP_RETENTION_COUNT", 14)
+BACKUP_DUMP_TIMEOUT_SECONDS = _positive_int("BACKUP_DUMP_TIMEOUT_SECONDS", 7200)
+BACKUP_SCHEDULE_INTERVAL_SECONDS = _positive_int("BACKUP_SCHEDULE_INTERVAL_SECONDS", 86400)
+BACKUP_PG_DUMP_PATH = os.environ.get("BACKUP_PG_DUMP_PATH", "pg_dump").strip() or "pg_dump"
 
 LANGUAGE_CODE = "fa-ir"
 TIME_ZONE = "Asia/Tehran"
