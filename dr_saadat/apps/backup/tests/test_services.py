@@ -232,3 +232,19 @@ def test_real_pg_dump_creates_a_restorable_custom_format_database_archive(
             stderr=subprocess.DEVNULL,
         )
         assert restored_listing.returncode == 0
+
+
+@pytest.mark.django_db
+def test_manual_maintenance_backup_preserves_previous_archives(
+    backup_environment: tuple[Path, Path],
+) -> None:
+    _, backup_root = backup_environment
+    Installation.objects.create()
+    with patch("dr_saadat.apps.backup.services._dump_database", side_effect=_fake_pg_dump):
+        results = [create_backup(apply_retention=False) for _ in range(3)]
+    assert len(list(backup_root.glob("*.drsb"))) == 3
+    for result in results:
+        assert result.path.is_file()
+        assert verify_backup(result.path)["installation_id"] == str(
+            Installation.objects.get().installation_id
+        )
