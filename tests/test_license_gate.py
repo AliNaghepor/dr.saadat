@@ -1,6 +1,7 @@
 import base64
 import json
 from datetime import UTC, datetime
+from pathlib import Path
 from uuid import uuid4
 
 import pytest
@@ -23,7 +24,7 @@ def test_production_gate_denies_missing_configuration(monkeypatch: pytest.Monkey
         assert Client().get("/api/v1/health/live/").status_code == 200
 
 
-def test_production_gate_and_status(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_production_gate_and_status(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     installation = Installation.objects.create()
     key = Ed25519PrivateKey.generate()
     now = datetime(2026, 12, 9, tzinfo=UTC)
@@ -33,6 +34,9 @@ def test_production_gate_and_status(monkeypatch: pytest.MonkeyPatch) -> None:
         json.dumps({"test": base64.b64encode(key.public_key().public_bytes_raw()).decode()}),
     )
     monkeypatch.setenv("DR_LICENSE_STATE_KEY", base64.b64encode(b"k" * 32).decode())
+    anchor_path = tmp_path / "license.anchor"
+    LicenseAnchor(anchor_path, b"k" * 32).initialize(installation.installation_id)
+    monkeypatch.setenv("DR_LICENSE_ANCHOR_PATH", str(anchor_path))
     monkeypatch.setenv("DR_LICENSE_CLOCK_TOLERANCE_SECONDS", "0")
     activation_token = base64.b64encode(b"a" * 32).decode()
     monkeypatch.setenv("DR_LICENSE_ACTIVATION_TOKEN", activation_token)
@@ -88,6 +92,9 @@ def test_production_gate_and_status(monkeypatch: pytest.MonkeyPatch) -> None:
         assert activated.status_code == 200
         assert activated.json()["licensed"] is True
         assert client.get("/api/v1/license/status/").json()["licensed"] is True
+        monkeypatch.delenv("DR_LICENSE_ANCHOR_PATH")
+        assert client.get("/api/v1/patients/").status_code == 503
+        monkeypatch.setenv("DR_LICENSE_ANCHOR_PATH", str(anchor_path))
         # A license is not an authenticated user session.
         assert client.get("/api/v1/auth/me/").status_code == 401
         monkeypatch.setattr(timezone, "now", lambda: datetime(2026, 12, 20, tzinfo=UTC))
