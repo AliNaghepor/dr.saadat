@@ -11,7 +11,7 @@ type LicenseStatus = {
   days_remaining?: number;
 };
 
-const LicenseStatusContext = createContext<LicenseStatus | null>(null);
+const LicenseStatusContext = createContext<(LicenseStatus & { requestRenewal: () => void }) | null>(null);
 
 export function useApiLicenseStatus() {
   return useContext(LicenseStatusContext);
@@ -42,6 +42,7 @@ export function ApiLicenseActivation({ children }: { children: React.ReactNode }
   const [artifact, setArtifact] = useState('');
   const [authorization, setAuthorization] = useState('');
   const [busy, setBusy] = useState(false);
+  const [showRenewal, setShowRenewal] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -113,6 +114,7 @@ export function ApiLicenseActivation({ children }: { children: React.ReactNode }
       });
       setArtifact('');
       setAuthorization('');
+      setShowRenewal(false);
       setRevision((value) => value + 1);
     } catch {
       setError('فعال‌سازی رد شد. فایل مجوز و مجوز ثبت Host را بررسی کنید.');
@@ -121,7 +123,12 @@ export function ApiLicenseActivation({ children }: { children: React.ReactNode }
     }
   }
 
-  if (status?.licensed === true || status?.read_only === true) return <LicenseStatusContext.Provider value={status}>{children}</LicenseStatusContext.Provider>;
+  const mayEnter = status?.licensed === true || status?.read_only === true;
+  if (mayEnter && !showRenewal && status) return (
+    <LicenseStatusContext.Provider value={{ ...status, requestRenewal: () => setShowRenewal(true) }}>
+      {children}
+    </LicenseStatusContext.Provider>
+  );
 
   return (
     <div dir="rtl" className="app-auth-screen w-screen h-screen flex flex-col bg-[#10131D] text-[#F4F3F8]">
@@ -152,6 +159,10 @@ export function ApiLicenseActivation({ children }: { children: React.ReactNode }
                 </button>
               </form>
             </div>
+          )}
+          {mayEnter && showRenewal && (
+            <button type="button" disabled={busy} onClick={() => { setShowRenewal(false); setArtifact(''); setAuthorization(''); setError(''); }}
+              className="rounded-xl border border-white/15 px-4 py-2 text-sm">بازگشت به برنامه</button>
           )}
           {error && <p role="alert" className="text-sm text-rose-300">{error}</p>}
           <button type="button" disabled={busy} onClick={() => setRevision((value) => value + 1)}
