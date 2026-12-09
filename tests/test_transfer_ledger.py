@@ -4,9 +4,13 @@ import json
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+from scripts.vendor.entitlement_ledger import register_license
+from scripts.vendor.license_issuer import issue_artifact
 
 from scripts.vendor.transfer_ledger import (
     TransferLedgerError,
@@ -54,8 +58,34 @@ def test_ledger_requires_explicit_initialization_and_refuses_overwrite(
     assert not missing.exists()
 
 
+def _registered_pair(ledger: Path) -> dict[str, str]:
+    key = Ed25519PrivateKey.generate()
+    keys = {"test": key.public_key().public_bytes_raw()}
+    source, destination = uuid4(), uuid4()
+    reference = "sale-" + uuid4().hex
+
+    def issue(host: UUID, now: datetime, mode: str) -> str:
+        artifact = issue_artifact(
+            key, key_id="test", installation_id=host, issued_at=now,
+            not_before=now, expires_at=now + timedelta(days=1),
+            offline_valid_until=now + timedelta(days=1),
+            features=["all"], customer_reference=reference,
+        )
+        register_license(
+            ledger, candidate=artifact, request_id=uuid4(), reference=reference,
+            mode=mode, installation_id=host, public_keys=keys, now=now,
+            previous_installation=source if mode == "transfer" else None,
+            review_reference="retirement-1" if mode == "transfer" else None,
+        )
+        return json.loads(artifact)["payload"]["license_id"]
+
+    old = issue(source, NOW - timedelta(days=2), "purchase")
+    new = issue(destination, NOW, "transfer")
+    return dict(source=str(source), old=old, destination=str(destination), new=new)
+
+
 def test_same_scope_reuses_original_and_expiry_never_changes_destination(ledger: Path) -> None:
-    scope = dict(source=str(uuid4()), old=str(uuid4()), destination=str(uuid4()), new=str(uuid4()))
+    scope = _registered_pair(ledger)
     first = _candidate(**scope)
     assert register_approval(ledger, candidate=first, now=NOW, review_reference="case-1") == first
     assert register_approval(
@@ -67,7 +97,7 @@ def test_same_scope_reuses_original_and_expiry_never_changes_destination(ledger:
             review_reference="case-2",
         )
     later = NOW + timedelta(hours=2)
-    with pytest.raises(TransferLedgerError, match="conflicting_transfer_scope"):
+    with pytest.raises(TransferLedgerError, match="transfer_not_registered_in_entitlement_history"):
         register_approval(
             ledger,
             candidate=_candidate(**{**scope, "destination": str(uuid4()), "new": str(uuid4())}, issued=later),
@@ -82,11 +112,8 @@ def test_same_scope_reuses_original_and_expiry_never_changes_destination(ledger:
 
 
 def test_concurrent_conflicting_approvals_only_one_wins(ledger: Path) -> None:
-    source, old = str(uuid4()), str(uuid4())
-    candidates = [
-        _candidate(source=source, old=old, destination=str(uuid4()), new=str(uuid4()))
-        for _ in range(2)
-    ]
+    scope = _registered_pair(ledger)
+    candidates = [_candidate(**scope, digest=d) for d in ("a" * 64, "b" * 64)]
 
     def attempt(candidate: bytes) -> str:
         try:
@@ -100,14 +127,10 @@ def test_concurrent_conflicting_approvals_only_one_wins(ledger: Path) -> None:
     assert sorted(results) == ["accepted", "conflicting_transfer_scope"]
 
 
-def test_retired_destination_cannot_be_reused(ledger: Path) -> None:
-    a, b, old, new = (str(uuid4()) for _ in range(4))
-    register_approval(
-        ledger, candidate=_candidate(source=a, old=old, destination=b, new=new),
-        now=NOW, review_reference="case-1",
-    )
-    with pytest.raises(TransferLedgerError, match="destination_already_transferred"):
+def test_unregistered_transfer_is_refused(ledger: Path) -> None:
+    with pytest.raises(TransferLedgerError, match="transfer_not_registered_in_entitlement_history"):
         register_approval(
-            ledger, candidate=_candidate(source=b, old=new, destination=a, new=str(uuid4())),
-            now=NOW, review_reference="case-2",
+            ledger,
+            candidate=_candidate(source=str(uuid4()), old=str(uuid4()), destination=str(uuid4()), new=str(uuid4())),
+            now=NOW, review_reference="case-1",
         )
