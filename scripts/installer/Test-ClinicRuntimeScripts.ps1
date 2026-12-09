@@ -200,6 +200,20 @@ foreach ($removePathContract in @(
         throw "Runtime removal must resolve the same native 64-bit Program Files directory: $removePathContract"
     }
 }
+$pythonRemovalContracts = @(
+    '$registeredPythonIsClinicPrivate =',
+    'if ($registeredPythonIsClinicPrivate) {',
+    'Only invoke the official Python uninstaller when its machine-wide',
+    'Preserving pre-existing system Python at'
+)
+foreach ($pythonRemovalContract in $pythonRemovalContracts) {
+    if (-not $removeScriptContent.Contains($pythonRemovalContract)) {
+        throw "Uninstall must distinguish the clinic-private Python runtime from a pre-existing system Python installation: $pythonRemovalContract"
+    }
+}
+if ($removeScriptContent.Contains('The registered Python 3.14 installation does not match the private Saadat Clinic runtime. Refusing to uninstall another Python installation.')) {
+    throw "Uninstall still blocks when the clinic-private runtime is only a copy of an existing system Python installation."
+}
 if (-not $installScriptContent.Contains('A non-Client installation already owns this machine configuration.')) {
     throw "Client installation must not overwrite an existing Host role configuration."
 }
@@ -256,14 +270,16 @@ if ($validateOnlyPosition -lt 0 -or $shouldProcessPosition -lt $validateOnlyPosi
 
 $pythonInstallContracts = @(
     "function Get-ClinicRegisteredPythonInstall",
+    "function Test-ClinicPythonRuntimeVersion",
     '.GetValue("DisplayName", "")',
     "HKLM:\SOFTWARE\Python\PythonCore\3.14\InstallPath",
     "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall",
     'BundleRegistered = $true',
-    "A registered CPython 3.14 installer/runtime was found",
-    "Python setup may enter maintenance mode and cannot change its install directory",
-    "copying it into the clinic-private runtime directory",
-    'Set-ClinicRuntimeReadAcl -Path $targetRoot'
+    "A registered CPython 3.14 runtime was found",
+    "Test-ClinicPythonRuntimeVersion -Version $registeredPython.Version",
+    "copying it into the clinic-private runtime directory without changing the existing system installation",
+    'Set-ClinicRuntimeReadAcl -Path $targetRoot',
+    "supported CPython 3.14 ABI"
 )
 foreach ($contract in $pythonInstallContracts) {
     if (-not $installScriptContent.Contains($contract)) {
@@ -424,6 +440,17 @@ foreach ($path in $scriptPaths) {
 }
 
 Import-Module $modulePath -Force
+
+foreach ($pythonVersionFixture in @("3.14.0", "3.14.10", "3.14.18")) {
+    if (-not (Test-ClinicPythonRuntimeVersion -Version $pythonVersionFixture)) {
+        throw "Supported CPython 3.14 version was rejected: $pythonVersionFixture"
+    }
+}
+foreach ($pythonVersionFixture in @("3.13.12", "3.15.0", "3.invalid", "")) {
+    if (Test-ClinicPythonRuntimeVersion -Version $pythonVersionFixture) {
+        throw "Unsupported Python runtime version was accepted: '$pythonVersionFixture'"
+    }
+}
 
 $previousProgramW6432 = [Environment]::GetEnvironmentVariable("ProgramW6432", "Process")
 $previousProgramFiles = [Environment]::GetEnvironmentVariable("ProgramFiles", "Process")
