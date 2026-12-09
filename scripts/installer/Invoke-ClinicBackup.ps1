@@ -6,6 +6,8 @@ param(
     [string]$RehearseFile = "",
     [string]$ExportRecoveryKey = "",
     [string]$RecoveryKey = "",
+    [string]$TransferAuthorization = "",
+    [string]$DestinationLicense = "",
     [int]$RehearsalPort = 0,
     [string]$RehearsalRole = "",
     [switch]$ConfirmIsolatedCluster
@@ -16,6 +18,11 @@ $selectedOperations = @(@($VerifyFile, $RehearseFile, $ExportRecoveryKey) | Wher
 if ($selectedOperations.Count -gt 1) { throw "Choose exactly one backup maintenance operation." }
 if ($RecoveryKey -and -not ($VerifyFile -or $RehearseFile)) {
     throw "A recovery capsule is only accepted for verification or isolated rehearsal."
+}
+if ($TransferAuthorization -or $DestinationLicense) {
+    if (-not ($TransferAuthorization -and $DestinationLicense -and $RehearseFile -and $RecoveryKey)) {
+        throw "Transfer preflight requires rehearsal, recovery capsule, signed approval and destination license."
+    }
 }
 if ($RehearseFile) {
     if (-not $ConfirmIsolatedCluster -or $RehearsalPort -lt 1 -or $RehearsalPort -gt 65535 -or -not $RehearsalRole) {
@@ -71,6 +78,12 @@ $arguments = @(
     "--backup-root", $backupRoot
 )
 $operation = "Create and authenticate encrypted clinic backup"
+if ($TransferAuthorization) {
+    $arguments += @(
+        "--transfer-authorization", [IO.Path]::GetFullPath($TransferAuthorization),
+        "--destination-license", [IO.Path]::GetFullPath($DestinationLicense)
+    )
+}
 if ($RecoveryKey) {
     $arguments += @("--recovery-key", [IO.Path]::GetFullPath($RecoveryKey))
 }
