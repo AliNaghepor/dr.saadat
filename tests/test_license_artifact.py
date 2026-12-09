@@ -219,3 +219,26 @@ def test_renewal_replay_and_expired_clock_observation(monkeypatch: pytest.Monkey
     monkeypatch.setattr(timezone, "now", lambda: NOW)
     with pytest.raises(LicenseArtifactError, match="^clock_rollback$"):
         check()
+
+
+def test_approved_offline_window_is_exactly_365_days() -> None:
+    key = Ed25519PrivateKey.generate()
+    issued = datetime(2026, 12, 9, tzinfo=UTC)
+    deadline = issued + timedelta(days=365)
+    payload = {
+        **claims(),
+        "issued_at": issued.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "not_before": issued.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "expires_at": "2036-12-09T00:00:00Z",
+        "offline_valid_until": deadline.strftime("%Y-%m-%dT%H:%M:%SZ"),
+    }
+    artifact = encode(envelope(payload, key))
+    assert verify(artifact, key, deadline - timedelta(seconds=1)).offline_valid_until == deadline
+    with pytest.raises(LicenseArtifactError, match="^offline_window_expired$"):
+        verify(artifact, key, deadline)
+    too_long = {
+        **payload,
+        "offline_valid_until": (deadline + timedelta(seconds=1)).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    }
+    with pytest.raises(LicenseArtifactError, match="^offline_window_too_long$"):
+        verify(encode(envelope(too_long, key)), key, issued)
