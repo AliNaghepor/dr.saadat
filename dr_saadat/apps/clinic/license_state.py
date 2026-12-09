@@ -17,6 +17,7 @@ from typing import Any
 from django.db import transaction
 from django.utils import timezone
 
+from dr_saadat.apps.clinic.license_anchor import LicenseAnchor
 from dr_saadat.apps.clinic.license_artifact import (
     LicenseArtifactError,
     VerifiedLicense,
@@ -105,6 +106,7 @@ def accept_or_check_license(
     expected_product: str,
     clock_tolerance: timedelta,
     artifact: bytes | None = None,
+    anchor: LicenseAnchor | None = None,
 ) -> VerifiedLicense:
     """Accept an artifact or re-verify the current one under a row lock.
 
@@ -118,6 +120,9 @@ def accept_or_check_license(
         installation = Installation.objects.select_for_update().first()
         if installation is None:
             raise LicenseArtifactError("installation_missing")
+        original_state = installation.license_state
+        if anchor is not None:
+            anchor.assert_matches(installation.installation_id, original_state)
         record = _open(installation, state_key)
         effective = _observe(record, timezone.now(), clock_tolerance)
         if record is not None:
@@ -174,6 +179,13 @@ def accept_or_check_license(
                 )
         except LicenseArtifactError as exc:
             failure = exc
+        # The file update precedes DB commit under the same row lock. If the
+        # database commit then fails, the mismatch requires explicit recovery.
+        # Never silently rebuild the anchor from a potentially restored DB.
+        if anchor is not None and installation.license_state != original_state:
+            if installation.license_state is None:
+                raise LicenseArtifactError("anchor_state_mismatch")
+            anchor.advance(installation.installation_id, installation.license_state)
     if failure is not None:
         raise failure
     if verified is None:
