@@ -1,19 +1,33 @@
-import test from 'node:test';
+import test, { afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import React, { useState } from 'react';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { InstallmentPlan, Patient, User } from '../types';
 import { useClinicPatientSelection } from './useClinicPatientSelection';
+
+afterEach(cleanup);
 
 const manager: User = {
   id: 'manager-1', username: 'manager', fullName: 'مدیر', role: 'manager',
   roleTitle: 'مدیر', permissions: [], isActive: true,
 };
 const patient: Patient = {
-  id: 'patient-1', fileNumber: 101, nationalId: '1234567891', fullName: 'بیمار آزمایشی',
-  phone: '09120000000', isActive: true, registrationDateJalali: '1405/09/01',
-  lastVisitJalali: '1405/09/01', balance: 0, referralLetters: [],
-} as Patient;
+  id: 'patient-1',
+  fileNumber: 101,
+  nationalId: '1234567891',
+  firstName: 'بیمار',
+  lastName: 'آزمایشی',
+  gender: '',
+  mobile: '09120000000',
+  primaryDoctorId: '',
+  primaryDoctorName: '',
+  imagingHandedToReception: false,
+  isActive: true,
+  registrationDateJalali: '1405/09/01',
+  lastVisitJalali: '1405/09/01',
+  balance: 0,
+  referralLetters: [],
+};
 
 const SelectionProbe: React.FC<{
   user: User | null;
