@@ -6,13 +6,14 @@ through the supported issuer; it does not prove offline source retirement
 or constrain someone who independently controls the signing key.
 """
 
+import argparse
 import hashlib
 import json
 import os
 import sqlite3
+import sys
 from datetime import UTC, datetime
 from pathlib import Path
-from uuid import UUID
 
 from dr_saadat.apps.clinic.license_artifact import _timestamp, _uuid
 from dr_saadat.apps.backup.restore_transfer import MAXIMUM_RESTORE_APPROVAL
@@ -170,3 +171,23 @@ def register_approval(
         if db.in_transaction:
             db.rollback()
         db.close()
+
+
+def main() -> int:
+    from scripts.vendor.license_issuer import _private_path
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--initialize", required=True, action="store_true")
+    parser.add_argument("--ledger", required=True, type=Path)
+    args = parser.parse_args()
+    try:
+        initialize_ledger(_private_path(args.ledger))
+    except (ValueError, OSError, sqlite3.Error):
+        print("Transfer ledger initialization refused; never replace an existing ledger.", file=sys.stderr)
+        return 1
+    print("New transfer approval ledger initialized.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
