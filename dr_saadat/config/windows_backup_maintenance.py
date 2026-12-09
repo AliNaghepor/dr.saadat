@@ -105,6 +105,7 @@ def main() -> None:
                         port=args.target_port,
                         role=args.target_role,
                         password=getpass.getpass("Isolated PostgreSQL role password: "),
+                        expected_installation_id=source_id,
                     )
                     print(
                         "RECOVERY_REHEARSAL_OK "
