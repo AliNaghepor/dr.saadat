@@ -2,8 +2,9 @@
 
 from collections.abc import Callable
 
-from django.db import DatabaseError
+from django.db import DatabaseError, connection, transaction
 from django.http import HttpRequest, HttpResponseBase, JsonResponse
+from django.urls import Resolver404, resolve
 
 from dr_saadat.apps.clinic.license_artifact import LicenseArtifactError
 from dr_saadat.apps.clinic.license_host import check_host_license
@@ -14,6 +15,59 @@ PUBLIC_DIAGNOSTICS = frozenset({
     "/api/v1/license/status/",
     "/api/v1/auth/csrf/",
 })
+
+
+# Session and credential maintenance are not business mutations.
+_READ_ONLY_AUTH = frozenset({
+    ("POST", "identity-login"), ("POST", "identity-logout"),
+    ("POST", "identity-password-change"), ("GET", "identity-current-user"),
+    ("GET", "identity-current-permissions"), ("GET", "setup-status"),
+})
+
+# Explicit existing route names. New endpoints default to denied.
+# workday-current is excluded: its GET handler may create a workday.
+_READ_ONLY_ROUTES = frozenset({
+    "patient-list-create", "patient-detail", "patient-medical", "patient-options",
+    "patient-option-detail", "patient-primary-doctor-history",
+    "patient-organization-history", "appointment-list-create", "appointment-detail",
+    "appointment-history", "patient-upcoming-appointments", "calendar-convert",
+    "calendar-month", "appointment-scheduling-policy", "doctor-weekly-schedule",
+    "doctor-schedule-exceptions", "treatment-session-list-create",
+    "treatment-session-detail", "treatment-session-items", "treatment-session-history",
+    "treatment-item-detail", "tooth-catalog", "patient-tooth-chart",
+    "patient-tooth-status", "patient-tooth-status-history",
+    "insurance-claim-batch-list-create", "insurance-claim-batch-detail",
+    "insurance-receipt-list-create", "insurance-insurer-tariff-version-list-create",
+    "insurance-insurer-tariff-version-detail", "insurance-referral-list-create",
+    "insurance-referral-detail", "insurance-referral-history",
+    "tariff-insurance-mapping-list-create", "tariff-insurance-mapping-detail",
+    "insurance-service-list-create", "insurance-service-detail", "insurer-list-create",
+    "insurer-detail", "insurance-contract-list-create", "insurance-contract-detail",
+    "tariff-category-list-create", "tariff-category-detail", "tariff-list-create",
+    "tariff-detail", "tariff-version-list-create", "tariff-version-resolve",
+    "clinic-report-summary", "finance-payment-breakdown-report",
+    "finance-payment-channel-list-create", "finance-patient-payment-list-create",
+    "finance-cashbox-summary", "finance-cashbox-movement-list", "finance-expense-list-create",
+    "inventory-unit-list-create", "inventory-warehouse-list-create",
+    "inventory-item-list-create", "inventory-item-detail", "inventory-balance-list",
+    "inventory-movement-list-create", "workday-detail", "organization-list-create",
+    "organization-detail", "doctor-list-create", "doctor-detail", "staff-list-create",
+    "staff-detail", "staff-compensation-term-list-create", "staff-shift-list-create",
+    "payroll-period-list-create", "payroll-statement-list", "doctor-commission-rates",
+    "staff-advance-list-create",
+})
+
+
+def read_only_response() -> JsonResponse:
+    response = JsonResponse({
+        "error": {
+            "code": "LICENSE_READ_ONLY",
+            "message": "اعتبار آفلاین پایان یافته است؛ فقط مشاهده اطلاعات مجاز است.",
+            "details": [],
+        },
+    }, status=403)
+    response["Cache-Control"] = "no-store"
+    return response
 
 
 def license_response(reason: str, *, status: int = 403) -> JsonResponse:
@@ -45,11 +99,34 @@ class LicenseGateMiddleware:
         if request.method == "POST" and request.path_info == "/api/v1/license/activate/":
             return self.get_response(request)
         try:
-            check_host_license()
+            verified = check_host_license(allow_expired_for_read_only=True)
         except LicenseArtifactError as exc:
             reason = str(exc)
             status = 503 if reason == "host_license_configuration_unavailable" else 403
             return license_response(reason, status=status)
         except DatabaseError:
             return license_response("license_storage_unavailable", status=503)
-        return self.get_response(request)
+        if not verified.read_only:
+            return self.get_response(request)
+        try:
+            name = resolve(request.path_info).url_name
+        except Resolver404:
+            return read_only_response()
+        if (request.method, name) in _READ_ONLY_AUTH:
+            return self.get_response(request)
+        if request.method not in {"GET", "HEAD"} or name not in _READ_ONLY_ROUTES:
+            return read_only_response()
+        # Prevent accidental mutations even in nominally safe business GETs.
+        # The license observation above must already be durably committed.
+        if connection.vendor != "postgresql" or connection.in_atomic_block:
+            return license_response("read_only_storage_unavailable", status=503)
+        try:
+            with transaction.atomic():
+                with connection.cursor() as cursor:
+                    cursor.execute("SET TRANSACTION READ ONLY")
+                response = self.get_response(request)
+                if response.streaming:
+                    return read_only_response()
+                return response
+        except DatabaseError:
+            return license_response("read_only_storage_unavailable", status=503)
