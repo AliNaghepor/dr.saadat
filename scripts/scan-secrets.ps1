@@ -13,7 +13,7 @@ if (-not $gitleaks) {
     throw "Gitleaks 8.x is required. Install the official Gitleaks release, then rerun this script."
 }
 $versionOutput = & $gitleaks.Source version 2>&1
-$versionMatch = [regex]::Match("$versionOutput", 'gitleaks version (?<version>\d+\.\d+\.\d+)')
+$versionMatch = [regex]::Match("$versionOutput", '(?im)^\s*(?:gitleaks version\s+)?v?(?<version>\d+\.\d+\.\d+)\s*$')
 if ($LASTEXITCODE -ne 0 -or -not $versionMatch.Success) {
     throw "Could not verify the installed Gitleaks version."
 }

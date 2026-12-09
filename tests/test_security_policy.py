@@ -219,5 +219,11 @@ def test_structured_logging_redacts_database_urls_and_bearer_tokens() -> None:
 
     assert secret_url not in serialized
     assert "private-password" not in serialized
-    assert secret_token not in serialized
-    assert "Bearer [REDACTED]" in serialized
+    assert secret_token.removeprefix("Bearer ") not in serialized
+    assert "authorization=[REDACTED]" in serialized
+
+    record.msg = "Upstream rejected %s"
+    record.args = (secret_token,)
+    standalone = SafeJSONFormatter().format(record)
+    assert secret_token.removeprefix("Bearer ") not in standalone
+    assert "Bearer [REDACTED]" in standalone
