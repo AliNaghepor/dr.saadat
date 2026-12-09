@@ -332,6 +332,18 @@ def test_close_records_cash_variance_and_requires_reason(
     counted: int, reason: str, expected_status: str, expected_variance: int
 ) -> None:
     _, client = _admin()
+    opening_balance = client.post(
+        "/api/v1/finance/cashbox/adjustments/",
+        {
+            "direction": "in",
+            "amount_rial": 1_000,
+            "reason": "Synthetic opening float",
+            "source_key": "test:workday:opening-float",
+            "opening_balance": True,
+        },
+        format="json",
+    )
+    assert opening_balance.status_code == 201, opening_balance.data
     invalid = client.post(
         "/api/v1/workdays/close/", {"cash_counted_rial": counted}, format="json"
     )
