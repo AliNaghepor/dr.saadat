@@ -4,6 +4,9 @@ export type ApiErrorPayload = {
   details?: unknown;
 };
 
+// Backend denial, not renderer state, determines whether licensed access ends.
+export const LICENSE_ACCESS_DENIED_EVENT = 'clinic:license-access-denied';
+
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
@@ -45,6 +48,11 @@ async function parseResponse<T>(response: Response): Promise<T> {
   const payload = await response.json() as T | { error?: ApiErrorPayload };
   if (!response.ok) {
     const envelope = payload as { error?: ApiErrorPayload };
+    if ((response.status === 403 || response.status === 503) &&
+        (envelope.error?.code === 'LICENSE_REQUIRED' ||
+         envelope.error?.code === 'LICENSE_UNAVAILABLE')) {
+      window.dispatchEvent(new Event(LICENSE_ACCESS_DENIED_EVENT));
+    }
     throw new ApiError(
       response.status,
       envelope.error || {},
