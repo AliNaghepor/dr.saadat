@@ -5,6 +5,7 @@ param(
     [Parameter(Mandatory)][string]$LogFile,
     [Parameter(Mandatory)][ValidateSet("Host", "Client", "Auto")][string]$Role,
     [Parameter(Mandatory)][string]$BundleRoot,
+    [string]$InstallRoot = "",
     [string]$ApiBaseUrl,
     [string]$ClinicName,
     [string]$ResponsibleDoctorName = "",
@@ -45,6 +46,9 @@ try {
     $installerArguments = @{
         Role = $Role
         BundleRoot = $BundleRoot
+    }
+    if (-not [string]::IsNullOrWhiteSpace($InstallRoot)) {
+        $installerArguments.InstallRoot = $InstallRoot
     }
 
     if ($Role -eq "Host") {

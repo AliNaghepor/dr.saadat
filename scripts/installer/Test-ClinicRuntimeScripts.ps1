@@ -28,6 +28,15 @@ $nsisContent = Get-Content -LiteralPath $nsisPath -Raw
 foreach ($requiredMacro in @("!macro customWelcomePage", "!macro customFinishPage", "!macro customInstall", "!macro customUnInstall", '${StrStr}')) {
     if (-not $nsisContent.Contains($requiredMacro)) { throw "NSIS installer include is missing required declaration: $requiredMacro" }
 }
+foreach ($nsisX64Contract in @(
+    '$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe',
+    '-InstallRoot $\"$PROGRAMFILES64\SaadatClinic$\"',
+    '-InstallRoot "$PROGRAMFILES64\SaadatClinic"'
+)) {
+    if (-not $nsisContent.Contains($nsisX64Contract)) {
+        throw "NSIS installer and uninstaller must launch native 64-bit PowerShell and target the 64-bit Program Files directory: $nsisX64Contract"
+    }
+}
 $installScriptContent = Get-Content -LiteralPath (Join-Path $installerRoot "Install-ClinicRuntime.ps1") -Raw
 $visualCppFunctionMatch = [regex]::Match(
     $installScriptContent,
@@ -148,7 +157,14 @@ if ($customInstallContent.Contains("nsExec::ExecToLog") -or -not $customInstallC
     -not $nsisContent.Contains("!insertmacro MUI_PAGE_FINISH")) {
     throw "Interactive Host/Client provisioning must run asynchronously and be monitored by a responsive NSIS progress page."
 }
-foreach ($runnerContract in @("Start-Transcript", "Stop-Transcript", 'Move-Item -LiteralPath $temporaryResult', 'exit $exitCode')) {
+foreach ($runnerContract in @(
+    "Start-Transcript",
+    "Stop-Transcript",
+    'Move-Item -LiteralPath $temporaryResult',
+    'exit $exitCode',
+    '[string]$InstallRoot = ""',
+    '$installerArguments.InstallRoot = $InstallRoot'
+)) {
     if (-not $runnerContent.Contains($runnerContract)) {
         throw "Background installer runner is missing its logging/result contract: $runnerContract"
     }
