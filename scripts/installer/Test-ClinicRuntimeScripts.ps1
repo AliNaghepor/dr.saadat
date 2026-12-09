@@ -290,6 +290,15 @@ if (-not $commonModuleContent.Contains("function Test-ClinicPythonRuntimeVersion
     -not $installScriptContent.Contains("Test-ClinicPythonRuntimeVersion -Version $registeredPython.Version")) {
     throw "Private Python provisioning must validate the supported CPython 3.14 ABI before copying an existing system runtime."
 }
+foreach ($pythonSmokeContract in @(
+    'import ensurepip, ssl, sqlite3, venv',
+    '& $pythonExe -m pip --version',
+    'standard modules and pip are ready'
+)) {
+    if (-not $installScriptContent.Contains($pythonSmokeContract)) {
+        throw "Private Python runtime must validate required standard modules and pip before creating the application venv: $pythonSmokeContract"
+    }
+}
 
 $postgresPasswordAclContracts = @(
     "function Set-ClinicPostgresDataBootstrapAcl",
