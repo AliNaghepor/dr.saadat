@@ -48,9 +48,7 @@ if ($hasPolicyEntry -or (Test-Path -LiteralPath $policyPath)) {
     }
     $policy = $manifest.licensePolicy
     if ($null -eq $policy -or $policy.file -cne "license-policy.json" -or
-        $policy.sha256 -cnotmatch '^[a-f0-9]{64}
-Write-Host "Verified prerequisites: $($expected.Count); Python wheels: $(@($manifest.wheelhouse).Count)"
- -or
+        $policy.sha256 -cnotmatch '^[a-f0-9]{64}\z' -or
         (Get-Item -LiteralPath $policyPath).Length -ne [long]$policy.sizeBytes -or
         (Get-FileHash -LiteralPath $policyPath -Algorithm SHA256).Hash.ToLowerInvariant() -cne $policy.sha256) {
         throw "License policy SHA-256 or size mismatch."
