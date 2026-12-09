@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from typing import Any
 
-
 _ERROR_RESPONSES = {
     "400": "The request is invalid or failed validation.",
     "401": "Authentication is required or failed.",
@@ -69,7 +68,14 @@ def add_standard_error_responses(
             continue
         for method, operation in path_item.items():
             if method.lower() not in {
-                "get", "post", "put", "patch", "delete", "options", "head", "trace"
+                "get",
+                "post",
+                "put",
+                "patch",
+                "delete",
+                "options",
+                "head",
+                "trace",
             } or not isinstance(operation, dict):
                 continue
 
