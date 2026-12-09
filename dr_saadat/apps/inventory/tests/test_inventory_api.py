@@ -12,7 +12,9 @@ from django.contrib.auth import get_user_model
 from django.db import DatabaseError, close_old_connections, connection, transaction
 from rest_framework.test import APIClient
 
+from dr_saadat.apps.audit.models.event import AuditEvent
 from dr_saadat.apps.identity.models import IdentityProfile, PermissionCode, Role
+from dr_saadat.apps.inventory.application.commands import transfer_stock_between_warehouses
 from dr_saadat.apps.inventory.models import (
     InventoryBalance,
     InventoryItem,
@@ -451,6 +453,80 @@ def test_concurrent_outbound_movements_cannot_overdraw_one_warehouse() -> None:
     assert balance.current_quantity == Decimal("3.000")
 
 
+@pytest.mark.django_db
+def test_inventory_transfer_rolls_back_parent_and_first_movement_when_second_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    actor, client = _admin()
+    _, source, item = _catalog(client, opening="10.000")
+    destination_response = client.post(
+        "/api/v1/inventory/warehouses/",
+        {"code": "transfer-rollback-destination", "name": "Transfer rollback destination"},
+        format="json",
+    )
+    assert destination_response.status_code == 201, destination_response.data
+    destination_id = destination_response.data["id"]
+    source_balance = InventoryBalance.objects.get(
+        item_id=item["id"],
+        warehouse_id=source["id"],
+    )
+    initial_movement_ids = set(
+        InventoryMovement.objects.filter(item_id=item["id"]).values_list("pk", flat=True)
+    )
+    initial_transfer_count = InventoryTransfer.objects.count()
+    initial_audit_count = AuditEvent.objects.filter(
+        module="inventory",
+        action="inventory.stock.transferred",
+    ).count()
+    idempotency_key = uuid4()
+
+    movement_manager = InventoryMovement.objects
+    original_create = movement_manager.create
+    calls = 0
+
+    def fail_second_movement(*args: object, **kwargs: object) -> InventoryMovement:
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            raise RuntimeError("injected failure while writing transfer-in movement")
+        return original_create(*args, **kwargs)
+
+    monkeypatch.setattr(movement_manager, "create", fail_second_movement)
+
+    with pytest.raises(RuntimeError, match="injected failure"):
+        transfer_stock_between_warehouses(
+            item_id=int(item["id"]),
+            from_warehouse_id=int(source["id"]),
+            to_warehouse_id=int(destination_id),
+            quantity=Decimal("4.000"),
+            transfer_date=date.today(),
+            reason="Rollback transfer after injected second-leg failure",
+            idempotency_key=idempotency_key,
+            actor=actor,
+        )
+
+    source_balance.refresh_from_db()
+    assert calls == 2
+    assert source_balance.current_quantity == Decimal("10.000")
+    assert not InventoryBalance.objects.filter(
+        item_id=item["id"],
+        warehouse_id=destination_id,
+    ).exists()
+    assert InventoryTransfer.objects.count() == initial_transfer_count
+    assert (
+        set(InventoryMovement.objects.filter(item_id=item["id"]).values_list("pk", flat=True))
+        == initial_movement_ids
+    )
+    assert not InventoryTransfer.objects.filter(idempotency_key=idempotency_key).exists()
+    assert (
+        AuditEvent.objects.filter(
+            module="inventory",
+            action="inventory.stock.transferred",
+        ).count()
+        == initial_audit_count
+    )
+
+
 def _limited_client(*permissions: str) -> APIClient:
     count = User.objects.count() + 1
     user = User.objects.create_user(
@@ -620,3 +696,52 @@ def test_inventory_serializers_reject_overposted_fields() -> None:
     )
     assert response.status_code == 400
     assert not InventoryUnit.objects.filter(code="piece").exists()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_concurrent_transfers_cannot_overdraw_one_source_balance() -> None:
+    actor, client = _admin()
+    _, source, item = _catalog(client, opening="10.000")
+    destinations = []
+    for code in ("transfer-race-a", "transfer-race-b"):
+        response = client.post(
+            "/api/v1/inventory/warehouses/",
+            {"code": code, "name": f"Transfer race {code}"},
+            format="json",
+        )
+        assert response.status_code == 201, response.data
+        destinations.append(response.data)
+
+    barrier = Barrier(2)
+
+    def transfer(destination: dict) -> int:
+        close_old_connections()
+        worker = APIClient()
+        worker.force_authenticate(user=User.objects.get(pk=actor.pk))
+        barrier.wait()
+        try:
+            response = worker.post(
+                "/api/v1/inventory/transfers/",
+                {
+                    "item_id": item["id"],
+                    "from_warehouse_id": source["id"],
+                    "to_warehouse_id": destination["id"],
+                    "quantity": "7.000",
+                    "transfer_date": date.today().isoformat(),
+                    "reason": "Concurrent source-balance protection",
+                    "idempotency_key": str(uuid4()),
+                },
+                format="json",
+            )
+            return response.status_code
+        finally:
+            close_old_connections()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        statuses = list(pool.map(transfer, destinations))
+
+    assert sorted(statuses) == [201, 409]
+    source_balance = InventoryBalance.objects.get(item_id=item["id"], warehouse_id=source["id"])
+    assert source_balance.current_quantity == Decimal("3.000")
+    assert InventoryTransfer.objects.count() == 1
+    assert InventoryMovement.objects.filter(kind__startswith="transfer_").count() == 2

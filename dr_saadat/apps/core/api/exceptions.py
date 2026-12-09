@@ -158,10 +158,13 @@ def api_exception_handler(exc: Exception, context: dict[str, Any]) -> Response:
 
     if response is None:
         request_id = get_current_request_id() or "unavailable"
-        logger.exception(
+        # Exception messages may contain credentials, connection strings, or patient data.
+        # Keep the diagnostic identifiers but do not serialize exception text or traceback.
+        logger.error(
             "Unhandled API exception type=%s request_id=%s",
             type(exc).__name__,
             request_id,
+            exc_info=False,
         )
         return Response(payload, status=status_code)
 

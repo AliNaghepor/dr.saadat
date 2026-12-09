@@ -6,6 +6,7 @@ from django.core.exceptions import (
 from django.core.exceptions import (
     ValidationError as DjangoValidationError,
 )
+from django.db import InterfaceError, OperationalError
 from django.http import Http404
 from rest_framework import exceptions
 from rest_framework.exceptions import ErrorDetail
@@ -123,7 +124,10 @@ def test_unexpected_exception_is_sanitized(caplog: pytest.LogCaptureFixture) -> 
     request_id = "d1f6b6c4-a812-4d37-b109-4d4a0b0e9a1f"
     token = set_current_request_id(request_id)
     try:
-        response = api_exception_handler(RuntimeError(secret_detail), {})
+        try:
+            raise RuntimeError(secret_detail)
+        except RuntimeError as exc:
+            response = api_exception_handler(exc, {})
     finally:
         reset_current_request_id(token)
 
@@ -146,3 +150,31 @@ def test_shared_exception_handler_is_configured() -> None:
         settings.REST_FRAMEWORK["EXCEPTION_HANDLER"]
         == "dr_saadat.apps.core.api.exceptions.api_exception_handler"
     )
+
+
+@pytest.mark.parametrize("exc_type", [OperationalError, InterfaceError])
+def test_database_unavailability_is_sanitized_without_logging_connection_details(
+    exc_type: type[Exception],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    secret_detail = "postgres://private-user:private-password@db.internal/clinic"
+    response = api_exception_handler(exc_type(secret_detail), {})
+
+    assert response.status_code == 503
+    assert response.data == {
+        "error": {
+            "code": "SERVICE_UNAVAILABLE",
+            "message": "The service is temporarily unavailable.",
+            "details": [],
+        }
+    }
+    assert secret_detail not in str(response.data)
+    assert secret_detail not in caplog.text
+
+
+def test_rate_limit_response_preserves_retry_after_header() -> None:
+    response = api_exception_handler(exceptions.Throttled(wait=37), {})
+
+    assert response.status_code == 429
+    assert response["Retry-After"] == "37"
+    assert response.data["error"]["code"] == "RATE_LIMITED"

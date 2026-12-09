@@ -1,6 +1,7 @@
 """Appointment API regression tests."""
 
 from concurrent.futures import ThreadPoolExecutor
+from datetime import date, time
 from threading import Barrier
 from typing import Any
 
@@ -10,6 +11,7 @@ from django.db import close_old_connections
 from rest_framework.test import APIClient
 
 from dr_saadat.apps.appointments.api.schedule_serializers import ScheduleIntervalSerializer
+from dr_saadat.apps.appointments.application.commands import create_appointment
 from dr_saadat.apps.appointments.models import (
     Appointment,
     AppointmentHistory,
@@ -198,6 +200,38 @@ def test_cancellation_releases_the_doctor_time_slot() -> None:
         "/api/v1/appointments/", _payload(doctor, second_patient), format="json"
     )
     assert replacement.status_code == 201
+
+
+@pytest.mark.django_db
+def test_cancellation_reason_is_validated_and_preserved_on_retry() -> None:
+    admin = User.objects.create_superuser(
+        username="appointment-cancel-reason-admin", password="Strong-test-password-123"
+    )
+    doctor, patient = _doctor(admin), _patient(admin)
+    client = APIClient()
+    client.force_authenticate(user=admin)
+    created = client.post("/api/v1/appointments/", _payload(doctor, patient), format="json")
+    assert created.status_code == 201
+    url = f"/api/v1/appointments/{created.data['id']}/"
+
+    for invalid_reason in ("   ", "a" * 251):
+        invalid = client.post(f"{url}cancel/", {"reason": invalid_reason}, format="json")
+        assert invalid.status_code == 400
+    assert client.get(url).data["status"] == Appointment.Status.SCHEDULED
+
+    cancelled = client.post(f"{url}cancel/", {"reason": " درخواست بیمار "}, format="json")
+    assert cancelled.status_code == 200
+    assert cancelled.data["status"] == Appointment.Status.CANCELLED
+    assert cancelled.data["reason"] == created.data["reason"]
+
+    retry = client.post(f"{url}cancel/", {"reason": "Other reason"}, format="json")
+    assert retry.status_code == 200
+    history = client.get(f"{url}history/")
+    assert history.status_code == 200
+    cancellation_events = [
+        event for event in history.data if event["new_value"] == Appointment.Status.CANCELLED
+    ]
+    assert [event["note"] for event in cancellation_events] == ["درخواست بیمار"]
 
 
 @pytest.mark.django_db
@@ -467,6 +501,36 @@ def test_concurrent_bookings_for_one_doctor_cannot_take_the_same_slot() -> None:
 
     assert sorted(results) == [201, 409]
     assert Appointment.objects.filter(doctor_id=doctor.pk).count() == 1
+
+
+@pytest.mark.django_db
+def test_appointment_booking_rolls_back_sequence_and_record_when_history_write_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    admin = User.objects.create_superuser(
+        username="appointment-rollback-admin",
+        password="Strong-test-password-123",
+    )
+    doctor, patient = _doctor(admin), _patient(admin)
+    values = _payload(doctor, patient)
+    values["doctor_id"] = doctor.pk
+    values["patient_id"] = patient.pk
+    values["appointment_date"] = date.fromisoformat(values["appointment_date"])
+    values["start_time"] = time.fromisoformat(values["start_time"])
+    AppointmentNumberSequence.objects.update_or_create(pk=1, defaults={"next_value": 41})
+    history_manager = AppointmentHistory.objects
+
+    def fail_history_write(*args: object, **kwargs: object) -> None:
+        raise RuntimeError("injected failure while writing appointment history")
+
+    monkeypatch.setattr(history_manager, "bulk_create", fail_history_write)
+
+    with pytest.raises(RuntimeError, match="injected failure"):
+        create_appointment(actor=admin, values=values)
+
+    assert Appointment.objects.count() == 0
+    assert AppointmentHistory.objects.count() == 0
+    assert list(AppointmentNumberSequence.objects.values_list("pk", "next_value")) == [(1, 41)]
 
 
 @pytest.mark.django_db
