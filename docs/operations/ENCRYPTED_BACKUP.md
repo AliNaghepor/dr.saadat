@@ -140,8 +140,9 @@ backup key using the installed maintenance tool:
 
 Choose a separate, protected destination outside the Host data directory.
 The passphrase is entered twice in the interactive terminal, never as a
-command-line argument. Use a unique high-entropy passphrase of at least 16
-characters (prefer a password-manager-generated phrase); keep it separately
+command-line argument. Use a unique high-entropy passphrase of at least 8
+characters (prefer 16 or more randomly generated characters because this
+portable encrypted file is susceptible to offline password guessing); keep it separately
 from the encrypted capsule and backups. Maintain a second protected offline
 copy. Losing both the key and its recovery copy makes the archive unrecoverable.
 
