@@ -257,6 +257,25 @@ foreach ($upgradeContract in @(
         throw "Installer is missing its in-place upgrade/data-preservation contract: $upgradeContract"
     }
 }
+$hostRepairContracts = @(
+    'Re-running setup in Host mode on a machine that already belongs to this',
+    'if ($Role -eq "Host" -and (Test-Path -LiteralPath $clientConfigPath -PathType Leaf))',
+    '$existingHostConfig.mode -eq "host"',
+    '$ClinicName = [string]$existingHostConfig.clinicName',
+    '$ResponsibleDoctorName = [string]$existingHostConfig.responsibleDoctorName',
+    '$Timezone = [string]$existingHostConfig.timezone',
+    '$Role = "Auto"'
+)
+foreach ($hostRepairContract in $hostRepairContracts) {
+    if (-not $installScriptContent.Contains($hostRepairContract)) {
+        throw "Repeated Host setup must enter the guarded repair path while preserving the previous clinic configuration: $hostRepairContract"
+    }
+}
+$hostRepairDetectionPosition = $installScriptContent.IndexOf('if ($Role -eq "Host" -and (Test-Path -LiteralPath $clientConfigPath -PathType Leaf))')
+$upgradeModePosition = $installScriptContent.IndexOf('$isUpgrade = $Role -eq "Auto"')
+if ($hostRepairDetectionPosition -lt 0 -or $upgradeModePosition -le $hostRepairDetectionPosition) {
+    throw "Existing Host detection must run before upgrade mode is calculated."
+}
 # The script has separate Client and Host branches; inspect the final
 # Host-specific occurrences rather than matching the earlier Client path.
 $validateOnlyPosition = $installScriptContent.LastIndexOf('if ($ValidateOnly) {')
