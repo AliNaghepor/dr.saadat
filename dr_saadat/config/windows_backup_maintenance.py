@@ -19,10 +19,16 @@ def main() -> None:
     operations = parser.add_mutually_exclusive_group()
     operations.add_argument("--verify", type=Path)
     operations.add_argument("--rehearse", type=Path)
+    operations.add_argument("--export-recovery-key", type=Path)
+    parser.add_argument("--recovery-key", type=Path)
     parser.add_argument("--target-port", type=int)
     parser.add_argument("--target-role")
     parser.add_argument("--confirm-isolated-cluster", action="store_true")
     args = parser.parse_args()
+    if args.recovery_key is not None and args.verify is None and args.rehearse is None:
+        parser.error("A recovery capsule may only be used for verification or isolated rehearsal.")
+    if (args.export_recovery_key is not None or args.recovery_key is not None) and not sys.stdin.isatty():
+        parser.error("Recovery-key operations require an interactive terminal.")
     if args.rehearse is not None:
         if not (args.confirm_isolated_cluster and args.target_port and args.target_role and sys.stdin.isatty()):
             parser.error("Rehearsal requires a confirmed isolated local cluster and interactive terminal.")
@@ -49,10 +55,66 @@ def main() -> None:
 
     django.setup()
     from dr_saadat.apps.backup.services import BackupOperationError, create_backup, verify_backup
+    from django.test.utils import override_settings
+    from dr_saadat.apps.backup.recovery_key import (
+        RecoveryKeyError, create_capsule, decode_backup_key, open_capsule, read_capsule, write_capsule,
+    )
+    from dr_saadat.apps.clinic.models import Installation
     from dr_saadat.apps.clinic.license_artifact import LicenseArtifactError
     from dr_saadat.apps.clinic.license_host import check_host_license
 
     try:
+        if args.export_recovery_key is not None:
+            output = args.export_recovery_key.resolve()
+            host_root = args.protected_config.resolve().parent.parent
+            if output.suffix.lower() != ".drkey" or output.is_relative_to(host_root):
+                raise RecoveryKeyError("recovery_capsule_requires_separate_destination")
+            installation = Installation.objects.get()
+            phrase = getpass.getpass("New backup recovery passphrase (at least 16 characters): ")
+            if phrase != getpass.getpass("Confirm backup recovery passphrase: "):
+                raise RecoveryKeyError("recovery_passphrase_mismatch")
+            capsule = create_capsule(
+                decode_backup_key(protected["BACKUP_ENCRYPTION_KEY"]),
+                installation.installation_id,
+                phrase,
+            )
+            write_capsule(output, capsule)
+            print("ENCRYPTED_RECOVERY_CAPSULE_CREATED")
+            return
+
+        if args.recovery_key is not None:
+            import base64
+
+            source_id, recovered = open_capsule(
+                read_capsule(args.recovery_key),
+                getpass.getpass("Backup recovery passphrase: "),
+            )
+            # Never replace the destination Host key or modify DPAPI, license,
+            # users or application configuration with the recovered source key.
+            with override_settings(BACKUP_ENCRYPTION_KEY=base64.urlsafe_b64encode(recovered).decode("ascii")):
+                archive = args.verify if args.verify is not None else args.rehearse
+                manifest = verify_backup(archive)
+                if manifest["installation_id"] != str(source_id):
+                    raise RecoveryKeyError("recovery_capsule_installation_mismatch")
+                if args.rehearse is not None:
+                    from dr_saadat.apps.backup.restore_rehearsal import rehearse_restore
+
+                    result = rehearse_restore(
+                        args.rehearse,
+                        pg_restore=args.pg_dump.with_name("pg_restore.exe"),
+                        port=args.target_port,
+                        role=args.target_role,
+                        password=getpass.getpass("Isolated PostgreSQL role password: "),
+                    )
+                    print(
+                        "RECOVERY_REHEARSAL_OK "
+                        f"patients={result.patient_count} users={result.user_count} "
+                        f"documents={result.document_count} archived_files={result.archived_file_count}"
+                    )
+                else:
+                    print("RECOVERED_KEY_BACKUP_VERIFIED")
+            return
+
         if args.rehearse is not None:
             from dr_saadat.apps.backup.restore_rehearsal import rehearse_restore
 
@@ -78,9 +140,11 @@ def main() -> None:
         result = create_backup(apply_retention=False)
         verify_backup(result.path)
         print(f"ENCRYPTED_BACKUP_VERIFIED {result.path.name} | {result.size_bytes} bytes | SHA-256 {result.sha256}")
-    except (BackupOperationError, LicenseArtifactError) as exc:
+    except (BackupOperationError, LicenseArtifactError, RecoveryKeyError) as exc:
         # These exception classes expose stable safe reason codes.
         raise SystemExit(f"Backup maintenance refused: {exc}") from None
+    except (OSError, Installation.DoesNotExist, Installation.MultipleObjectsReturned):
+        raise SystemExit("Recovery or backup maintenance unavailable.") from None
 
 
 if __name__ == "__main__":
