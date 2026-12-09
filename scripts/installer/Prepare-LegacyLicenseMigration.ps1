@@ -89,7 +89,7 @@ try:
     keys = policy["public_keys"]
     tolerance = policy["clock_tolerance_seconds"]
     maximum = policy["revocation_maximum_lifetime_seconds"]
-    if type(maximum) is not int or not 1 <= maximum <= 999999999:
+    if type(maximum) is not int or not 1 <= maximum <= 31536000:
         raise ValueError("invalid revocation policy")
     if not isinstance(keys, dict) or not keys or type(tolerance) is not int or not 0 <= tolerance <= 999999999:
         raise ValueError("invalid policy")
