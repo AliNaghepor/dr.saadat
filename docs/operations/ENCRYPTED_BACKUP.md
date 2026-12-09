@@ -127,3 +127,50 @@ No patient document is restored into the live filesystem.
 This does not implement a production cutover, document materialization,
 cross-device key recovery, license reconciliation or a full recovery drill.
 The restore path and cleanup require real PostgreSQL and Windows acceptance.
+
+
+## Portable backup-key recovery capsule
+
+Before a failure occurs, an authorized Windows administrator must export the
+backup key using the installed maintenance tool:
+
+```powershell
+.\Invoke-ClinicBackup.ps1 -ExportRecoveryKey 'E:\Recovery\clinic-backup.drkey'
+```
+
+Choose a separate, protected destination outside the Host data directory.
+The passphrase is entered twice in the interactive terminal, never as a
+command-line argument. Use a unique high-entropy passphrase of at least 16
+characters (prefer a password-manager-generated phrase); keep it separately
+from the encrypted capsule and backups. Maintain a second protected offline
+copy. Losing both the key and its recovery copy makes the archive unrecoverable.
+
+The v1 fixed-size DRKEY capsule uses AES-256-GCM and PBKDF2-HMAC-SHA256 with
+600,000 iterations, a fresh random salt and nonce, and an authenticated
+installation UUID. It contains only the 32-byte backup-encryption key. It
+does not contain patient records, database credentials, license-state keys,
+activation tokens, or the vendor signing key. File creation refuses overwrite.
+The installation UUID in the header is authenticated but not confidential.
+
+On a newly provisioned maintenance Host, verify the old encrypted archive
+without changing the new Host's backup key or license:
+
+```powershell
+.\Invoke-ClinicBackup.ps1 -VerifyFile 'E:\Backups\clinic.drsb' -RecoveryKey 'F:\Recovery\clinic-backup.drkey'
+```
+
+An isolated restore rehearsal may also accept -RecoveryKey alongside the
+existing -RehearseFile, -RehearsalPort, -RehearsalRole and
+-ConfirmIsolatedCluster arguments. The source installation UUID must match
+the authenticated archive. The recovered key is used only in the maintenance
+process, not written to the destination configuration, not printed, and not
+installed as the destination's permanent key. A capsule is not a license
+transfer authorization. Never send the passphrase or decrypted key to
+support, chat, logs, source control or an automated licensing bot.
+
+Acceptance pending: generate a capsule on a synthetic test Host; verify
+and rehearse its archive from a separately provisioned Host with a different
+backup key; verify rejection of wrong password, tampered capsule, wrong
+installation and pre-existing output. Confirm the destination's protected
+configuration and production database remain unchanged. Production restore
+and vendor-approved license transfer are not implemented by these commands.
