@@ -18,6 +18,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from dr_saadat.apps.appointments.api.serializers import (
+    AppointmentCancelSerializer,
     AppointmentCreateSerializer,
     AppointmentHistorySerializer,
     AppointmentPatientLinkSerializer,
@@ -229,14 +230,20 @@ class AppointmentCancelView(APIView):
 
     @extend_schema(
         operation_id="appointments_cancel",
-        request=None,
+        request=AppointmentCancelSerializer,
         responses=AppointmentReadSerializer,
     )
     @transaction.atomic
     def post(self, request: Request, appointment_id: UUID) -> Response:
         _get_appointment(appointment_id)
+        serializer = AppointmentCancelSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
         try:
-            result = cancel_appointment(appointment_id=appointment_id, actor=request.user)
+            result = cancel_appointment(
+                appointment_id=appointment_id,
+                actor=request.user,
+                reason=serializer.validated_data.get("reason", ""),
+            )
         except AppointmentStateConflict as exc:
             raise Conflict(str(exc)) from exc
         if result is None:

@@ -15,12 +15,14 @@ let createError: Error | null = null;
 let appointmentListCalls = 0;
 let createCalls: Array<Record<string, unknown>> = [];
 let doctorListCalls = 0;
+let appointments: Record<string, unknown>[] = [];
+let cancelCalls: Array<[string, string]> = [];
 
 const appointmentsApi = {
   list: async () => {
     appointmentListCalls += 1;
     if (appointmentListError) throw appointmentListError;
-    return { count: 0, next: null, previous: null, results: [] };
+    return { count: appointments.length, next: null, previous: null, results: appointments };
   },
   create: async (input: Record<string, unknown>) => {
     createCalls.push(input);
@@ -28,7 +30,11 @@ const appointmentsApi = {
     return { id: 'appointment-created' };
   },
   update: async () => ({ id: 'appointment-1' }),
-  cancel: async () => ({ id: 'appointment-1', status: 'cancelled' }),
+  cancel: async (id: string, reason: string) => {
+    cancelCalls.push([id, reason]);
+    appointments = [];
+    return { id, status: 'cancelled' };
+  },
   reschedule: async () => ({
     appointment: { id: 'appointment-1', status: 'rescheduled' },
     replacement: { id: 'appointment-2', status: 'scheduled' },
@@ -82,6 +88,8 @@ afterEach(() => {
   appointmentListCalls = 0;
   createCalls = [];
   doctorListCalls = 0;
+  appointments = [];
+  cancelCalls = [];
 });
 
 test('does not expose appointment creation without the create and doctor-read permissions', async () => {
@@ -165,4 +173,29 @@ test('renders a forbidden state when the appointments API denies list access', a
     (await screen.findByRole('alert')).textContent || '',
     /دسترسی مشاهده نوبت‌ها ندارید/,
   );
+});
+
+test('requires a cancellation reason and refreshes the schedule after submitting it', async () => {
+  appointments = [{
+    id: 'appointment-1',
+    appointment_number: '1',
+    start_time: '09:00:00',
+    duration_minutes: 15,
+    temporary_patient_info: { first_name: 'مراجع', last_name: 'آزمایشی' },
+    status: 'scheduled',
+    followup_status: 'not_contacted',
+  }];
+  render(<ApiAppointmentsPage />);
+
+  fireEvent.click(await screen.findByRole('button', { name: 'لغو' }));
+  const submit = screen.getByRole<HTMLButtonElement>('button', { name: 'تأیید لغو' });
+  assert.equal(submit.disabled, true);
+  fireEvent.change(screen.getByLabelText('علت لغو'), { target: { value: ' درخواست بیمار ' } });
+  assert.equal(submit.disabled, false);
+  fireEvent.click(submit);
+
+  await waitFor(() => {
+    assert.deepEqual(cancelCalls, [['appointment-1', 'درخواست بیمار']]);
+    assert.equal(Boolean(screen.queryByRole('button', { name: 'لغو' })), false);
+  });
 });

@@ -201,6 +201,38 @@ def test_cancellation_releases_the_doctor_time_slot() -> None:
 
 
 @pytest.mark.django_db
+def test_cancellation_reason_is_validated_and_preserved_on_retry() -> None:
+    admin = User.objects.create_superuser(
+        username="appointment-cancel-reason-admin", password="Strong-test-password-123"
+    )
+    doctor, patient = _doctor(admin), _patient(admin)
+    client = APIClient()
+    client.force_authenticate(user=admin)
+    created = client.post("/api/v1/appointments/", _payload(doctor, patient), format="json")
+    assert created.status_code == 201
+    url = f"/api/v1/appointments/{created.data['id']}/"
+
+    for invalid_reason in ("   ", "a" * 251):
+        invalid = client.post(f"{url}cancel/", {"reason": invalid_reason}, format="json")
+        assert invalid.status_code == 400
+    assert client.get(url).data["status"] == Appointment.Status.SCHEDULED
+
+    cancelled = client.post(f"{url}cancel/", {"reason": " درخواست بیمار "}, format="json")
+    assert cancelled.status_code == 200
+    assert cancelled.data["status"] == Appointment.Status.CANCELLED
+    assert cancelled.data["reason"] == created.data["reason"]
+
+    retry = client.post(f"{url}cancel/", {"reason": "Other reason"}, format="json")
+    assert retry.status_code == 200
+    history = client.get(f"{url}history/")
+    assert history.status_code == 200
+    cancellation_events = [
+        event for event in history.data if event["new_value"] == Appointment.Status.CANCELLED
+    ]
+    assert [event["note"] for event in cancellation_events] == ["درخواست بیمار"]
+
+
+@pytest.mark.django_db
 def test_followup_and_appointment_status_have_separate_history() -> None:
     admin = User.objects.create_superuser(
         username="appointment-history-admin", password="Strong-test-password-123"

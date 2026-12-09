@@ -397,7 +397,9 @@ def reschedule_appointment(
 
 
 @transaction.atomic
-def cancel_appointment(*, appointment_id: UUID, actor: Any) -> tuple[Appointment, str] | None:
+def cancel_appointment(
+    *, appointment_id: UUID, actor: Any, reason: str = ""
+) -> tuple[Appointment, str] | None:
     snapshot = (
         Appointment.objects.filter(pk=appointment_id).only("doctor_id", "appointment_date").first()
     )
@@ -423,5 +425,6 @@ def cancel_appointment(*, appointment_id: UUID, actor: Any) -> tuple[Appointment
         old_value=previous,
         new_value=appointment.status,
         changed_by=actor,
+        note=reason,
     )
     return appointment, previous
