@@ -25,6 +25,14 @@ $env:DJANGO_SECRET_KEY = (python -c "import secrets; print(secrets.token_urlsafe
 
 For a service deployment, generate the key in a trusted provisioning step and place it directly into the protected environment/secret mechanism used by the service manager. Do not persist it in the repository or a shared plaintext `.env` file.
 
+## Backup encryption key
+
+- `BACKUP_ENCRYPTION_KEY` is a separate 32-byte random key encoded as URL-safe Base64. It is not derived from `DJANGO_SECRET_KEY` and must not be reused for Django signing, database credentials, or any other purpose.
+- The backup service uses HKDF-SHA-256 with a fresh per-archive salt to derive an AES-256-GCM key. The archive's authentication tag protects the complete encrypted payload.
+- The key is not stored in PostgreSQL, the application repository, or the backup archive. Keep it in the Host's protected secret mechanism and in an independently protected offline key escrow so a disk failure does not destroy the only decryption key.
+- A backup archive is not portable without its matching encryption key. Transfer the archive and key through separate protected channels. Do not write the key into the archive, manifest, support bundle, logs, or operator ticket.
+- The current backup format does not embed a key ID or implement multi-key decryption. Do not replace/rotate the active backup key while retained archives still depend on it. A planned change requires preserving the exact old key securely and proving old archive verification; a compromised key requires a separately approved re-encryption/retention response.
+
 ## Planned key rotation
 
 Django supports verification with previous keys through `SECRET_KEY_FALLBACKS`. The application maps the optional `DJANGO_SECRET_KEY_FALLBACKS` environment variable to that setting. It accepts a comma-separated list of unique previous keys; each key is subject to the same validation as the current key. The current key cannot also appear in the fallback list.
@@ -44,7 +52,7 @@ Fallback keys remain sensitive secrets. Keep the list as short as possible and n
 - Treat accidental disclosure through Git, logs, support bundles, backups, shell history, or screenshots as a compromise.
 - Revoke/rotate the affected key; deleting the exposed value from the latest commit alone does not undo disclosure from Git history or clones.
 - Limit secret access to the minimum service/operator identities; avoid copying secrets between development, CI, staging, and production.
-- Backups and deployment exports that contain injected secrets require the same protection as the live secret store.
+- Backups and deployment exports that contain injected secrets require the same protection as the live secret store. The encrypted backup archive intentionally excludes the backup-encryption key; the key must be held separately.
 - Do not log environment dictionaries, Django settings, database URLs, or secret values during diagnostics.
 - The current implementation validates values at startup but does not provide a secret manager, encrypted-at-rest store, or automatic rotation scheduler. Those are deployment/installation responsibilities and must be designed for the Windows offline/LAN release topology before production rollout.
 

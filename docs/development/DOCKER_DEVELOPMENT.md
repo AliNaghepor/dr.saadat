@@ -56,3 +56,17 @@ Validate Compose interpolation:
     docker compose config --quiet
 
 If the Docker daemon is unavailable, start Docker Desktop and retry. If PostgreSQL is unhealthy, inspect its logs before considering any data-reset operation.
+
+
+## Optional encrypted backup worker
+
+The development setup script provisions a separate random backup-encryption key in the ignored `.env.docker`. To start the optional scheduled worker:
+
+    docker compose --profile scheduled-backups up -d backup-scheduler
+    docker compose logs --tail 100 backup-scheduler
+
+The worker creates its first encrypted archive immediately and then waits for `BACKUP_SCHEDULE_INTERVAL_SECONDS` (default 86,400 seconds). It shares the PostgreSQL, private-document and backup volumes with the API. Start only one worker. The backup volume is local development storage, not an off-host disaster-recovery destination. See `docs/operations/ENCRYPTED_BACKUP.md` before using backup commands or moving the archive/key.
+
+To stop the worker without deleting any data:
+
+    docker compose --profile scheduled-backups stop backup-scheduler
