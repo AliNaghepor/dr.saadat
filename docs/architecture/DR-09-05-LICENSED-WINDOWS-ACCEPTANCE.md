@@ -5,8 +5,8 @@ Never run a migration or destructive restore against the only copy of clinic dat
 
 ## Explicit release inputs
 
-- Vendor public key set, approved clock tolerance and approved maximum revocation
-  lifetime in artifacts/offline/license-policy.json. No private key in the bundle.
+- Vendor public key set, approved clock tolerance and maximum revocation
+  lifetime of 365 days (31,536,000 seconds) for full-year offline operation in artifacts/offline/license-policy.json. No private key in the bundle.
 - A signed current revocation snapshot from the vendor, including an empty
   initial list when applicable. It is an operational input, not a bypass.
 - A separately issued signed license bound to the permanent installation UUID.
@@ -30,13 +30,13 @@ Never run a migration or destructive restore against the only copy of clinic dat
 | L11 | Existing pre-license Host migration | Independently verified backup, original encrypted config retained, existing users unchanged |
 | L12 | Client mode | No Host secrets or database installed; Host remains sole authority |
 | L13 | Manager password recovery | Scoped signed authorization only, original role unchanged, no replay |
-| L14 | Expired license | Protected business operations denied; no automatic grace |
+| L14 | Ordinary offline expiry at 365 days | Permission-scoped read-only access and approved backup; no business writes; annual revalidation without repurchase (implementation pending) |
 | L15 | Failure during cross-resource write | Fail closed; do not silently regenerate or reset anchor |
 | L16 | Uninstall without purge | Data and licensing state retained; unrelated software untouched |
 
 All rows remain pending until supported by actual logs/results.
 
-## Transfer remains blocked pending product-owner policy
+## Transfer requires vendor approval; implementation remains blocked
 
 The signed transfer verifier checks scope and both source/destination identities.
 It does not prove that the source has stopped operating. A signed revocation
@@ -48,13 +48,12 @@ UUID, reset an anchor, or promise immediate offline revocation. A vendor-side
 transfer ledger and a verified retirement mechanism are still required.
 A conservative candidate policy is to withhold destination issuance until
 all outstanding source authorizations have ended, or verified source retirement
-has been recorded by an approved mechanism. This is a proposal, not an
-approved commercial rule. The vendor must retain authoritative issuance
+has been recorded by an approved mechanism. Vendor approval is confirmed; the specific technical retirement procedure remains unresolved. The vendor must retain authoritative issuance
 history and prevent concurrent issuance for the same entitlement.
 
 ## Remaining production blockers
 
-- Approve the transfer, recovery, offline validity and revocation policies.
+- Implement the approved perpetual purchase, 365-day offline policy and permission-scoped read-only/backup mode; finalize technical clock tolerance, retirement and recovery procedures.
 - Complete authorized recovery operator workflow and replay protection across
   restoration of older backups, including external-anchor reconciliation.
 - Review licensing entitlement enforcement for every protected API module.
