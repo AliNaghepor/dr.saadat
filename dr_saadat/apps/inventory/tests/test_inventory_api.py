@@ -513,14 +513,18 @@ def test_inventory_transfer_rolls_back_parent_and_first_movement_when_second_fai
         warehouse_id=destination_id,
     ).exists()
     assert InventoryTransfer.objects.count() == initial_transfer_count
-    assert set(
-        InventoryMovement.objects.filter(item_id=item["id"]).values_list("pk", flat=True)
-    ) == initial_movement_ids
+    assert (
+        set(InventoryMovement.objects.filter(item_id=item["id"]).values_list("pk", flat=True))
+        == initial_movement_ids
+    )
     assert not InventoryTransfer.objects.filter(idempotency_key=idempotency_key).exists()
-    assert AuditEvent.objects.filter(
-        module="inventory",
-        action="inventory.stock.transferred",
-    ).count() == initial_audit_count
+    assert (
+        AuditEvent.objects.filter(
+            module="inventory",
+            action="inventory.stock.transferred",
+        ).count()
+        == initial_audit_count
+    )
 
 
 def _limited_client(*permissions: str) -> APIClient:
@@ -693,6 +697,7 @@ def test_inventory_serializers_reject_overposted_fields() -> None:
     assert response.status_code == 400
     assert not InventoryUnit.objects.filter(code="piece").exists()
 
+
 @pytest.mark.django_db(transaction=True)
 def test_concurrent_transfers_cannot_overdraw_one_source_balance() -> None:
     actor, client = _admin()
@@ -736,9 +741,7 @@ def test_concurrent_transfers_cannot_overdraw_one_source_balance() -> None:
         statuses = list(pool.map(transfer, destinations))
 
     assert sorted(statuses) == [201, 409]
-    source_balance = InventoryBalance.objects.get(
-        item_id=item["id"], warehouse_id=source["id"]
-    )
+    source_balance = InventoryBalance.objects.get(item_id=item["id"], warehouse_id=source["id"])
     assert source_balance.current_quantity == Decimal("3.000")
     assert InventoryTransfer.objects.count() == 1
     assert InventoryMovement.objects.filter(kind__startswith="transfer_").count() == 2

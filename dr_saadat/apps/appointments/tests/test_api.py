@@ -485,6 +485,7 @@ def test_appointment_booking_rolls_back_sequence_and_record_when_history_write_f
     values["patient_id"] = patient.pk
     values["appointment_date"] = date.fromisoformat(values["appointment_date"])
     values["start_time"] = time.fromisoformat(values["start_time"])
+    AppointmentNumberSequence.objects.update_or_create(pk=1, defaults={"next_value": 41})
     history_manager = AppointmentHistory.objects
 
     def fail_history_write(*args: object, **kwargs: object) -> None:
@@ -497,7 +498,8 @@ def test_appointment_booking_rolls_back_sequence_and_record_when_history_write_f
 
     assert Appointment.objects.count() == 0
     assert AppointmentHistory.objects.count() == 0
-    assert AppointmentNumberSequence.objects.count() == 0
+    assert list(AppointmentNumberSequence.objects.values_list("pk", "next_value")) == [(1, 41)]
+
 
 @pytest.mark.django_db
 def test_appointment_number_sequence_is_recreated_when_missing() -> None:

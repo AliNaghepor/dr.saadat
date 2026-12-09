@@ -316,7 +316,10 @@ def test_patient_payment_rolls_back_ledger_tender_account_and_audit_when_cashbox
     assert CashboxMovement.objects.count() == initial_cashbox_count
     assert not PatientLedgerEntry.objects.filter(source_key=source_key).exists()
     assert not PatientAccount.objects.filter(patient=patient).exists()
-    assert AuditEvent.objects.filter(
-        module="finance",
-        action="patient_payment.recorded",
-    ).count() == initial_audit_count
+    assert (
+        AuditEvent.objects.filter(
+            module="finance",
+            action="patient_payment.recorded",
+        ).count()
+        == initial_audit_count
+    )

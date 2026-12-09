@@ -306,6 +306,7 @@ def test_active_manager_with_close_permission_can_close_workday() -> None:
     assert response.status_code == 200, response.data
     assert Workday.objects.get(business_date=timezone.localdate()).closed_by == user
 
+
 @pytest.mark.django_db(transaction=True)
 def test_workday_close_serializes_against_concurrent_inventory_posting() -> None:
     actor, client = _admin()
