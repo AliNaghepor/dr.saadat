@@ -240,8 +240,37 @@ The registry stores signed artifacts and review metadata, not private keys
 or clinic data. Keep protected and consistent offline ledger backups; a
 missing ledger blocks issuance, and restoring an old copy can lose records.
 The supported issuer enforces these checks, but this registry is not a
-complete entitlement ledger: the separate license issuer still needs a
-shared issuance/renewal history, and retirement evidence must be verified
-independently. No Host-side transfer consumption or production cutover is
+complete entitlement ledger: the license issuer now shares the issuance/renewal history, but evidence-based early retirement and recovery of a lost or rolled-back ledger remain unresolved. No Host-side transfer consumption or production cutover is
 implemented here. Tests for concurrent issuance, retry and expiry are
 pending execution.
+
+
+## Shared purchase and renewal ledger (schema v2)
+
+The supported vendor license issuer now requires the same initialized ledger,
+a unique permanent purchase reference (--customer-reference), an issuance
+request UUID (--request-id), and --mode purchase, renew or transfer. Retain the
+same purchase reference for free annual revalidation. A request UUID may be
+retried only for identical claims on the current Host, and a valid previously
+registered artifact is reused. A different purchase cannot reuse a registered
+Host. A retired Host cannot receive renewals. Restore approvals require both
+license identifiers to exist in the same recorded entitlement, with the
+destination registered as a transfer from the source.
+
+For the currently implemented conservative transfer path, every recorded
+source offline authorization must have expired. Merely revoking an offline
+license does not prove receipt. This can delay disaster recovery until the
+source's validity window ends (up to 365 days); a vendor-reviewed early
+retirement exception requires a separately approved policy and implementation.
+No production cutover is enabled by these changes.
+
+Schema v1 ledgers are refused, not silently replaced or reset. No production
+ledger or private key has been generated as part of this source change.
+If a real v1 ledger already exists, preserve it and reconcile its recorded
+history before a reviewed migration; never initialize a new empty ledger
+to evade existing records.
+
+Acceptance: synthetic signed purchase, idempotent retry, renewal,
+conflicting entitlement/Host, blocked transfer while any offline window is
+valid, post-expiry transfer and denial of renewal on the retired Host.
+These tests have been authored but not executed.
