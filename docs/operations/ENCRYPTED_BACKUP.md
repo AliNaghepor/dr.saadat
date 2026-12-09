@@ -212,3 +212,36 @@ backups whose archived license differs from the signed source approval
 are intentionally rejected by this preflight; they need separately
 authorized recovery. The next acceptance must demonstrate these checks
 with a real isolated PostgreSQL cluster before any cutover is enabled.
+
+
+## Durable vendor transfer approval registry
+
+Use one authoritative, ACL-protected SQLite ledger outside the repository and
+installer distribution. Initialize it explicitly once on the vendor system:
+
+```powershell
+python -m scripts.vendor.transfer_ledger --initialize --ledger 'E:\Vendor\transfer-approvals.sqlite3'
+```
+
+The restore transfer issuer requires --ledger and --review-reference in
+addition to the explicit retirement-review confirmation. Use an opaque
+support-case identifier, not patient information. Approval issuance reserves
+the source installation, source license, destination installation, destination
+license and exact backup digest in an atomic transaction before exporting the
+signed approval. Concurrent conflicts are refused. A retry of the same
+scope retrieves the previous still-valid signed artifact, including when
+output creation previously failed. An expired approval can be reissued for
+the same scope only after a new review reference. Expiry does not release
+the existing scope or allow a different backup or destination. Changing scope
+requires a separately designed vendor adjudication workflow; do not edit
+the SQLite file manually or initialize a replacement ledger.
+
+The registry stores signed artifacts and review metadata, not private keys
+or clinic data. Keep protected and consistent offline ledger backups; a
+missing ledger blocks issuance, and restoring an old copy can lose records.
+The supported issuer enforces these checks, but this registry is not a
+complete entitlement ledger: the separate license issuer still needs a
+shared issuance/renewal history, and retirement evidence must be verified
+independently. No Host-side transfer consumption or production cutover is
+implemented here. Tests for concurrent issuance, retry and expiry are
+pending execution.
