@@ -34,6 +34,9 @@ Never run a migration or destructive restore against the only copy of clinic dat
 | L15 | Failure during cross-resource write | Fail closed; do not silently regenerate or reset anchor |
 | L16 | Uninstall without purge | Data and licensing state retained; unrelated software untouched |
 
+| L17 | Concurrent transfer approvals | One source cannot obtain conflicting destination/archive approvals; failed export retries the original valid approval |
+| L18 | Expired transfer approval | Same scope may be renewed after new documented review; different scope remains denied |
+
 All rows remain pending until supported by actual logs/results.
 
 ## Transfer requires vendor approval; implementation remains blocked
@@ -44,8 +47,7 @@ snapshot can be delivered to a source, but an offline source that has not
 received it can continue within the previously authorized validity window.
 
 Do not expose an automatic transfer redemption endpoint, edit the installation
-UUID, reset an anchor, or promise immediate offline revocation. A vendor-side
-transfer ledger and a verified retirement mechanism are still required.
+UUID, reset an anchor, or promise immediate offline revocation. A vendor-side restore-approval ledger now records immutable transfer scopes and signed approvals before export. A complete commercial entitlement issuance ledger and verified retirement mechanism are still required.
 A conservative candidate policy is to withhold destination issuance until
 all outstanding source authorizations have ended, or verified source retirement
 has been recorded by an approved mechanism. Vendor approval is confirmed; the specific technical retirement procedure remains unresolved. The vendor must retain authoritative issuance
