@@ -964,7 +964,8 @@ def test_tariff_and_discount_snapshots_survive_future_catalogue_changes() -> Non
     actor, client = _admin()
     patient = _patient(actor)
     doctor = _doctor(actor)
-    historical_date = date(2026, 12, 1)
+    new_service_date = timezone.localdate()
+    historical_date = new_service_date - timedelta(days=1)
     historical_session = _create_session(client, patient, session_date=historical_date)
 
     category = TariffCategory.objects.create(
@@ -984,8 +985,8 @@ def test_tariff_and_discount_snapshots_survive_future_catalogue_changes() -> Non
         tariff=tariff,
         version_number=1,
         price_rial=2_000_000,
-        valid_from=date(2026, 1, 1),
-        valid_to=date(2026, 12, 31),
+        valid_from=historical_date,
+        valid_to=historical_date,
         created_by=actor,
     )
 
@@ -1012,7 +1013,7 @@ def test_tariff_and_discount_snapshots_survive_future_catalogue_changes() -> Non
         tariff=tariff,
         version_number=2,
         price_rial=2_500_000,
-        valid_from=date(2027, 1, 1),
+        valid_from=new_service_date,
         valid_to=None,
         created_by=actor,
     )
@@ -1023,30 +1024,31 @@ def test_tariff_and_discount_snapshots_survive_future_catalogue_changes() -> Non
     )
     assert tariff_update.status_code == 200, tariff_update.data
 
-    refreshed_historical = client.get(f"/api/v1/treatments/items/{historical_id}/")
-    assert refreshed_historical.status_code == 200, refreshed_historical.data
-    assert refreshed_historical.data["treatment_name_snapshot"] == "Original treatment name"
-    assert refreshed_historical.data["treatment_price_snapshot"] == "2000000.00"
-    assert refreshed_historical.data["tariff_snapshot"]["version"]["id"] == str(first_version.pk)
-    assert refreshed_historical.data["discount_amount"] == "200000.00"
-    assert refreshed_historical.data["discount_reason"] == "Approved clinic discount"
-    assert refreshed_historical.data["patient_share"] == "1800000.00"
+    history = client.get(f"/api/v1/treatments/sessions/{historical_session['id']}/items/")
+    assert history.status_code == 200, history.data
+    historical_items = [item for item in history.data if item["id"] == historical_id]
+    assert len(historical_items) == 1
+    refreshed_historical = historical_items[0]
+    assert refreshed_historical["treatment_name_snapshot"] == "Original treatment name"
+    assert refreshed_historical["treatment_price_snapshot"] == "2000000.00"
+    assert refreshed_historical["tariff_snapshot"]["version"]["id"] == str(first_version.pk)
+    assert refreshed_historical["discount_amount"] == "200000.00"
+    assert refreshed_historical["discount_reason"] == "Approved clinic discount"
+    assert refreshed_historical["patient_share"] == "1800000.00"
 
-    future_session = _create_session(
-        client, patient, session_date=date(2027, 1, 2)
-    )
-    future_response = client.post(
-        f"/api/v1/treatments/sessions/{future_session['id']}/items/",
+    later_session = _create_session(client, patient, session_date=new_service_date)
+    later_response = client.post(
+        f"/api/v1/treatments/sessions/{later_session['id']}/items/",
         {
             "tariff_reference_id": str(tariff.pk),
             "doctor_id": str(doctor.pk),
         },
         format="json",
     )
-    assert future_response.status_code == 201, future_response.data
-    assert future_response.data["treatment_name_snapshot"] == "Updated treatment catalogue name"
-    assert future_response.data["treatment_price_snapshot"] == "2500000.00"
-    assert future_response.data["tariff_snapshot"]["version"]["id"] == str(second_version.pk)
+    assert later_response.status_code == 201, later_response.data
+    assert later_response.data["treatment_name_snapshot"] == "Updated treatment catalogue name"
+    assert later_response.data["treatment_price_snapshot"] == "2500000.00"
+    assert later_response.data["tariff_snapshot"]["version"]["id"] == str(second_version.pk)
 
 
 @pytest.mark.django_db(transaction=True)
