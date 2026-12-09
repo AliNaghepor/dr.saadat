@@ -74,3 +74,29 @@ This task creates and verifies archives only. It intentionally does not implemen
 ## Local validation
 
 Use synthetic data only. Run the new backup tests and the backend suite against the isolated PostgreSQL test database. The test fake for `pg_dump` exercises packaging, encryption, key handling, integrity validation and retention; a separate staging/local acceptance must also use the real installed `pg_dump` 18 binary and a PostgreSQL 18 database, verify a produced archive, and then complete the restore/reconciliation acceptance owned by DR-09-04.
+
+
+## Windows licensed Host maintenance
+
+The Windows installer provisions an independent backup encryption key in the
+machine-protected configuration. Repair preserves that key; pre-existing
+backup files without their original key block new-key provisioning. Do not
+delete old backup files or regenerate a key to bypass this check.
+
+The packaged Invoke-ClinicBackup.ps1 is an elevated Host-only maintenance
+tool. Creation requires the clinic API service stopped and PostgreSQL
+running, with no other database or document writers. The operator must arrange
+approved downtime and restart the API after successful maintenance. The tool
+uses the installed PostgreSQL 18.7 dump client and the protected configuration,
+not an arbitrary database supplied by a client. Creation requires a valid
+license or a verified normally expired local entitlement; the latter does not
+grant business-data mutation permission. Verification alone does not grant
+activation.
+
+Manual maintenance creates and authenticates a new encrypted archive without
+pruning previous archives. This is not a restore test, a portable-key escrow
+workflow, a scheduled Windows service or an in-app backup screen. Those remain
+separate release requirements. Backups and protected configuration must have
+an independently secured recovery copy before a Host is replaced. Restoring
+an older database may trigger external-license-anchor mismatch and requires
+approved reconciliation rather than deleting the anchor.
