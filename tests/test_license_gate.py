@@ -8,7 +8,6 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from django.test import Client, override_settings
 from django.utils import timezone
 
-from dr_saadat.apps.clinic.license_host import check_host_license
 from dr_saadat.apps.clinic.models import Installation
 from dr_saadat.config.settings import MIDDLEWARE
 
@@ -35,6 +34,8 @@ def test_production_gate_and_status(monkeypatch: pytest.MonkeyPatch) -> None:
     )
     monkeypatch.setenv("DR_LICENSE_STATE_KEY", base64.b64encode(b"k" * 32).decode())
     monkeypatch.setenv("DR_LICENSE_CLOCK_TOLERANCE_SECONDS", "0")
+    activation_token = base64.b64encode(b"a" * 32).decode()
+    monkeypatch.setenv("DR_LICENSE_ACTIVATION_TOKEN", activation_token)
 
     with override_settings(MIDDLEWARE=MIDDLEWARE):
         client = Client()
@@ -66,7 +67,26 @@ def test_production_gate_and_status(monkeypatch: pytest.MonkeyPatch) -> None:
             "payload": payload,
             "signature": base64.b64encode(key.sign(canonical)).decode(),
         }).encode()
-        check_host_license(artifact)
+        secure_client = Client(enforce_csrf_checks=True)
+        route = "/api/v1/license/activate/"
+        headers = {"HTTP_X_DR_ACTIVATION_TOKEN": activation_token}
+        assert secure_client.post(
+            route, artifact, content_type="application/json", **headers
+        ).status_code == 403
+        csrf = secure_client.get("/api/v1/auth/csrf/").json()["csrf_token"]
+        assert secure_client.post(
+            route, artifact, content_type="application/json", HTTP_X_CSRFTOKEN=csrf
+        ).status_code == 403
+        assert client.get("/api/v1/license/status/").json()["licensed"] is False
+        activated = secure_client.post(
+            route,
+            artifact,
+            content_type="application/json",
+            HTTP_X_CSRFTOKEN=csrf,
+            **headers,
+        )
+        assert activated.status_code == 200
+        assert activated.json()["licensed"] is True
         assert client.get("/api/v1/license/status/").json()["licensed"] is True
         # A license is not an authenticated user session.
         assert client.get("/api/v1/auth/me/").status_code == 401
