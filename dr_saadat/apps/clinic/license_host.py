@@ -16,6 +16,7 @@ from typing import Any
 from dr_saadat.apps.clinic.license_anchor import LicenseAnchor
 from dr_saadat.apps.clinic.license_artifact import LicenseArtifactError, VerifiedLicense
 from dr_saadat.apps.clinic.license_state import accept_or_check_license
+from dr_saadat.apps.clinic.revocation_artifact import MAX_SNAPSHOT_BYTES
 
 PRODUCT = "dr-saadat"
 
@@ -63,13 +64,29 @@ def check_host_license(artifact: bytes | None = None) -> VerifiedLicense:
         if not re.fullmatch(r"[0-9]{1,9}", tolerance):
             raise ValueError("invalid clock policy")
         clock_tolerance = timedelta(seconds=int(tolerance))
+        raw_maximum = os.environ.get("DR_LICENSE_REVOCATION_MAX_SECONDS", "")
+        if not re.fullmatch(r"[1-9][0-9]{0,8}", raw_maximum):
+            raise ValueError("invalid revocation policy")
+        revocation_maximum = timedelta(seconds=int(raw_maximum))
     except (ValueError, TypeError, RecursionError, OverflowError) as exc:
         raise LicenseArtifactError("host_license_configuration_unavailable") from exc
+    anchor = configured_anchor()
+    # Only the protected Host directory is trusted for signed snapshot input.
+    # No HTTP request may supply this path or the revocation policy.
+    try:
+        with anchor.path.with_name("revocations.json").open("rb") as stream:
+            snapshot = stream.read(MAX_SNAPSHOT_BYTES + 1)
+    except FileNotFoundError:
+        snapshot = None
+    except OSError as exc:
+        raise LicenseArtifactError("revocation_storage_unavailable") from exc
     return accept_or_check_license(
         public_keys=public_keys,
         state_key=state_key,
         expected_product=PRODUCT,
         clock_tolerance=clock_tolerance,
         artifact=artifact,
-        anchor=configured_anchor(),
+        anchor=anchor,
+        revocation_artifact=snapshot,
+        revocation_maximum_lifetime=revocation_maximum,
     )
