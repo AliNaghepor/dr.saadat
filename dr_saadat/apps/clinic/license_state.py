@@ -11,6 +11,7 @@ import hashlib
 import hmac
 import json
 from collections.abc import Mapping
+from dataclasses import replace
 from datetime import datetime, timedelta
 from typing import Any
 from uuid import UUID
@@ -262,4 +263,7 @@ def accept_or_check_license(
         raise failure
     if verified is None:
         raise LicenseArtifactError("activation_required")
-    return verified
+    deadline = min(verified.expires_at, verified.offline_valid_until)
+    if snapshot is not None:
+        deadline = min(deadline, snapshot.valid_until)
+    return replace(verified, access_valid_until=deadline, observed_at=effective)
