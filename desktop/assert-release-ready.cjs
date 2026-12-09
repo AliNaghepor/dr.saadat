@@ -14,6 +14,9 @@ const required = [
   'scripts/installer/ClinicRuntime.Common.psm1',
   'scripts/installer/Test-OfflinePrerequisiteBundle.ps1',
   'scripts/installer/Remove-ClinicRuntime.ps1',
+  'scripts/installer/Read-ClinicSetupAuthorization.ps1',
+  'scripts/installer/Prepare-LegacyLicenseMigration.ps1',
+  'scripts/installer/Import-ClinicRevocations.ps1',
   'desktop/installer.nsh',
 ];
 
