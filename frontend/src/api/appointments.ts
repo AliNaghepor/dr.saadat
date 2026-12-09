@@ -118,8 +118,11 @@ export const appointmentsApi = {
       body: JSON.stringify(input),
     });
   },
-  cancel(appointmentId: string): Promise<ApiAppointment> {
-    return apiRequest(`api/v1/appointments/${encodeURIComponent(appointmentId)}/cancel/`, { method: 'POST' });
+  cancel(appointmentId: string, reason?: string): Promise<ApiAppointment> {
+    return apiRequest(`api/v1/appointments/${encodeURIComponent(appointmentId)}/cancel/`, {
+      method: 'POST',
+      ...(reason === undefined ? {} : { body: JSON.stringify({ reason }) }),
+    });
   },
   reschedule(appointmentId: string, input: AppointmentRescheduleInput): Promise<AppointmentRescheduleResult> {
     return apiRequest(`api/v1/appointments/${encodeURIComponent(appointmentId)}/reschedule/`, {

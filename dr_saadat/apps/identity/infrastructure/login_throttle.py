@@ -9,16 +9,22 @@ from django.utils import timezone
 
 from dr_saadat.apps.identity.models import LoginThrottle
 
-WINDOW = timedelta(minutes=15)
-LOCKOUT = timedelta(minutes=15)
-ACCOUNT_IP_LIMIT = 5
-IP_LIMIT = 20
+
+def _policy() -> tuple[timedelta, timedelta, int, int]:
+    """Read validated, deployment-configurable login abuse limits."""
+    return (
+        timedelta(seconds=settings.LOGIN_THROTTLE_WINDOW_SECONDS),
+        timedelta(seconds=settings.LOGIN_THROTTLE_LOCKOUT_SECONDS),
+        settings.LOGIN_THROTTLE_ACCOUNT_IP_MAX_ATTEMPTS,
+        settings.LOGIN_THROTTLE_IP_MAX_ATTEMPTS,
+    )
 
 
 def _bucket_keys(request: HttpRequest, username: str) -> list[tuple[str, str, int]]:
     remote_ip = request.META.get("REMOTE_ADDR", "").strip() or "unknown"
     normalized_username = username.strip().casefold()
     secret = settings.SECRET_KEY.encode("utf-8")
+    _, _, account_ip_limit, ip_limit = _policy()
 
     def digest(value: str) -> str:
         return hmac.new(secret, value.encode("utf-8"), hashlib.sha256).hexdigest()
@@ -27,12 +33,12 @@ def _bucket_keys(request: HttpRequest, username: str) -> list[tuple[str, str, in
         (
             LoginThrottle.BucketType.ACCOUNT_IP,
             digest(f"account-ip:{normalized_username}:{remote_ip}"),
-            ACCOUNT_IP_LIMIT,
+            account_ip_limit,
         ),
         (
             LoginThrottle.BucketType.IP,
             digest(f"ip:{remote_ip}"),
-            IP_LIMIT,
+            ip_limit,
         ),
     ]
 
@@ -56,6 +62,7 @@ def get_login_throttle_wait(request: HttpRequest, username: str) -> int | None:
 
 def record_login_failure(request: HttpRequest, username: str) -> bool:
     """Increment buckets atomically; return true only when a bucket first locks."""
+    window, lockout, _, _ = _policy()
     now = timezone.now()
     newly_locked = False
     with transaction.atomic():
@@ -65,13 +72,13 @@ def record_login_failure(request: HttpRequest, username: str) -> bool:
                 bucket_hash=bucket_hash,
                 defaults={"window_started_at": now},
             )
-            if now - bucket.window_started_at >= WINDOW:
+            if now - bucket.window_started_at >= window:
                 bucket.failed_attempts = 0
                 bucket.window_started_at = now
                 bucket.locked_until = None
             bucket.failed_attempts += 1
             if bucket.failed_attempts >= limit and bucket.locked_until is None:
-                bucket.locked_until = now + LOCKOUT
+                bucket.locked_until = now + lockout
                 newly_locked = True
             bucket.save(
                 update_fields=[

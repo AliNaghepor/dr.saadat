@@ -89,6 +89,7 @@ export const ApiAppointmentsPage: React.FC = () => {
   const [doctors, setDoctors] = useState<ApiDoctor[]>([]);
   const [doctorError, setDoctorError] = useState('');
   const [draft, setDraft] = useState<AppointmentDraft | null>(null);
+  const [cancellation, setCancellation] = useState<{ appointment: ApiAppointment; reason: string } | null>(null);
   const [saving, setSaving] = useState(false);
   const [actionError, setActionError] = useState<ApiRequestFailure | null>(null);
   const [editing, setEditing] = useState<ApiAppointment | null>(null);
@@ -252,14 +253,21 @@ export const ApiAppointmentsPage: React.FC = () => {
     }
   };
 
-  const cancelAppointment = async (appointment: ApiAppointment) => {
-    if (!canCancel || !window.confirm(`نوبت شماره ${appointment.appointment_number} لغو شود؟`)) return;
+  const saveCancellation = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!canCancel || !cancellation || saving) return;
+    const reason = cancellation.reason.trim();
+    if (!reason) return;
+    setSaving(true);
     setActionError(null);
     try {
-      await appointmentsApi.cancel(appointment.id);
+      await appointmentsApi.cancel(cancellation.appointment.id, reason);
+      setCancellation(null);
       refresh();
     } catch (cause) {
       setActionError(toApiRequestFailure(cause, 'لغو نوبت ناموفق بود.'));
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -355,7 +363,7 @@ export const ApiAppointmentsPage: React.FC = () => {
         emptyMessage="برای این روز نوبتی ثبت نشده است."
         onRetry={error?.status === 'error' ? refresh : undefined}
       />
-      <ApiRequestState status={!draft && !editing && !rescheduling ? actionError?.status ?? 'idle' : 'idle'} message={actionError?.message} />
+      <ApiRequestState status={!draft && !editing && !rescheduling && !cancellation ? actionError?.status ?? 'idle' : 'idle'} message={actionError?.message} />
 
       <section className="overflow-hidden rounded-2xl border border-[#3D4050] bg-[#242631]">
         <div className="border-b border-[#30323E] px-4 py-4">
@@ -388,7 +396,7 @@ export const ApiAppointmentsPage: React.FC = () => {
                   {(canUpdate || canCancel || canReschedule) && <td className="px-3 py-3"><div className="flex flex-wrap gap-2">
                     {canUpdate && !['cancelled', 'rescheduled'].includes(appointment.status) && <button type="button" onClick={() => openEdit(appointment)} className="rounded-md border border-[#3D4050] px-2 py-1.5 text-[#B9B8C8]">ویرایش</button>}
                     {canReschedule && !['cancelled', 'rescheduled', 'attended', 'no_show'].includes(appointment.status) && <button type="button" onClick={() => openReschedule(appointment)} className="rounded-md border border-[#59A7F5]/40 px-2 py-1.5 text-[#8CC4FA]">جابجایی</button>}
-                    {canCancel && !['cancelled', 'rescheduled', 'attended', 'no_show'].includes(appointment.status) && <button type="button" onClick={() => void cancelAppointment(appointment)} className="rounded-md border border-[#EF5B6B]/40 px-2 py-1.5 text-[#EF8B96]">لغو</button>}
+                    {canCancel && !['cancelled', 'rescheduled', 'attended', 'no_show'].includes(appointment.status) && <button type="button" onClick={() => { setActionError(null); setCancellation({ appointment, reason: '' }); }} className="rounded-md border border-[#EF5B6B]/40 px-2 py-1.5 text-[#EF8B96]">لغو</button>}
                   </div></td>}
                 </tr>;
               })}
@@ -398,6 +406,21 @@ export const ApiAppointmentsPage: React.FC = () => {
           </table>
         </div>
       </section>
+
+      {cancellation && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+        <form aria-labelledby="cancel-appointment-title" onSubmit={saveCancellation} className="w-full max-w-md space-y-4 rounded-2xl border border-[#3D4050] bg-[#242631] p-5">
+          <h3 id="cancel-appointment-title" className="text-base font-bold text-[#F4F3F8]">لغو نوبت شماره {toPersianDigits(cancellation.appointment.appointment_number)}</h3>
+          <label className={labelClass}>علت لغو
+            <textarea required maxLength={250} rows={3} disabled={saving} value={cancellation.reason}
+              onChange={(event) => setCancellation({ ...cancellation, reason: event.target.value })} className={fieldClass} />
+          </label>
+          <ApiRequestState status={actionError?.status ?? 'idle'} message={actionError?.message} />
+          <div className="flex justify-end gap-2">
+            <button type="button" disabled={saving} onClick={() => { setCancellation(null); setActionError(null); }} className="rounded-lg border border-[#3D4050] px-4 py-2 text-xs text-[#B9B8C8]">انصراف</button>
+            <button type="submit" disabled={saving || !cancellation.reason.trim()} className="rounded-lg bg-[#EF5B6B] px-4 py-2 text-xs font-bold text-white disabled:opacity-50">{saving ? 'در حال ثبت…' : 'تأیید لغو'}</button>
+          </div>
+        </form>
+      </div>}
 
       {draft && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
         <form onSubmit={saveNewAppointment} className="max-h-[92vh] w-full max-w-2xl space-y-4 overflow-y-auto rounded-2xl border border-[#3D4050] bg-[#242631] p-5">

@@ -1,0 +1,35 @@
+groups:
+  - name: dr-saadat-api
+    rules:
+      - alert: DrSaadatDatabaseUnavailable
+        expr: dr_saadat_database_up == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: DR Saadat database is unavailable
+          description: The clinic API cannot complete a basic PostgreSQL health query.
+      - alert: DrSaadatApiServerErrors
+        expr: sum(rate(dr_saadat_http_requests_total{status=~"5.."}[5m])) > 0.1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: DR Saadat API server errors elevated
+          description: The API is returning sustained 5xx responses.
+      - alert: DrSaadatDocumentStorageLow
+        expr: dr_saadat_document_storage_available == 1 and dr_saadat_document_storage_total_bytes > 0 and (dr_saadat_document_storage_free_bytes / dr_saadat_document_storage_total_bytes) < 0.10
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: DR Saadat document storage is nearly full
+          description: Less than 10 percent of the document-storage filesystem remains free.
+      - alert: DrSaadatDocumentStorageProbeFailed
+        expr: dr_saadat_document_storage_available == 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: DR Saadat document storage capacity cannot be read
+          description: The API could not inspect the document-storage filesystem.

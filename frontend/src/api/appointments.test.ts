@@ -82,7 +82,7 @@ test('updates only fields supported by the appointment PATCH contract', async ()
   assert.equal(calls[0].options?.body, JSON.stringify(input));
 });
 
-test('cancels through the backend action without inventing a cancellation-reason payload', async () => {
+test('preserves the bodyless cancellation request when no reason is supplied', async () => {
   calls.length = 0;
   response = { id: 'appointment-1', status: 'cancelled' };
 
@@ -91,6 +91,18 @@ test('cancels through the backend action without inventing a cancellation-reason
   assert.deepEqual(calls, [{
     path: 'api/v1/appointments/appointment-1/cancel/',
     options: { method: 'POST' },
+  }]);
+});
+
+test('sends the cancellation reason with the cancellation request', async () => {
+  calls.length = 0;
+  response = { id: 'appointment-1', status: 'cancelled' };
+
+  await appointmentsApi.cancel('appointment-1', 'درخواست بیمار');
+
+  assert.deepEqual(calls, [{
+    path: 'api/v1/appointments/appointment-1/cancel/',
+    options: { method: 'POST', body: JSON.stringify({ reason: 'درخواست بیمار' }) },
   }]);
 });
 

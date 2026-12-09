@@ -26,7 +26,7 @@ The validation command is part of the automated test suite and CI. Do not commit
 ## Endpoint authoring rules
 
 - Every APIView must declare an explicit `@extend_schema` contract, including a stable `operation_id`, tag, summary, and response serializers.
-- Document non-success responses using the shared sanitized API error envelope from `dr_saadat.apps.core.api.exceptions`.
+- The schema post-processing hook adds the shared sanitized `ApiErrorEnvelope` to the standard error status codes for every `/api/v1/` operation, while preserving operation-specific response descriptions and headers. `X-Request-ID` is documented on every response and `Retry-After` on rate-limit responses.
 - Request serializers and response serializers must describe the actual runtime contract; do not add speculative fields or endpoints.
 - Keep operation IDs unique and stable because generated clients may depend on them.
 - Query parameters, pagination limits, and ordering/filter allowlists must match the runtime behavior documented in `API_INPUT_AND_QUERY_CONTRACTS.md`.

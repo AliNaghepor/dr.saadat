@@ -34,7 +34,7 @@ Rules:
 - Custom validators must not echo raw submitted values in error messages; messages must describe the violated rule without repeating patient identifiers, credentials, or other sensitive input.
 - Error responses must not contain tracebacks, SQL, database URLs, credentials, signing keys, filesystem paths, internal exception messages, or patient data not required to explain a field validation failure.
 - The HTTP response status is authoritative. Do not infer success/failure from the body message.
-- Every HTTP response carries an `X-Request-ID` header. The identifier is also available in request context and is included in unexpected-exception logs; see [REQUEST_ID.md](REQUEST_ID.md). It does not change the error envelope.
+- Every HTTP response carries an `X-Request-ID` header. Error responses document this header; `429` responses also document the optional `Retry-After` header. The identifier is also available in request context and is included in unexpected-exception logs; see [REQUEST_ID.md](REQUEST_ID.md). It does not change the error envelope.
 
 ## Standard error registry
 

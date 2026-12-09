@@ -9,6 +9,7 @@ import pytest
 from django.contrib.auth import get_user_model
 from django.db import close_old_connections
 
+from dr_saadat.apps.audit.models.event import AuditEvent
 from dr_saadat.apps.finance.application.cashbox import (
     CashboxInputInvalid,
     record_clinic_expense,
@@ -27,6 +28,7 @@ from dr_saadat.apps.finance.models import (
     PatientAccount,
     PatientLedgerAllocation,
     PatientLedgerEntry,
+    PatientPaymentTender,
 )
 from dr_saadat.apps.identity.models import IdentityProfile
 from dr_saadat.apps.patients.models import Patient
@@ -274,4 +276,50 @@ def test_concurrent_expense_reversals_cannot_exceed_original_cash_expense() -> N
             expense_reversal__expense=expense,
         ).count()
         == 1
+    )
+
+
+@pytest.mark.django_db
+def test_patient_payment_rolls_back_ledger_tender_account_and_audit_when_cashbox_write_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    actor = _actor()
+    patient = _patient(actor)
+    source_key = "fin17:payment-rollback:cashbox-failure"
+    initial_ledger_count = PatientLedgerEntry.objects.count()
+    initial_tender_count = PatientPaymentTender.objects.count()
+    initial_cashbox_count = CashboxMovement.objects.count()
+    initial_audit_count = AuditEvent.objects.filter(
+        module="finance",
+        action="patient_payment.recorded",
+    ).count()
+
+    cashbox_manager = CashboxMovement.objects
+
+    def fail_cashbox_write(*args: object, **kwargs: object) -> CashboxMovement:
+        raise RuntimeError("injected failure while writing patient cashbox movement")
+
+    monkeypatch.setattr(cashbox_manager, "create", fail_cashbox_write)
+
+    with pytest.raises(RuntimeError, match="injected failure"):
+        record_patient_payment(
+            patient_id=patient.pk,
+            cash_amount_rial=250_000,
+            card_amount_rial=0,
+            actor=actor,
+            source_key=source_key,
+            description="Rollback acceptance test payment",
+        )
+
+    assert PatientLedgerEntry.objects.count() == initial_ledger_count
+    assert PatientPaymentTender.objects.count() == initial_tender_count
+    assert CashboxMovement.objects.count() == initial_cashbox_count
+    assert not PatientLedgerEntry.objects.filter(source_key=source_key).exists()
+    assert not PatientAccount.objects.filter(patient=patient).exists()
+    assert (
+        AuditEvent.objects.filter(
+            module="finance",
+            action="patient_payment.recorded",
+        ).count()
+        == initial_audit_count
     )

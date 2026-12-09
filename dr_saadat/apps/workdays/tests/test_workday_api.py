@@ -1,12 +1,15 @@
 """Workday lifecycle, immutable snapshots and closed-day write guards."""
 
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from decimal import Decimal
+from threading import Barrier
 from typing import Any
 from uuid import uuid4
 
 import pytest
 from django.contrib.auth import get_user_model
+from django.db import close_old_connections
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -17,6 +20,8 @@ from dr_saadat.apps.workdays.application.commands import (
     WorkdayStateConflict,
     assert_workday_open,
     capture_treatment_financial_snapshot,
+    close_workday,
+    get_or_create_workday,
 )
 from dr_saadat.apps.workdays.models import (
     TreatmentFinancialSnapshot,
@@ -300,3 +305,119 @@ def test_active_manager_with_close_permission_can_close_workday() -> None:
 
     assert response.status_code == 200, response.data
     assert Workday.objects.get(business_date=timezone.localdate()).closed_by == user
+
+
+@pytest.mark.django_db(transaction=True)
+def test_workday_close_serializes_against_concurrent_inventory_posting() -> None:
+    actor, client = _admin()
+    unit = client.post(
+        "/api/v1/inventory/units/",
+        {"code": "wd-race-g", "name": "Race gram", "decimal_places": 3},
+        format="json",
+    )
+    assert unit.status_code == 201, unit.data
+    warehouse = client.post(
+        "/api/v1/inventory/warehouses/",
+        {"code": "wd-race-main", "name": "Workday race warehouse"},
+        format="json",
+    )
+    assert warehouse.status_code == 201, warehouse.data
+    item = client.post(
+        "/api/v1/inventory/items/",
+        {
+            "code": "WD-RACE-ITEM",
+            "name": "Workday race material",
+            "category_code": "materials",
+            "unit_id": unit.data["id"],
+            "reorder_threshold": "1.000",
+            "opening_quantity": "5.000",
+            "opening_warehouse_id": warehouse.data["id"],
+            "opening_date": timezone.localdate().isoformat(),
+            "opening_reason": "Initial verified stock",
+            "opening_idempotency_key": str(uuid4()),
+        },
+        format="json",
+    )
+    assert item.status_code == 201, item.data
+    barrier = Barrier(2)
+
+    def close_day() -> int:
+        close_old_connections()
+        worker = APIClient()
+        worker.force_authenticate(user=User.objects.get(pk=actor.pk))
+        barrier.wait(timeout=10)
+        try:
+            return worker.post("/api/v1/workdays/close/", {}, format="json").status_code
+        finally:
+            close_old_connections()
+
+    def post_inventory() -> int:
+        close_old_connections()
+        worker = APIClient()
+        worker.force_authenticate(user=User.objects.get(pk=actor.pk))
+        barrier.wait(timeout=10)
+        try:
+            response = worker.post(
+                "/api/v1/inventory/movements/",
+                {
+                    "item_id": item.data["id"],
+                    "warehouse_id": warehouse.data["id"],
+                    "kind": "outbound",
+                    "quantity": "1.000",
+                    "movement_date": timezone.localdate().isoformat(),
+                    "reason": "Concurrent close serialization check",
+                    "idempotency_key": str(uuid4()),
+                },
+                format="json",
+            )
+            return response.status_code
+        finally:
+            close_old_connections()
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        close_future = executor.submit(close_day)
+        movement_future = executor.submit(post_inventory)
+        close_status = close_future.result()
+        movement_status = movement_future.result()
+
+    assert close_status == 200
+    assert movement_status in {201, 409}
+    snapshot = WorkdayCloseSnapshot.objects.get(
+        workday__business_date=timezone.localdate(), version=1
+    )
+    assert snapshot.totals["inventory_movement_count"] == InventoryMovement.objects.count()
+    if movement_status == 201:
+        assert snapshot.totals["inventory_movement_count"] == 2
+    else:
+        assert snapshot.totals["inventory_movement_count"] == 1
+
+
+@pytest.mark.django_db
+def test_workday_close_rolls_back_state_and_snapshot_when_final_event_write_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    actor, _ = _admin()
+    business_date = timezone.localdate()
+    workday = get_or_create_workday(business_date=business_date)
+    original_event_ids = set(workday.events.values_list("pk", flat=True))
+    assert workday.state == Workday.State.OPEN
+    assert WorkdayCloseSnapshot.objects.filter(workday=workday).count() == 0
+
+    def fail_final_event(**kwargs: object) -> WorkdayEvent:
+        raise RuntimeError("injected failure while writing workday close event")
+
+    monkeypatch.setattr(
+        "dr_saadat.apps.workdays.application.commands._append_event",
+        fail_final_event,
+    )
+
+    with pytest.raises(RuntimeError, match="injected failure"):
+        close_workday(actor=actor, business_date=business_date)
+
+    workday.refresh_from_db()
+    assert workday.state == Workday.State.OPEN
+    assert workday.closed_at is None
+    assert workday.closed_by_id is None
+    assert WorkdayCloseSnapshot.objects.filter(workday=workday).count() == 0
+    assert set(workday.events.values_list("pk", flat=True)) == original_event_ids
+    assert workday.events.filter(event_kind=WorkdayEvent.Kind.CLOSED).count() == 0

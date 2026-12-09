@@ -94,6 +94,10 @@ class AppointmentRescheduleSerializer(StrictSerializer):
     note = serializers.CharField(required=False, allow_blank=True, max_length=250)
 
 
+class AppointmentCancelSerializer(StrictSerializer):
+    reason = serializers.CharField(required=False, allow_blank=False, max_length=250)
+
+
 class AppointmentPatientLinkSerializer(StrictSerializer):
     patient_id = serializers.UUIDField()
     note = serializers.CharField(required=False, allow_blank=True, max_length=250)

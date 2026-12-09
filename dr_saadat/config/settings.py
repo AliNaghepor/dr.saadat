@@ -272,6 +272,7 @@ TEMPLATES = [
 
 MIDDLEWARE = [
     "dr_saadat.apps.core.api.middleware.RequestIDMiddleware",
+    "dr_saadat.apps.core.api.metrics_middleware.RequestMetricsMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -318,6 +319,13 @@ AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
 ]
 
+
+# Login abuse controls. Tune these values for the clinic's deployment and threat model.
+LOGIN_THROTTLE_WINDOW_SECONDS = _positive_int("LOGIN_THROTTLE_WINDOW_SECONDS", 900)
+LOGIN_THROTTLE_LOCKOUT_SECONDS = _positive_int("LOGIN_THROTTLE_LOCKOUT_SECONDS", 900)
+LOGIN_THROTTLE_ACCOUNT_IP_MAX_ATTEMPTS = _positive_int("LOGIN_THROTTLE_ACCOUNT_IP_MAX_ATTEMPTS", 5)
+LOGIN_THROTTLE_IP_MAX_ATTEMPTS = _positive_int("LOGIN_THROTTLE_IP_MAX_ATTEMPTS", 20)
+
 APPOINTMENT_CALENDAR_PUBLIC_KEYS = _calendar_public_keys()
 
 
@@ -343,6 +351,19 @@ DOCUMENT_ANTIVIRUS_REQUIRED = _boolean("DOCUMENT_ANTIVIRUS_REQUIRED", not DEBUG)
 CLAMD_HOST = os.environ.get("CLAMD_HOST", "127.0.0.1").strip()
 CLAMD_PORT = _positive_int("CLAMD_PORT", 3310)
 CLAMD_TIMEOUT_SECONDS = _positive_int("CLAMD_TIMEOUT_SECONDS", 15)
+
+
+def _observability_metrics_token() -> str:
+    """Load an optional bearer token without enabling an unauthenticated scrape endpoint."""
+    token = os.environ.get("OBSERVABILITY_METRICS_TOKEN", "").strip()
+    if token and (len(token) < 32 or not token.isascii() or any(char.isspace() for char in token)):
+        raise ImproperlyConfigured(
+            "OBSERVABILITY_METRICS_TOKEN must be at least 32 non-whitespace ASCII characters."
+        )
+    return token
+
+
+OBSERVABILITY_METRICS_TOKEN = _observability_metrics_token()
 
 LANGUAGE_CODE = "fa-ir"
 TIME_ZONE = "Asia/Tehran"
@@ -379,6 +400,10 @@ SPECTACULAR_SETTINGS = {
         "HealthOkEnum": [("ok", "ok")],
         "HealthReadyStatusEnum": [("ready", "ready")],
     },
+    "POSTPROCESSING_HOOKS": [
+        "drf_spectacular.hooks.postprocess_schema_enums",
+        "dr_saadat.apps.core.api.schema.add_standard_error_responses",
+    ],
 }
 
 LOGGING = {
