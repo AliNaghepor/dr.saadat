@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useState } from 'react';
 import { apiRequest, LICENSE_ACCESS_DENIED_EVENT } from '../../api/client';
 import { WindowFrame } from '../layout/WindowFrame';
 
@@ -6,7 +6,15 @@ type LicenseStatus = {
   licensed: boolean;
   reason: string;
   installation_id?: string;
+  authorization_valid_until?: string;
+  days_remaining?: number;
 };
+
+const LicenseStatusContext = createContext<LicenseStatus | null>(null);
+
+export function useApiLicenseStatus() {
+  return useContext(LicenseStatusContext);
+}
 
 const messages: Record<string, string> = {
   activation_required: 'هنوز مجوزی برای این نصب ثبت نشده است.',
@@ -60,8 +68,30 @@ export function ApiLicenseActivation({ children }: { children: React.ReactNode }
       setStatus(null);
       setRevision((value) => value + 1);
     };
+    let active = true;
+    let pending = false;
+    async function refreshStatus() {
+      if (pending) return;
+      pending = true;
+      try {
+        const value = await apiRequest<LicenseStatus>('api/v1/license/status/', { cache: 'no-store' });
+        if (active && typeof value?.licensed === 'boolean') setStatus(value);
+      } catch {
+        // A transport failure is not an authoritative revocation; the Host
+        // still checks every protected operation when connectivity returns.
+      } finally {
+        pending = false;
+      }
+    }
+    const timer = window.setInterval(refreshStatus, 60_000);
+    window.addEventListener('focus', refreshStatus);
     window.addEventListener(LICENSE_ACCESS_DENIED_EVENT, onLicenseDenied);
-    return () => window.removeEventListener(LICENSE_ACCESS_DENIED_EVENT, onLicenseDenied);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener('focus', refreshStatus);
+      window.removeEventListener(LICENSE_ACCESS_DENIED_EVENT, onLicenseDenied);
+    };
   }, [status?.licensed]);
 
   async function activate(event: React.FormEvent) {
@@ -90,7 +120,7 @@ export function ApiLicenseActivation({ children }: { children: React.ReactNode }
     }
   }
 
-  if (status?.licensed === true) return <>{children}</>;
+  if (status?.licensed === true) return <LicenseStatusContext.Provider value={status}>{children}</LicenseStatusContext.Provider>;
 
   return (
     <div dir="rtl" className="app-auth-screen w-screen h-screen flex flex-col bg-[#10131D] text-[#F4F3F8]">
