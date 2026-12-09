@@ -175,3 +175,40 @@ backup key; verify rejection of wrong password, tampered capsule, wrong
 installation and pre-existing output. Confirm the destination's protected
 configuration and production database remain unchanged. Production restore
 and vendor-approved license transfer are not implemented by these commands.
+
+
+## Vendor-approved transfer preflight
+
+The source backup and recovery capsule can be checked on a fresh, unactivated
+destination Host before any production cutover. The vendor-only
+`scripts.vendor.restore_transfer_issuer` signs an approval bound to the exact
+SHA-256 of the encrypted archive, original source installation and license,
+and the fresh destination installation and license. Its maximum validity
+is 24 hours (technical policy; distinct from the 365-day entitlement).
+
+Before issuance the vendor must review its authoritative issuance history,
+outstanding source authorizations and actual retirement evidence or expiry.
+The CLI requires explicit retirement-review confirmation, not evidence that
+an offline source received a revocation. A current signed revocation snapshot
+must include the archived source license and exclude the destination license.
+The current issuer supports artifacts signed by the same configured vendor
+key; key rotation needs a separately reviewed key-history workflow.
+
+Import the signed revocation snapshot on the destination using the approved
+maintenance tool. Run the existing isolated rehearsal with -RecoveryKey,
+-TransferAuthorization and -DestinationLicense, in addition to the required
+isolated-cluster arguments. The preflight checks the fresh destination's
+protected state/anchor, verifies the same encrypted archive bytes it hashes,
+restores into the isolated temporary database, independently verifies the
+archived source license signature, and checks both bindings, expiry and
+revocation. A successful preflight prints RESTORE_TRANSFER_PREFLIGHT_OK and
+the transfer identifier. The rehearsal database and staged documents are
+discarded, not attached to the live application.
+
+No production activation, installation-identity update, consumption of the
+transfer, destructive cutover or automatic retirement is performed. A valid
+approval cannot alone prevent an offline source from operating. Older
+backups whose archived license differs from the signed source approval
+are intentionally rejected by this preflight; they need separately
+authorized recovery. The next acceptance must demonstrate these checks
+with a real isolated PostgreSQL cluster before any cutover is enabled.
