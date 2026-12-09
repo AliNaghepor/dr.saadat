@@ -22,10 +22,13 @@ def test_metrics_endpoint_requires_exact_bearer_token() -> None:
     client = APIClient()
 
     assert client.get("/api/v1/metrics/").status_code == 404
-    assert client.get(
-        "/api/v1/metrics/",
-        HTTP_AUTHORIZATION="Bearer " + "b" * 40,
-    ).status_code == 404
+    assert (
+        client.get(
+            "/api/v1/metrics/",
+            HTTP_AUTHORIZATION="Bearer " + "b" * 40,
+        ).status_code
+        == 404
+    )
 
 
 @override_settings(OBSERVABILITY_METRICS_TOKEN="a" * 40)

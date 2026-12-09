@@ -18,10 +18,11 @@ class RequestMetricsMiddleware:
         self.get_response = get_response
 
     def __call__(self, request: HttpRequest) -> HttpResponseBase:
+        method = request.method or ""
         try:
             response = self.get_response(request)
         except Exception:
-            record_request(request.method, 500)
+            record_request(method, 500)
             raise
-        record_request(request.method, response.status_code)
+        record_request(method, response.status_code)
         return response
