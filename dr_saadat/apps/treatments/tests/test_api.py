@@ -778,7 +778,6 @@ def test_tooth_chart_status_is_independent_and_has_append_only_history() -> None
     assert PatientToothStatusHistory.objects.filter(patient_id=patient.pk).count() == 2
 
 
-
 @pytest.mark.django_db
 def test_tooth_surface_status_is_independent_and_has_append_only_history() -> None:
     admin, client = _admin()
@@ -826,9 +825,7 @@ def test_tooth_surface_status_is_independent_and_has_append_only_history() -> No
         },
     ]
 
-    history = client.get(
-        f"/api/v1/treatments/patients/{patient.pk}/teeth/16/surfaces/O/history/"
-    )
+    history = client.get(f"/api/v1/treatments/patients/{patient.pk}/teeth/16/surfaces/O/history/")
     assert history.status_code == 200
     assert len(history.data) == 2
     assert history.data[0]["old_status"] == ""
@@ -836,7 +833,10 @@ def test_tooth_surface_status_is_independent_and_has_append_only_history() -> No
     assert history.data[1]["old_status"] == PatientToothStatus.Status.CARIES
     assert history.data[1]["new_status"] == PatientToothStatus.Status.RESTORED
     assert all(item["changed_by_id"] == admin.pk for item in history.data)
-    assert PatientToothSurfaceStatusHistory.objects.filter(patient_id=patient.pk).count() == 2
+    recorded_surfaces = PatientToothSurfaceStatusHistory.objects.filter(
+        patient_id=patient.pk
+    ).values_list("surface_code", flat=True)
+    assert sorted(recorded_surfaces) == ["B", "O", "O"]
 
 
 @pytest.mark.django_db

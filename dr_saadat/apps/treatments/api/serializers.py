@@ -12,7 +12,6 @@ from dr_saadat.apps.treatments.models import (
     PatientToothStatusHistory,
     PatientToothSurfaceStatus,
     PatientToothSurfaceStatusHistory,
-    TreatmentItemTooth,
     Tooth,
     TreatmentItem,
     TreatmentItemHistory,
@@ -494,8 +493,16 @@ class PatientToothSurfaceStatusHistorySerializer(serializers.ModelSerializer):
     class Meta:
         model = PatientToothSurfaceStatusHistory
         fields = (
-            "id", "fdi_code", "surface_code", "old_status", "new_status",
-            "before_data", "after_data", "note", "changed_by_id", "changed_at",
+            "id",
+            "fdi_code",
+            "surface_code",
+            "old_status",
+            "new_status",
+            "before_data",
+            "after_data",
+            "note",
+            "changed_by_id",
+            "changed_at",
         )
 
 

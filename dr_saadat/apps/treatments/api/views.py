@@ -26,10 +26,10 @@ from dr_saadat.apps.treatments.api.serializers import (
     PatientToothChartItemSerializer,
     PatientToothStatusHistorySerializer,
     PatientToothStatusReadSerializer,
+    PatientToothStatusUpdateSerializer,
     PatientToothSurfaceStatusHistorySerializer,
     PatientToothSurfaceStatusReadSerializer,
     PatientToothSurfaceStatusUpdateSerializer,
-    PatientToothStatusUpdateSerializer,
     ToothReadSerializer,
     TreatmentItemCreateSerializer,
     TreatmentItemHistorySerializer,
@@ -58,9 +58,10 @@ from dr_saadat.apps.treatments.models import (
     PatientToothStatus,
     PatientToothStatusHistory,
     PatientToothSurfaceStatus,
-    TreatmentItemTooth,
+    PatientToothSurfaceStatusHistory,
     Tooth,
     TreatmentItem,
+    TreatmentItemTooth,
     TreatmentSession,
 )
 
@@ -510,9 +511,11 @@ class PatientToothChartView(APIView):
             )
         }
         surface_statuses: dict[Any, list[dict[str, Any]]] = {}
-        for surface_record in PatientToothSurfaceStatus.objects.filter(
-            patient_id=patient_id
-        ).select_related("tooth").order_by("tooth__fdi_code", "surface_code"):
+        for surface_record in (
+            PatientToothSurfaceStatus.objects.filter(patient_id=patient_id)
+            .select_related("tooth")
+            .order_by("tooth__fdi_code", "surface_code")
+        ):
             surface_statuses.setdefault(surface_record.tooth_id, []).append(
                 {
                     "surface_code": surface_record.surface_code,
@@ -596,7 +599,7 @@ class PatientToothStatusView(APIView):
         )
         return Response(PatientToothStatusReadSerializer(record).data)
 
- 
+
 class PatientToothSurfaceStatusView(APIView):
     permission_classes = (IsAuthenticated, HasTreatmentPermission)
     required_permission = "treatments.tooth_chart.manage"
@@ -622,10 +625,13 @@ class PatientToothSurfaceStatusView(APIView):
         values = serializer.validated_data
         try:
             record = update_patient_tooth_surface_status(
-                patient_id=patient_id, fdi_code=fdi_code, surface_code=surface_code,
+                patient_id=patient_id,
+                fdi_code=fdi_code,
+                surface_code=surface_code,
                 status=values["status"],
                 recorded_on=values.get("recorded_on", timezone.localdate()),
-                note=values.get("note", ""), actor=request.user,
+                note=values.get("note", ""),
+                actor=request.user,
             )
         except TreatmentReferenceUnavailable as exc:
             raise ValidationError(str(exc)) from exc
@@ -634,7 +640,9 @@ class PatientToothSurfaceStatusView(APIView):
         history_entry = (
             PatientToothSurfaceStatusHistory.objects.filter(
                 patient_id=patient_id, tooth=record.tooth, surface_code=surface_code
-            ).order_by("-changed_at", "-id").first()
+            )
+            .order_by("-changed_at", "-id")
+            .first()
         )
         if history_entry is None:
             raise RuntimeError("Patient tooth surface status history was not recorded.")
@@ -664,9 +672,7 @@ class PatientToothSurfaceStatusHistoryView(APIView):
         operation_id="treatments_patient_tooth_surface_status_history",
         responses=PatientToothSurfaceStatusHistorySerializer(many=True),
     )
-    def get(
-        self, request: Request, patient_id: UUID, fdi_code: str, surface_code: str
-    ) -> Response:
+    def get(self, request: Request, patient_id: UUID, fdi_code: str, surface_code: str) -> Response:
         _require_patient_read(request)
         if not is_visible_patient(patient_id):
             raise Http404

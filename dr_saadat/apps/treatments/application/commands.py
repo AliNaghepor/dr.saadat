@@ -862,7 +862,7 @@ def update_treatment_item(
         capture_treatment_financial_snapshot(treatment_item=item, actor=actor)
     return item
 
- 
+
 @transaction.atomic
 def update_patient_tooth_surface_status(
     *,
@@ -900,9 +900,14 @@ def update_patient_tooth_surface_status(
     )
     if record is None:
         record = PatientToothSurfaceStatus.objects.create(
-            patient_id=patient_id, tooth=tooth, surface_code=surface_code,
-            status=status, recorded_on=recorded_on, note=note,
-            created_by=actor, updated_by=actor,
+            patient_id=patient_id,
+            tooth=tooth,
+            surface_code=surface_code,
+            status=status,
+            recorded_on=recorded_on,
+            note=note,
+            created_by=actor,
+            updated_by=actor,
         )
     else:
         record.status = status
@@ -917,9 +922,15 @@ def update_patient_tooth_surface_status(
         "note": record.note,
     }
     PatientToothSurfaceStatusHistory.objects.create(
-        patient_id=patient_id, tooth=tooth, surface_code=surface_code,
-        old_status=before["status"] if before else "", new_status=status,
-        before_data=before, after_data=after, note=note[:250], changed_by=actor,
+        patient_id=patient_id,
+        tooth=tooth,
+        surface_code=surface_code,
+        old_status=before["status"] if before else "",
+        new_status=status,
+        before_data=before,
+        after_data=after,
+        note=note[:250],
+        changed_by=actor,
     )
     return record
 
