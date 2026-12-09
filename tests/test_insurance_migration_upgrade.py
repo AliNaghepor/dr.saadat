@@ -6,7 +6,7 @@ registry, and then exercise both the forward upgrade and a rollback/forward
 round trip. They must never run against DATABASE_URL.
 """
 
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from uuid import uuid4
 
@@ -68,7 +68,7 @@ def test_insurance_referral_upgrade_backfills_insurer_and_expiry_without_data_lo
             updated_by_id=actor.pk,
         )
 
-        sent_at = datetime(2026, 11, 12, 9, 30, tzinfo=timezone.utc)
+        sent_at = datetime(2026, 11, 12, 9, 30, tzinfo=UTC)
         sent_referral = Referral.objects.create(
             patient_id=uuid4(),
             referral_number="MIG-REF-SENT",
