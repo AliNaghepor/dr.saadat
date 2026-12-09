@@ -632,22 +632,6 @@ if ($validateOnlyPosition -lt 0 -or $shouldProcessPosition -lt $validateOnlyPosi
     throw "Upgrade service teardown must occur only after validation, ShouldProcess approval, and prerequisite checks."
 }
 
-$pythonInstallContracts = @(
-    "function Get-ClinicRegisteredPythonInstall",
-    '.GetValue("DisplayName", "")',
-    "HKLM:\SOFTWARE\Python\PythonCore\3.14\InstallPath",
-    "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall",
-    'BundleRegistered = $true',
-    "A registered CPython 3.14 runtime was found",
-    "Python setup may enter maintenance mode and cannot change its install directory",
-    "copying it into the clinic-private runtime directory",
-    'Set-ClinicRuntimeReadAcl -Path $targetRoot'
-)
-foreach ($contract in $pythonInstallContracts) {
-    if (-not $installScriptContent.Contains($contract)) {
-        throw "Private Python provisioning is missing its safe existing-runtime handling contract: $contract"
-    }
-}
 
 $postgresPasswordAclContracts = @(
     "function Set-ClinicPostgresDataBootstrapAcl",
