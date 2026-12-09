@@ -144,6 +144,21 @@ def register_approval(
     db = _connect(path)
     try:
         db.execute("BEGIN IMMEDIATE")
+        pair = db.execute(
+            "SELECT s.reference, d.reference, d.mode, d.previous_installation, e.current_installation, "
+            "h.retired_at, h.retirement_review "
+            "FROM issued_license s JOIN issued_license d ON d.license_id=? "
+            "JOIN entitlement e ON e.reference=d.reference "
+            "JOIN entitlement_host h ON h.installation_id=s.installation_id "
+            "WHERE s.license_id=? AND s.installation_id=? AND d.installation_id=?",
+            (new, old, source, destination),
+        ).fetchone()
+        if (
+            pair is None or pair[0] != pair[1] or pair[2] != "transfer"
+            or pair[3] != source or pair[4] != destination or pair[5] is None
+            or not pair[6]
+        ):
+            raise TransferLedgerError("transfer_not_registered_in_entitlement_history")
         row = db.execute(
             "SELECT source_license,destination_installation,destination_license,backup_sha256 "
             "FROM transfer_scope WHERE source_installation=?",
