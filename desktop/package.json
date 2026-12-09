@@ -51,7 +51,8 @@
           "Invoke-ClinicRuntimeInstaller.ps1",
           "Read-ClinicSetupAuthorization.ps1",
           "Prepare-LegacyLicenseMigration.ps1",
-          "Import-ClinicRevocations.ps1"
+          "Import-ClinicRevocations.ps1",
+          "Invoke-ClinicBackup.ps1"
         ]
       }
     ],
