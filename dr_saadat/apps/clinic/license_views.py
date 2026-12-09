@@ -34,12 +34,13 @@ def license_status(request: HttpRequest) -> JsonResponse:
                 "reason": "activation_required",
             }
             try:
-                verified = check_host_license()
+                verified = check_host_license(allow_expired_for_read_only=True)
             except LicenseArtifactError as exc:
                 payload["reason"] = str(exc)
             else:
-                payload["licensed"] = True
-                payload["reason"] = "valid"
+                payload["licensed"] = not verified.read_only
+                payload["read_only"] = verified.read_only
+                payload["reason"] = "offline_window_expired" if verified.read_only else "valid"
                 if verified.access_valid_until is not None and verified.observed_at is not None:
                     payload["authorization_valid_until"] = verified.access_valid_until.isoformat()
                     payload["days_remaining"] = max(
