@@ -33,6 +33,16 @@ $wheelEntries = @(
     }
 )
 $manifest = [ordered]@{ schemaVersion = 1; target = "windows-11-x64"; generatedAtUtc = [DateTime]::UtcNow.ToString("o"); assets = $assets; wheelhouse = $wheelEntries }
+$policyPath = Join-Path $root "license-policy.json"
+if (Test-Path -LiteralPath $policyPath -PathType Leaf) {
+    $policy = Get-Item -LiteralPath $policyPath
+    if ($policy.Length -lt 1 -or $policy.Length -gt 16384) { throw "Invalid license policy file size." }
+    $manifest["licensePolicy"] = [ordered]@{
+        file = "license-policy.json"
+        sizeBytes = $policy.Length
+        sha256 = (Get-FileHash -LiteralPath $policyPath -Algorithm SHA256).Hash.ToLowerInvariant()
+    }
+}
 $manifestPath = Join-Path $root "offline-prerequisites.manifest.json"
 $manifest | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $manifestPath -Encoding utf8
 Write-Host "Offline prerequisite manifest created: $manifestPath"
