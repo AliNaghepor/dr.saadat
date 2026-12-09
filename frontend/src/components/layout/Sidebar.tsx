@@ -17,7 +17,6 @@ import {
   BarChart3,
   Printer,
   Settings,
-  ShieldCheck,
   LogOut,
   Lock,
 } from 'lucide-react';

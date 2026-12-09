@@ -62,7 +62,7 @@ export const identityAdminApi = {
   createRole(input: { code: string; name: string; permission_ids: number[] }): Promise<AdminRole> {
     return apiRequest(root + 'roles/', { method: 'POST', body: JSON.stringify(input) });
   },
-  updateRole(id: number, input: { name: string; is_active: boolean; permission_ids: number[] }): Promise<AdminRole> {
+  updateRole(id: number, input: { name: string; is_active: boolean; permission_ids?: number[] }): Promise<AdminRole> {
     return apiRequest(root + 'roles/' + id + '/', { method: 'PATCH', body: JSON.stringify(input) });
   },
   listPermissions(): Promise<PermissionCatalogItem[]> {

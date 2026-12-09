@@ -21,7 +21,10 @@ const identityAdminApi = {
   listRoles: async () => ({ count: 1, next: null, previous: null, results: [{ id: 2, code: 'receptionist', name: 'منشی', is_active: true, permissions: ['patients.read'] }] }),
   createRole: async (input: Record<string, unknown>) => ({ id: 3, code: String(input.code), name: String(input.name), is_active: true, permissions: [] }),
   updateRole: async () => ({ id: 2, code: 'receptionist', name: 'منشی', is_active: true, permissions: [] }),
-  listPermissions: async () => [{ id: 1, code: 'patients.read', description: 'مشاهده بیماران' }],
+  listPermissions: async () => [
+    { id: 1, code: 'patients.read', description: 'مشاهده بیماران' },
+    { id: 2, code: 'patients.update', description: 'ویرایش بیماران' },
+  ],
 };
 mock.module('../api/identityAdmin', { namedExports: { identityAdminApi } });
 mock.module('../context/ClinicContext', {
@@ -45,17 +48,20 @@ test('loads accounts and creates a user before assigning the selected role', asy
   assert.ok(await screen.findByText('reception'));
   fireEvent.click(screen.getByRole('button', { name: /حساب جدید/ }));
   fireEvent.change(screen.getByLabelText('نام کاربری'), { target: { value: 'new-reception' } });
-  fireEvent.change(screen.getByLabelText('رمز عبور اولیه'), { target: { value: 'StrongPass123!' } });
+  fireEvent.change(screen.getByLabelText(/^رمز عبور اولیه/), { target: { value: 'StrongPass123!' } });
+  fireEvent.click(await screen.findByRole('checkbox', { name: 'منشی (receptionist)' }));
   fireEvent.click(screen.getByRole('button', { name: 'ذخیره حساب' }));
   await waitFor(() => assert.equal(createCalls.length, 1));
   assert.equal(createCalls[0].username, 'new-reception');
   await waitFor(() => assert.equal(assignCalls.length, 1));
-  assert.deepEqual(assignCalls[0], { id: 9, roleIds: [] });
+  assert.deepEqual(assignCalls[0], { id: 9, roleIds: [2] });
 });
 
 test('renders only delegated permissions in the role editor', async () => {
+  grants = ['users.manage', 'roles.manage', 'patients.read'];
   render(<ApiIdentityAdminPage />);
   fireEvent.click(await screen.findByRole('button', { name: /نقش‌ها و مجوزها/ }));
   fireEvent.click(screen.getByRole('button', { name: /نقش جدید/ }));
-  assert.ok(screen.getByText('مشاهده بیماران'));
+  assert.ok(await screen.findByRole('checkbox', { name: /مشاهده بیماران/ }));
+  assert.equal(screen.queryByRole('checkbox', { name: /ویرایش بیماران/ }), null);
 });
