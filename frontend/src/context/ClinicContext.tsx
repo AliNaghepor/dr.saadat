@@ -51,6 +51,7 @@ import { applyReferralInsuranceCap, calculateCommissionAccrual, calculateInsuran
 import { applyBaseDataPackage, createBaseDataPackage, parseBaseDataPackage, type BaseDataImportMode } from '../utils/baseDataPackage';
 import { normalizeAndValidateStaffRecord } from '../utils/staffValidation';
 import { useClinicNavigation } from './ClinicNavigationContext';
+import { useClinicPatientSelection } from './useClinicPatientSelection';
 
 const ROLE_RESTRICTED_PERMISSION_IDS = (permissionPolicy as { roleRestricted?: Record<string, string[]> }).roleRestricted || {};
 const permissionAllowedForRole = (permission: string, role: string) => {
@@ -3904,59 +3905,34 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const clientWorkDay = canExposeClinicData
     ? { ...workDay, snapshot: hasPermission(currentUser, 'view_accounting') ? workDay.snapshot : undefined }
     : { dateJalali: '', isOpen: false, openedAtJalali: '' };
-  const patientSelectionState = useRef({ canExposeClinicData, currentUser, patients });
-  patientSelectionState.current = { canExposeClinicData, currentUser, patients };
-  const installmentSelectionFileNumber = useRef<number | null>(null);
-  const selectActivePatient = useCallback((candidate: Patient | null) => {
-    const state = patientSelectionState.current;
-    const canOpenPatientRecord = Boolean(state.currentUser &&
-      hasPermission(state.currentUser, 'access_patients_page') &&
-      hasPermission(state.currentUser, 'view_patients') &&
-      hasPermission(state.currentUser, 'open_patient_record'));
-    if (!state.canExposeClinicData || !candidate || !canOpenPatientRecord) {
-      setActivePatient(null);
-      setActiveReferralLetterId(null);
-      installmentSelectionFileNumber.current = null;
-      if (state.currentUser?.role !== 'manager' && !canViewAllInstallments(state.currentUser)) {
-        setTransientInstallmentPlans([]);
-        // The App shell can clear patient context while the login screen is mounted.
-        // Never send a storage IPC request until an authenticated clinic session exists.
-        if (state.canExposeClinicData && state.currentUser &&
-            isPackagedDesktopRuntime()) {
-          window.clinicStorage?.clearInstallmentSelection?.().catch((error) =>
-            console.error('Could not clear the restricted installment selection:', error)
-          );
-        }
-      }
-      return;
-    }
-    const storedPatient = state.patients.find((patient) => patient.id === candidate.id && patient.isActive);
-    setActivePatient(storedPatient || null);
-    setActiveReferralLetterId(null);
-    const user = state.currentUser;
-    const needsPatientScopedPlans = Boolean(user && !canViewAllInstallments(user) &&
-      (hasPermission(user, 'view_patient_installments') || hasPermission(user, 'manage_installments_restricted') || hasPermission(user, 'pay_installments') || hasPermission(user, 'create_installment_plans') || hasPermission(user, 'delete_payments')));
-    if (!storedPatient || !needsPatientScopedPlans) {
-      installmentSelectionFileNumber.current = null;
-      if (!canViewAllInstallments(user)) setTransientInstallmentPlans([]);
-      return;
-    }
-    const fileNumber = storedPatient.fileNumber;
-    installmentSelectionFileNumber.current = fileNumber;
-    setTransientInstallmentPlans([]);
+  const loadPatientInstallmentPlans = useCallback((fileNumber: number) => {
     if (isPackagedDesktopRuntime() && window.clinicStorage?.getInstallmentPlansForPatient) {
-      window.clinicStorage.getInstallmentPlansForPatient(fileNumber).then((serialized) => {
-        if (installmentSelectionFileNumber.current !== fileNumber) return;
-        const parsed: unknown = JSON.parse(serialized || '[]');
-        if (Array.isArray(parsed) && parsed.every(isStoredRecord)) setTransientInstallmentPlans(parsed as unknown as InstallmentPlan[]);
-      }).catch((error) => {
-        if (installmentSelectionFileNumber.current === fileNumber) setTransientInstallmentPlans([]);
-        console.error('Could not load the selected patient installment plans:', error);
-      });
-    } else {
-      setTransientInstallmentPlans(installmentPlansStateRef.current.filter((plan) => plan.fileNumber === fileNumber));
+      return window.clinicStorage.getInstallmentPlansForPatient(fileNumber);
+    }
+    return null;
+  }, []);
+  const clearPatientInstallmentSelection = useCallback(() => {
+    if (isPackagedDesktopRuntime()) {
+      window.clinicStorage?.clearInstallmentSelection?.().catch((error) =>
+        console.error('Could not clear the restricted installment selection:', error)
+      );
     }
   }, []);
+  const getLocalInstallmentPlans = useCallback(
+    (fileNumber: number) => installmentPlansStateRef.current.filter((plan) => plan.fileNumber === fileNumber),
+    [],
+  );
+  const selectActivePatient = useClinicPatientSelection({
+    canExposeClinicData,
+    currentUser,
+    patients,
+    setActivePatient,
+    setActiveReferralLetterId,
+    setTransientInstallmentPlans,
+    getLocalInstallmentPlans,
+    loadPatientInstallmentPlans,
+    clearPatientInstallmentSelection,
+  });
 
   return (
     <ClinicContext.Provider
