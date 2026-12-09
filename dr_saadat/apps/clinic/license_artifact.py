@@ -13,7 +13,7 @@ import hashlib
 import json
 import re
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
@@ -48,6 +48,9 @@ class VerifiedLicense:
     offline_valid_until: datetime
     features: frozenset[str]
     payload_digest: str
+    # Runtime observations are not part of the signed payload or its equality.
+    access_valid_until: datetime | None = field(default=None, compare=False)
+    observed_at: datetime | None = field(default=None, compare=False)
 
 
 def _unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
