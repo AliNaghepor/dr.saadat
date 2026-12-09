@@ -274,6 +274,7 @@ MIDDLEWARE = [
     "dr_saadat.apps.core.api.middleware.RequestIDMiddleware",
     "dr_saadat.apps.core.api.metrics_middleware.RequestMetricsMiddleware",
     "django.middleware.security.SecurityMiddleware",
+    "dr_saadat.apps.clinic.license_middleware.LicenseGateMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
