@@ -354,9 +354,10 @@ function Read-ClinicReleaseLicensePolicy {
     }
     $policy = Get-Content -LiteralPath $Path -Raw -Encoding UTF8 | ConvertFrom-Json
     $names = @($policy.PSObject.Properties.Name)
-    if ($names.Count -ne 2 -or $names -cnotcontains "public_keys" -or
-        $names -cnotcontains "clock_tolerance_seconds") {
-        throw "License policy requires public_keys and explicit clock_tolerance_seconds only."
+    if ($names.Count -ne 3 -or $names -cnotcontains "public_keys" -or
+        $names -cnotcontains "clock_tolerance_seconds" -or
+        $names -cnotcontains "revocation_maximum_lifetime_seconds") {
+        throw "License policy requires public keys, clock tolerance and revocation maximum lifetime."
     }
     if ($policy.public_keys -isnot [PSCustomObject] -or
         @($policy.public_keys.PSObject.Properties).Count -lt 1) {
@@ -375,9 +376,16 @@ function Read-ClinicReleaseLicensePolicy {
     }
     $tolerance = [string]$policy.clock_tolerance_seconds
     if ($tolerance -notmatch '^[0-9]{1,9}\z') { throw "Invalid license clock tolerance." }
+    if ($policy.revocation_maximum_lifetime_seconds -isnot [int] -and
+        $policy.revocation_maximum_lifetime_seconds -isnot [long]) {
+        throw "An integer revocation maximum lifetime is required."
+    }
+    $revocationMaximum = [string]$policy.revocation_maximum_lifetime_seconds
+    if ($revocationMaximum -notmatch '^[1-9][0-9]{0,8}\z') { throw "Invalid revocation maximum lifetime." }
     return @{
         PublicKeys = ($policy.public_keys | ConvertTo-Json -Compress)
         ClockTolerance = $tolerance
+        RevocationMaximum = $revocationMaximum
     }
 }
 
@@ -390,7 +398,8 @@ function Assert-ClinicExistingLicenseEnvironment {
         Assert-ClinicLicenseBase64Key -Value ([string]$Environment[$key])
     }
     if ($Environment["DR_LICENSE_PUBLIC_KEYS"] -cne $Policy.PublicKeys -or
-        $Environment["DR_LICENSE_CLOCK_TOLERANCE_SECONDS"] -cne $Policy.ClockTolerance) {
+        $Environment["DR_LICENSE_CLOCK_TOLERANCE_SECONDS"] -cne $Policy.ClockTolerance -or
+        $Environment["DR_LICENSE_REVOCATION_MAX_SECONDS"] -cne $Policy.RevocationMaximum) {
         throw "Existing Host license trust policy differs from this release; explicit migration is required."
     }
 }
@@ -755,7 +764,8 @@ $environmentNames = @(
     "DJANGO_SECURE_HSTS_SECONDS", "DOCUMENT_STORAGE_ROOT", "DJANGO_SETTINGS_MODULE", "PGPASSWORD",
     "DR_SAADAT_API_PORT", "DR_SAADAT_RUNTIME_INSTANCE_ID",
     "DR_LICENSE_PUBLIC_KEYS", "DR_LICENSE_CLOCK_TOLERANCE_SECONDS", "DR_LICENSE_STATE_KEY",
-    "DR_LICENSE_ACTIVATION_TOKEN", "DR_INITIAL_SETUP_TOKEN", "DR_LICENSE_ANCHOR_PATH"
+    "DR_LICENSE_ACTIVATION_TOKEN", "DR_INITIAL_SETUP_TOKEN", "DR_LICENSE_ANCHOR_PATH",
+    "DR_LICENSE_REVOCATION_MAX_SECONDS"
 )
 $oldEnvironment = @{}
 foreach ($name in $environmentNames) {
@@ -846,6 +856,7 @@ try {
             DJANGO_SETTINGS_MODULE = "dr_saadat.config.settings"
             DR_LICENSE_PUBLIC_KEYS = $licensePolicy.PublicKeys
             DR_LICENSE_CLOCK_TOLERANCE_SECONDS = $licensePolicy.ClockTolerance
+            DR_LICENSE_REVOCATION_MAX_SECONDS = $licensePolicy.RevocationMaximum
             DR_LICENSE_STATE_KEY = (New-ClinicLicenseSecret)
             DR_LICENSE_ACTIVATION_TOKEN = (New-ClinicLicenseSecret)
             DR_INITIAL_SETUP_TOKEN = (New-ClinicLicenseSecret)
