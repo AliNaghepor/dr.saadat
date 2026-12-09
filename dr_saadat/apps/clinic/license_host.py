@@ -68,6 +68,8 @@ def configured_license_policy() -> tuple[dict[str, bytes], bytes, timedelta, tim
         if not re.fullmatch(r"[1-9][0-9]{0,8}", raw_maximum):
             raise ValueError("invalid revocation policy")
         revocation_maximum = timedelta(seconds=int(raw_maximum))
+        if revocation_maximum > timedelta(days=365):
+            raise ValueError("revocation policy exceeds 365 days")
     except (ValueError, TypeError, RecursionError, OverflowError) as exc:
         raise LicenseArtifactError("host_license_configuration_unavailable") from exc
     return public_keys, state_key, clock_tolerance, revocation_maximum
