@@ -17,6 +17,7 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 from dr_saadat.apps.clinic.license_artifact import (
+    MAX_OFFLINE_AUTHORIZATION,
     LicenseArtifactError,
     _identifier,
     _reject_constant,
@@ -55,7 +56,7 @@ def verify_revocation_snapshot(
 ) -> VerifiedRevocationSnapshot:
     if effective_time.utcoffset() is None:
         raise LicenseArtifactError("invalid_effective_time")
-    if not isinstance(maximum_lifetime, timedelta) or maximum_lifetime <= timedelta(0):
+    if not isinstance(maximum_lifetime, timedelta) or not timedelta(0) < maximum_lifetime <= MAX_OFFLINE_AUTHORIZATION:
         raise LicenseArtifactError("invalid_revocation_policy")
     if not isinstance(artifact, bytes) or not 0 < len(artifact) <= MAX_SNAPSHOT_BYTES:
         raise LicenseArtifactError("invalid_revocation_size")
