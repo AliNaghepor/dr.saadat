@@ -38,6 +38,17 @@ function Get-ClinicProgramFilesRoot {
     return [IO.Path]::GetFullPath($programFilesRoot)
 }
 
+function Test-ClinicPythonRuntimeVersion {
+    param([AllowNull()][string]$Version)
+
+    if ([string]::IsNullOrWhiteSpace($Version)) { return $false }
+    $parsedVersion = [version]::new(0, 0)
+    if (-not [version]::TryParse($Version.Trim(), [ref]$parsedVersion)) { return $false }
+    # Python extension wheels in the offline bundle target the stable CPython
+    # 3.14 ABI. Patch releases can safely differ between clinic PCs.
+    return ($parsedVersion.Major -eq 3 -and $parsedVersion.Minor -eq 14)
+}
+
 function Assert-ClinicWindowsHost {
     param([switch]$SkipAdministratorCheck)
     $os = Get-CimInstance -ClassName Win32_OperatingSystem
@@ -293,4 +304,4 @@ function New-ClinicWinSwConfig {
     [IO.File]::WriteAllText($Path, $xml, [Text.UTF8Encoding]::new($false))
 }
 
-Export-ModuleMember -Function Read-ClinicRuntimeConfig, Get-ClinicProgramFilesRoot, Assert-ClinicWindowsHost, Assert-ClinicInstallPaths, ConvertTo-ClinicApiOrigin, New-ClinicRandomSecret, Protect-ClinicMachineSecret, Unprotect-ClinicMachineSecret, Set-ClinicRestrictedAcl, Write-ClinicProtectedEnvironment, Set-ClinicSecretReadAcl, Invoke-ClinicNativeCommand, Wait-ClinicHttpReady, Wait-ClinicTcpPort, Get-ClinicAvailableLoopbackPort, Test-ClinicLoopbackPortAvailable, New-ClinicWinSwConfig
+Export-ModuleMember -Function Read-ClinicRuntimeConfig, Get-ClinicProgramFilesRoot, Test-ClinicPythonRuntimeVersion, Assert-ClinicWindowsHost, Assert-ClinicInstallPaths, ConvertTo-ClinicApiOrigin, New-ClinicRandomSecret, Protect-ClinicMachineSecret, Unprotect-ClinicMachineSecret, Set-ClinicRestrictedAcl, Write-ClinicProtectedEnvironment, Set-ClinicSecretReadAcl, Invoke-ClinicNativeCommand, Wait-ClinicHttpReady, Wait-ClinicTcpPort, Get-ClinicAvailableLoopbackPort, Test-ClinicLoopbackPortAvailable, New-ClinicWinSwConfig
