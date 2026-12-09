@@ -21,6 +21,7 @@ from django.conf import settings
 from django.db import connection
 from psycopg import sql
 
+from dr_saadat.apps.backup.restore_transfer import RestoreTransferInputs, verify_restored_transfer
 from dr_saadat.apps.backup.services import (
     BACKUP_SUFFIX,
     BackupIntegrityError,
@@ -38,6 +39,7 @@ class RehearsalResult:
     document_count: int
     user_count: int
     archived_file_count: int
+    verified_transfer_id: UUID | None = None
 
 
 def _validate_target(port: int, role: str) -> None:
@@ -183,6 +185,7 @@ def rehearse_restore(
     role: str,
     password: str,
     expected_installation_id: UUID | None = None,
+    transfer_inputs: RestoreTransferInputs | None = None,
 ) -> RehearsalResult:
     """Authenticate and restore into a newly created disposable DB, then drop it.
 
@@ -217,7 +220,17 @@ def rehearse_restore(
         with tempfile.TemporaryDirectory(prefix=".restore-rehearsal-", dir=root) as work:
             payload = Path(work) / "payload.tar.gz"
             dump = Path(work) / "database.dump"
-            _decrypt_file(backup, payload)
+            archive_digest = None
+            if transfer_inputs is not None:
+                # The exact encrypted bytes hashed must be the same bytes
+                # decrypted; do not hash and reopen a mutable external file.
+                staged_archive = Path(work) / "source.drsb"
+                with backup.open("rb") as source, staged_archive.open("xb") as target:
+                    shutil.copyfileobj(source, target)
+                archive_digest, _ = _sha256_file(staged_archive)
+                _decrypt_file(staged_archive, payload)
+            else:
+                _decrypt_file(backup, payload)
             manifest = _verify_payload_archive(payload)
             if expected_installation_id is not None and manifest["installation_id"] != str(expected_installation_id):
                 raise BackupIntegrityError("recovery_capsule_installation_mismatch")
@@ -256,6 +269,27 @@ def rehearse_restore(
                         with test_db.cursor() as cursor:
                             cursor.execute("SET TRANSACTION READ ONLY")
                             result = _reconcile(cursor, manifest)
+                            if transfer_inputs is not None:
+                                if archive_digest is None:
+                                    raise BackupIntegrityError("restore_archive_digest_missing")
+                                cursor.execute(
+                                    "SELECT license_state, license_ever_activated "
+                                    "FROM public.clinic_installation"
+                                )
+                                state, activated = cursor.fetchone()
+                                if activated is not True:
+                                    raise BackupIntegrityError("restore_source_license_state_invalid")
+                                transfer = verify_restored_transfer(
+                                    inputs=transfer_inputs,
+                                    source_id=UUID(manifest["installation_id"]),
+                                    source_state=state,
+                                    backup_sha256=archive_digest,
+                                )
+                                result = RehearsalResult(
+                                    result.patient_count, result.document_count,
+                                    result.user_count, result.archived_file_count,
+                                    transfer.transfer_id,
+                                )
                     return result
                 finally:
                     # Only the unpredictable name created successfully by this
