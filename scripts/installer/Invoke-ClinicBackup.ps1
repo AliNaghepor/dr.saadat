@@ -1,0 +1,62 @@
+[CmdletBinding(SupportsShouldProcess = $true)]
+param(
+    [string]$InstallRoot = "",
+    [string]$DataRoot = "$env:ProgramData\SaadatClinic",
+    [string]$VerifyFile = ""
+)
+
+$ErrorActionPreference = "Stop"
+Set-StrictMode -Version Latest
+Import-Module (Join-Path $PSScriptRoot "ClinicRuntime.Common.psm1") -Force
+$principal = [Security.Principal.WindowsPrincipal]::new(
+    [Security.Principal.WindowsIdentity]::GetCurrent()
+)
+if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+    throw "Run backup maintenance as an elevated administrator."
+}
+if ([string]::IsNullOrWhiteSpace($InstallRoot)) {
+    $InstallRoot = Join-Path (Get-ClinicProgramFilesRoot) "SaadatClinic"
+}
+$install = [IO.Path]::GetFullPath($InstallRoot)
+$root = [IO.Path]::GetFullPath($DataRoot)
+$config = Read-ClinicRuntimeConfig -Path (Join-Path $root "config\client.json")
+if ($config.mode -ne "host") { throw "Backup maintenance is available only on a Host." }
+if ((Get-Service -Name "SaadatClinicPostgreSQL").Status -ne "Running") {
+    throw "The clinic PostgreSQL service must be running."
+}
+if (-not $VerifyFile -and (Get-Service -Name "SaadatClinicApi").Status -ne "Stopped") {
+    throw "Stop the clinic API during approved backup maintenance to prevent concurrent application writes."
+}
+$secret = Join-Path $root "secrets\api-service.dpapi"
+$backupRoot = Join-Path $root "backups"
+$python = Join-Path $install "backend\venv\Scripts\python.exe"
+foreach ($path in @($secret, $python)) {
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
+        throw "Required protected Host runtime input unavailable."
+    }
+}
+$directory = Get-Item -LiteralPath $backupRoot -Force
+if (-not $directory.PSIsContainer -or ($directory.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+    throw "Backup storage must be a regular protected directory."
+}
+$dumpClients = @(Get-ChildItem -LiteralPath (Join-Path $install "runtime\postgresql") -Filter "pg_dump.exe" -File -Recurse)
+if ($dumpClients.Count -ne 1) { throw "Expected one private PostgreSQL dump client." }
+$pgDump = $dumpClients[0].FullName
+$version = & $pgDump --version
+if ($LASTEXITCODE -ne 0 -or $version -notmatch '^pg_dump \(PostgreSQL\) 18\.7(?:\s|$)') {
+    throw "Private PostgreSQL 18.7 dump client required."
+}
+$arguments = @(
+    "-m", "dr_saadat.config.windows_backup_maintenance",
+    "--protected-config", $secret,
+    "--pg-dump", $pgDump,
+    "--backup-root", $backupRoot
+)
+$operation = "Create and authenticate encrypted clinic backup"
+if ($VerifyFile) {
+    $arguments += @("--verify", [IO.Path]::GetFullPath($VerifyFile))
+    $operation = "Authenticate existing encrypted backup"
+}
+if ($PSCmdlet.ShouldProcess("Saadat Clinic Host", $operation)) {
+    Invoke-ClinicNativeCommand -FilePath $python -ArgumentList $arguments -FailureMessage "Encrypted backup maintenance failed"
+}
