@@ -7,6 +7,8 @@ from dr_saadat.apps.treatments.api.views import (
     PatientToothChartView,
     PatientToothStatusHistoryView,
     PatientToothStatusView,
+    PatientToothSurfaceStatusHistoryView,
+    PatientToothSurfaceStatusView,
     ToothCatalogView,
     TreatmentItemDetailView,
     TreatmentItemListCreateView,
@@ -52,6 +54,16 @@ urlpatterns = [
         "patients/<uuid:patient_id>/teeth/<str:fdi_code>/status/",
         PatientToothStatusView.as_view(),
         name="patient-tooth-status",
+    ),
+    path(
+        "patients/<uuid:patient_id>/teeth/<str:fdi_code>/surfaces/<str:surface_code>/status/",
+        PatientToothSurfaceStatusView.as_view(),
+        name="patient-tooth-surface-status",
+    ),
+    path(
+        "patients/<uuid:patient_id>/teeth/<str:fdi_code>/surfaces/<str:surface_code>/history/",
+        PatientToothSurfaceStatusHistoryView.as_view(),
+        name="patient-tooth-surface-status-history",
     ),
     path(
         "patients/<uuid:patient_id>/teeth/<str:fdi_code>/history/",

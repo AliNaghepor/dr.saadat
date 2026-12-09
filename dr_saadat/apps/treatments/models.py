@@ -453,6 +453,81 @@ class PatientToothStatusHistory(models.Model):
         return f"{self.patient_id}: {self.tooth.fdi_code} ({self.old_status} → {self.new_status})"
 
 
+class PatientToothSurfaceStatus(models.Model):
+    """Current clinical status for one anatomical surface of a patient's tooth."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    patient_id = models.UUIDField(db_index=True)
+    tooth = models.ForeignKey(
+        Tooth, on_delete=models.PROTECT, related_name="patient_surface_statuses"
+    )
+    surface_code = models.CharField(max_length=1, choices=TreatmentItemTooth.Surface.choices)
+    status = models.CharField(max_length=24, choices=PatientToothStatus.Status.choices)
+    recorded_on = models.DateField(default=timezone.localdate)
+    note = models.TextField(blank=True, default="")
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="created_patient_tooth_surface_statuses",
+    )
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="updated_patient_tooth_surface_statuses",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=("patient_id", "tooth", "surface_code"),
+                name="trm_pt_surf_status_uniq",
+            )
+        ]
+        indexes = [models.Index(fields=("patient_id", "tooth"), name="trm_pt_surface_idx")]
+
+    def __str__(self) -> str:
+        return f"{self.patient_id}: {self.tooth.fdi_code} {self.surface_code} ({self.status})"
+
+
+class PatientToothSurfaceStatusHistory(models.Model):
+    """Append-only history for patient-specific anatomical surface status changes."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    patient_id = models.UUIDField(db_index=True)
+    tooth = models.ForeignKey(
+        Tooth, on_delete=models.PROTECT, related_name="surface_status_history"
+    )
+    surface_code = models.CharField(max_length=1, choices=TreatmentItemTooth.Surface.choices)
+    old_status = models.CharField(max_length=24, blank=True, default="")
+    new_status = models.CharField(max_length=24, choices=PatientToothStatus.Status.choices)
+    before_data = models.JSONField(null=True, blank=True)
+    after_data = models.JSONField(default=dict)
+    note = models.CharField(max_length=250, blank=True, default="")
+    changed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="patient_tooth_surface_status_history",
+    )
+    changed_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("changed_at", "id")
+        indexes = [
+            models.Index(
+                fields=("patient_id", "tooth", "surface_code", "changed_at"),
+                name="trm_pt_surface_hist_idx",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return (
+            f"{self.patient_id}: {self.tooth.fdi_code} {self.surface_code} "
+            f"({self.old_status} → {self.new_status})"
+        )
+
+
 class DentalNotationPreference(models.Model):
     class Notation(models.TextChoices):
         FDI = "fdi", "FDI"
