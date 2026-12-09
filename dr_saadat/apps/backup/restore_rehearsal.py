@@ -86,7 +86,7 @@ def _document_parts(relative: str) -> tuple[str, ...]:
         if (
             not part or part in {".", ".."}
             or part.endswith((" ", "."))
-            or any(ord(char) < 32 or char in '<>:"\|?*' for char in part)
+            or any(ord(char) < 32 or char in r'<>:"\|?*' for char in part)
             or re.fullmatch(
                 r"(?i)(?:CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³]|CONIN\$|CONOUT\$)",
                 part.split(".", 1)[0].rstrip(" "),
@@ -104,6 +104,7 @@ def _stage_documents(
     expected: dict[str, tuple[Path, str, int]] = {}
     prefixes: dict[tuple[str, ...], tuple[str, ...]] = {}
     files: set[tuple[str, ...]] = set()
+    directories: set[tuple[str, ...]] = set()
     for entry in manifest["documents"]:
         relative = entry["path"]
         parts = _document_parts(relative)
@@ -114,10 +115,9 @@ def _stage_documents(
             prior = prefixes.setdefault(prefix, original)
             if prior != original or (length < len(parts) and prefix in files):
                 raise BackupIntegrityError("restore_document_path_collision")
-        if folded in files or any(
-            len(prefix) > len(folded) and prefix[:len(folded)] == folded
-            for prefix in prefixes
-        ):
+            if length < len(parts):
+                directories.add(prefix)
+        if folded in files or folded in directories:
             raise BackupIntegrityError("restore_document_path_collision")
         files.add(folded)
         expected["documents/" + relative] = (
