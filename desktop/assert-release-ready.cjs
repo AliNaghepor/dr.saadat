@@ -6,6 +6,8 @@ const root = path.resolve(__dirname, '..');
 const required = [
   'desktop/package-lock.json',
   'frontend/package.json',
+  'scripts/Refresh-OfflineBackendWheel.ps1',
+  'artifacts/offline/license-policy.json',
   'artifacts/offline/offline-prerequisites.manifest.json',
   'scripts/installer/Install-ClinicRuntime.ps1',
   'scripts/installer/Invoke-ClinicRuntimeInstaller.ps1',
@@ -30,6 +32,46 @@ if (missing.length > 0) {
 const npmCli = process.env.npm_execpath;
 if (!npmCli || !fs.existsSync(npmCli)) {
   process.stderr.write('Run this release check through npm run dist:win.\n');
+  process.exit(1);
+}
+
+// The release policy is public verification material, not private keys or
+// per-installation credentials. Never silently choose commercial defaults.
+try {
+  const policyPath = path.join(root, 'artifacts/offline/license-policy.json');
+  if (fs.statSync(policyPath).size > 16384) throw new Error('policy exceeds size limit');
+  const policy = JSON.parse(fs.readFileSync(policyPath, 'utf8'));
+  if (!policy || Array.isArray(policy) ||
+      Object.keys(policy).sort().join(',') !== 'clock_tolerance_seconds,public_keys' ||
+      !Number.isInteger(policy.clock_tolerance_seconds) ||
+      policy.clock_tolerance_seconds < 0 || policy.clock_tolerance_seconds > 999999999 ||
+      !policy.public_keys || typeof policy.public_keys !== 'object' ||
+      Array.isArray(policy.public_keys) || !Object.keys(policy.public_keys).length) {
+    throw new Error('invalid or incomplete vendor release policy');
+  }
+  for (const [id, value] of Object.entries(policy.public_keys)) {
+    if (!/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(id) ||
+        typeof value !== 'string' || value.length !== 44 ||
+        Buffer.from(value, 'base64').length !== 32 ||
+        Buffer.from(value, 'base64').toString('base64') !== value) {
+      throw new Error('invalid public verification key');
+    }
+  }
+} catch {
+  process.stderr.write('Windows installer build is blocked: configure valid vendor public keys and explicit clock tolerance.\n');
+  process.exit(1);
+}
+
+// Rebuild the backend wheel from this checkout, then recreate and verify the
+// offline manifest. The build machine may need internet for setuptools;
+// installation on the clinic machine remains offline.
+process.stdout.write('Refreshing the offline backend wheel from current source.\n');
+const backend = spawnSync('powershell.exe', [
+  '-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+  '-File', path.join(root, 'scripts/Refresh-OfflineBackendWheel.ps1'),
+], { cwd: root, stdio: 'inherit' });
+if (backend.error || backend.status !== 0) {
+  process.stderr.write('Windows installer build is blocked: backend wheel refresh failed.\n');
   process.exit(1);
 }
 
