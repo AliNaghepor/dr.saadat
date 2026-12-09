@@ -1,5 +1,12 @@
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
+function isTrustedRendererUrl(url, localOrigin) {
+  return typeof url === 'string' &&
+    typeof localOrigin === 'string' &&
+    localOrigin.length > 0 &&
+    url.startsWith(localOrigin + '/');
+}
+
 function hasTrustedRendererOrigin(request, localOrigin) {
   const method = String(request.method || 'GET').toUpperCase();
   if (SAFE_METHODS.has(method)) return true;
@@ -31,4 +38,4 @@ function hasTrustedRendererOrigin(request, localOrigin) {
   }
 }
 
-module.exports = { hasTrustedRendererOrigin };
+module.exports = { hasTrustedRendererOrigin, isTrustedRendererUrl };

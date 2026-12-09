@@ -65,6 +65,7 @@ def test_setup_requires_license_in_production(
 def test_setup_creates_non_superuser_manager_once(
     pending_installation: Installation, authorized_client: Client
 ) -> None:
+    seeded_role = Role.objects.get(code="manager")
     assert authorized_client.get(STATUS).json() == {"state": "pending"}
     response = authorized_client.post(INITIALIZE, payload(), content_type="application/json")
     assert response.status_code == 201
@@ -75,8 +76,8 @@ def test_setup_creates_non_superuser_manager_once(
     assert not user.is_superuser
     assert not user.is_staff
     assert user.has_perm("users.manage")
-    assert IdentityProfile.objects.get(user=user).roles.get().code == "manager"
-    assert Role.objects.get(code="manager").permissions.count() == (
+    assert IdentityProfile.objects.get(user=user).roles.get() == seeded_role
+    assert seeded_role.permissions.count() == (
         PermissionCode.objects.filter(is_active=True).count()
     )
     assert ClinicProfile.objects.get(installation=pending_installation).name == "Test Clinic"

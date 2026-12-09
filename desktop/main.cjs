@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const http = require('node:http');
 const https = require('node:https');
 const path = require('node:path');
-const { hasTrustedRendererOrigin } = require('./request-origin.cjs');
+const { hasTrustedRendererOrigin, isTrustedRendererUrl } = require('./request-origin.cjs');
 
 let mainWindow = null;
 let localServer = null;
@@ -292,7 +292,7 @@ async function createWindow() {
 
   mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   mainWindow.webContents.on('will-navigate', (event, url) => {
-    if (!url.startsWith(localOrigin + '/')) event.preventDefault();
+    if (!isTrustedRendererUrl(url, localOrigin)) event.preventDefault();
   });
   mainWindow.once('ready-to-show', () => mainWindow?.show());
   mainWindow.on('closed', () => { mainWindow = null; });

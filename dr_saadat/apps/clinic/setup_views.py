@@ -48,7 +48,7 @@ def _setup_state(installation: Installation | None) -> str:
         return "recovery_required"
     has_users = User.objects.exists()
     if installation.setup_state == "pending":
-        if has_users or Role.objects.filter(code="manager").exists():
+        if has_users or Role.objects.filter(code="manager", is_active=False).exists():
             return "recovery_required"
         if ClinicProfile.objects.filter(installation=installation).exists():
             return "pending"
@@ -109,7 +109,10 @@ class InitialSetupView(APIView):
                 user.set_password(values["password"])
                 user.save()
                 profile = IdentityProfile.objects.create(user=user)
-                role = Role.objects.create(code="manager", name="مدیر مطب")
+                # Finance migrations seed the manager role before first-run setup.
+                role, _ = Role.objects.get_or_create(
+                    code="manager", defaults={"name": "مدیر مطب"}
+                )
                 # Clinic manager is not a Django superuser or machine administrator.
                 role.permissions.set(PermissionCode.objects.filter(is_active=True))
                 profile.roles.add(role)

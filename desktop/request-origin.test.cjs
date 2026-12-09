@@ -1,9 +1,30 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { hasTrustedRendererOrigin } = require('./request-origin.cjs');
+const { hasTrustedRendererOrigin, isTrustedRendererUrl } = require('./request-origin.cjs');
 
 const localOrigin = 'http://127.0.0.1:43127';
+
+test('allows navigation to the renderer loopback origin', () => {
+  assert.equal(isTrustedRendererUrl(localOrigin + '/', localOrigin), true);
+});
+
+test('rejects navigation to local files and other loopback ports', () => {
+  assert.equal(isTrustedRendererUrl('file:///untrusted.html', localOrigin), false);
+  assert.equal(isTrustedRendererUrl('http://127.0.0.1:43128/', localOrigin), false);
+});
+
+test('rejects navigation to remote and malformed URLs or without a configured origin', () => {
+  assert.equal(isTrustedRendererUrl('https://example.com/', localOrigin), false);
+  assert.equal(isTrustedRendererUrl('not a URL', localOrigin), false);
+  assert.equal(isTrustedRendererUrl(null, localOrigin), false);
+  assert.equal(isTrustedRendererUrl(localOrigin + '/', undefined), false);
+});
+
+test('allows route fragments and requires the exact loopback authority', () => {
+  assert.equal(isTrustedRendererUrl(localOrigin + '/#settings', localOrigin), true);
+  assert.equal(isTrustedRendererUrl(localOrigin + '@example.com/', localOrigin), false);
+});
 
 test('allows safe read methods without browser origin headers', () => {
   assert.equal(hasTrustedRendererOrigin({ method: 'GET', headers: {} }, localOrigin), true);

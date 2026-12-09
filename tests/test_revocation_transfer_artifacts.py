@@ -71,7 +71,7 @@ def test_revocation_version_is_monotonic_and_entries_cannot_disappear() -> None:
     with pytest.raises(LicenseArtifactError, match="^revocation_version_conflict$"):
         check({**payload, "revoked_license_ids": []}, first)
     with pytest.raises(LicenseArtifactError, match="^revocation_entries_removed$"):
-        check({**second_payload, "revoked_license_ids": []}, second)
+        check({**second_payload, "version": 3, "revoked_license_ids": []}, second)
     with pytest.raises(LicenseArtifactError, match="^revocation_outside_validity$"):
         check(payload, first, NOW + timedelta(minutes=5))
     with pytest.raises(LicenseArtifactError, match="^invalid_revocation_window$"):

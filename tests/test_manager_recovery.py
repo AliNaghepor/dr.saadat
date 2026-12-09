@@ -105,7 +105,7 @@ def test_recovery_is_single_use_and_never_grants_new_license_or_role(
         username="clinic_manager", password="Original-Clinic-Password-352!"
     )
     profile = IdentityProfile.objects.create(user=user)
-    role = Role.objects.create(code="manager", name="Manager")
+    role = Role.objects.get(code="manager")
     recovery_key = Ed25519PrivateKey.generate()
     vendor_key = Ed25519PrivateKey.generate()
     monkeypatch.setattr(timezone, "now", lambda: NOW)
@@ -119,6 +119,17 @@ def test_recovery_is_single_use_and_never_grants_new_license_or_role(
     LicenseAnchor(anchor_path, b"l" * 32).initialize(installation.installation_id)
     monkeypatch.setenv("DR_LICENSE_ANCHOR_PATH", str(anchor_path))
     monkeypatch.setenv("DR_LICENSE_CLOCK_TOLERANCE_SECONDS", "0")
+    monkeypatch.setenv("DR_LICENSE_REVOCATION_MAX_SECONDS", "2678400")
+    anchor_path.with_name("revocations.json").write_bytes(sign({
+        "schema_version": 1,
+        "product": "dr-saadat",
+        "action": "license_revocation_snapshot",
+        "key_id": "license-test",
+        "version": 1,
+        "issued_at": "2026-12-01T00:00:00Z",
+        "valid_until": "2026-12-31T00:00:00Z",
+        "revoked_license_ids": [],
+    }, vendor_key))
 
     artifact = sign(
         recovery_payload(str(installation.installation_id), user.pk), recovery_key
