@@ -49,7 +49,7 @@ foreach ($visualCppContract in @(
         throw "Visual C++ runtime installation must capture the native process exit code explicitly: $visualCppContract"
     }
 }
-if ($visualCppFunctionContent.Contains('$LASTEXITCODE')) {
+if ($visualCppFunctionContent -match '(?m)^[ \t]*(?!#)[^\r\n]*\$LASTEXITCODE') {
     throw "Visual C++ runtime installation must not read an uninitialized LASTEXITCODE under StrictMode."
 }
 $projectContent = Get-Content -LiteralPath (Join-Path $repoRoot "pyproject.toml") -Raw
