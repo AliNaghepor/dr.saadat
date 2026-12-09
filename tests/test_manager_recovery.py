@@ -1,6 +1,7 @@
 import base64
 import json
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from uuid import uuid4
 
 import pytest
@@ -8,6 +9,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from django.contrib.auth import get_user_model
 from django.utils import timezone
 
+from dr_saadat.apps.clinic.license_anchor import LicenseAnchor
 from dr_saadat.apps.clinic.license_artifact import LicenseArtifactError
 from dr_saadat.apps.clinic.license_host import check_host_license
 from dr_saadat.apps.clinic.models import Installation, ManagerRecoveryReceipt
@@ -96,7 +98,7 @@ def test_recovery_rejects_wrong_signature_and_expiry() -> None:
 
 @pytest.mark.django_db
 def test_recovery_is_single_use_and_never_grants_new_license_or_role(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
 ) -> None:
     installation = Installation.objects.create(setup_state="complete")
     user = get_user_model().objects.create_user(
@@ -113,6 +115,9 @@ def test_recovery_is_single_use_and_never_grants_new_license_or_role(
             vendor_key.public_key().public_bytes_raw()).decode()}),
     )
     monkeypatch.setenv("DR_LICENSE_STATE_KEY", base64.b64encode(b"l" * 32).decode())
+    anchor_path = tmp_path / "license.anchor"
+    LicenseAnchor(anchor_path, b"l" * 32).initialize(installation.installation_id)
+    monkeypatch.setenv("DR_LICENSE_ANCHOR_PATH", str(anchor_path))
     monkeypatch.setenv("DR_LICENSE_CLOCK_TOLERANCE_SECONDS", "0")
 
     artifact = sign(
