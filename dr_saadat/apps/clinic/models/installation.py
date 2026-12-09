@@ -9,6 +9,9 @@ class Installation(models.Model):
     installation_id = models.UUIDField(default=uuid.uuid4, editable=False, unique=True)
     singleton_key = models.PositiveSmallIntegerField(default=1, editable=False, unique=True)
     created_at = models.DateTimeField(auto_now_add=True)
+    # Internal licensing state, not exposed by clinic API serializers.
+    license_state = models.JSONField(null=True, blank=True, editable=False)
+    license_ever_activated = models.BooleanField(default=False, editable=False)
 
     class Meta:
         ordering = ("pk",)
