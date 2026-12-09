@@ -13,7 +13,7 @@ import { BottomBar } from './components/layout/BottomBar';
 import { LoginScreen } from './components/auth/LoginScreen';
 import { FirstRunSetup } from './components/auth/FirstRunSetup';
 import { LicenseActivation } from './components/auth/LicenseActivation';
-import { ApiLicenseActivation } from './components/auth/ApiLicenseActivation';
+import { ApiLicenseActivation, useApiLicenseStatus } from './components/auth/ApiLicenseActivation';
 import { ApiInitialSetup } from './components/auth/ApiInitialSetup';
 import { StorageRecovery } from './components/auth/StorageRecovery';
 import { PasswordChangeScreen } from './components/auth/PasswordChangeScreen';
@@ -57,6 +57,7 @@ const AppContent: React.FC = () => {
     return () => window.removeEventListener('saadat-theme-change', applyTheme);
   }, []);
 
+  const licenseStatus = useApiLicenseStatus();
   const { currentUser, hasExistingUsers, authBootstrapStatus, authBootstrapMessage, setActivePatient, storageWarning, storageOperationError, dismissStorageWarning, isFeatureLocked, clinicIdentity } = useClinic();
   const { activeModule, setActiveModule } = useClinicNavigation();
   const storageSectionLabels: Record<string, string> = {
@@ -290,6 +291,16 @@ const AppContent: React.FC = () => {
       {/* 72px Clinic Header */}
       <Header onOpenWorkDayModal={() => setIsWorkDayModalOpen(true)} />
       {storageAlert}
+
+      {isApiMode && currentUser.apiPermissionCodes?.includes('settings.manage') &&
+        licenseStatus?.licensed === true &&
+        typeof licenseStatus.days_remaining === 'number' &&
+        licenseStatus.days_remaining <= 30 && (
+          <div role="status" className="mx-5 mt-3 rounded-xl border border-amber-400/40 bg-amber-400/10 px-4 py-2 text-sm text-amber-100">
+            {licenseStatus.days_remaining.toLocaleString('fa-IR')} روز تا پایان اعتبارسنجی آفلاین باقی مانده است.
+            {' '}برای دریافت مجوز اعتبارسنجی جدید با فروشنده هماهنگ کنید؛ نیازی به خرید دوباره نرم‌افزار نیست.
+          </div>
+      )}
 
       {isApiMode ? (
         <div role="status" aria-live="polite" className="mx-5 mt-3 rounded-xl border border-amber-400/40 bg-amber-400/10 px-4 py-3 text-xs leading-6 text-amber-100">
