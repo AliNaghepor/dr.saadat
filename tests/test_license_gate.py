@@ -1,0 +1,74 @@
+import base64
+import json
+from datetime import UTC, datetime
+from uuid import uuid4
+
+import pytest
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from django.test import Client, override_settings
+from django.utils import timezone
+
+from dr_saadat.apps.clinic.license_host import check_host_license
+from dr_saadat.apps.clinic.models import Installation
+from dr_saadat.config.settings import MIDDLEWARE
+
+pytestmark = pytest.mark.django_db
+
+
+def test_production_gate_denies_missing_configuration(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("DR_LICENSE_PUBLIC_KEYS", raising=False)
+    with override_settings(MIDDLEWARE=MIDDLEWARE):
+        response = Client().get("/api/v1/patients/")
+        assert response.status_code == 503
+        assert response.json()["error"]["code"] == "LICENSE_UNAVAILABLE"
+        assert Client().get("/api/v1/health/live/").status_code == 200
+
+
+def test_production_gate_and_status(monkeypatch: pytest.MonkeyPatch) -> None:
+    installation = Installation.objects.create()
+    key = Ed25519PrivateKey.generate()
+    now = datetime(2026, 12, 9, tzinfo=UTC)
+    monkeypatch.setattr(timezone, "now", lambda: now)
+    monkeypatch.setenv(
+        "DR_LICENSE_PUBLIC_KEYS",
+        json.dumps({"test": base64.b64encode(key.public_key().public_bytes_raw()).decode()}),
+    )
+    monkeypatch.setenv("DR_LICENSE_STATE_KEY", base64.b64encode(b"k" * 32).decode())
+    monkeypatch.setenv("DR_LICENSE_CLOCK_TOLERANCE_SECONDS", "0")
+
+    with override_settings(MIDDLEWARE=MIDDLEWARE):
+        client = Client()
+        status = client.get("/api/v1/license/status/")
+        assert status.json()["licensed"] is False
+        assert status.json()["reason"] == "activation_required"
+        assert status["Cache-Control"] == "no-store"
+        assert client.get("/api/v1/patients/", HTTP_X_LICENSE_VALID="true").status_code == 403
+        assert client.post("/api/v1/license/status/").status_code == 403
+        assert client.get("/api/v1/license/status/extra/").status_code == 403
+        assert client.get("/api/v1/auth/me/").status_code == 403
+        assert client.get("/api/v1/health/live/").status_code == 200
+
+        payload = {
+            "schema_version": 1,
+            "product": "dr-saadat",
+            "license_id": str(uuid4()),
+            "key_id": "test",
+            "installation_id": str(installation.installation_id),
+            "issued_at": "2026-12-01T00:00:00Z",
+            "not_before": "2026-12-01T00:00:00Z",
+            "expires_at": "2027-01-01T00:00:00Z",
+            "offline_valid_until": "2026-12-20T00:00:00Z",
+            "features": ["patients"],
+        }
+        canonical = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("ascii")
+        artifact = json.dumps({
+            "algorithm": "Ed25519",
+            "payload": payload,
+            "signature": base64.b64encode(key.sign(canonical)).decode(),
+        }).encode()
+        check_host_license(artifact)
+        assert client.get("/api/v1/license/status/").json()["licensed"] is True
+        # A license is not an authenticated user session.
+        assert client.get("/api/v1/auth/me/").status_code == 401
+        monkeypatch.setattr(timezone, "now", lambda: datetime(2026, 12, 20, tzinfo=UTC))
+        assert client.get("/api/v1/patients/").status_code == 403
