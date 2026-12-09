@@ -912,3 +912,49 @@ try {
 }
 
 Write-Host "PASS: installer PowerShell syntax, HTTPS Client origin validation, path separation, random secrets, DPAPI round-trip, and WinSW XML generation."
+
+# Regression: initdb can finish normally while Task Scheduler metadata remains
+# stale. Both bootstrap and configuration probes must wait for an atomic native
+# exit marker, never rely on LastRunTime or cached task state.
+$installerTokens = $null
+$installerErrors = $null
+$installerAst = [System.Management.Automation.Language.Parser]::ParseFile(
+    (Join-Path $installerRoot "Install-ClinicRuntime.ps1"),
+    [ref]$installerTokens, [ref]$installerErrors
+)
+if ($installerErrors.Count -gt 0) { throw "Installer syntax is invalid." }
+foreach ($functionName in @("Invoke-ClinicPostgresInitDb", "Get-ClinicPostgresConfigValue")) {
+    $functionAst = $installerAst.Find({
+        param($node)
+        $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
+            $node.Name -eq $functionName
+    }, $true)
+    if (-not $functionAst) { throw "Missing $functionName." }
+    $source = $functionAst.Extent.Text
+    foreach ($required in @(
+        '[IO.File]::Move(', '[IO.File]::WriteAllText(', '$LASTEXITCODE',
+        '[int]::TryParse(', '[Diagnostics.Stopwatch]::StartNew()',
+        'Stop-ScheduledTask', 'Unregister-ScheduledTask'
+    )) {
+        if (-not $source.Contains($required)) {
+            throw "$functionName lacks native completion contract: $required"
+        }
+    }
+    if ($source.Contains('Get-ScheduledTaskInfo') -or $source.Contains('$taskState.State')) {
+        throw "$functionName must not depend on scheduler metadata for success."
+    }
+    if ($source.IndexOf('[IO.File]::WriteAllText(') -ge $source.IndexOf('[IO.File]::Move(')) {
+        throw "$functionName must publish the result atomically after writing the native exit code."
+    }
+}
+$initAst = $installerAst.Find({
+    param($node)
+    $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
+        $node.Name -eq "Invoke-ClinicPostgresInitDb"
+}, $true)
+if (-not $initAst.Extent.Text.Contains('Join-Path (Split-Path -Parent $DataDirectory)') -or
+    -not $initAst.Extent.Text.Contains('Set-ClinicRestrictedAcl -Path $resultRoot -Directory') -or
+    -not $initAst.Extent.Text.Contains('"global\pg_control"')) {
+    throw "initdb markers must be protected, outside PGDATA, and validated against cluster files."
+}
+Write-Host "PASS: PostgreSQL bootstrap and configuration probes use atomic native exit markers."
