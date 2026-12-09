@@ -270,7 +270,6 @@ if ($validateOnlyPosition -lt 0 -or $shouldProcessPosition -lt $validateOnlyPosi
 
 $pythonInstallContracts = @(
     "function Get-ClinicRegisteredPythonInstall",
-    "function Test-ClinicPythonRuntimeVersion",
     '.GetValue("DisplayName", "")',
     "HKLM:\SOFTWARE\Python\PythonCore\3.14\InstallPath",
     "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall",
@@ -285,6 +284,11 @@ foreach ($contract in $pythonInstallContracts) {
     if (-not $installScriptContent.Contains($contract)) {
         throw "Private Python provisioning is missing its safe existing-runtime handling contract: $contract"
     }
+}
+
+if (-not $commonModuleContent.Contains("function Test-ClinicPythonRuntimeVersion") -or
+    -not $installScriptContent.Contains("Test-ClinicPythonRuntimeVersion -Version $registeredPython.Version")) {
+    throw "Private Python provisioning must validate the supported CPython 3.14 ABI before copying an existing system runtime."
 }
 
 $postgresPasswordAclContracts = @(
