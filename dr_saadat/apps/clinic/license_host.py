@@ -48,7 +48,7 @@ def configured_anchor() -> LicenseAnchor:
         raise LicenseArtifactError("host_license_configuration_unavailable") from exc
 
 
-def check_host_license(artifact: bytes | None = None) -> VerifiedLicense:
+def configured_license_policy() -> tuple[dict[str, bytes], bytes, timedelta, timedelta]:
     try:
         raw = os.environ.get("DR_LICENSE_PUBLIC_KEYS", "")
         if len(raw) > 16384:
@@ -70,6 +70,11 @@ def check_host_license(artifact: bytes | None = None) -> VerifiedLicense:
         revocation_maximum = timedelta(seconds=int(raw_maximum))
     except (ValueError, TypeError, RecursionError, OverflowError) as exc:
         raise LicenseArtifactError("host_license_configuration_unavailable") from exc
+    return public_keys, state_key, clock_tolerance, revocation_maximum
+
+
+def check_host_license(artifact: bytes | None = None) -> VerifiedLicense:
+    public_keys, state_key, clock_tolerance, revocation_maximum = configured_license_policy()
     anchor = configured_anchor()
     # Only the protected Host directory is trusted for signed snapshot input.
     # No HTTP request may supply this path or the revocation policy.
