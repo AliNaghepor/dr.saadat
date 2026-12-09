@@ -1,6 +1,6 @@
 # DR-09-05: License, activation, offline validation, and device recovery
 
-- **Status:** Proposed implementation contract; runtime implementation and local verification are pending.
+- **Status:** Commercial policy approved by product owner on 2026-12-09; implementation and local acceptance are incomplete.
 - **Scope:** One license-bound DR installation. This repository is the backend/API; the Electron licensing bridge shown in the legacy frontend is not a trusted enforcement boundary.
 - **Prerequisite:** DR-09-01 installation identity and deployment boundary.
 
@@ -36,7 +36,7 @@ The signature covers the canonical serialized payload. Unknown schema versions, 
 
 An offline license remains valid only until the signed `offline_valid_until` bound and never beyond `expires_at`. A local wall clock moving backwards must not move the effective trusted time backwards: persist the greatest successfully observed UTC time and reject a clock rollback beyond a configured, documented tolerance. A monotonic clock can detect rollback during one process lifetime but cannot by itself survive reboot. The durable high-water mark is therefore part of the installation state and must be protected against ordinary application-user modification. If durable time state is missing, corrupt, or rolled back, require online revalidation or a vendor-signed recovery artifact rather than silently granting a fresh offline period.
 
-The exact offline grace duration and clock-skew tolerance are commercial/security policy values and must be approved by the product owner before production defaults are fixed. They must not be inferred from code or silently hard-coded.
+The approved maximum offline authorization is **365 consecutive days (31,536,000 seconds)** from signed issuance, not a calendar year. Both license and revocation validity must cover the intended offline period. Annual revalidation is not a new sale or paid subscription. The clock-skew tolerance remains an explicit technical policy input.
 
 ## Renewal and revocation
 
@@ -65,13 +65,28 @@ Activation, renewal, expiry, revocation acceptance, offline grace entry/exit, cl
 - recovery token scope, expiry, replay, and proof that recovery does not create/extend a commercial license;
 - authorization checks proving renderer-supplied flags cannot bypass server enforcement.
 
-## Decisions still requiring product-owner approval
+## Approved commercial policy (2026-12-09)
 
-1. Offline grace duration and allowed clock-skew tolerance.
-2. Whether renewal is subscription-based, perpetual-with-maintenance, or a hybrid; the payload supports an expiry but does not choose the commercial model.
-3. Device-transfer limits, waiting period, and whether the old device must be online.
-4. Exact recovery actions and approval workflow.
-5. Revocation snapshot refresh cadence and the maximum acceptable offline revocation delay.
-6. Whether any read-only mode is allowed after expiry, and which data/API operations remain available.
+1. Perpetual purchase; no mandatory recurring subscription or annual repurchase.
+2. One license authorizes one Host; its authenticated and authorized Clients may connect without a separate commercial license.
+3. Full operation offline for up to 365 days following signed issuance, assuming otherwise valid license, revocation snapshot, installation identity and security state. Annual validation is free of a mandatory renewal purchase.
+4. Host transfer requires explicit vendor approval; never silently activate a copied database or promise instant revocation of a disconnected Host.
+5. Existing manager password recovery requires a narrow, signed, one-time vendor authorization. Reinstalling Windows may recover the same purchased entitlement with vendor approval, without repurchase.
+6. Ordinary expiration of the offline authorization allows authenticated, permission-scoped viewing and approved backup, but no clinical/financial/business mutations. This is not a bypass for revoked, tampered, unverified or wrong-installation licenses. Read-only and backup enforcement are not yet implemented and remain release blockers.
+7. No automatic transfer or recovery until source retirement and replay protection are implemented and tested.
 
-These are product/security policy decisions, not implementation details. Until approved, no production default is implied by this contract.
+## Technical decisions and release blockers
+
+The approved commercial policy does not supply a signing key, clock tolerance,
+recovery-token lifetime, or a mechanism to prove retirement of an offline Host.
+Do not invent those values or claim the transfer/recovery implementation is
+complete. In particular, a disconnected Host may keep its previously granted
+authorization for up to 365 days unless it receives revocation sooner. The
+vendor must prevent duplicate issuance through an authoritative entitlement
+ledger and verified retirement or expiry of outstanding source authorizations.
+
+The v1 signed artifact's expiry fields are authorization bounds, not expiry
+of the customer's purchased entitlement. A short validity period remains
+available for testing and explicitly restricted artifacts; production annual
+issuance must provide the intended full 365-day window and a compatible
+revocation snapshot. No automatic extension of expired signed claims.
