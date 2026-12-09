@@ -498,7 +498,7 @@ def _apply_retention(root: Path, keep_count: int) -> None:
             LOGGER.warning("backup.retention.delete_failed reason_code=filesystem_error")
 
 
-def create_backup() -> BackupResult:
+def create_backup(*, apply_retention: bool = True) -> BackupResult:
     """Dump PostgreSQL and private documents into a single AES-GCM encrypted archive."""
     # Fail before touching PostgreSQL or copying patient documents if key
     # provisioning is missing or malformed.
@@ -571,7 +571,8 @@ def create_backup() -> BackupResult:
             except OSError:
                 if os.name != "nt":
                     raise BackupOperationError("backup_permissions_failed") from None
-            _apply_retention(root, int(settings.BACKUP_RETENTION_COUNT))
+            if apply_retention:
+                _apply_retention(root, int(settings.BACKUP_RETENTION_COUNT))
             LOGGER.info(
                 "backup.created file=%s size_bytes=%s document_count=%s",
                 filename,
