@@ -36,6 +36,11 @@ if (-not (Test-Path -LiteralPath $policyPath -PathType Leaf)) {
     throw "A verified vendor release policy is required."
 }
 $secretPath = Join-Path $root "secrets\api-service.dpapi"
+$anchorRoot = Join-Path $root "license-anchor"
+$anchorPath = Join-Path $anchorRoot "state.json"
+if (Test-Path -LiteralPath $anchorRoot) {
+    throw "Existing external anchor resources detected; explicit recovery is required."
+}
 $backupPath = Join-Path $root "secrets\api-service.pre-license.dpapi"
 if (Test-Path -LiteralPath $backupPath) {
     throw "A previous migration backup exists; do not retry by replacing it."
@@ -115,11 +120,12 @@ try:
                 raise ValueError("unexpected clinic provisioning state")
 except Exception:
     raise SystemExit("Legacy database or policy verification failed; no credentials changed.")
-print("LEGACY_LICENSE_PREFLIGHT_OK")
+print("LEGACY_LICENSE_PREFLIGHT_OK:" + str(rows[0][0]))
 '@
 
 $plain = Unprotect-ClinicMachineSecret -Ciphertext ([IO.File]::ReadAllBytes($secretPath))
-$envNames = @("DR_MIGRATION_DATABASE_URL", "DR_MIGRATION_POLICY")
+$envNames = @("DR_MIGRATION_DATABASE_URL", "DR_MIGRATION_POLICY",
+    "DR_MIGRATION_ANCHOR_PATH", "DR_MIGRATION_ANCHOR_KEY", "DR_MIGRATION_INSTALLATION_ID")
 $oldEnv = @{}
 foreach ($name in $envNames) { $oldEnv[$name] = [Environment]::GetEnvironmentVariable($name, "Process") }
 $tempPath = $null
@@ -143,7 +149,8 @@ try {
     [Environment]::SetEnvironmentVariable("DR_MIGRATION_DATABASE_URL", $settings.DATABASE_URL, "Process")
     [Environment]::SetEnvironmentVariable("DR_MIGRATION_POLICY", $policyPath, "Process")
     $result = @($probe | & $python -)
-    if ($LASTEXITCODE -ne 0 -or $result.Count -ne 1 -or $result[0] -cne "LEGACY_LICENSE_PREFLIGHT_OK") {
+    if ($LASTEXITCODE -ne 0 -or $result.Count -ne 1 -or
+        $result[0] -cnotmatch '^LEGACY_LICENSE_PREFLIGHT_OK:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z') {
         throw "Legacy migration preflight failed. Protected configuration was not changed."
     }
     if (-not $PSCmdlet.ShouldProcess($secretPath, "Add protected licensing configuration to the verified pre-license Host")) { return }
@@ -153,6 +160,51 @@ try {
     $settings["DR_LICENSE_STATE_KEY"] = New-Base64Secret
     $settings["DR_LICENSE_ACTIVATION_TOKEN"] = New-Base64Secret
     $settings["DR_INITIAL_SETUP_TOKEN"] = New-Base64Secret
+    $settings["DR_LICENSE_ANCHOR_PATH"] = $anchorPath
+    $installationId = $result[0].Substring("LEGACY_LICENSE_PREFLIGHT_OK:".Length)
+
+    # The old backend has no anchor module; use the same canonical v1 format
+    # with its Python standard library. The directory is provisioned exactly once.
+    $null = New-Item -ItemType Directory -Path $anchorRoot
+    Set-ClinicRestrictedAcl -Path $anchorRoot -Directory
+    [Environment]::SetEnvironmentVariable("DR_MIGRATION_ANCHOR_PATH", $anchorPath, "Process")
+    [Environment]::SetEnvironmentVariable("DR_MIGRATION_ANCHOR_KEY", $settings["DR_LICENSE_STATE_KEY"], "Process")
+    [Environment]::SetEnvironmentVariable("DR_MIGRATION_INSTALLATION_ID", $installationId, "Process")
+    $anchorProbe = @'
+import base64
+import hashlib
+import hmac
+import json
+import os
+from pathlib import Path
+from uuid import UUID
+
+def canonical(value):
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False).encode("ascii")
+
+try:
+    key = base64.b64decode(os.environ["DR_MIGRATION_ANCHOR_KEY"], validate=True)
+    if len(key) != 32:
+        raise ValueError("invalid key")
+    record = {
+        "version": 1,
+        "installation_id": str(UUID(os.environ["DR_MIGRATION_INSTALLATION_ID"])),
+        "state_digest": None,
+    }
+    mac = hmac.new(key, b"dr-license-anchor-v1\x00" + canonical(record), hashlib.sha256).hexdigest()
+    with Path(os.environ["DR_MIGRATION_ANCHOR_PATH"]).open("xb") as stream:
+        stream.write(canonical({"record": record, "mac": mac}))
+        stream.flush()
+        os.fsync(stream.fileno())
+except Exception:
+    raise SystemExit("External license anchor provisioning failed; recovery required.")
+print("LEGACY_LICENSE_ANCHOR_OK")
+'@
+    $anchorResult = @($anchorProbe | & $python -)
+    if ($LASTEXITCODE -ne 0 -or $anchorResult.Count -ne 1 -or $anchorResult[0] -cne "LEGACY_LICENSE_ANCHOR_OK") {
+        throw "Legacy external anchor initialization failed. Do not retry by deleting the anchor."
+    }
+    [Environment]::SetEnvironmentVariable("DR_MIGRATION_ANCHOR_KEY", $null, "Process")
 
     $tempPath = Join-Path (Split-Path -Parent $secretPath) ("legacy-migration-" + [Guid]::NewGuid().ToString("N") + ".dpapi")
     Write-ClinicProtectedEnvironment -Path $tempPath -Environment $settings
