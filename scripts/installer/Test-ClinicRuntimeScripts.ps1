@@ -49,7 +49,21 @@ foreach ($visualCppContract in @(
         throw "Visual C++ runtime installation must capture the native process exit code explicitly: $visualCppContract"
     }
 }
-if ($visualCppFunctionContent -match '(?m)^[ \t]*(?!#)[^\r\n]*\$LASTEXITCODE') {
+$visualCppTokens = $null
+$visualCppParseErrors = $null
+[void][System.Management.Automation.Language.Parser]::ParseInput(
+    $visualCppFunctionContent,
+    [ref]$visualCppTokens,
+    [ref]$visualCppParseErrors
+)
+if ($visualCppParseErrors.Count -gt 0) {
+    throw "Visual C++ runtime function could not be parsed for exit-code validation."
+}
+$lastExitCodeVariableTokens = @($visualCppTokens | Where-Object {
+    $_.Kind -eq [System.Management.Automation.Language.TokenKind]::Variable -and
+    $_.Text -ieq '$LASTEXITCODE'
+})
+if ($lastExitCodeVariableTokens.Count -gt 0) {
     throw "Visual C++ runtime installation must not read an uninitialized LASTEXITCODE under StrictMode."
 }
 $projectContent = Get-Content -LiteralPath (Join-Path $repoRoot "pyproject.toml") -Raw
