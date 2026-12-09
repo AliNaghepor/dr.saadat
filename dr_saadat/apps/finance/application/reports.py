@@ -2,11 +2,13 @@
 
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Any
+from typing import Any, cast
 
 from django.core.exceptions import PermissionDenied
 from django.db.models import Count, Sum
+from django.db.models.functions import TruncDate
 
+from dr_saadat.apps.clinic.application.timezone import clinic_timezone
 from dr_saadat.apps.finance.models import PatientLedgerEntry, PatientPaymentTender
 from dr_saadat.apps.insurance.models import InsuranceReceipt, InsuranceReceiptAllocation
 from dr_saadat.apps.treatments.models import TreatmentItem
@@ -81,19 +83,32 @@ def get_payment_breakdown_report(
         else InsuranceReceipt.objects.none()
     )
 
+    if start_date is not None or end_date is not None:
+        clinic_zone = clinic_timezone()
+        tenders = tenders.annotate(clinic_created_date=TruncDate("created_at", tzinfo=clinic_zone))
+        ledger_discounts = ledger_discounts.annotate(
+            clinic_created_date=TruncDate("created_at", tzinfo=clinic_zone)
+        )
+        unclassified_receipts = unclassified_receipts.annotate(
+            clinic_created_date=TruncDate("created_at", tzinfo=clinic_zone)
+        )
     if start_date is not None:
-        tenders = tenders.filter(created_at__date__gte=start_date)
-        ledger_discounts = ledger_discounts.filter(created_at__date__gte=start_date)
-        unclassified_receipts = unclassified_receipts.filter(created_at__date__gte=start_date)
+        tenders = cast(Any, tenders).filter(clinic_created_date__gte=start_date)
+        ledger_discounts = cast(Any, ledger_discounts).filter(clinic_created_date__gte=start_date)
+        unclassified_receipts = cast(Any, unclassified_receipts).filter(
+            clinic_created_date__gte=start_date
+        )
         treatment_discounts = treatment_discounts.filter(session__session_date__gte=start_date)
         insurance_only_waivers = insurance_only_waivers.filter(
             session__session_date__gte=start_date
         )
         receipts = receipts.filter(received_date__gte=start_date)
     if end_date is not None:
-        tenders = tenders.filter(created_at__date__lte=end_date)
-        ledger_discounts = ledger_discounts.filter(created_at__date__lte=end_date)
-        unclassified_receipts = unclassified_receipts.filter(created_at__date__lte=end_date)
+        tenders = cast(Any, tenders).filter(clinic_created_date__lte=end_date)
+        ledger_discounts = cast(Any, ledger_discounts).filter(clinic_created_date__lte=end_date)
+        unclassified_receipts = cast(Any, unclassified_receipts).filter(
+            clinic_created_date__lte=end_date
+        )
         treatment_discounts = treatment_discounts.filter(session__session_date__lte=end_date)
         insurance_only_waivers = insurance_only_waivers.filter(session__session_date__lte=end_date)
         receipts = receipts.filter(received_date__lte=end_date)

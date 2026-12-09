@@ -5,8 +5,8 @@ import uuid
 from django.conf import settings
 from django.db import models
 from django.db.models import F, Q
-from django.utils import timezone
 
+from dr_saadat.apps.clinic.application.timezone import clinic_localdate
 from dr_saadat.apps.insurance.models import (
     InsuranceReferral,
     InsuranceTariffItem,
@@ -127,7 +127,7 @@ class TreatmentSession(models.Model):
     session_number = models.CharField(max_length=12, unique=True)
     patient_id = models.UUIDField(db_index=True)
     appointment_id = models.UUIDField(null=True, blank=True, db_index=True)
-    session_date = models.DateField(default=timezone.localdate, db_index=True)
+    session_date = models.DateField(default=clinic_localdate, db_index=True)
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.OPEN)
     note = models.TextField(blank=True, default="")
     created_by = models.ForeignKey(
@@ -397,7 +397,7 @@ class PatientToothStatus(models.Model):
     patient_id = models.UUIDField(db_index=True)
     tooth = models.ForeignKey(Tooth, on_delete=models.PROTECT, related_name="patient_statuses")
     status = models.CharField(max_length=24, choices=Status.choices)
-    recorded_on = models.DateField(default=timezone.localdate)
+    recorded_on = models.DateField(default=clinic_localdate)
     note = models.TextField(blank=True, default="")
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,

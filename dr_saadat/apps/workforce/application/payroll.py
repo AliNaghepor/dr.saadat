@@ -11,6 +11,7 @@ from django.db import IntegrityError, connection, transaction
 from django.db.models import Q, Sum
 from django.utils import timezone
 
+from dr_saadat.apps.clinic.application.timezone import clinic_localdate
 from dr_saadat.apps.core.api.exceptions import Conflict
 from dr_saadat.apps.finance.application.cashbox import (
     CashboxDuplicateSource,
@@ -469,7 +470,7 @@ def record_payment(
         raise Conflict(
             "A superseded payroll statement cannot receive payments; use the latest revision."
         )
-    if payment_date < statement.issued_at.date():
+    if payment_date < clinic_localdate(statement.issued_at):
         raise ValueError("Payment date cannot precede the payroll statement issue date.")
     paid = statement.payments.aggregate(total=Sum("amount_rial"))["total"] or 0
     outstanding = statement.net_amount_rial - paid

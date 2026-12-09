@@ -7,7 +7,6 @@ from uuid import UUID
 from django.db import transaction
 from django.db.models import Q
 from django.http import Http404
-from django.utils import timezone
 from django.utils.dateparse import parse_date
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
@@ -18,6 +17,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from dr_saadat.apps.audit.application.record import record_event
+from dr_saadat.apps.clinic.application.timezone import clinic_localdate
 from dr_saadat.apps.core.api.exceptions import Conflict
 from dr_saadat.apps.core.api.pagination import BoundedPageNumberPagination
 from dr_saadat.apps.insurance.api.permissions import HasInsurancePermissions
@@ -769,7 +769,7 @@ class TariffVersionResolveView(APIView):
             raise ValidationError({"query": f"Unsupported filters: {', '.join(sorted(unknown))}."})
         _tariff_or_404(tariff_id)
         date_value = request.query_params.get("on")
-        effective_date = parse_date(date_value) if date_value else timezone.localdate()
+        effective_date = parse_date(date_value) if date_value else clinic_localdate()
         if effective_date is None:
             raise ValidationError({"on": "Enter a valid ISO date."})
         try:

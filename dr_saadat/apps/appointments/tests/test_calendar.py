@@ -426,3 +426,19 @@ def test_booking_serializes_with_calendar_package_activation() -> None:
         )
 
     calendar_lock.assert_called_once_with(1405)
+
+
+@pytest.mark.django_db
+def test_official_1406_nowruz_boundary_round_trips_without_timezone_shift() -> None:
+    client, _ = _client()
+
+    first_day = client.get("/api/v1/appointments/calendar/convert/?jalali_date=1406-01-01")
+    assert first_day.status_code == 200
+    assert first_day.data == {
+        "jalali_date": "1406-01-01",
+        "gregorian_date": "2027-03-21",
+    }
+
+    previous_day = client.get("/api/v1/appointments/calendar/convert/?gregorian_date=2027-03-20")
+    assert previous_day.status_code == 200
+    assert previous_day.data["jalali_date"] == "1405-12-29"

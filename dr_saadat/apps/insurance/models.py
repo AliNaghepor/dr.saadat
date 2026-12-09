@@ -9,7 +9,8 @@ from django.conf import settings
 from django.db import models
 from django.db.models import F, Q
 from django.db.models.functions import Lower
-from django.utils import timezone
+
+from dr_saadat.apps.clinic.application.timezone import clinic_localdate
 
 
 class Insurer(models.Model):
@@ -116,7 +117,7 @@ class InsuranceContract(models.Model):
         return f"{self.insurer.code}/{self.contract_number} — {self.name}"
 
     def is_valid_on(self, on_date: date | None = None) -> bool:
-        effective_date = on_date or timezone.localdate()
+        effective_date = on_date or clinic_localdate()
         return (
             self.status == self.Status.ACTIVE
             and self.insurer.is_active
@@ -255,7 +256,7 @@ class TariffVersion(models.Model):
         return f"{self.tariff.code} v{self.version_number}"
 
     def is_valid_on(self, on_date: date | None = None) -> bool:
-        effective_date = on_date or timezone.localdate()
+        effective_date = on_date or clinic_localdate()
         return self.valid_from <= effective_date and (
             self.valid_to is None or self.valid_to >= effective_date
         )
@@ -541,9 +542,9 @@ class InsuranceReferral(models.Model):
         """Informational alerts shown only until this referral is sent."""
         if self.is_sent:
             return []
-        today = on_date or timezone.localdate()
+        today = on_date or clinic_localdate()
         result = []
-        created_date = timezone.localdate(self.created_at)
+        created_date = clinic_localdate(self.created_at)
         if (today - created_date).days >= 20:
             result.append("created_20_days")
         if self.expires_at is not None:

@@ -1,6 +1,5 @@
 from datetime import datetime
 
-from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from drf_spectacular.utils import extend_schema
 from rest_framework.exceptions import ValidationError
@@ -11,6 +10,7 @@ from rest_framework.views import APIView
 
 from dr_saadat.apps.audit.api.serializers import AuditEventPageSerializer, AuditEventSerializer
 from dr_saadat.apps.audit.models import AuditEvent
+from dr_saadat.apps.clinic.application.timezone import clinic_make_aware
 from dr_saadat.apps.core.api.pagination import BoundedPageNumberPagination
 
 
@@ -23,8 +23,10 @@ def _parse_bound(value: str, *, parameter: str) -> datetime:
     parsed = parse_datetime(value)
     if parsed is None:
         raise ValidationError({parameter: "Use an ISO-8601 datetime."})
-    if timezone.is_naive(parsed):
-        parsed = timezone.make_aware(parsed, timezone.get_current_timezone())
+    try:
+        parsed = clinic_make_aware(parsed) if parsed.tzinfo is None else parsed
+    except ValueError as exc:
+        raise ValidationError({parameter: str(exc)}) from exc
     return parsed
 
 

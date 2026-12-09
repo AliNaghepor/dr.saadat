@@ -9,8 +9,14 @@ from typing import Any
 from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
 from django.db.models import Max, QuerySet, Sum
+from django.db.models.functions import TruncDate
 from django.utils import timezone
 
+from dr_saadat.apps.clinic.application.timezone import (
+    clinic_localdate,
+    clinic_localtime,
+    clinic_timezone,
+)
 from dr_saadat.apps.core.api.exceptions import Conflict
 from dr_saadat.apps.identity.models import IdentityProfile
 from dr_saadat.apps.workdays.models import (
@@ -45,7 +51,7 @@ def _actor_label(actor: Any) -> str:
 
 
 def _local_clock() -> time:
-    return timezone.localtime().time().replace(microsecond=0)
+    return clinic_localtime().time().replace(microsecond=0)
 
 
 def _require_permission(actor: Any, code: str) -> None:
@@ -99,10 +105,10 @@ def _append_event(
 @transaction.atomic
 def get_or_create_workday(*, business_date: date | None = None) -> Workday:
     """Return a locked workday row, creating a system-opened row on first use."""
-    target_date = business_date or timezone.localdate()
+    target_date = business_date or clinic_localdate()
     if isinstance(target_date, datetime) or not isinstance(target_date, date):
         raise WorkdayInputInvalid("A valid business date is required.")
-    if target_date > timezone.localdate():
+    if target_date > clinic_localdate():
         raise WorkdayDateFuture("A future workday cannot be opened.")
 
     now = timezone.now()
@@ -131,10 +137,10 @@ def get_or_create_workday(*, business_date: date | None = None) -> Workday:
 def prepare_workday_close(*, actor: Any, business_date: date | None = None) -> Workday:
     """Authorize and persist the open workday before the close transaction begins."""
     _require_manager(actor, "workday.close")
-    target_date = business_date or timezone.localdate()
+    target_date = business_date or clinic_localdate()
     if isinstance(target_date, datetime) or not isinstance(target_date, date):
         raise WorkdayInputInvalid("A valid business date is required.")
-    if target_date > timezone.localdate():
+    if target_date > clinic_localdate():
         raise WorkdayDateFuture("A future workday cannot be closed.")
     return get_or_create_workday(business_date=target_date)
 
@@ -144,8 +150,8 @@ def assert_workday_open(
     business_date: date | None = None, *, allow_future: bool = False
 ) -> Workday | None:
     """Serialize a business mutation against close/reopen and reject closed dates."""
-    target_date = business_date or timezone.localdate()
-    if target_date > timezone.localdate():
+    target_date = business_date or clinic_localdate()
+    if target_date > clinic_localdate():
         if allow_future:
             return None
         raise WorkdayDateFuture("Business operations cannot be posted to a future workday.")
@@ -244,10 +250,20 @@ def capture_workday_totals(business_date: date) -> dict[str, int | str]:
         service_date=business_date,
         treatment_item__status=TreatmentItem.Status.COMPLETED,
     )
-    ledger = PatientLedgerEntry.objects.filter(created_at__date=business_date)
-    tenders = PatientPaymentTender.objects.filter(created_at__date=business_date)
-    cashbox = CashboxMovement.objects.filter(created_at__date=business_date)
-    cashbox_before = CashboxMovement.objects.filter(created_at__date__lt=business_date)
+    # Date extraction must use the clinic timezone explicitly. This command also runs
+    # outside HTTP requests, where ClinicTimezoneMiddleware is not active.
+    clinic_zone = clinic_timezone()
+    ledger = PatientLedgerEntry.objects.annotate(
+        clinic_created_date=TruncDate("created_at", tzinfo=clinic_zone)
+    ).filter(clinic_created_date=business_date)
+    tenders = PatientPaymentTender.objects.annotate(
+        clinic_created_date=TruncDate("created_at", tzinfo=clinic_zone)
+    ).filter(clinic_created_date=business_date)
+    cashbox_by_clinic_date = CashboxMovement.objects.annotate(
+        clinic_created_date=TruncDate("created_at", tzinfo=clinic_zone)
+    )
+    cashbox = cashbox_by_clinic_date.filter(clinic_created_date=business_date)
+    cashbox_before = cashbox_by_clinic_date.filter(clinic_created_date__lt=business_date)
     receipts = InsuranceReceipt.objects.filter(received_date=business_date)
     expenses = ClinicExpense.objects.filter(expense_date=business_date)
     reversals = ClinicExpenseReversal.objects.filter(reversal_date=business_date)
@@ -399,8 +415,8 @@ def close_workday(
     *, actor: Any, business_date: date | None = None
 ) -> tuple[Workday, WorkdayCloseSnapshot]:
     _require_manager(actor, "workday.close")
-    target_date = business_date or timezone.localdate()
-    if target_date > timezone.localdate():
+    target_date = business_date or clinic_localdate()
+    if target_date > clinic_localdate():
         raise WorkdayDateFuture("A future workday cannot be closed.")
 
     workday = get_or_create_workday(business_date=target_date)

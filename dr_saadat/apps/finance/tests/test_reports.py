@@ -1,8 +1,9 @@
 """FIN-16 payment breakdown report aggregation, authorization and API tests."""
 
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
+from unittest.mock import patch
 from uuid import uuid4
 
 import pytest
@@ -11,6 +12,7 @@ from django.core.exceptions import PermissionDenied
 from django.utils import timezone
 from rest_framework.test import APIClient
 
+from dr_saadat.apps.clinic.models import ClinicProfile, Installation
 from dr_saadat.apps.finance.application.cashbox import (
     create_payment_channel,
     record_patient_payment,
@@ -336,3 +338,60 @@ def test_payment_breakdown_report_api_documents_filters_and_rejects_invalid_quer
     assert invalid_date.status_code == 400
     assert reversed_range.status_code == 400
     assert unknown_filter.status_code == 400
+
+
+@pytest.mark.django_db
+def test_payment_breakdown_report_filters_timestamps_by_clinic_local_date(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    actor = _actor()
+    patient = _patient(actor)
+    installation = Installation.objects.create()
+    ClinicProfile.objects.create(
+        installation=installation,
+        name="Berlin report clinic",
+        timezone="Europe/Berlin",
+    )
+    monkeypatch.setattr(
+        "dr_saadat.apps.finance.application.cashbox.assert_workday_open",
+        lambda *_args, **_kwargs: None,
+    )
+
+    with patch(
+        "django.utils.timezone.now",
+        return_value=datetime(2026, 12, 5, 22, 30, tzinfo=UTC),
+    ):
+        record_patient_payment(
+            patient_id=patient.pk,
+            cash_amount_rial=1_000,
+            card_amount_rial=0,
+            actor=actor,
+            source_key="finance-report:clinic-date:included",
+        )
+    with patch(
+        "django.utils.timezone.now",
+        return_value=datetime(2026, 12, 5, 23, 30, tzinfo=UTC),
+    ):
+        record_patient_payment(
+            patient_id=patient.pk,
+            cash_amount_rial=2_000,
+            card_amount_rial=0,
+            actor=actor,
+            source_key="finance-report:clinic-date:excluded",
+        )
+
+    report = get_payment_breakdown_report(
+        actor=actor,
+        date_from=date(2026, 12, 5),
+        date_to=date(2026, 12, 5),
+    )
+
+    assert report["patient_receipts"] == {
+        "count": 1,
+        "cash_amount_rial": 1_000,
+        "card_amount_rial": 0,
+        "bank_transfer_amount_rial": 0,
+        "unclassified_count": 0,
+        "unclassified_amount_rial": 0,
+        "total_amount_rial": 1_000,
+    }
