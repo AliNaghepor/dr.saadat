@@ -1,3 +1,4 @@
+import { formatApiError } from '../api/client';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useClinic } from '../context/ClinicContext';
 import { appointmentsApi, type ApiAppointment, type ApiAppointmentFollowupStatus, type ApiAppointmentStatus, type ApiTemporaryPatientInfo } from '../api/appointments';
@@ -48,7 +49,7 @@ function jalaliDateFromGregorian(value: string): string {
 }
 
 function errorMessage(cause: unknown, fallback: string): string {
-  return cause instanceof Error ? cause.message : fallback;
+  return formatApiError(cause, fallback);
 }
 
 type AppointmentDraft = {

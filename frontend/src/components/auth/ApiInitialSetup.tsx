@@ -60,7 +60,7 @@ export function ApiInitialSetup({ children }: { children: React.ReactNode }) {
       setValues({});
       setRevision((value) => value + 1);
     } catch (cause) {
-      setError(cause instanceof ApiError && cause.status === 403 && cause.code !== 'UNTRUSTED_RENDERER_ORIGIN'
+      setError(cause instanceof ApiError && cause.status === 403 && (cause.code === 'PERMISSION_DENIED' || cause.code === 'API_ERROR')
         ? 'مجوز راه‌اندازی Host یا نشست امنیتی معتبر نیست. کد InitialSetup را دوباره بررسی کنید و در صورت تکرار برنامه را باز کنید.'
         : formatApiError(cause, 'راه‌اندازی انجام نشد؛ دوباره تلاش کنید.'));
     } finally {

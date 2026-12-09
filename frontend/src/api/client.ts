@@ -40,6 +40,54 @@ const CODE_MESSAGES: Record<string, string> = {
   LICENSE_REQUIRED: 'مجوز نرم‌افزار معتبر نیست؛ وضعیت فعال‌سازی را بررسی کنید.',
   LICENSE_UNAVAILABLE: 'اعتبارسنجی مجوز در دسترس نیست؛ با پشتیبانی تماس بگیرید.',
   UNTRUSTED_RENDERER_ORIGIN: 'مبدأ درخواست معتبر نیست؛ برنامه را ببندید و دوباره باز کنید.',
+  NETWORK_UNAVAILABLE: 'ارتباط با Host برقرار نشد. اتصال شبکه و سرویس مطب را بررسی کنید.',
+  INVALID_RESPONSE: 'پاسخ سرویس معتبر نیست؛ برنامه را به‌روز کنید یا با پشتیبانی تماس بگیرید.',
+};
+
+const LICENSE_REASONS: Record<string, string> = {
+  activation_authority_unavailable: 'مجوز فعال‌سازی روی Host آماده نشده است؛ با مسئول نصب تماس بگیرید.',
+  activation_authorization_required: 'کد مجوز فعال‌سازی Host نامعتبر است؛ کد Activation را دوباره بررسی کنید.',
+  invalid_artifact_type: 'فایل لایسنس باید در قالب JSON باشد.',
+  invalid_artifact_size: 'محتوای فایل لایسنس خالی یا بیش از حد مجاز است.',
+  invalid_artifact: 'ساختار فایل لایسنس معتبر نیست؛ فایل اصلی صادرکننده را وارد کنید.',
+  invalid_json: 'ساختار JSON فایل لایسنس نامعتبر است؛ محتوای فایل اصلی را وارد کنید.',
+  duplicate_json_key: 'فایل لایسنس دارای فیلد تکراری است؛ نسخه اصلی را دریافت کنید.',
+  invalid_envelope: 'ساختار فایل امضاشده معتبر نیست.',
+  unsupported_algorithm: 'الگوریتم امضای لایسنس پشتیبانی نمی‌شود.',
+  unsupported_schema: 'نسخه قالب لایسنس پشتیبانی نمی‌شود.',
+  unknown_or_invalid_key: 'کلید صادرکننده لایسنس مورد اعتماد این نصب نیست.',
+  invalid_signature_encoding: 'قالب امضای فایل لایسنس نامعتبر است.',
+  invalid_signature: 'امضای لایسنس معتبر نیست؛ فایل را از فروشنده دریافت کنید.',
+  binding_mismatch: 'این لایسنس متعلق به Host دیگری است؛ شناسه نصب را به فروشنده بدهید.',
+  invalid_time_window: 'بازه زمانی لایسنس معتبر نیست.',
+  offline_window_too_long: 'بازه اعتبار آفلاین بیشتر از مدت مجاز است.',
+  not_yet_valid: 'زمان شروع اعتبار لایسنس هنوز نرسیده است؛ تاریخ سیستم را بررسی کنید.',
+  expired: 'اعتبار لایسنس پایان یافته است.',
+  offline_window_expired: 'اعتبار آفلاین پایان یافته است؛ مجوز تمدید را دریافت کنید.',
+  license_revoked: 'این لایسنس ابطال شده است؛ با فروشنده تماس بگیرید.',
+  stale_renewal: 'مجوز تمدید قدیمی است؛ نسخه جدید را دریافت کنید.',
+  license_id_conflict: 'شناسه لایسنس با سوابق ثبت‌شده سازگار نیست.',
+  revocation_snapshot_required: 'فهرست امضاشده ابطال‌ها باید ابتدا روی Host ثبت شود.',
+  revocation_outside_validity: 'اعتبار فهرست ابطال‌ها معتبر نیست؛ نسخه به‌روز را دریافت کنید.',
+  stale_revocation_snapshot: 'نسخه فهرست ابطال‌ها قدیمی است.',
+  revocation_version_conflict: 'نسخه فهرست ابطال‌ها با سوابق Host سازگار نیست.',
+  revocation_entries_removed: 'فهرست ابطال‌ها با سوابق قبلی سازگار نیست.',
+  clock_rollback: 'زمان سیستم با سوابق لایسنس سازگار نیست؛ تاریخ سیستم را بررسی کنید.',
+  anchor_missing_or_corrupt: 'فایل محافظت‌شده لایسنس در دسترس نیست؛ با پشتیبانی تماس بگیرید.',
+  anchor_state_mismatch: 'وضعیت لایسنس و پایگاه داده سازگار نیست؛ به بازیابی مجاز نیاز است.',
+  missing_or_corrupt_state: 'وضعیت لایسنس نامعتبر است؛ با پشتیبانی تماس بگیرید.',
+  license_storage_unavailable: 'ذخیره‌سازی لایسنس در دسترس نیست؛ سرویس Host را بررسی کنید.',
+};
+const VALIDATION_TRANSLATIONS: Record<string, string> = {
+  'The current password is incorrect.': 'رمز عبور فعلی صحیح نیست.',
+  'The new password must be different from the current password.': 'رمز جدید باید با رمز فعلی متفاوت باشد.',
+  'This password is too common.': 'رمز عبور بسیار رایج است؛ رمز دیگری انتخاب کنید.',
+  'This password is entirely numeric.': 'رمز عبور نباید کاملاً عددی باشد.',
+  'Enter a valid email address.': 'نشانی ایمیل معتبر وارد کنید.',
+  'Enter a valid date.': 'تاریخ معتبر وارد کنید.',
+  'A valid integer is required.': 'عدد صحیح وارد کنید.',
+  'A valid number is required.': 'عدد معتبر وارد کنید.',
+  'Unknown field.': 'این فیلد پشتیبانی نمی‌شود.',
 };
 
 function validationMessage(details: unknown): string | undefined {
@@ -54,6 +102,9 @@ function validationMessage(details: unknown): string | undefined {
     // Only the server's validation details (not exception text, headers,
     // submitted values, or raw HTTP bodies) are eligible for display.
     let message = item.message.trim().slice(0, 500);
+    if (Object.hasOwn(VALIDATION_TRANSLATIONS, message)) message = VALIDATION_TRANSLATIONS[message];
+    const lengthRule = /^Ensure this field has (at least|no more than) (\d+) characters\.?$/.exec(message);
+    if (lengthRule) message = 'تعداد نویسه‌ها باید ' + (lengthRule[1] === 'at least' ? 'حداقل ' : 'حداکثر ') + lengthRule[2] + ' باشد.';
     if (item.code === 'required') message = 'تکمیل این فیلد الزامی است.';
     if (item.code === 'blank') message = 'این فیلد نمی‌تواند خالی باشد.';
     if (item.code === 'null') message = 'این فیلد نمی‌تواند بدون مقدار باشد.';
@@ -64,7 +115,13 @@ function validationMessage(details: unknown): string | undefined {
 }
 
 function safeApiMessage(status: number, payload: ApiErrorPayload, fallback: string): string {
-  if (status >= 500) return CODE_MESSAGES[payload.code || ''] || CODE_MESSAGES.INTERNAL_ERROR;
+  if ((payload.code === 'LICENSE_REQUIRED' || payload.code === 'LICENSE_UNAVAILABLE') && Array.isArray(payload.details)) {
+    const reason = payload.details.find((entry: unknown) =>
+      entry !== null && typeof entry === 'object' && 'code' in entry && typeof entry.code === 'string'
+    )?.code;
+    if (typeof reason === 'string' && Object.hasOwn(LICENSE_REASONS, reason)) return LICENSE_REASONS[reason];
+  }
+  if (status >= 500) return payload.code && Object.hasOwn(CODE_MESSAGES, payload.code) ? CODE_MESSAGES[payload.code] : CODE_MESSAGES.INTERNAL_ERROR;
   if (status === 400 || status === 422) {
     const details = validationMessage(payload.details);
     if (details) return details;
@@ -127,9 +184,11 @@ async function parseResponse<T>(response: Response): Promise<T> {
     return undefined as T;
   }
 
-  const payload = await response.json() as T | { error?: ApiErrorPayload };
+  let payload: T | { error?: ApiErrorPayload };
+  try { payload = await response.json() as T | { error?: ApiErrorPayload }; }
+  catch { throw new ApiError(response.status, { code: 'INVALID_RESPONSE' }, 'پاسخ سرویس معتبر نیست.'); }
   if (!response.ok) {
-    const envelope = payload as { error?: ApiErrorPayload };
+    const envelope = payload && typeof payload === 'object' ? payload as { error?: ApiErrorPayload } : {};
     if ((response.status === 403 || response.status === 503) &&
         (envelope.error?.code === 'LICENSE_REQUIRED' ||
          envelope.error?.code === 'LICENSE_UNAVAILABLE')) {
@@ -155,12 +214,18 @@ async function send<T>(path: string, options: RequestOptions): Promise<T> {
   if (isUnsafeMethod(method) && csrfToken) headers.set('X-CSRFToken', csrfToken);
 
   const normalizedPath = path.replace(/^\/+/, '');
-  const response = await fetch(API_BASE_URL + '/' + normalizedPath, {
-    ...options,
-    method,
-    headers,
-    credentials: 'include',
-  });
+  let response: Response;
+  try {
+    response = await fetch(API_BASE_URL + '/' + normalizedPath, {
+      ...options,
+      method,
+      headers,
+      credentials: 'include',
+    });
+  } catch (cause) {
+    if (cause instanceof Error && cause.name === 'AbortError') throw cause;
+    throw new ApiError(0, { code: 'NETWORK_UNAVAILABLE' }, 'ارتباط با Host برقرار نشد.');
+  }
   return parseResponse<T>(response);
 }
 

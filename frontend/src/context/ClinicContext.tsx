@@ -7,6 +7,7 @@ import React, { createContext, useContext, useState, useEffect, useRef, useCallb
 import permissionRegistry from '../../shared/permission-registry.json';
 import { bootstrapSession, loginWithPassword, logoutFromServer, toClinicUser } from '../api/auth';
 import { isApiMode } from '../api/config';
+import { formatApiError } from '../api/client';
 import permissionPolicy from '../../shared/permission-policy.json';
 import {
   ClinicIdentity,
@@ -111,7 +112,7 @@ interface ClinicContextType {
   storageRecoveryMessage: string | null;
   storageOperationError: StorageOperationIssue | null;
   dismissStorageWarning: () => void;
-  login: (username: string, password: string) => Promise<boolean>;
+  login: (username: string, password: string, onFailure?: (message: string) => void) => Promise<boolean>;
   changeOwnPassword: (currentPassword: string, newPassword: string, confirmPassword: string) => Promise<{ success: boolean; message: string }>;
   logout: () => void;
   users: User[];
@@ -847,7 +848,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   // Login handler
-  const login = async (username: string, password: string): Promise<boolean> => {
+  const login = async (username: string, password: string, onFailure?: (message: string) => void): Promise<boolean> => {
     if (typeof username !== 'string' || !username.trim() || typeof password !== 'string' || password.length > 128) return false;
     if (isApiMode) {
       try {
@@ -858,7 +859,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         setAuthBootstrapStatus('login');
         return true;
       } catch (error) {
-        console.error('Django sign-in failed:', error);
+        onFailure?.(formatApiError(error, 'ورود انجام نشد؛ اتصال به Host را بررسی کنید.'));
         return false;
       }
     }

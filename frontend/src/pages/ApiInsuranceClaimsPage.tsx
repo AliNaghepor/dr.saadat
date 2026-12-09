@@ -1,3 +1,4 @@
+import { formatApiError } from '../api/client';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertCircle, CheckCircle2, Loader2, Plus, RefreshCw, ShieldCheck, X } from 'lucide-react';
 import { insuranceApi, insuranceClaimsApi, type ApiInsuranceClaimBatch, type ApiInsuranceClaimLine, type ApiInsuranceReceipt, type ApiInsurer } from '../api/insurance';
@@ -89,7 +90,7 @@ export const ApiInsuranceClaimsPage: React.FC = () => {
       const result = await insuranceClaimsApi.listInsurers();
       setInsurers(result.results.filter(item => item.is_active));
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'دریافت فهرست بیمه‌گران ناموفق بود.');
+      setError(formatApiError(reason, 'دریافت فهرست بیمه‌گران ناموفق بود.'));
     } finally { setInsurersLoading(false); }
   }, [insurersRead]);
 
@@ -111,7 +112,7 @@ export const ApiInsuranceClaimsPage: React.FC = () => {
       setBatches([]);
       setCount(0);
       setHasNext(false);
-      setError(reason instanceof Error ? reason.message : 'دریافت صورت‌حساب‌های بیمه ناموفق بود.');
+      setError(formatApiError(reason, 'دریافت صورت‌حساب‌های بیمه ناموفق بود.'));
     } finally { setLoading(false); }
   }, [claimsRead, selectedInsurerId, statusFilter, page]);
 
@@ -133,7 +134,7 @@ export const ApiInsuranceClaimsPage: React.FC = () => {
       setReceipts([]);
       setCount(0);
       setHasNext(false);
-      setError(reason instanceof Error ? reason.message : 'دریافت رسیدهای بیمه ناموفق بود.');
+      setError(formatApiError(reason, 'دریافت رسیدهای بیمه ناموفق بود.'));
     } finally { setLoading(false); }
   }, [receiptsRead, selectedInsurerId, receivedDate, page]);
 
@@ -158,7 +159,7 @@ export const ApiInsuranceClaimsPage: React.FC = () => {
       setPatientResults(result.results);
       if (result.results.length === 0) setFormError('بیماری با این عبارت پیدا نشد.');
     } catch (reason) {
-      setFormError(reason instanceof Error ? reason.message : 'جستجوی بیمار ناموفق بود.');
+      setFormError(formatApiError(reason, 'جستجوی بیمار ناموفق بود.'));
       setPatientResults([]);
     } finally { setPatientSearchLoading(false); }
   };
@@ -175,7 +176,7 @@ export const ApiInsuranceClaimsPage: React.FC = () => {
       const result = await insuranceApi.listPatientReferrals(patient.id);
       setReferrals(result.filter(item => item.is_sent));
     } catch (reason) {
-      setFormError(reason instanceof Error ? reason.message : 'دریافت ارجاع‌های بیمار ناموفق بود.');
+      setFormError(formatApiError(reason, 'دریافت ارجاع‌های بیمار ناموفق بود.'));
     } finally { setReferralsLoading(false); }
   };
 
@@ -210,7 +211,7 @@ export const ApiInsuranceClaimsPage: React.FC = () => {
       setPage(1);
       if (reloadCurrentPage) await loadBatches();
     } catch (reason) {
-      setFormError(reason instanceof Error ? reason.message : 'ایجاد صورت‌حساب بیمه ناموفق بود.');
+      setFormError(formatApiError(reason, 'ایجاد صورت‌حساب بیمه ناموفق بود.'));
     } finally { setClaimSaving(false); }
   };
 
@@ -251,7 +252,7 @@ export const ApiInsuranceClaimsPage: React.FC = () => {
       setNotice('نتیجه بررسی ردیف مطالبه در سرور ثبت شد.');
       await loadBatches();
     } catch (reason) {
-      setFormError(reason instanceof Error ? reason.message : 'ثبت نتیجه بررسی ناموفق بود.');
+      setFormError(formatApiError(reason, 'ثبت نتیجه بررسی ناموفق بود.'));
     } finally { setReviewSaving(false); }
   };
 
@@ -273,7 +274,7 @@ export const ApiInsuranceClaimsPage: React.FC = () => {
         setFormError('فقط ۵۰ صورت‌حساب اول برای انتخاب تخصیص بارگذاری شد؛ برای موارد قدیمی‌تر ابتدا فیلترهای فهرست صورت‌حساب را محدود کنید.');
       }
     } catch (reason) {
-      setFormError(reason instanceof Error ? reason.message : 'دریافت ردیف‌های قابل تخصیص ناموفق بود.');
+      setFormError(formatApiError(reason, 'دریافت ردیف‌های قابل تخصیص ناموفق بود.'));
     } finally { setAllocationLoading(false); }
   };
 
@@ -318,7 +319,7 @@ export const ApiInsuranceClaimsPage: React.FC = () => {
       setPage(1);
       if (reloadCurrentPage) await loadReceipts();
     } catch (reason) {
-      setFormError(reason instanceof Error ? reason.message : 'ثبت رسید بیمه ناموفق بود.');
+      setFormError(formatApiError(reason, 'ثبت رسید بیمه ناموفق بود.'));
     } finally { setReceiptSaving(false); }
   };
 

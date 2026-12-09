@@ -22,10 +22,14 @@ export const LoginScreen: React.FC = () => {
       setErrorMessage('لطفاً نام کاربری را وارد کنید.');
       return;
     }
-    const success = await login(username, password);
-    if (!success) {
-      setErrorMessage('نام کاربری یا کلمه عبور اشتباه است.');
+    if (!password) {
+      setErrorMessage('لطفاً رمز عبور را وارد کنید.');
+      return;
     }
+    setErrorMessage('');
+    let failure = 'نام کاربری یا رمز عبور معتبر نیست.';
+    const success = await login(username, password, message => { failure = message; });
+    if (!success) setErrorMessage(failure);
   };
 
   const handleSupportUnlock = async () => {
@@ -104,7 +108,7 @@ export const LoginScreen: React.FC = () => {
 
         {/* Error message */}
         {errorMessage && (
-          <div className="mb-5 p-3 rounded-xl bg-[#EF5B6B]/15 border border-[#EF5B6B]/40 text-[#EF5B6B] text-xs flex items-center gap-2">
+          <div role="alert" className="mb-5 p-3 rounded-xl bg-[#EF5B6B]/15 border border-[#EF5B6B]/40 text-[#EF5B6B] text-xs flex items-center gap-2">
             <ShieldAlert size={16} className="shrink-0" />
             <span>{errorMessage}</span>
           </div>

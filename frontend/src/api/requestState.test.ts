@@ -45,3 +45,14 @@ test('server exceptions do not leak raw response text', () => {
   const error = new ApiError(500, {message: 'secret database connection string'}, 'raw error');
   assert.doesNotMatch(error.message, /secret|raw error/);
 });
+
+test('explains signed-license rejection and connection failures without exposing raw output', () => {
+  const license = new ApiError(403, {
+    code: 'LICENSE_REQUIRED',
+    details: [{ field: null, code: 'binding_mismatch', message: 'raw reason' }],
+  }, 'fallback');
+  assert.match(license.message, /Host دیگری/);
+  assert.doesNotMatch(license.message, /raw reason/);
+  const network = new ApiError(0, { code: 'NETWORK_UNAVAILABLE' }, 'fallback');
+  assert.match(network.message, /ارتباط با Host/);
+});

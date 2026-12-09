@@ -1,3 +1,4 @@
+import { formatApiError } from '../api/client';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, CheckCircle2, Loader2, Plus, RefreshCw, ShieldCheck } from 'lucide-react';
 import {
@@ -108,7 +109,7 @@ export const ApiFinanceOperationsPage: React.FC<Props> = ({ initialSection = 'ca
       const result = await financeApi.listPaymentChannels();
       setChannels(result.results.filter(item => item.is_active));
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'دریافت کانال‌های پرداخت ناموفق بود.');
+      setError(formatApiError(reason, 'دریافت کانال‌های پرداخت ناموفق بود.'));
     } finally { setChannelsLoading(false); }
   }, [canViewChannels]);
 
@@ -144,7 +145,7 @@ export const ApiFinanceOperationsPage: React.FC<Props> = ({ initialSection = 'ca
         nextOffsetRef.current = page.next_offset ?? 0;
       }
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'دریافت اطلاعات مالی ناموفق بود.');
+      setError(formatApiError(reason, 'دریافت اطلاعات مالی ناموفق بود.'));
       if (!append) {
         if (section === 'cashbox') { setBalance(null); setMovements([]); }
         if (section === 'receipts') setPayments([]);
@@ -166,7 +167,7 @@ export const ApiFinanceOperationsPage: React.FC<Props> = ({ initialSection = 'ca
     setFormError('');
     setSourceKey('');
     try { setSourceKey(createRecordId(kind)); }
-    catch (reason) { setFormError(reason instanceof Error ? reason.message : 'ساخت شناسه امن ممکن نیست.'); }
+    catch (reason) { setFormError(formatApiError(reason, 'ساخت شناسه امن ممکن نیست.')); }
   };
 
   const submitExpense = async (event: React.FormEvent) => {
@@ -199,7 +200,7 @@ export const ApiFinanceOperationsPage: React.FC<Props> = ({ initialSection = 'ca
       setExpenseMethod('cash'); setExpenseChannelId(''); setExpenseReference('');
       await load(false);
     } catch (reason) {
-      setFormError(reason instanceof Error ? reason.message : 'ثبت هزینه ناموفق بود. در صورت خطای شبکه با همین شناسه دوباره تلاش کنید.');
+      setFormError(formatApiError(reason, 'ثبت هزینه ناموفق بود. در صورت خطای شبکه با همین شناسه دوباره تلاش کنید.'));
     } finally { setSaving(false); }
   };
 
@@ -222,7 +223,7 @@ export const ApiFinanceOperationsPage: React.FC<Props> = ({ initialSection = 'ca
       setAdjustmentAmount(''); setAdjustmentReason(''); setOpeningBalance(false);
       await load(false);
     } catch (reason) {
-      setFormError(reason instanceof Error ? reason.message : 'ثبت تعدیل صندوق ناموفق بود. در صورت خطای شبکه با همان شناسه دوباره تلاش کنید.');
+      setFormError(formatApiError(reason, 'ثبت تعدیل صندوق ناموفق بود. در صورت خطای شبکه با همان شناسه دوباره تلاش کنید.'));
     } finally { setSaving(false); }
   };
 
@@ -244,7 +245,7 @@ export const ApiFinanceOperationsPage: React.FC<Props> = ({ initialSection = 'ca
       setReversalAmount(''); setReversalReason('');
       await load(false);
     } catch (reason) {
-      setFormError(reason instanceof Error ? reason.message : 'ثبت برگشت هزینه ناموفق بود. در صورت خطای شبکه با همان شناسه دوباره تلاش کنید.');
+      setFormError(formatApiError(reason, 'ثبت برگشت هزینه ناموفق بود. در صورت خطای شبکه با همان شناسه دوباره تلاش کنید.'));
     } finally { setSaving(false); }
   };
 

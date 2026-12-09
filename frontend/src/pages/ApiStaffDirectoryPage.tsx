@@ -1,3 +1,4 @@
+import { formatApiError } from '../api/client';
 import React, { useEffect, useState } from 'react';
 import { AlertCircle, ChevronLeft, ChevronRight, RefreshCw, Search, Users } from 'lucide-react';
 import { doctorsApi, type ApiDoctor } from '../api/doctors';
@@ -127,7 +128,7 @@ export const ApiStaffDirectoryPage: React.FC = () => {
       setStaffEditor(null);
       setReloadVersion((value) => value + 1);
     } catch (cause) {
-      setEditorError(cause instanceof Error ? cause.message : 'ذخیره اطلاعات پرسنل ناموفق بود.');
+      setEditorError(formatApiError(cause, 'ذخیره اطلاعات پرسنل ناموفق بود.'));
     } finally {
       setSavingEditor(false);
     }
@@ -174,7 +175,7 @@ export const ApiStaffDirectoryPage: React.FC = () => {
       setDoctorEditor(null);
       setReloadVersion((value) => value + 1);
     } catch (cause) {
-      setEditorError(cause instanceof Error ? cause.message : 'ذخیره اطلاعات پزشک ناموفق بود.');
+      setEditorError(formatApiError(cause, 'ذخیره اطلاعات پزشک ناموفق بود.'));
     } finally {
       setSavingEditor(false);
     }
@@ -195,7 +196,7 @@ export const ApiStaffDirectoryPage: React.FC = () => {
             page_size: PAGE_SIZE,
           }).then((data) => ({ data, error: '' })).catch((cause: unknown) => ({
             data: null,
-            error: cause instanceof Error ? cause.message : 'دریافت فهرست پرسنل ناموفق بود.',
+            error: formatApiError(cause, 'دریافت فهرست پرسنل ناموفق بود.'),
           }))
         : Promise.resolve({ data: null, error: '' });
 
@@ -207,7 +208,7 @@ export const ApiStaffDirectoryPage: React.FC = () => {
             include_inactive: canManageDoctors,
           }).then((data) => ({ data, error: '' })).catch((cause: unknown) => ({
             data: null,
-            error: cause instanceof Error ? cause.message : 'دریافت فهرست پزشکان ناموفق بود.',
+            error: formatApiError(cause, 'دریافت فهرست پزشکان ناموفق بود.'),
           }))
         : Promise.resolve({ data: null, error: '' });
 
