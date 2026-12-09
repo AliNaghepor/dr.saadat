@@ -31,6 +31,9 @@ try {
 
     Write-Output "Saadat Clinic runtime provisioning started: $(Get-Date -Format o)"
     Write-Output "Selected installation role: $Role"
+    Write-Output "PowerShell process architecture: $([IntPtr]::Size * 8)-bit"
+    Write-Output "ProgramFiles (process view): $env:ProgramFiles"
+    Write-Output "ProgramFiles (native 64-bit): $env:ProgramW6432"
 
     if (-not (Test-Path -LiteralPath $InstallerScriptPath -PathType Leaf)) {
         throw "Clinic runtime installer script is missing: $InstallerScriptPath"

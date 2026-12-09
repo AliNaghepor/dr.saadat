@@ -72,6 +72,37 @@ if (-not $projectContent.Contains('version = "0.1.1"') -or
     throw "Installer must install the exact backend wheel version produced by this source revision."
 }
 $commonModuleContent = Get-Content -LiteralPath $modulePath -Raw
+$programFilesContracts = @(
+    "function Get-ClinicProgramFilesRoot",
+    '[Environment]::GetEnvironmentVariable("ProgramW6432", "Process")',
+    "Saadat Clinic runtime provisioning must run in 64-bit Windows PowerShell."
+)
+foreach ($programFilesContract in $programFilesContracts) {
+    if (-not $commonModuleContent.Contains($programFilesContract)) {
+        throw "Windows x64 runtime installation is missing its native Program Files/process-architecture contract: $programFilesContract"
+    }
+}
+foreach ($installPathContract in @(
+    '[string]$InstallRoot = ""',
+    '$InstallRoot = Join-Path (Get-ClinicProgramFilesRoot) "SaadatClinic"'
+)) {
+    if (-not $installScriptContent.Contains($installPathContract)) {
+        throw "Host installation must resolve its default root from native 64-bit Program Files: $installPathContract"
+    }
+}
+$pythonInstallerContracts = @(
+    '$pythonInstallerArguments = @(',
+    '(''TargetDir="{0}"'' -f $pythonRoot)',
+    '$pythonInstallerLog = Join-Path $logsRoot "python-installer.log"',
+    '"/log"',
+    '$pythonProcess = Start-Process -FilePath $pythonInstaller -ArgumentList $pythonInstallerArguments -Wait -PassThru',
+    '$pythonExitCode = [int]$pythonProcess.ExitCode'
+)
+foreach ($pythonInstallerContract in $pythonInstallerContracts) {
+    if (-not $installScriptContent.Contains($pythonInstallerContract)) {
+        throw "Private Python installation must quote its target path and capture process diagnostics: $pythonInstallerContract"
+    }
+}
 
 $windowsServicePath = Join-Path $repoRoot "dr_saadat\config\windows_service.py"
 $windowsServiceContent = Get-Content -LiteralPath $windowsServicePath -Raw
@@ -143,6 +174,15 @@ if (-not (Get-Content -LiteralPath $modulePath -Raw).Contains("function Read-Cli
     -not (Get-Content -LiteralPath $modulePath -Raw).Contains('[IO.File]::ReadAllText($Path, [Text.Encoding]::UTF8)') -or
     -not $installScriptContent.Contains('Read-ClinicRuntimeConfig -Path $clientConfigPath')) {
     throw "Host role recovery must read the UTF-8 client.json configuration without corrupting Persian clinic profile values."
+}
+$removeScriptContent = Get-Content -LiteralPath (Join-Path $installerRoot "Remove-ClinicRuntime.ps1") -Raw
+foreach ($removePathContract in @(
+    '[string]$InstallRoot = ""',
+    '$InstallRoot = Join-Path (Get-ClinicProgramFilesRoot) "SaadatClinic"'
+)) {
+    if (-not $removeScriptContent.Contains($removePathContract)) {
+        throw "Runtime removal must resolve the same native 64-bit Program Files directory: $removePathContract"
+    }
 }
 if (-not $installScriptContent.Contains('A non-Client installation already owns this machine configuration.')) {
     throw "Client installation must not overwrite an existing Host role configuration."
@@ -368,6 +408,19 @@ foreach ($path in $scriptPaths) {
 }
 
 Import-Module $modulePath -Force
+
+$previousProgramW6432 = [Environment]::GetEnvironmentVariable("ProgramW6432", "Process")
+$previousProgramFiles = [Environment]::GetEnvironmentVariable("ProgramFiles", "Process")
+try {
+    [Environment]::SetEnvironmentVariable("ProgramW6432", "C:\Program Files", "Process")
+    [Environment]::SetEnvironmentVariable("ProgramFiles", "C:\Program Files (x86)", "Process")
+    if ((Get-ClinicProgramFilesRoot) -ne "C:\Program Files") {
+        throw "Runtime install root did not prefer native 64-bit Program Files over the WOW64 ProgramFiles value."
+    }
+} finally {
+    [Environment]::SetEnvironmentVariable("ProgramW6432", $previousProgramW6432, "Process")
+    [Environment]::SetEnvironmentVariable("ProgramFiles", $previousProgramFiles, "Process")
+}
 
 $allocatedApiPort = Get-ClinicAvailableLoopbackPort
 $allocatedDatabasePort = Get-ClinicAvailableLoopbackPort
@@ -674,6 +727,19 @@ foreach ($path in $scriptPaths) {
 }
 
 Import-Module $modulePath -Force
+
+$previousProgramW6432 = [Environment]::GetEnvironmentVariable("ProgramW6432", "Process")
+$previousProgramFiles = [Environment]::GetEnvironmentVariable("ProgramFiles", "Process")
+try {
+    [Environment]::SetEnvironmentVariable("ProgramW6432", "C:\Program Files", "Process")
+    [Environment]::SetEnvironmentVariable("ProgramFiles", "C:\Program Files (x86)", "Process")
+    if ((Get-ClinicProgramFilesRoot) -ne "C:\Program Files") {
+        throw "Runtime install root did not prefer native 64-bit Program Files over the WOW64 ProgramFiles value."
+    }
+} finally {
+    [Environment]::SetEnvironmentVariable("ProgramW6432", $previousProgramW6432, "Process")
+    [Environment]::SetEnvironmentVariable("ProgramFiles", $previousProgramFiles, "Process")
+}
 
 $allocatedApiPort = Get-ClinicAvailableLoopbackPort
 $allocatedDatabasePort = Get-ClinicAvailableLoopbackPort

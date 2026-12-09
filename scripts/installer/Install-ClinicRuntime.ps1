@@ -7,7 +7,7 @@ param(
     [string]$ClinicAddress = "",
     [string]$ClinicPhoneNumber = "",
     [string]$Timezone = "Asia/Tehran",
-    [string]$InstallRoot = "$env:ProgramFiles\SaadatClinic",
+    [string]$InstallRoot = "",
     [string]$DataRoot = "$env:ProgramData\SaadatClinic",
     [string]$BundleRoot = "",
     [switch]$ValidateOnly
@@ -24,6 +24,9 @@ if ([string]::IsNullOrWhiteSpace($BundleRoot)) {
 }
 
 Import-Module (Join-Path $PSScriptRoot "ClinicRuntime.Common.psm1") -Force
+if ([string]::IsNullOrWhiteSpace($InstallRoot)) {
+    $InstallRoot = Join-Path (Get-ClinicProgramFilesRoot) "SaadatClinic"
+}
 
 function Set-ClinicRuntimeReadAcl {
     param([Parameter(Mandatory)][string]$Path)
@@ -791,15 +794,38 @@ try {
                 Set-ClinicRuntimeReadAcl -Path $targetRoot
             }
         } else {
-            Write-Host "Installing private CPython 3.14.10."
-            Invoke-ClinicNativeCommand -FilePath $pythonInstaller -ArgumentList @(
-                "/quiet", "InstallAllUsers=1", "TargetDir=$pythonRoot", "PrependPath=0",
-                "Include_launcher=0", "Include_test=0", "Include_pip=1", "Shortcuts=0"
-            ) -FailureMessage "Python installation failed"
+            $null = New-Item -ItemType Directory -Path $logsRoot -Force
+            $pythonInstallerLog = Join-Path $logsRoot "python-installer.log"
+            $pythonInstallerArguments = @(
+                "/quiet",
+                "InstallAllUsers=1",
+                ('TargetDir="{0}"' -f $pythonRoot),
+                "PrependPath=0",
+                "Include_launcher=0",
+                "Include_test=0",
+                "Include_pip=1",
+                "Shortcuts=0",
+                "/log",
+                ('"{0}"' -f $pythonInstallerLog)
+            )
+            Write-Host "Installing private CPython 3.14.10 into '$pythonRoot'."
+            Write-Host "Python installer diagnostics: $pythonInstallerLog"
+            $pythonProcess = Start-Process -FilePath $pythonInstaller -ArgumentList $pythonInstallerArguments -Wait -PassThru -WindowStyle Hidden -ErrorAction Stop
+            if ($null -eq $pythonProcess) {
+                throw "Python installer did not return a process result. Inspect $pythonInstallerLog."
+            }
+            $pythonExitCode = [int]$pythonProcess.ExitCode
+            if ($pythonExitCode -eq 3010) {
+                throw "Python 3.14.10 installation requires a Windows restart. Restart Windows, then rerun the clinic installer. Diagnostics: $pythonInstallerLog"
+            }
+            if ($pythonExitCode -ne 0) {
+                throw "Python 3.14.10 installation failed with exit code $pythonExitCode. Diagnostics: $pythonInstallerLog"
+            }
         }
     }
     if (-not (Test-Path -LiteralPath $pythonExe)) {
-        throw "Private Python runtime was not installed at the expected path."
+        $pythonLogHint = if (Test-Path -LiteralPath $pythonInstallerLog -PathType Leaf) { $pythonInstallerLog } else { "no Python installer log was created" }
+        throw "Private Python runtime was not installed at the expected path '$pythonExe'; $pythonLogHint."
     }
     $installedPythonVersion = & $pythonExe -c "import sys; print('.'.join(map(str, sys.version_info[:3])))"
     if ($LASTEXITCODE -ne 0 -or $installedPythonVersion.Trim() -ne "3.14.10") {

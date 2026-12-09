@@ -21,6 +21,23 @@ function Read-ClinicRuntimeConfig {
     return $configuration
 }
 
+function Get-ClinicProgramFilesRoot {
+    # ProgramFiles is redirected to Program Files (x86) in a 32-bit process.
+    # ProgramW6432 always identifies the native 64-bit Program Files directory
+    # on 64-bit Windows, which is the only supported installer target.
+    $programFilesRoot = [Environment]::GetEnvironmentVariable("ProgramW6432", "Process")
+    if ([string]::IsNullOrWhiteSpace($programFilesRoot)) {
+        if ([Environment]::Is64BitOperatingSystem) {
+            throw "Could not resolve the native 64-bit Program Files directory from ProgramW6432."
+        }
+        $programFilesRoot = [Environment]::GetFolderPath([Environment+SpecialFolder]::ProgramFiles)
+    }
+    if ([string]::IsNullOrWhiteSpace($programFilesRoot)) {
+        throw "Could not resolve the Program Files installation directory."
+    }
+    return [IO.Path]::GetFullPath($programFilesRoot)
+}
+
 function Assert-ClinicWindowsHost {
     param([switch]$SkipAdministratorCheck)
     $os = Get-CimInstance -ClassName Win32_OperatingSystem
@@ -30,6 +47,9 @@ function Assert-ClinicWindowsHost {
     if (-not [Environment]::Is64BitOperatingSystem -or
         ($env:PROCESSOR_ARCHITECTURE -ne "AMD64" -and $env:PROCESSOR_ARCHITEW6432 -ne "AMD64")) {
         throw "Saadat Clinic installer requires Windows x64."
+    }
+    if (-not [Environment]::Is64BitProcess) {
+        throw "Saadat Clinic runtime provisioning must run in 64-bit Windows PowerShell."
     }
     if (-not $SkipAdministratorCheck) {
         $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
@@ -273,4 +293,4 @@ function New-ClinicWinSwConfig {
     [IO.File]::WriteAllText($Path, $xml, [Text.UTF8Encoding]::new($false))
 }
 
-Export-ModuleMember -Function Read-ClinicRuntimeConfig, Assert-ClinicWindowsHost, Assert-ClinicInstallPaths, ConvertTo-ClinicApiOrigin, New-ClinicRandomSecret, Protect-ClinicMachineSecret, Unprotect-ClinicMachineSecret, Set-ClinicRestrictedAcl, Write-ClinicProtectedEnvironment, Set-ClinicSecretReadAcl, Invoke-ClinicNativeCommand, Wait-ClinicHttpReady, Wait-ClinicTcpPort, Get-ClinicAvailableLoopbackPort, Test-ClinicLoopbackPortAvailable, New-ClinicWinSwConfig
+Export-ModuleMember -Function Read-ClinicRuntimeConfig, Get-ClinicProgramFilesRoot, Assert-ClinicWindowsHost, Assert-ClinicInstallPaths, ConvertTo-ClinicApiOrigin, New-ClinicRandomSecret, Protect-ClinicMachineSecret, Unprotect-ClinicMachineSecret, Set-ClinicRestrictedAcl, Write-ClinicProtectedEnvironment, Set-ClinicSecretReadAcl, Invoke-ClinicNativeCommand, Wait-ClinicHttpReady, Wait-ClinicTcpPort, Get-ClinicAvailableLoopbackPort, Test-ClinicLoopbackPortAvailable, New-ClinicWinSwConfig

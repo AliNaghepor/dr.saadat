@@ -1,6 +1,6 @@
 [CmdletBinding(SupportsShouldProcess = $true)]
 param(
-    [string]$InstallRoot = "$env:ProgramFiles\SaadatClinic",
+    [string]$InstallRoot = "",
     [string]$DataRoot = "$env:ProgramData\SaadatClinic",
     [string]$PythonInstallerPath,
     [switch]$PurgeClinicData,
@@ -26,6 +26,9 @@ trap {
 }
 
 Import-Module (Join-Path $PSScriptRoot "ClinicRuntime.Common.psm1") -Force
+if ([string]::IsNullOrWhiteSpace($InstallRoot)) {
+    $InstallRoot = Join-Path (Get-ClinicProgramFilesRoot) "SaadatClinic"
+}
 Assert-ClinicWindowsHost
 Assert-ClinicInstallPaths -InstallRoot $InstallRoot -DataRoot $DataRoot
 

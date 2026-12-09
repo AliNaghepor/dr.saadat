@@ -283,7 +283,10 @@ FunctionEnd
     ${EndIf}
   ${EndIf}
 
-  StrCpy $ClinicProvisioningCommand "$\"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe$\" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File $\"$INSTDIR\resources\installer\Invoke-ClinicRuntimeInstaller.ps1$\" $ClinicProvisioningArguments"
+  StrCpy $0 "$SYSDIR\WindowsPowerShell\v1.0\powershell.exe"
+  IfFileExists "$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe" 0 +2
+  StrCpy $0 "$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe"
+  StrCpy $ClinicProvisioningCommand "$\"$0$\" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File $\"$INSTDIR\resources\installer\Invoke-ClinicRuntimeInstaller.ps1$\" -InstallRoot $\"$PROGRAMFILES64\SaadatClinic$\" $ClinicProvisioningArguments"
 
   IfSilent ClinicProvisioningSilent ClinicProvisioningInteractive
 
@@ -308,7 +311,10 @@ FunctionEnd
 !macroend
 
 !macro customUnInstall
-  nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$INSTDIR\resources\installer\Remove-ClinicRuntime.ps1" -InstallRoot "$PROGRAMFILES64\SaadatClinic" -DataRoot "$%ProgramData%\SaadatClinic" -PythonInstallerPath "$INSTDIR\resources\offline\python-3.14.10-amd64.exe"'
+  StrCpy $0 "$SYSDIR\WindowsPowerShell\v1.0\powershell.exe"
+  IfFileExists "$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe" 0 +2
+  StrCpy $0 "$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe"
+  nsExec::ExecToLog '"$0" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$INSTDIR\resources\installer\Remove-ClinicRuntime.ps1" -InstallRoot "$PROGRAMFILES64\SaadatClinic" -DataRoot "$%ProgramData%\SaadatClinic" -PythonInstallerPath "$INSTDIR\resources\offline\python-3.14.10-amd64.exe"'
   Pop $0
   ${If} $0 != "0"
     MessageBox MB_ICONSTOP|MB_OK "توقف سرویس‌ها یا حذف برنامه کامل نشد. برای جلوگیری از حذف ناقص، حذف نصب متوقف شد."
