@@ -53,9 +53,7 @@ def reconcile_inventory_balances() -> list[InventoryBalanceDiscrepancy]:
 
     discrepancies: list[InventoryBalanceDiscrepancy] = []
     for item_id, warehouse_id in sorted(set(expected) | set(balances)):
-        ledger_quantity, movement_count = expected.get(
-            (item_id, warehouse_id), (Decimal("0"), 0)
-        )
+        ledger_quantity, movement_count = expected.get((item_id, warehouse_id), (Decimal("0"), 0))
         balance = balances.get((item_id, warehouse_id))
         projected_quantity = balance.current_quantity if balance else None
         projected_version = balance.source_movement_version if balance else None

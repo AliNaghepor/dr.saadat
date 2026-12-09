@@ -35,7 +35,9 @@ def test_reconciliation_reports_no_drift_for_a_valid_ledger() -> None:
 
 
 @pytest.mark.django_db
-def test_reconciliation_detects_projection_drift_without_mutating_it(monkeypatch) -> None:
+def test_reconciliation_detects_projection_drift_without_mutating_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     _, client = _admin()
     _, warehouse, item = _catalog(client, opening="7.500")
     balance = InventoryBalance.objects.get(item_id=item["id"], warehouse_id=warehouse["id"])
