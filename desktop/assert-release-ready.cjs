@@ -50,7 +50,7 @@ try {
       policy.clock_tolerance_seconds < 0 || policy.clock_tolerance_seconds > 999999999 ||
       !Number.isInteger(policy.revocation_maximum_lifetime_seconds) ||
       policy.revocation_maximum_lifetime_seconds < 1 ||
-      policy.revocation_maximum_lifetime_seconds > 999999999 ||
+      policy.revocation_maximum_lifetime_seconds > 31536000 ||
       !policy.public_keys || typeof policy.public_keys !== 'object' ||
       Array.isArray(policy.public_keys) || !Object.keys(policy.public_keys).length) {
     throw new Error('invalid or incomplete vendor release policy');
