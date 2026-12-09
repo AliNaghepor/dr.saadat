@@ -13,7 +13,7 @@ from dr_saadat.apps.clinic.license_anchor import LicenseAnchor
 from dr_saadat.apps.clinic.models import Installation
 from dr_saadat.config.settings import MIDDLEWARE
 
-pytestmark = pytest.mark.django_db
+pytestmark = pytest.mark.django_db(transaction=True)
 
 
 def test_production_gate_denies_missing_configuration(monkeypatch: pytest.MonkeyPatch) -> None:
