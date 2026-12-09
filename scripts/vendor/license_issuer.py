@@ -172,6 +172,12 @@ def _issue(args: argparse.Namespace) -> None:
         features=args.feature,
         customer_reference=args.customer_reference,
     )
+    early_snapshot = None
+    if args.early_retirement_revocations is not None:
+        if args.mode != "transfer" or not args.review_reference:
+            raise ValueError("Early retirement requires a reviewed transfer.")
+        with args.early_retirement_revocations.open("rb") as stream:
+            early_snapshot = stream.read(1048577)
     artifact = register_license(
         ledger, candidate=artifact, request_id=args.request_id,
         reference=args.customer_reference, mode=args.mode,
@@ -179,6 +185,7 @@ def _issue(args: argparse.Namespace) -> None:
         public_keys={args.key_id: key.public_key().public_bytes_raw()}, now=issued,
         previous_installation=args.previous_installation,
         review_reference=args.review_reference,
+        early_retirement_snapshot=early_snapshot,
     )
     _write_new(output, artifact)
     print("Signed license artifact registered and exported.")
@@ -204,6 +211,7 @@ def main() -> int:
     issue.add_argument("--mode", required=True, choices=["purchase", "renew", "transfer"])
     issue.add_argument("--previous-installation", type=UUID)
     issue.add_argument("--review-reference")
+    issue.add_argument("--early-retirement-revocations", type=Path)
     issue.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     try:
