@@ -382,9 +382,10 @@ $postgresConfigQueryContracts = @(
     'postgres-config-" + $diagnosticId + ".err"',
     'postgres-config-" + $diagnosticId + ".exit"',
     "1> ''{3}'' 2> ''{4}''",
-    '[string]$exitCode); exit $exitCode',
+    '[string]$exitCode); [IO.File]::Move(',
+    'exit $exitCode',
     'Test-Path -LiteralPath $exitFile -PathType Leaf',
-    'foreach ($temporaryFile in @($outputFile, $errorFile, $exitFile))'
+    'foreach ($temporaryFile in @($outputFile, $errorFile, $exitFile, $temporaryExitFile))'
 )
 foreach ($contract in $postgresConfigQueryContracts) {
     if (-not $installScriptContent.Contains($contract)) {
@@ -696,9 +697,10 @@ $postgresConfigQueryContracts = @(
     'postgres-config-" + $diagnosticId + ".err"',
     'postgres-config-" + $diagnosticId + ".exit"',
     "1> ''{3}'' 2> ''{4}''",
-    '[string]$exitCode); exit $exitCode',
+    '[string]$exitCode); [IO.File]::Move(',
+    'exit $exitCode',
     'Test-Path -LiteralPath $exitFile -PathType Leaf',
-    'foreach ($temporaryFile in @($outputFile, $errorFile, $exitFile))'
+    'foreach ($temporaryFile in @($outputFile, $errorFile, $exitFile, $temporaryExitFile))'
 )
 foreach ($contract in $postgresConfigQueryContracts) {
     if (-not $installScriptContent.Contains($contract)) {
