@@ -143,13 +143,16 @@ class WorkdayCloseView(APIView):
     def post(self, request: Request) -> Response:
         serializer = WorkdayCloseSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        business_date = serializer.validated_data.get("business_date")
+        values = serializer.validated_data
+        business_date = values.get("business_date")
         try:
             prepare_workday_close(actor=request.user, business_date=business_date)
             with transaction.atomic():
                 workday, snapshot = close_workday(
                     actor=request.user,
                     business_date=business_date,
+                    cash_counted_rial=values.get("cash_counted_rial"),
+                    cash_variance_reason=values.get("cash_variance_reason", ""),
                 )
                 record_event(
                     action="workday.closed",
@@ -161,6 +164,11 @@ class WorkdayCloseView(APIView):
                         "business_date": workday.business_date.isoformat(),
                         "snapshot_version": snapshot.version,
                         "totals_sha256": snapshot.totals_sha256,
+                        "cashbox_counted_rial": snapshot.totals.get("cashbox_counted_rial"),
+                        "cashbox_variance_rial": snapshot.totals.get("cashbox_variance_rial"),
+                        "cashbox_reconciliation_status": snapshot.totals.get(
+                            "cashbox_reconciliation_status", "not_counted"
+                        ),
                     },
                     request=request._request,
                 )

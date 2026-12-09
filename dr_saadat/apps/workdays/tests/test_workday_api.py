@@ -300,3 +300,83 @@ def test_active_manager_with_close_permission_can_close_workday() -> None:
 
     assert response.status_code == 200, response.data
     assert Workday.objects.get(business_date=timezone.localdate()).closed_by == user
+
+
+@pytest.mark.django_db
+def test_close_reconciles_physical_cash_and_records_balanced_count() -> None:
+    actor, client = _admin()
+    response = client.post(
+        "/api/v1/workdays/close/",
+        {"cash_counted_rial": 0},
+        format="json",
+    )
+    assert response.status_code == 200, response.data
+    snapshot = WorkdayCloseSnapshot.objects.get(
+        workday__business_date=timezone.localdate(), version=1
+    )
+    assert snapshot.totals["cashbox_counted_rial"] == 0
+    assert snapshot.totals["cashbox_variance_rial"] == 0
+    assert snapshot.totals["cashbox_reconciliation_status"] == "balanced"
+    assert snapshot.totals["cashbox_variance_reason"] == ""
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("counted", "reason", "expected_status", "expected_variance"),
+    [
+        (900, "Physical shortage verified", "short", -100),
+        (1_100, "Unrecorded cash found", "over", 100),
+    ],
+)
+def test_close_records_cash_variance_and_requires_reason(
+    counted: int, reason: str, expected_status: str, expected_variance: int
+) -> None:
+    _, client = _admin()
+    opening_balance = client.post(
+        "/api/v1/finance/cashbox/adjustments/",
+        {
+            "direction": "in",
+            "amount_rial": 1_000,
+            "reason": "Synthetic opening float",
+            "source_key": "test:workday:opening-float",
+            "opening_balance": True,
+        },
+        format="json",
+    )
+    assert opening_balance.status_code == 201, opening_balance.data
+    invalid = client.post("/api/v1/workdays/close/", {"cash_counted_rial": counted}, format="json")
+    assert invalid.status_code == 400
+    assert WorkdayCloseSnapshot.objects.count() == 0
+    assert Workday.objects.get(business_date=timezone.localdate()).state == Workday.State.OPEN
+
+    response = client.post(
+        "/api/v1/workdays/close/",
+        {"cash_counted_rial": counted, "cash_variance_reason": reason},
+        format="json",
+    )
+    assert response.status_code == 200, response.data
+    snapshot = WorkdayCloseSnapshot.objects.get(
+        workday__business_date=timezone.localdate(), version=1
+    )
+    assert snapshot.totals["cashbox_counted_rial"] == counted
+    assert snapshot.totals["cashbox_variance_rial"] == expected_variance
+    assert snapshot.totals["cashbox_reconciliation_status"] == expected_status
+    assert snapshot.totals["cashbox_variance_reason"] == reason
+
+
+@pytest.mark.django_db
+def test_close_rejects_cash_variance_reason_without_count_and_invalid_count() -> None:
+    _, client = _admin()
+    no_count = client.post(
+        "/api/v1/workdays/close/",
+        {"cash_variance_reason": "Cash is missing"},
+        format="json",
+    )
+    assert no_count.status_code == 400
+    invalid_count = client.post(
+        "/api/v1/workdays/close/",
+        {"cash_counted_rial": -1},
+        format="json",
+    )
+    assert invalid_count.status_code == 400
+    assert not WorkdayCloseSnapshot.objects.exists()

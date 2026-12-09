@@ -396,7 +396,11 @@ def capture_workday_totals(business_date: date) -> dict[str, int | str]:
 
 @transaction.atomic
 def close_workday(
-    *, actor: Any, business_date: date | None = None
+    *,
+    actor: Any,
+    business_date: date | None = None,
+    cash_counted_rial: int | None = None,
+    cash_variance_reason: str = "",
 ) -> tuple[Workday, WorkdayCloseSnapshot]:
     _require_manager(actor, "workday.close")
     target_date = business_date or timezone.localdate()
@@ -413,12 +417,54 @@ def close_workday(
         raise WorkdayStateConflict(
             "The workday cannot close while completed treatments have no financial snapshot."
         )
+    reconciliation: dict[str, int | str | None]
+    if cash_counted_rial is not None:
+        if (
+            isinstance(cash_counted_rial, bool)
+            or not isinstance(cash_counted_rial, int)
+            or cash_counted_rial < 0
+            or cash_counted_rial > 9_223_372_036_854_775_807
+        ):
+            raise WorkdayInputInvalid(
+                "The physical cash count must be a non-negative whole Rial integer."
+            )
+        reason = cash_variance_reason.strip() if isinstance(cash_variance_reason, str) else ""
+        if len(reason) > 500:
+            raise WorkdayInputInvalid("The cash variance reason cannot exceed 500 characters.")
+        expected_cash = int(totals["cashbox_closing_balance_rial"])
+        variance = cash_counted_rial - expected_cash
+        if variance and len(reason) < 3:
+            raise WorkdayInputInvalid(
+                "A variance reason of at least 3 characters is required when physical cash differs."
+            )
+        if not variance and reason:
+            raise WorkdayInputInvalid(
+                "A cash variance reason is not accepted when the count balances."
+            )
+        reconciliation = {
+            "cashbox_counted_rial": cash_counted_rial,
+            "cashbox_variance_rial": variance,
+            "cashbox_reconciliation_status": (
+                "balanced" if variance == 0 else "over" if variance > 0 else "short"
+            ),
+            "cashbox_variance_reason": reason,
+        }
+    else:
+        if cash_variance_reason:
+            raise WorkdayInputInvalid("A physical cash count is required with a variance reason.")
+        reconciliation = {
+            "cashbox_counted_rial": None,
+            "cashbox_variance_rial": None,
+            "cashbox_reconciliation_status": "not_counted",
+            "cashbox_variance_reason": "",
+        }
+
     latest_version = workday.snapshots.aggregate(latest=Max("version"))["latest"] or 0
     version = latest_version + 1
     snapshot = WorkdayCloseSnapshot.objects.create(
         workday=workday,
         version=version,
-        totals=totals,
+        totals={**totals, **reconciliation},
         totals_sha256="",
         captured_by=actor,
     )

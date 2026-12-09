@@ -57,3 +57,20 @@ Every endpoint uses explicit finance permission codes and strict serializers. AP
 ## Audit and privacy
 
 Successful channel, payment, expense, reversal and cashbox-adjustment commands write structured audit events in the same database transaction. Audit snapshots contain amounts, record IDs and operational classifications only; free-text descriptions, reasons, notes and payment references remain on their source records and are not copied into audit metadata. The schema has no dedicated fields for card PAN, PIN, CVV, merchant passwords or bank credentials. These secrets must never be entered into free-text notes, descriptions or references.
+
+
+## Daily physical cash reconciliation (DR-03-09)
+
+The immutable workday close snapshot now distinguishes the ledger-derived expected
+cash balance from the operator's physical cash count. The close request may include
+`cash_counted_rial`. A balanced count is recorded as `balanced`; a shortage or
+overage is recorded as a signed `cashbox_variance_rial` with status `short` or
+`over`. A non-zero variance cannot close without a reason (3–500 characters).
+The reason, counted amount, signed variance and reconciliation status are retained
+inside the hashed immutable snapshot and summarized in the workday audit event.
+
+For compatibility, a close request that omits the physical count remains accepted,
+but its snapshot explicitly records `not_counted`; this is not evidence of physical
+cash reconciliation and must not be treated as a reconciled close by operations.
+Reopening and closing again creates a new versioned snapshot; previous reconciliation
+evidence remains immutable. No variance is silently posted as a cashbox adjustment.
