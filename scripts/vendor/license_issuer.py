@@ -12,6 +12,7 @@ import getpass
 import json
 import os
 import re
+import sqlite3
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
@@ -147,9 +148,13 @@ def _generate(args: argparse.Namespace) -> None:
 
 
 def _issue(args: argparse.Namespace) -> None:
+    from scripts.vendor.entitlement_ledger import register_license
+
     path = _private_path(args.private_key)
-    if args.output.expanduser().resolve() == path:
-        raise ValueError("Output must not be the private key path.")
+    ledger = _private_path(args.ledger)
+    output = args.output.expanduser().resolve()
+    if output in {path, ledger} or path == ledger or output.exists():
+        raise ValueError("Distinct new output and protected ledger required.")
     key = serialization.load_pem_private_key(
         path.read_bytes(), password=_password("Private-key passphrase: ")
     )
@@ -167,8 +172,16 @@ def _issue(args: argparse.Namespace) -> None:
         features=args.feature,
         customer_reference=args.customer_reference,
     )
-    _write_new(args.output.expanduser(), artifact)
-    print("Signed license artifact created.")
+    artifact = register_license(
+        ledger, candidate=artifact, request_id=args.request_id,
+        reference=args.customer_reference, mode=args.mode,
+        installation_id=UUID(args.installation_id),
+        public_keys={args.key_id: key.public_key().public_bytes_raw()}, now=issued,
+        previous_installation=args.previous_installation,
+        review_reference=args.review_reference,
+    )
+    _write_new(output, artifact)
+    print("Signed license artifact registered and exported.")
 
 
 def main() -> int:
@@ -185,7 +198,12 @@ def main() -> int:
     issue.add_argument("--expires-at", required=True)
     issue.add_argument("--offline-valid-until", required=True)
     issue.add_argument("--feature", action="append", required=True)
-    issue.add_argument("--customer-reference")
+    issue.add_argument("--customer-reference", required=True)
+    issue.add_argument("--ledger", required=True, type=Path)
+    issue.add_argument("--request-id", required=True, type=UUID)
+    issue.add_argument("--mode", required=True, choices=["purchase", "renew", "transfer"])
+    issue.add_argument("--previous-installation", type=UUID)
+    issue.add_argument("--review-reference")
     issue.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     try:
@@ -196,7 +214,7 @@ def main() -> int:
     except LicenseArtifactError as exc:
         print(f"License claims rejected: {exc}", file=sys.stderr)
         return 1
-    except (OSError, ValueError, TypeError):
+    except (OSError, ValueError, TypeError, sqlite3.Error):
         print("Issuer operation failed. Check paths, passphrase and explicit claims.", file=sys.stderr)
         return 1
     return 0
