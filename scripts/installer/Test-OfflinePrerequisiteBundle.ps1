@@ -40,5 +40,21 @@ foreach ($wheel in $manifest.wheelhouse) {
     $actualHash = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
     if ($actualHash -ne $wheel.sha256) { throw "Python wheel SHA-256 mismatch: $($wheel.file)" }
 }
+$policyPath = Join-Path $root "license-policy.json"
+$hasPolicyEntry = @($manifest.PSObject.Properties.Name) -contains "licensePolicy"
+if ($hasPolicyEntry -or (Test-Path -LiteralPath $policyPath)) {
+    if (-not $hasPolicyEntry -or -not (Test-Path -LiteralPath $policyPath -PathType Leaf)) {
+        throw "License policy file and manifest entry must both be present."
+    }
+    $policy = $manifest.licensePolicy
+    if ($null -eq $policy -or $policy.file -cne "license-policy.json" -or
+        $policy.sha256 -cnotmatch '^[a-f0-9]{64}
+Write-Host "Verified prerequisites: $($expected.Count); Python wheels: $(@($manifest.wheelhouse).Count)"
+ -or
+        (Get-Item -LiteralPath $policyPath).Length -ne [long]$policy.sizeBytes -or
+        (Get-FileHash -LiteralPath $policyPath -Algorithm SHA256).Hash.ToLowerInvariant() -cne $policy.sha256) {
+        throw "License policy SHA-256 or size mismatch."
+    }
+}
 Write-Host "Offline prerequisite bundle verified for Windows 11 x64."
 Write-Host "Verified prerequisites: $($expected.Count); Python wheels: $(@($manifest.wheelhouse).Count)"
