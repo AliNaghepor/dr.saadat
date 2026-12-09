@@ -12,6 +12,7 @@ PUBLIC_DIAGNOSTICS = frozenset({
     "/api/v1/health/live/",
     "/api/v1/health/ready/",
     "/api/v1/license/status/",
+    "/api/v1/auth/csrf/",
 })
 
 
@@ -40,6 +41,8 @@ class LicenseGateMiddleware:
         # Exact safe diagnostic paths only. No prefix, query, header, role or
         # renderer flag can exempt a protected route.
         if request.method in {"GET", "HEAD"} and request.path_info in PUBLIC_DIAGNOSTICS:
+            return self.get_response(request)
+        if request.method == "POST" and request.path_info == "/api/v1/license/activate/":
             return self.get_response(request)
         try:
             check_host_license()
