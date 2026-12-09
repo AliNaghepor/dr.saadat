@@ -10,8 +10,10 @@ import json
 import os
 import re
 from datetime import timedelta
+from pathlib import Path
 from typing import Any
 
+from dr_saadat.apps.clinic.license_anchor import LicenseAnchor
 from dr_saadat.apps.clinic.license_artifact import LicenseArtifactError, VerifiedLicense
 from dr_saadat.apps.clinic.license_state import accept_or_check_license
 
@@ -34,6 +36,15 @@ def _decode_key(value: Any) -> bytes:
     if len(decoded) != 32 or base64.b64encode(decoded).decode("ascii") != value:
         raise ValueError("invalid key")
     return decoded
+
+
+def configured_anchor() -> LicenseAnchor:
+    try:
+        path = Path(os.environ["DR_LICENSE_ANCHOR_PATH"])
+        key = _decode_key(os.environ.get("DR_LICENSE_STATE_KEY"))
+        return LicenseAnchor(path, key)
+    except (KeyError, ValueError, TypeError) as exc:
+        raise LicenseArtifactError("host_license_configuration_unavailable") from exc
 
 
 def check_host_license(artifact: bytes | None = None) -> VerifiedLicense:
@@ -60,4 +71,5 @@ def check_host_license(artifact: bytes | None = None) -> VerifiedLicense:
         expected_product=PRODUCT,
         clock_tolerance=clock_tolerance,
         artifact=artifact,
+        anchor=configured_anchor(),
     )
