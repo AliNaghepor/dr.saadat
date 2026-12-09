@@ -10,6 +10,14 @@ type LicenseStatus = {
 
 const messages: Record<string, string> = {
   activation_required: 'هنوز مجوزی برای این نصب ثبت نشده است.',
+  license_revoked: 'این مجوز توسط صادرکننده ابطال شده است. با فروشنده تماس بگیرید.',
+  revocation_snapshot_required: 'فهرست امضاشده ابطال مجوزها هنوز ثبت نشده است. مسئول نصب باید آن را ثبت کند.',
+  revocation_outside_validity: 'اعتبار زمانی فهرست ابطال پایان یافته یا هنوز آغاز نشده است. نسخه معتبر را از فروشنده دریافت کنید.',
+  stale_revocation_snapshot: 'نسخه فهرست ابطال قدیمی‌تر از نسخه ثبت‌شده است.',
+  revocation_version_conflict: 'نسخه فهرست ابطال با سوابق ثبت‌شده سازگار نیست.',
+  revocation_entries_removed: 'فهرست ابطال با سوابق قبلی سازگار نیست.',
+  anchor_missing_or_corrupt: 'فایل محافظت‌شده وضعیت مجوز در دسترس نیست. به بازیابی مجاز نیاز است.',
+  anchor_state_mismatch: 'وضعیت دیتابیس و فایل محافظت‌شده مجوز یکسان نیست. با پشتیبانی تماس بگیرید.',
   expired: 'اعتبار مجوز پایان یافته است.',
   offline_window_expired: 'بازه اعتبار آفلاین پایان یافته است.',
   clock_rollback: 'زمان سیستم با وضعیت ثبت‌شده سازگار نیست؛ با پشتیبانی تماس بگیرید.',
