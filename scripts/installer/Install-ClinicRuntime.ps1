@@ -492,11 +492,12 @@ $adminSecretFile = Join-Path $adminSecretsRoot "postgres-admin.dpapi"
 if ($Role -eq "Host" -and (Test-Path -LiteralPath $clientConfigPath -PathType Leaf)) {
     $existingHostConfig = Read-ClinicRuntimeConfig -Path $clientConfigPath
     if ($existingHostConfig.mode -eq "host") {
-        $ClinicName = [string]$existingHostConfig.clinicName
-        $ResponsibleDoctorName = [string]$existingHostConfig.responsibleDoctorName
-        $ClinicAddress = [string]$existingHostConfig.clinicAddress
-        $ClinicPhoneNumber = [string]$existingHostConfig.clinicPhoneNumber
-        $Timezone = [string]$existingHostConfig.timezone
+        $existingHostProperties = @($existingHostConfig.PSObject.Properties.Name)
+        if ($existingHostProperties -contains "clinicName") { $ClinicName = [string]$existingHostConfig.clinicName }
+        if ($existingHostProperties -contains "responsibleDoctorName") { $ResponsibleDoctorName = [string]$existingHostConfig.responsibleDoctorName }
+        if ($existingHostProperties -contains "clinicAddress") { $ClinicAddress = [string]$existingHostConfig.clinicAddress }
+        if ($existingHostProperties -contains "clinicPhoneNumber") { $ClinicPhoneNumber = [string]$existingHostConfig.clinicPhoneNumber }
+        if ($existingHostProperties -contains "timezone" -and $existingHostConfig.timezone) { $Timezone = [string]$existingHostConfig.timezone }
         $Role = "Auto"
     } else {
         throw "A non-Host installation already owns this machine configuration. Uninstall or migrate it explicitly before configuring Host mode."
