@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { apiRequest } from '../../api/client';
+import { ApiError, apiRequest, formatApiError } from '../../api/client';
 import { WindowFrame } from '../layout/WindowFrame';
 
 const fields = [
@@ -59,8 +59,10 @@ export function ApiInitialSetup({ children }: { children: React.ReactNode }) {
       setToken('');
       setValues({});
       setRevision((value) => value + 1);
-    } catch {
-      setError('راه‌اندازی انجام نشد. اطلاعات، رمز عبور و مجوز راه‌اندازی Host را بررسی کنید.');
+    } catch (cause) {
+      setError(cause instanceof ApiError && cause.status === 403 && cause.code !== 'UNTRUSTED_RENDERER_ORIGIN'
+        ? 'مجوز راه‌اندازی Host یا نشست امنیتی معتبر نیست. کد InitialSetup را دوباره بررسی کنید و در صورت تکرار برنامه را باز کنید.'
+        : formatApiError(cause, 'راه‌اندازی انجام نشد؛ دوباره تلاش کنید.'));
     } finally {
       setBusy(false);
     }
@@ -90,7 +92,8 @@ export function ApiInitialSetup({ children }: { children: React.ReactNode }) {
                 </label>
               ))}
               <label className="space-y-2 text-sm">رمز عبور مدیر
-                <input className={inputStyle} type="password" autoComplete="new-password" required
+                <span id="setup-password-help" className="api-form-help block">حداقل ۸ نویسه؛ رمز کاملاً عددی، رایج یا شبیه نام و نام کاربری نباشد. ترکیب حروف و اعداد توصیه می‌شود.</span>
+                <input className={inputStyle} type="password" autoComplete="new-password" aria-describedby="setup-password-help" required
                   minLength={8} maxLength={128} value={password}
                   onChange={(event) => setPassword(event.target.value)} />
               </label>
@@ -99,6 +102,7 @@ export function ApiInitialSetup({ children }: { children: React.ReactNode }) {
                   value={confirmation} onChange={(event) => setConfirmation(event.target.value)} />
               </label>
               <label className="sm:col-span-2 space-y-2 text-sm">مجوز راه‌اندازی اولیه Host
+                <span className="api-form-help block">کد InitialSetup ارائه‌شده توسط مسئول نصب را وارد کنید؛ این کد با فایل لایسنس و کد فعال‌سازی تفاوت دارد.</span>
                 <input className={inputStyle} type="password" autoComplete="off" dir="ltr" required
                   value={token} onChange={(event) => setToken(event.target.value)} />
               </label>

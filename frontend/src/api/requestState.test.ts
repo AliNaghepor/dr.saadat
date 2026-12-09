@@ -16,10 +16,32 @@ test('maps authorization, conflict and validation responses to distinct request 
 test('maps unexpected failures to a retryable error state with a safe fallback', () => {
   assert.deepEqual(toApiRequestFailure(new Error('network down'), 'fallback'), {
     status: 'error',
-    message: 'network down',
+    message: 'fallback',
   });
   assert.deepEqual(toApiRequestFailure('unknown', 'fallback'), {
     status: 'error',
     message: 'fallback',
   });
+});
+
+
+test('exposes all safe field-validation details instead of the generic backend message', () => {
+  const error = new ApiError(400, {
+    code: 'VALIDATION_ERROR', message: 'Request validation failed.',
+    details: [
+      {field: 'password', code: 'invalid', message: 'این رمز عبور بسیار رایج است.'},
+      {field: 'password', code: 'invalid', message: 'رمز شما کلا عدد است'},
+      {field: 'first_name', code: 'required', message: 'This field is required.'},
+    ],
+  }, 'fallback');
+  const failure = toApiRequestFailure(error, 'fallback');
+  assert.equal(failure.status, 'validation');
+  assert.match(failure.message, /رمز عبور: این رمز عبور بسیار رایج است/);
+  assert.match(failure.message, /رمز عبور: رمز شما کلا عدد است/);
+  assert.match(failure.message, /نام: تکمیل این فیلد الزامی است/);
+});
+
+test('server exceptions do not leak raw response text', () => {
+  const error = new ApiError(500, {message: 'secret database connection string'}, 'raw error');
+  assert.doesNotMatch(error.message, /secret|raw error/);
 });

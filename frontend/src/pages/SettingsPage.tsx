@@ -55,7 +55,7 @@ export const SettingsPage: React.FC = () => {
 
   type AppearanceTheme = 'royal-navy' | 'graphite' | 'dark' | 'cream-silver' | 'arctic-silver' | 'sage' | 'lavender' | 'rose';
   const appearanceThemes: { id: AppearanceTheme; name: string; description: string; colors: [string, string, string, string]; sidebarColor?: string; topbarColor?: string }[] = [
-    { id: 'royal-navy', name: 'سرمه‌ای سلطنتی', description: 'سرمه‌ای عمیق با جزئیات طلایی و کنتراست مناسب کار طولانی', colors: ['#0B1424', '#142239', '#D1B06A', '#3A506D'], sidebarColor: '#08101E', topbarColor: '#14233B' },
+    { id: 'royal-navy', name: 'سرمه‌ای سلطنتی روشن', description: 'نوارهای سرمه‌ای، فضای کار روشن، کارت‌های سفید و جزئیات بنفش', colors: ['#F0EFF8', '#FFFFFF', '#6546C9', '#D8D6E8'], sidebarColor: '#17213F', topbarColor: '#202C4D' },
     { id: 'graphite', name: 'خاکستری گرافیتی', description: 'خاکستری خنثی، مینیمال و خوانا برای کار روزانه', colors: ['#ECEFF2', '#FAFBFC', '#45596E', '#C9D0D7'], sidebarColor: '#E1E5E9' },
     { id: 'dark', name: 'ذغالی و بنفش', description: 'رسمی، مدرن و کم‌نور با کنتراست بهتر', colors: ['#171821', '#242631', '#7449C8', '#A5A7B9'] },
     { id: 'cream-silver', name: 'کرمی و نقره‌ای', description: 'گرم، آرام و کلاسیک', colors: ['#F3F0E8', '#FBFAF6', '#705C40', '#D4D1C8'] },

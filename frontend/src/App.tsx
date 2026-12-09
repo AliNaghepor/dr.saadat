@@ -44,18 +44,7 @@ const SettingsPage = lazy(() => import('./pages/SettingsPage').then((module) => 
 import { ClinicSetupWizard } from './components/auth/ClinicSetupWizard';
 
 const AppContent: React.FC = () => {
-  useLayoutEffect(() => {
-    const applyTheme = () => {
-      const saved = localStorage.getItem('saadat_ui_theme');
-      const migratedTheme = saved === 'soft-slate' || saved === 'midnight-lavender' ? 'royal-navy' : saved;
-      const supportedThemes = ['royal-navy', 'graphite', 'dark', 'cream-silver', 'arctic-silver', 'sage', 'lavender', 'rose'];
-      if (saved === 'soft-slate') localStorage.setItem('saadat_ui_theme', 'midnight-lavender');
-      document.documentElement.dataset.theme = migratedTheme === 'light' ? 'cream-silver' : (supportedThemes.includes(migratedTheme || '') ? migratedTheme! : 'royal-navy');
-    };
-    applyTheme();
-    window.addEventListener('saadat-theme-change', applyTheme);
-    return () => window.removeEventListener('saadat-theme-change', applyTheme);
-  }, []);
+
 
   const licenseStatus = useApiLicenseStatus();
   const { currentUser, hasExistingUsers, authBootstrapStatus, authBootstrapMessage, setActivePatient, storageWarning, storageOperationError, dismissStorageWarning, isFeatureLocked, clinicIdentity } = useClinic();
@@ -353,6 +342,18 @@ const AppContent: React.FC = () => {
 };
 
 export default function App() {
+  useLayoutEffect(() => {
+    const applyTheme = () => {
+      const saved = localStorage.getItem('saadat_ui_theme');
+      const migratedTheme = saved === 'soft-slate' || saved === 'midnight-lavender' ? 'royal-navy' : saved;
+      const supportedThemes = ['royal-navy', 'graphite', 'dark', 'cream-silver', 'arctic-silver', 'sage', 'lavender', 'rose'];
+      if (saved === 'soft-slate' || saved === 'midnight-lavender') localStorage.setItem('saadat_ui_theme', 'royal-navy');
+      document.documentElement.dataset.theme = migratedTheme === 'light' ? 'cream-silver' : (supportedThemes.includes(migratedTheme || '') ? migratedTheme! : 'royal-navy');
+    };
+    applyTheme();
+    window.addEventListener('saadat-theme-change', applyTheme);
+    return () => window.removeEventListener('saadat-theme-change', applyTheme);
+  }, []);
   const ActivationGate = isApiMode ? ApiLicenseActivation : LicenseActivation;
   const SetupGate = isApiMode ? ApiInitialSetup : React.Fragment;
   return (

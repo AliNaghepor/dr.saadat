@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
-import { apiRequest, LICENSE_ACCESS_DENIED_EVENT } from '../../api/client';
+import { apiRequest, formatApiError, LICENSE_ACCESS_DENIED_EVENT } from '../../api/client';
 import { WindowFrame } from '../layout/WindowFrame';
 
 type LicenseStatus = {
@@ -116,8 +116,8 @@ export function ApiLicenseActivation({ children }: { children: React.ReactNode }
       setAuthorization('');
       setShowRenewal(false);
       setRevision((value) => value + 1);
-    } catch {
-      setError('فعال‌سازی رد شد. فایل مجوز و مجوز ثبت Host را بررسی کنید.');
+    } catch (cause) {
+      setError(formatApiError(cause, 'فعال‌سازی انجام نشد؛ فایل مجوز و مجوز ثبت Host را بررسی کنید.'));
     } finally {
       setBusy(false);
     }
