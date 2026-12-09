@@ -72,7 +72,7 @@ test('validates the working interval before sending the weekly replacement', asy
 test('saves exactly seven weekday entries after the user supplies a valid interval', async () => {
   render(<ApiDoctorSchedulesPage />);
   await screen.findByText('برای این پزشک هنوز برنامه هفتگی ثبت نشده است.');
-  fireEvent.click(screen.getByRole('checkbox', { name: 'فعال بودن شنبه' }));
+  fireEvent.click(screen.getByRole('checkbox', { name: 'فعال بودن دوشنبه' }));
   fireEvent.change(screen.getByLabelText('دوشنبه start_time'), { target: { value: '09:00' } });
   fireEvent.change(screen.getByLabelText('دوشنبه end_time'), { target: { value: '17:00' } });
   fireEvent.click(screen.getByRole('button', { name: 'ذخیره برنامه هفتگی' }));

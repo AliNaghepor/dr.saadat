@@ -117,7 +117,7 @@ test('reschedules through the dedicated action and preserves its replacement res
 });
 
 
-test('replaces a doctor's complete weekly schedule through the schedule endpoint', async () => {
+test('replaces the complete weekly schedule through the schedule endpoint', async () => {
   calls.length = 0;
   response = [];
   const input = {
