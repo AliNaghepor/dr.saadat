@@ -9,6 +9,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from django.test import Client, override_settings
 from django.utils import timezone
 
+from dr_saadat.apps.clinic.license_anchor import LicenseAnchor
 from dr_saadat.apps.clinic.models import Installation
 from dr_saadat.config.settings import MIDDLEWARE
 
@@ -38,6 +39,26 @@ def test_production_gate_and_status(monkeypatch: pytest.MonkeyPatch, tmp_path: P
     LicenseAnchor(anchor_path, b"k" * 32).initialize(installation.installation_id)
     monkeypatch.setenv("DR_LICENSE_ANCHOR_PATH", str(anchor_path))
     monkeypatch.setenv("DR_LICENSE_CLOCK_TOLERANCE_SECONDS", "0")
+    monkeypatch.setenv("DR_LICENSE_REVOCATION_MAX_SECONDS", "2678400")
+    snapshot_payload = {
+        "schema_version": 1,
+        "product": "dr-saadat",
+        "action": "license_revocation_snapshot",
+        "key_id": "test",
+        "version": 1,
+        "issued_at": "2026-12-01T00:00:00Z",
+        "valid_until": "2026-12-31T00:00:00Z",
+        "revoked_license_ids": [],
+    }
+    snapshot_canonical = json.dumps(
+        snapshot_payload, sort_keys=True, separators=(",", ":"), ensure_ascii=True
+    ).encode("ascii")
+    snapshot_file = anchor_path.with_name("revocations.json")
+    snapshot_file.write_text(json.dumps({
+        "algorithm": "Ed25519",
+        "payload": snapshot_payload,
+        "signature": base64.b64encode(key.sign(snapshot_canonical)).decode("ascii"),
+    }), encoding="utf-8")
     activation_token = base64.b64encode(b"a" * 32).decode()
     monkeypatch.setenv("DR_LICENSE_ACTIVATION_TOKEN", activation_token)
 
@@ -97,5 +118,23 @@ def test_production_gate_and_status(monkeypatch: pytest.MonkeyPatch, tmp_path: P
         monkeypatch.setenv("DR_LICENSE_ANCHOR_PATH", str(anchor_path))
         # A license is not an authenticated user session.
         assert client.get("/api/v1/auth/me/").status_code == 401
+        old_snapshot = snapshot_file.read_bytes()
+        snapshot_file.unlink()
+        assert client.get("/api/v1/patients/").status_code == 403
+        snapshot_file.write_bytes(old_snapshot)
+        assert client.get("/api/v1/license/status/").json()["licensed"] is True
+        snapshot_payload["version"] = 2
+        snapshot_payload["revoked_license_ids"] = [payload["license_id"]]
+        canonical = json.dumps(
+            snapshot_payload, sort_keys=True, separators=(",", ":"), ensure_ascii=True
+        ).encode("ascii")
+        snapshot_file.write_text(json.dumps({
+            "algorithm": "Ed25519",
+            "payload": snapshot_payload,
+            "signature": base64.b64encode(key.sign(canonical)).decode("ascii"),
+        }), encoding="utf-8")
+        assert client.get("/api/v1/license/status/").json()["reason"] == "license_revoked"
+        snapshot_file.write_bytes(old_snapshot)
+        assert client.get("/api/v1/license/status/").json()["reason"] == "stale_revocation_snapshot"
         monkeypatch.setattr(timezone, "now", lambda: datetime(2026, 12, 20, tzinfo=UTC))
         assert client.get("/api/v1/patients/").status_code == 403
