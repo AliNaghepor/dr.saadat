@@ -245,7 +245,7 @@ implemented here. Tests for concurrent issuance, retry and expiry are
 pending execution.
 
 
-## Shared purchase and renewal ledger (schema v2)
+## Shared purchase and renewal ledger (schema v3)
 
 The supported vendor license issuer now requires the same initialized ledger,
 a unique permanent purchase reference (--customer-reference), an issuance
@@ -257,14 +257,18 @@ Host. A retired Host cannot receive renewals. Restore approvals require both
 license identifiers to exist in the same recorded entitlement, with the
 destination registered as a transfer from the source.
 
-For the currently implemented conservative transfer path, every recorded
-source offline authorization must have expired. Merely revoking an offline
-license does not prove receipt. This can delay disaster recovery until the
-source's validity window ends (up to 365 days); a vendor-reviewed early
-retirement exception requires a separately approved policy and implementation.
-No production cutover is enabled by these changes.
+Owner-approved immediate disaster recovery: the vendor may authorize a new
+Host before all prior offline authorizations expire. Supply the reviewed
+support-case reference and --early-retirement-revocations pointing to a
+current signed snapshot revoking every still-valid license for the source.
+The same transaction records the signed evidence, retires the source in the
+vendor ledger and registers the destination. No further source renewals are
+allowed. A disconnected source may still operate until its existing offline
+authorization ends or it receives the revocation; the vendor accepts this
+residual risk when approving emergency transfer. This does not prove physical
+retirement. No production cutover is enabled by these changes.
 
-Schema v1 ledgers are refused, not silently replaced or reset. No production
+Schema v1/v2 ledgers are refused, not silently replaced or reset. No production
 ledger or private key has been generated as part of this source change.
 If a real v1 ledger already exists, preserve it and reconcile its recorded
 history before a reviewed migration; never initialize a new empty ledger
