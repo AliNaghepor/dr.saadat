@@ -49,7 +49,7 @@ def authorized_client(monkeypatch: pytest.MonkeyPatch) -> Client:
 def test_setup_requires_license_in_production(
     monkeypatch: pytest.MonkeyPatch, pending_installation: Installation
 ) -> None:
-    def unlicensed() -> None:
+    def unlicensed(*, allow_expired_for_read_only: bool = False) -> None:
         raise LicenseArtifactError("activation_required")
 
     monkeypatch.setattr(
