@@ -68,7 +68,15 @@ CREATE TABLE issued_license (
     review_reference TEXT
 );
 CREATE INDEX issued_license_entitlement ON issued_license(reference, issued_at);
-PRAGMA user_version=2;
+CREATE TABLE early_retirement (
+    installation_id TEXT PRIMARY KEY NOT NULL REFERENCES entitlement_host(installation_id),
+    request_id TEXT NOT NULL UNIQUE,
+    review_reference TEXT NOT NULL,
+    snapshot_sha256 TEXT NOT NULL,
+    snapshot BLOB NOT NULL,
+    recorded_at TEXT NOT NULL
+);
+PRAGMA user_version=3;
 """
 
 
@@ -90,7 +98,7 @@ def _connect(path: Path) -> sqlite3.Connection:
     try:
         db.execute("PRAGMA foreign_keys=ON")
         db.execute("PRAGMA synchronous=FULL")
-        if db.execute("PRAGMA user_version").fetchone() != (2,):
+        if db.execute("PRAGMA user_version").fetchone() != (3,):
             raise TransferLedgerError("ledger_schema_invalid")
         return db
     except BaseException:
