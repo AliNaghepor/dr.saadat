@@ -200,7 +200,6 @@ def test_sensitive_api_routes_enforce_server_side_permissions(
     assert response.status_code == 403
 
 
-
 def test_structured_logging_redacts_database_urls_and_bearer_tokens() -> None:
     secret_url = "postgresql://private-user:private-password@db.internal/clinic"
     secret_token = "Bearer eyJhbGciOiJIUzI1NiJ9.private.payload"

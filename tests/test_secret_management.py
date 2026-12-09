@@ -91,7 +91,6 @@ def test_secret_key_fallbacks_reject_current_key_and_weak_values(
         _secret_key_fallbacks(VALID_SECRET)
 
 
-
 def test_production_security_defaults_fail_closed(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("DJANGO_DEBUG", raising=False)
     monkeypatch.delenv("DJANGO_ALLOWED_HOSTS", raising=False)
@@ -118,7 +117,20 @@ def test_secret_files_are_excluded_from_git_and_docker_context() -> None:
     dockerignore = (root / ".dockerignore").read_text(encoding="utf-8")
     dockerfile = (root / "Dockerfile.dev").read_text(encoding="utf-8")
 
-    for pattern in (".env.*", "*.pem", "*.key", "*.p12", "*.pfx", "*.jks", "*.keystore", "*.secret", "*.credentials", "*.token", "secrets/", "credentials/"):
+    for pattern in (
+        ".env.*",
+        "*.pem",
+        "*.key",
+        "*.p12",
+        "*.pfx",
+        "*.jks",
+        "*.keystore",
+        "*.secret",
+        "*.credentials",
+        "*.token",
+        "secrets/",
+        "credentials/",
+    ):
         assert pattern in gitignore
         assert pattern in dockerignore
     assert "COPY . ." not in dockerfile
@@ -135,7 +147,6 @@ def test_environment_examples_use_rejected_placeholders() -> None:
     assert "DJANGO_DEBUG=0" in production_example
     assert "DJANGO_SECURE_SSL_REDIRECT=true" in production_example
     assert "DJANGO_SECRET_KEY=GENERATE_WITH_dev-setup.ps1" in docker_example
-
 
 
 def test_release_secret_scanner_covers_history_worktree_and_container_layers() -> None:
