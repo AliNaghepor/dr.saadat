@@ -29,6 +29,29 @@ foreach ($requiredMacro in @("!macro customWelcomePage", "!macro customFinishPag
     if (-not $nsisContent.Contains($requiredMacro)) { throw "NSIS installer include is missing required declaration: $requiredMacro" }
 }
 $installScriptContent = Get-Content -LiteralPath (Join-Path $installerRoot "Install-ClinicRuntime.ps1") -Raw
+$visualCppFunctionMatch = [regex]::Match(
+    $installScriptContent,
+    '(?ms)^function Ensure-ClinicVisualCppRuntime\s*\{(?<body>.*?)^\}'
+)
+if (-not $visualCppFunctionMatch.Success) {
+    throw "Installer is missing its Visual C++ runtime provisioning function."
+}
+$visualCppFunctionContent = $visualCppFunctionMatch.Groups["body"].Value
+foreach ($visualCppContract in @(
+    '$visualCppProcess = Start-Process',
+    '-FilePath $InstallerPath',
+    '-ArgumentList @("/install", "/quiet", "/norestart")',
+    '-Wait',
+    '-PassThru',
+    '$exitCode = [int]$visualCppProcess.ExitCode'
+)) {
+    if (-not $visualCppFunctionContent.Contains($visualCppContract)) {
+        throw "Visual C++ runtime installation must capture the native process exit code explicitly: $visualCppContract"
+    }
+}
+if ($visualCppFunctionContent.Contains('$LASTEXITCODE')) {
+    throw "Visual C++ runtime installation must not read an uninitialized LASTEXITCODE under StrictMode."
+}
 $projectContent = Get-Content -LiteralPath (Join-Path $repoRoot "pyproject.toml") -Raw
 if (-not $projectContent.Contains('version = "0.1.1"') -or
     -not $installScriptContent.Contains('"dr-saadat-backend==0.1.1"')) {

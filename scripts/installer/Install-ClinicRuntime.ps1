@@ -436,8 +436,20 @@ function Ensure-ClinicVisualCppRuntime {
     }
 
     Write-Host "Installing the offline Microsoft Visual C++ x64 runtime."
-    & $InstallerPath /install /quiet /norestart
-    $exitCode = $LASTEXITCODE
+    # Start-Process returns the child exit code explicitly. Do not rely on
+    # $LASTEXITCODE here: this function can run before any native command has
+    # initialized that automatic variable in a StrictMode PowerShell 5.1 host.
+    $visualCppProcess = Start-Process `
+        -FilePath $InstallerPath `
+        -ArgumentList @("/install", "/quiet", "/norestart") `
+        -Wait `
+        -PassThru `
+        -WindowStyle Hidden `
+        -ErrorAction Stop
+    if ($null -eq $visualCppProcess) {
+        throw "The Visual C++ Redistributable process did not return an exit status."
+    }
+    $exitCode = [int]$visualCppProcess.ExitCode
     if ($exitCode -eq 3010) {
         throw "Visual C++ runtime installation requires a Windows restart. Restart Windows, then rerun the clinic installer."
     }
