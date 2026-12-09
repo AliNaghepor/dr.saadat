@@ -94,7 +94,7 @@ def main() -> int:
         private_path = _private_path(args.private_key)
         if args.output.resolve() == private_path:
             raise ValueError("Output cannot replace private key.")
-        if not 1 <= args.maximum_lifetime_seconds <= 999999999:
+        if not 1 <= args.maximum_lifetime_seconds <= 31536000:
             raise ValueError("Explicit positive lifetime required.")
         key = serialization.load_pem_private_key(
             private_path.read_bytes(), password=_password("Vendor key passphrase: ")
