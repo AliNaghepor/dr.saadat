@@ -4,11 +4,12 @@ from django.urls import include, path
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 from rest_framework.permissions import AllowAny
 
-from dr_saadat.apps.clinic.license_views import license_status
+from dr_saadat.apps.clinic.license_views import activate_license, license_status
 from dr_saadat.apps.core.api.health import LiveHealthView, ReadyHealthView
 
 urlpatterns = [
     path("api/v1/license/status/", license_status, name="license-status"),
+    path("api/v1/license/activate/", activate_license, name="license-activate"),
     path("api/v1/health/live/", LiveHealthView.as_view(), name="health-live"),
     path("api/v1/health/ready/", ReadyHealthView.as_view(), name="health-ready"),
     path("api/v1/auth/", include("dr_saadat.apps.identity.api.urls")),
