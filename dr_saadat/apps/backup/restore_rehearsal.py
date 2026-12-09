@@ -13,7 +13,7 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import psycopg
 from django.conf import settings
@@ -108,6 +108,7 @@ def rehearse_restore(
     port: int,
     role: str,
     password: str,
+    expected_installation_id: UUID | None = None,
 ) -> RehearsalResult:
     """Authenticate and restore into a newly created disposable DB, then drop it.
 
@@ -144,6 +145,8 @@ def rehearse_restore(
             dump = Path(work) / "database.dump"
             _decrypt_file(backup, payload)
             manifest = _verify_payload_archive(payload)
+            if expected_installation_id is not None and manifest["installation_id"] != str(expected_installation_id):
+                raise BackupIntegrityError("recovery_capsule_installation_mismatch")
             # Extract exactly one verified regular member, never extractall.
             with tarfile.open(payload, mode="r:gz") as archive:
                 stream = archive.extractfile("database.dump")
