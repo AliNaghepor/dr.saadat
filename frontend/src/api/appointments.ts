@@ -102,6 +102,63 @@ function queryString(query: AppointmentListQuery): string {
   return value ? `?${value}` : '';
 }
 
+export type ApiDoctorWeeklyDay = {
+  weekday: number;
+  is_working: boolean;
+  start_time: string | null;
+  end_time: string | null;
+  break_start: string | null;
+  break_end: string | null;
+  updated_by_id?: number;
+  updated_at?: string;
+};
+
+export type ApiDoctorScheduleException = {
+  id: number;
+  doctor_id: string;
+  exception_date: string;
+  is_working: boolean;
+  start_time: string | null;
+  end_time: string | null;
+  break_start: string | null;
+  break_end: string | null;
+  reason: string;
+  created_by_id?: number;
+  updated_by_id?: number;
+  created_at?: string;
+  updated_at?: string;
+};
+
+export type DoctorScheduleIntervalInput = {
+  is_working: boolean;
+  start_time: string | null;
+  end_time: string | null;
+  break_start: string | null;
+  break_end: string | null;
+};
+
+export type DoctorWeeklyScheduleReplaceInput = {
+  days: Array<DoctorScheduleIntervalInput & { weekday: number }>;
+};
+
+export type DoctorScheduleExceptionInput = DoctorScheduleIntervalInput & {
+  exception_date: string;
+  reason?: string;
+};
+
+export type ApiAppointmentSchedulingPolicy = {
+  allow_outside_working_hours: boolean;
+  allow_on_non_working_days: boolean;
+  default_duration_minutes: number;
+  updated_by_id: number | null;
+  updated_at: string | null;
+};
+
+export type AppointmentSchedulingPolicyInput = Partial<Pick<
+  ApiAppointmentSchedulingPolicy,
+  'allow_outside_working_hours' | 'allow_on_non_working_days' | 'default_duration_minutes'
+>>;
+
 export const appointmentsApi = {
   list(query: AppointmentListQuery = {}): Promise<ApiPage<ApiAppointment>> {
     return apiRequest(`api/v1/appointments/${queryString(query)}`);
@@ -120,6 +177,45 @@ export const appointmentsApi = {
   },
   cancel(appointmentId: string): Promise<ApiAppointment> {
     return apiRequest(`api/v1/appointments/${encodeURIComponent(appointmentId)}/cancel/`, { method: 'POST' });
+  },
+  getWeeklySchedule(doctorId: string): Promise<ApiDoctorWeeklyDay[]> {
+    return apiRequest(`api/v1/appointments/schedules/${encodeURIComponent(doctorId)}/`);
+  },
+  replaceWeeklySchedule(
+    doctorId: string,
+    input: DoctorWeeklyScheduleReplaceInput,
+  ): Promise<ApiDoctorWeeklyDay[]> {
+    return apiRequest(`api/v1/appointments/schedules/${encodeURIComponent(doctorId)}/`, {
+      method: 'PUT',
+      body: JSON.stringify(input),
+    });
+  },
+  listScheduleExceptions(doctorId: string): Promise<ApiDoctorScheduleException[]> {
+    return apiRequest(`api/v1/appointments/schedules/${encodeURIComponent(doctorId)}/exceptions/`);
+  },
+  saveScheduleException(
+    doctorId: string,
+    input: DoctorScheduleExceptionInput,
+  ): Promise<ApiDoctorScheduleException> {
+    return apiRequest(`api/v1/appointments/schedules/${encodeURIComponent(doctorId)}/exceptions/`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  },
+  deleteScheduleException(doctorId: string, exceptionId: number): Promise<void> {
+    return apiRequest(
+      `api/v1/appointments/schedules/${encodeURIComponent(doctorId)}/exceptions/${exceptionId}/`,
+      { method: 'DELETE' },
+    );
+  },
+  getSchedulingPolicy(): Promise<ApiAppointmentSchedulingPolicy> {
+    return apiRequest('api/v1/appointments/scheduling-policy/');
+  },
+  updateSchedulingPolicy(input: AppointmentSchedulingPolicyInput): Promise<ApiAppointmentSchedulingPolicy> {
+    return apiRequest('api/v1/appointments/scheduling-policy/', {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
   },
   reschedule(appointmentId: string, input: AppointmentRescheduleInput): Promise<AppointmentRescheduleResult> {
     return apiRequest(`api/v1/appointments/${encodeURIComponent(appointmentId)}/reschedule/`, {

@@ -8,6 +8,7 @@ import {
   LayoutDashboard,
   Users,
   Calendar,
+  CalendarClock,
   Sparkles,
   CreditCard,
   ShieldCheck,
@@ -23,6 +24,7 @@ import {
 import { useClinic } from '../../context/ClinicContext';
 import { useClinicNavigation } from '../../context/ClinicNavigationContext';
 import { canAccessClinicModule } from '../../utils/authorization';
+import { isApiMode } from '../../api/config';
 
 interface SidebarItem {
   id: string;
@@ -30,6 +32,7 @@ interface SidebarItem {
   icon: React.ReactNode;
   featureKey?: string;
   requiredPermission?: string;
+  apiPermissionAny?: string[];
 }
 
 export const Sidebar: React.FC = () => {
@@ -56,6 +59,12 @@ export const Sidebar: React.FC = () => {
       icon: <Calendar size={19} />,
       featureKey: 'module_appointments',
       requiredPermission: 'access_appointments_page',
+    },
+    {
+      id: 'doctor_schedules',
+      label: 'برنامه کاری پزشکان',
+      icon: <CalendarClock size={19} />,
+      apiPermissionAny: ['appointments.schedule.read'],
     },
     {
       id: 'treatments',
@@ -129,6 +138,11 @@ export const Sidebar: React.FC = () => {
   // One shared rule controls module entry. Data exposure and mutations remain
   // separately authorized by the Context and Electron's IPC storage layer.
   const visibleNavItems = allNavItems.filter((item) => {
+    if (item.apiPermissionAny) {
+      return isApiMode && item.apiPermissionAny.some((permission) =>
+        currentUser?.apiPermissionCodes?.includes(permission),
+      );
+    }
     if (item.featureKey && isFeatureLocked(item.featureKey)) return false;
     return canAccessClinicModule(currentUser, item.id);
   });
