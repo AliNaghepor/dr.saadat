@@ -51,6 +51,7 @@ class VerifiedLicense:
     # Runtime observations are not part of the signed payload or its equality.
     access_valid_until: datetime | None = field(default=None, compare=False)
     observed_at: datetime | None = field(default=None, compare=False)
+    read_only: bool = field(default=False, compare=False)
 
 
 def _unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -100,6 +101,7 @@ def verify_license_artifact(
     expected_product: str,
     expected_installation_id: UUID,
     effective_time: datetime,
+    allow_expired_for_read_only: bool = False,
 ) -> VerifiedLicense:
     """Verify signature, binding and signed time window, using caller-supplied time.
 
@@ -180,9 +182,9 @@ def verify_license_artifact(
         raise LicenseArtifactError("offline_window_too_long")
     if effective_time < not_before:
         raise LicenseArtifactError("not_yet_valid")
-    if effective_time >= expires:
+    if not allow_expired_for_read_only and effective_time >= expires:
         raise LicenseArtifactError("expired")
-    if effective_time >= offline_until:
+    if not allow_expired_for_read_only and effective_time >= offline_until:
         raise LicenseArtifactError("offline_window_expired")
     return VerifiedLicense(
         license_id=license_id,
