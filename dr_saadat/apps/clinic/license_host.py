@@ -1,0 +1,63 @@
+"""Host-side licensing trust inputs and access checks.
+
+No defaults for the state MAC key, public key set, or clock policy. The
+installer must provision these through protected Host configuration before
+this branch can be used as a production release.
+"""
+
+import base64
+import json
+import os
+import re
+from datetime import timedelta
+from typing import Any
+
+from dr_saadat.apps.clinic.license_artifact import LicenseArtifactError, VerifiedLicense
+from dr_saadat.apps.clinic.license_state import accept_or_check_license
+
+PRODUCT = "dr-saadat"
+
+
+def _unique_pairs(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate key")
+        result[key] = value
+    return result
+
+
+def _decode_key(value: Any) -> bytes:
+    if not isinstance(value, str) or len(value) != 44:
+        raise ValueError("invalid key")
+    decoded = base64.b64decode(value, validate=True)
+    if len(decoded) != 32 or base64.b64encode(decoded).decode("ascii") != value:
+        raise ValueError("invalid key")
+    return decoded
+
+
+def check_host_license(artifact: bytes | None = None) -> VerifiedLicense:
+    try:
+        raw = os.environ.get("DR_LICENSE_PUBLIC_KEYS", "")
+        if len(raw) > 16384:
+            raise ValueError("invalid key set")
+        keys = json.loads(raw, object_pairs_hook=_unique_pairs)
+        if not isinstance(keys, dict) or not keys:
+            raise ValueError("invalid key set")
+        if any(not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}", k) for k in keys):
+            raise ValueError("invalid key ID")
+        public_keys = {key: _decode_key(value) for key, value in keys.items()}
+        state_key = _decode_key(os.environ.get("DR_LICENSE_STATE_KEY"))
+        tolerance = os.environ.get("DR_LICENSE_CLOCK_TOLERANCE_SECONDS", "")
+        if not re.fullmatch(r"[0-9]{1,9}", tolerance):
+            raise ValueError("invalid clock policy")
+        clock_tolerance = timedelta(seconds=int(tolerance))
+    except (ValueError, TypeError, RecursionError, OverflowError) as exc:
+        raise LicenseArtifactError("host_license_configuration_unavailable") from exc
+    return accept_or_check_license(
+        public_keys=public_keys,
+        state_key=state_key,
+        expected_product=PRODUCT,
+        clock_tolerance=clock_tolerance,
+        artifact=artifact,
+    )
