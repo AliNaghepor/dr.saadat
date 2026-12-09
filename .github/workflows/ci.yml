@@ -81,6 +81,8 @@ jobs:
 
   frontend:
     name: Frontend lint, typecheck, tests, and build
+    env:
+      VITE_DATA_MODE: api
     # Match the backend's explicit PR opt-in so both required checks are emitted.
     if: github.event_name != 'pull_request' || github.event.label.name == 'run-ci'
     runs-on: ubuntu-latest

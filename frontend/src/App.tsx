@@ -17,6 +17,7 @@ import { StorageRecovery } from './components/auth/StorageRecovery';
 import { PasswordChangeScreen } from './components/auth/PasswordChangeScreen';
 import { WorkDayModal } from './components/workday/WorkDayModal';
 import { ApiWorkdayModal } from './components/workday/ApiWorkdayModal';
+import { ApiModuleUnavailable } from './components/common/ApiModuleUnavailable';
 import { canAccessClinicModule } from './utils/authorization';
 import { isApiMode } from './api/config';
 
@@ -24,6 +25,8 @@ import { isApiMode } from './api/config';
 const DashboardPage = lazy(() => import('./pages/DashboardPage').then((module) => ({ default: module.DashboardPage })));
 const PatientsPage = lazy(() => import('./pages/PatientsPage').then((module) => ({ default: module.PatientsPage })));
 const ApiPatientsPage = lazy(() => import('./pages/ApiPatientsPage').then((module) => ({ default: module.ApiPatientsPage })));
+const ApiAppointmentsPage = lazy(() => import('./pages/ApiAppointmentsPage').then((module) => ({ default: module.ApiAppointmentsPage })));
+const ApiStaffDirectoryPage = lazy(() => import('./pages/ApiStaffDirectoryPage').then((module) => ({ default: module.ApiStaffDirectoryPage })));
 const AppointmentsPage = lazy(() => import('./pages/AppointmentsPage').then((module) => ({ default: module.AppointmentsPage })));
 const TreatmentsPage = lazy(() => import('./pages/TreatmentsPage').then((module) => ({ default: module.TreatmentsPage })));
 const PaymentsPage = lazy(() => import('./pages/PaymentsPage').then((module) => ({ default: module.PaymentsPage })));
@@ -249,13 +252,13 @@ const AppContent: React.FC = () => {
       case 'change-password':
         return <PasswordChangeScreen onCancel={() => setActiveModule('dashboard')} />;
       case 'dashboard':
-        return <DashboardPage />;
+        return isApiMode ? <ApiModuleUnavailable moduleName="داشبورد" /> : <DashboardPage />;
       case 'patients':
         return isApiMode ? <ApiPatientsPage /> : <PatientsPage />;
       case 'appointments':
-        return <AppointmentsPage />;
+        return isApiMode ? <ApiAppointmentsPage /> : <AppointmentsPage />;
       case 'treatments':
-        return <TreatmentsPage />;
+        return isApiMode ? <ApiModuleUnavailable moduleName="درمان‌ها" /> : <TreatmentsPage />;
       case 'payments':
         return isApiMode ? <ApiFinanceOperationsPage initialSection="receipts" allowedSections={['receipts']} /> : <PaymentsPage />;
       case 'insurance':
@@ -263,17 +266,17 @@ const AppContent: React.FC = () => {
       case 'accounting':
         return isApiMode ? <ApiFinanceOperationsPage initialSection="cashbox" allowedSections={['cashbox', 'expenses']} /> : <AccountingPage />;
       case 'staff':
-        return <StaffPage />;
+        return isApiMode ? <ApiStaffDirectoryPage /> : <StaffPage />;
       case 'inventory':
-        return <InventoryPage />;
+        return isApiMode ? <ApiModuleUnavailable moduleName="انبار" /> : <InventoryPage />;
       case 'reports':
-        return <ReportsPage />;
+        return isApiMode ? <ApiModuleUnavailable moduleName="گزارش‌ها" /> : <ReportsPage />;
       case 'documents':
-        return <DocumentsPage />;
+        return isApiMode ? <ApiModuleUnavailable moduleName="اسناد" /> : <DocumentsPage />;
       case 'settings':
-        return <SettingsPage />;
+        return isApiMode ? <ApiModuleUnavailable moduleName="تنظیمات" /> : <SettingsPage />;
       default:
-        return <DashboardPage />;
+        return isApiMode ? <ApiModuleUnavailable moduleName="این بخش" /> : <DashboardPage />;
     }
   };
 
@@ -288,8 +291,8 @@ const AppContent: React.FC = () => {
 
       {isApiMode ? (
         <div role="status" aria-live="polite" className="mx-5 mt-3 rounded-xl border border-amber-400/40 bg-amber-400/10 px-4 py-3 text-xs leading-6 text-amber-100">
-          <strong className="font-bold">حالت اتصال آزمایشی به بک‌اند فعال است.</strong>
-          <span className="mr-2">ورود، فهرست و اطلاعات هویتی بیماران، چارت دندان، جلسات درمان، ثبت خدمات دستی و تعرفه‌ای و اتصال ارجاع بیمه به خدمت، نوبت‌ها، پزشکان و پرسنل و ثبت و تاریخچه دریافت وجه، صندوق و گردش آن، ثبت هزینه و برگشت هزینه، صورت‌حساب‌های بیمه و تخصیص رسیدهای بیمه و گزارش تفکیک پرداخت‌ها و وضعیت، بستن و بازگشایی روز کاری از Django دریافت می‌شوند؛ عملیات نوشتن فقط با مجوزهای اختصاصی فعال است. سایر بخش‌ها تا زمان اتصال API مربوطه نمایشی‌اند و تغییرات آن‌ها در سرور ذخیره نمی‌شود. اطلاعات واقعی درمانی و مالی را در بخش‌های متصل‌نشده ثبت نکنید.</span>
+          <strong className="font-bold">حالت اتصال به بک‌اند فعال است.</strong>
+          <span className="mr-2">بخش‌های متصل‌شده فقط از Django و PostgreSQL داده می‌گیرند. سایر بخش‌ها تا تکمیل API مربوطه غیرفعال‌اند و هیچ داده نمایشی یا ذخیره‌سازی محلی جایگزین اطلاعات سرور نمی‌شود.</span>
         </div>
       ) : (
         <div role="status" aria-live="polite" className="mx-5 mt-3 rounded-xl border border-sky-400/30 bg-sky-400/10 px-4 py-2.5 text-xs leading-6 text-sky-100">

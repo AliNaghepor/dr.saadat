@@ -1,0 +1,87 @@
+{
+  "name": "dr-saadat-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Windows desktop shell for the Dr. Saadat API-backed clinic application",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "dist:win": "powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File ./scripts/Prepare-BrandingAssets.ps1 && node ./assert-release-ready.cjs && electron-builder --win nsis --x64 --publish never",
+    "test:security": "node --test ./request-origin.test.cjs"
+  },
+  "devDependencies": {
+    "electron": "45.2.3",
+    "electron-builder": "26.18.1"
+  },
+  "build": {
+    "appId": "ir.saadat.clinic",
+    "productName": "مدیریت مطب دکتر سعادت",
+    "directories": {
+      "output": "../artifacts/desktop"
+    },
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "request-origin.cjs",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "../frontend/dist",
+        "to": "app",
+        "filter": [
+          "**/*"
+        ]
+      },
+      {
+        "from": "../artifacts/offline",
+        "to": "offline",
+        "filter": [
+          "**/*"
+        ]
+      },
+      {
+        "from": "../scripts/installer",
+        "to": "installer",
+        "filter": [
+          "ClinicRuntime.Common.psm1",
+          "Install-ClinicRuntime.ps1",
+          "Remove-ClinicRuntime.ps1",
+          "Test-OfflinePrerequisiteBundle.ps1",
+          "Invoke-ClinicRuntimeInstaller.ps1"
+        ]
+      }
+    ],
+    "asar": true,
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "assets/branding/generated/saadat.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": true,
+      "allowToChangeInstallationDirectory": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "مدیریت مطب دکتر سعادت",
+      "include": "installer.nsh",
+      "deleteAppDataOnUninstall": false,
+      "installerIcon": "assets/branding/generated/saadat.ico",
+      "uninstallerIcon": "assets/branding/generated/saadat.ico",
+      "installerHeader": "assets/branding/generated/installer-header.bmp",
+      "installerSidebar": "assets/branding/generated/installer-sidebar.bmp",
+      "uninstallerSidebar": "assets/branding/generated/installer-sidebar.bmp"
+    }
+  },
+  "overrides": {
+    "minimatch@>=7.0.0 <11.0.8": "^11.0.8",
+    "tar": "^8.1.4"
+  }
+}

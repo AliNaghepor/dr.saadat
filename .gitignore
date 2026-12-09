@@ -31,6 +31,10 @@ private/
 backups/
 logs/
 
+# Node.js / Electron
+node_modules/
+/artifacts/
+
 # Tooling
 .pytest_cache/
 .mypy_cache/
