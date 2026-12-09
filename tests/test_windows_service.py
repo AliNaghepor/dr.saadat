@@ -53,6 +53,12 @@ def test_windows_service_passes_explicit_waitress_arguments(monkeypatch) -> None
             "DATABASE_URL": "postgresql://test",
             "DJANGO_DEBUG": "false",
             "DJANGO_ALLOWED_HOSTS": "127.0.0.1",
+            "DR_LICENSE_PUBLIC_KEYS": "test",
+            "DR_LICENSE_STATE_KEY": "test",
+            "DR_LICENSE_CLOCK_TOLERANCE_SECONDS": "0",
+            "DR_LICENSE_ANCHOR_PATH": "C:/protected/anchor.json",
+            "DR_LICENSE_ACTIVATION_TOKEN": "test",
+            "DR_INITIAL_SETUP_TOKEN": "test",
             "DR_SAADAT_API_PORT": "15432",
         },
     )
@@ -85,9 +91,40 @@ def test_windows_service_rejects_invalid_api_port_before_starting_waitress(monke
             "DATABASE_URL": "postgresql://test",
             "DJANGO_DEBUG": "false",
             "DJANGO_ALLOWED_HOSTS": "127.0.0.1",
+            "DR_LICENSE_PUBLIC_KEYS": "test",
+            "DR_LICENSE_STATE_KEY": "test",
+            "DR_LICENSE_CLOCK_TOLERANCE_SECONDS": "0",
+            "DR_LICENSE_ANCHOR_PATH": "C:/protected/anchor.json",
+            "DR_LICENSE_ACTIVATION_TOKEN": "test",
+            "DR_INITIAL_SETUP_TOKEN": "test",
             "DR_SAADAT_API_PORT": "not-a-port",
         },
     )
 
     with pytest.raises(ValueError, match="must be an integer"):
+        windows_service.main()
+
+
+def test_windows_service_rejects_unprotected_license_environment(monkeypatch) -> None:
+    monkeypatch.setattr(windows_service.os, "name", "nt")
+    monkeypatch.setattr(windows_service, "Path", lambda value: value)
+    monkeypatch.setattr(
+        windows_service.os,
+        "environ",
+        {
+            "DR_SAADAT_SECRETS_FILE": "C:/protected/api-service.dpapi",
+            "DR_LICENSE_ANCHOR_PATH": "C:/untrusted/anchor.json",
+        },
+    )
+    monkeypatch.setattr(
+        windows_service,
+        "load_service_environment",
+        lambda _path: {
+            "DJANGO_SECRET_KEY": "test",
+            "DATABASE_URL": "postgresql://test",
+            "DJANGO_DEBUG": "false",
+            "DJANGO_ALLOWED_HOSTS": "127.0.0.1",
+        },
+    )
+    with pytest.raises(ValueError, match="missing licensing values"):
         windows_service.main()
