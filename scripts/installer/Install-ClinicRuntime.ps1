@@ -76,6 +76,7 @@ function Invoke-ClinicPostgresInitDb {
     $null = New-Item -ItemType Directory -Path $resultRoot -ErrorAction Stop
     $registered = $false
     $nativeCompleted = $false
+    $initialized = $false
     try {
         Set-ClinicRestrictedAcl -Path $resultRoot -Directory
         Set-ClinicPostgresDataBootstrapAcl -Path $resultRoot
@@ -114,6 +115,7 @@ function Invoke-ClinicPostgresInitDb {
                         throw "PostgreSQL initialization reported success but is missing $required."
                     }
                 }
+                $initialized = $true
                 Write-Host "PostgreSQL initialization completed successfully (native exit code 0)."
                 return
             }
@@ -130,7 +132,7 @@ function Invoke-ClinicPostgresInitDb {
         }
         # Preserve restricted diagnostics on failure; never print native output
         # or the bootstrap secret in installer logs.
-        if ($nativeCompleted -and $exitCode -eq 0) {
+        if ($initialized) {
             Remove-Item -LiteralPath $resultRoot -Recurse -Force -ErrorAction SilentlyContinue
         }
     }
@@ -156,9 +158,12 @@ function Get-ClinicPostgresConfigValue {
     $escapedOutputFile = $outputFile.Replace("'", "''")
     $escapedErrorFile = $errorFile.Replace("'", "''")
     $escapedExitFile = $exitFile.Replace("'", "''")
+    $temporaryExitFile = $exitFile + ".tmp"
+    $escapedTemporaryExitFile = $temporaryExitFile.Replace("'", "''")
+    $nativeCompleted = $false
     # Keep native stdout/stderr separate; avoid merging native error records
     # into the PowerShell success pipeline under Windows PowerShell 5.1.
-    $command = '& ''{0}'' -D ''{1}'' -C ''{2}'' 1> ''{3}'' 2> ''{4}''; $exitCode = $LASTEXITCODE; [IO.File]::WriteAllText(''{5}'', [string]$exitCode); exit $exitCode' -f $escapedExecutable, $escapedDataDirectory, $Setting, $escapedOutputFile, $escapedErrorFile, $escapedExitFile
+    $command = '$ErrorActionPreference = "Continue"; & ''{0}'' -D ''{1}'' -C ''{2}'' 1> ''{3}'' 2> ''{4}''; $exitCode = $LASTEXITCODE; $ErrorActionPreference = "Stop"; [IO.File]::WriteAllText(''{5}'', [string]$exitCode); [IO.File]::Move(''{5}'', ''{6}''); exit $exitCode' -f $escapedExecutable, $escapedDataDirectory, $Setting, $escapedOutputFile, $escapedErrorFile, $escapedTemporaryExitFile, $escapedExitFile
     $encodedCommand = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($command))
     $powerShell = Join-Path $PSHOME "powershell.exe"
     $action = New-ScheduledTaskAction -Execute $powerShell -Argument "-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand $encodedCommand"
@@ -169,7 +174,7 @@ function Get-ClinicPostgresConfigValue {
     try {
         Register-ScheduledTask -TaskName $taskName -InputObject $task -Force | Out-Null
         Start-ScheduledTask -TaskName $taskName
-        $deadline = [DateTime]::Now.AddMinutes(2)
+        $timer = [Diagnostics.Stopwatch]::StartNew()
         do {
             Start-Sleep -Seconds 1
             if (Test-Path -LiteralPath $exitFile -PathType Leaf) {
@@ -178,6 +183,7 @@ function Get-ClinicPostgresConfigValue {
                 if (-not [int]::TryParse($exitCodeText, [ref]$exitCode)) {
                     throw "PostgreSQL configuration query '$Setting' returned an invalid exit status."
                 }
+                $nativeCompleted = $true
                 if ($exitCode -ne 0) {
                     $detail = if (Test-Path -LiteralPath $errorFile -PathType Leaf) { [IO.File]::ReadAllText($errorFile).Trim() } else { "No error output was captured." }
                     throw "PostgreSQL configuration query '$Setting' under LocalService failed (exit code $exitCode): $detail"
@@ -188,17 +194,14 @@ function Get-ClinicPostgresConfigValue {
                 return [IO.File]::ReadAllText($outputFile).Trim()
             }
 
-            $taskState = Get-ScheduledTask -TaskName $taskName -ErrorAction Stop
-            $taskInfo = Get-ScheduledTaskInfo -TaskName $taskName -ErrorAction Stop
-            if ($taskInfo.LastRunTime -gt [DateTime]::MinValue -and $taskState.State -ne "Running") {
-                $detail = if (Test-Path -LiteralPath $errorFile -PathType Leaf) { [IO.File]::ReadAllText($errorFile).Trim() } else { "The task ended without writing its exit status." }
-                throw "PostgreSQL configuration task ended without a result marker (task result $($taskInfo.LastTaskResult)): $detail"
-            }
-        } while ([DateTime]::Now -lt $deadline)
+        } while ($timer.Elapsed -lt [TimeSpan]::FromMinutes(2))
         throw "Timed out waiting for PostgreSQL configuration query '$Setting' under LocalService."
     } finally {
+        if (-not $nativeCompleted) {
+            Stop-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
+        }
         Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction SilentlyContinue
-        foreach ($temporaryFile in @($outputFile, $errorFile, $exitFile)) {
+        foreach ($temporaryFile in @($outputFile, $errorFile, $exitFile, $temporaryExitFile)) {
             Remove-Item -LiteralPath $temporaryFile -Force -ErrorAction SilentlyContinue
         }
     }
