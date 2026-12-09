@@ -152,6 +152,7 @@ def accept_or_check_license(
     anchor: LicenseAnchor | None = None,
     revocation_artifact: bytes | None = None,
     revocation_maximum_lifetime: timedelta | None = None,
+    allow_expired_for_read_only: bool = False,
 ) -> VerifiedLicense:
     """Accept an artifact or re-verify the current one under a row lock.
 
@@ -170,6 +171,12 @@ def accept_or_check_license(
             anchor.assert_matches(installation.installation_id, original_state)
         record = _open(installation, state_key)
         effective = _observe(record, timezone.now(), clock_tolerance)
+        # Only a previously accepted local entitlement may enter read-only mode.
+        # Never accept an expired activation/renewal, even if requested by a caller.
+        allow_read_only = (
+            allow_expired_for_read_only and artifact is None and anchor is not None
+            and record is not None and record["license_id"] is not None
+        )
         if record is not None:
             record = {**record, "observed": effective.isoformat()}
             _persist(installation, record, state_key)
@@ -186,6 +193,7 @@ def accept_or_check_license(
                     effective_time=effective,
                     maximum_lifetime=revocation_maximum_lifetime,
                     previous=_previous_revocation(record),
+                    allow_expired_for_read_only=allow_read_only,
                 )
                 if record is None:
                     record = {
@@ -214,6 +222,7 @@ def accept_or_check_license(
                 expected_product=expected_product,
                 expected_installation_id=installation.installation_id,
                 effective_time=effective,
+                allow_expired_for_read_only=allow_read_only,
             )
             if snapshot is not None:
                 snapshot.require_unrevoked(verified.license_id)
@@ -266,4 +275,5 @@ def accept_or_check_license(
     deadline = min(verified.expires_at, verified.offline_valid_until)
     if snapshot is not None:
         deadline = min(deadline, snapshot.valid_until)
-    return replace(verified, access_valid_until=deadline, observed_at=effective)
+    return replace(verified, access_valid_until=deadline, observed_at=effective,
+                   read_only=allow_read_only and effective >= deadline)
