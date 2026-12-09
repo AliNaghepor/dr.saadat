@@ -295,6 +295,9 @@ const AppContent: React.FC = () => {
       {isApiMode && licenseStatus?.read_only === true && (
         <div role="alert" className="mx-5 mt-3 rounded-xl border border-amber-400/40 bg-amber-400/10 px-4 py-2 text-sm text-amber-100">
           اعتبارسنجی آفلاین پایان یافته است. مشاهده اطلاعات با سطح دسترسی فعلی امکان‌پذیر است؛ ثبت و تغییر اطلاعات در سرور مسدود است.
+          {currentUser.apiPermissionCodes?.includes('settings.manage') && (
+            <button type="button" className="mr-3 underline" onClick={licenseStatus.requestRenewal}>تمدید اعتبار</button>
+          )}
         </div>
       )}
 
@@ -305,6 +308,7 @@ const AppContent: React.FC = () => {
           <div role="status" className="mx-5 mt-3 rounded-xl border border-amber-400/40 bg-amber-400/10 px-4 py-2 text-sm text-amber-100">
             {licenseStatus.days_remaining.toLocaleString('fa-IR')} روز تا پایان اعتبارسنجی آفلاین باقی مانده است.
             {' '}برای دریافت مجوز اعتبارسنجی جدید با فروشنده هماهنگ کنید؛ نیازی به خرید دوباره نرم‌افزار نیست.
+            <button type="button" className="mr-3 underline" onClick={licenseStatus.requestRenewal}>تمدید اعتبار</button>
           </div>
       )}
 
