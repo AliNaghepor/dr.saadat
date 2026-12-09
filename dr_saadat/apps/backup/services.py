@@ -86,7 +86,7 @@ def _configured_master_key() -> bytes:
         encoded = raw_value.encode("ascii")
         padded = encoded + b"=" * (-len(encoded) % 4)
         key = base64.b64decode(padded, altchars=b"-_", validate=True)
-    except (UnicodeEncodeError, ValueError):
+    except UnicodeEncodeError, ValueError:
         raise BackupOperationError("backup_encryption_key_invalid") from None
     if len(key) != 32:
         raise BackupOperationError("backup_encryption_key_invalid")
@@ -262,7 +262,7 @@ def _make_payload_archive(
             archive.add(database_dump, arcname="database.dump", recursive=False)
             archive.add(manifest_path, arcname="manifest.json", recursive=False)
             archive.add(document_snapshot, arcname="documents", recursive=True)
-    except (OSError, tarfile.TarError):
+    except OSError, tarfile.TarError:
         raise BackupOperationError("backup_archive_creation_failed") from None
 
 
@@ -352,7 +352,7 @@ def _decrypt_file(source_path: Path, destination_path: Path) -> None:
     except BackupOperationError:
         destination_path.unlink(missing_ok=True)
         raise
-    except (OSError, ValueError):
+    except OSError, ValueError:
         destination_path.unlink(missing_ok=True)
         raise BackupIntegrityError("backup_file_unreadable") from None
 
@@ -431,9 +431,8 @@ def _verify_payload_archive(payload_path: Path) -> dict[str, Any]:
                 raise BackupIntegrityError("backup_database_dump_integrity_failed")
 
             files_value = manifest_value.get("documents")
-            if (
-                not isinstance(files_value, list)
-                or manifest_value.get("document_count") != len(files_value)
+            if not isinstance(files_value, list) or manifest_value.get("document_count") != len(
+                files_value
             ):
                 raise BackupIntegrityError("backup_manifest_documents_invalid")
             expected_documents: set[str] = set()
@@ -451,15 +450,10 @@ def _verify_payload_archive(payload_path: Path) -> dict[str, Any]:
                 if member is None:
                     raise BackupIntegrityError("backup_document_missing")
                 document_hash, document_size = _hash_tar_member(archive, member)
-                if (
-                    item.get("sha256") != document_hash
-                    or item.get("size_bytes") != document_size
-                ):
+                if item.get("sha256") != document_hash or item.get("size_bytes") != document_size:
                     raise BackupIntegrityError("backup_document_integrity_failed")
 
-            actual_documents = {
-                name for name in regular_files if name.startswith("documents/")
-            }
+            actual_documents = {name for name in regular_files if name.startswith("documents/")}
             if actual_documents != expected_documents:
                 raise BackupIntegrityError("backup_document_manifest_mismatch")
 
@@ -468,12 +462,12 @@ def _verify_payload_archive(payload_path: Path) -> dict[str, Any]:
             try:
                 uuid.UUID(str(installation_id))
                 datetime.fromisoformat(str(created_at).replace("Z", "+00:00"))
-            except (ValueError, TypeError):
+            except ValueError, TypeError:
                 raise BackupIntegrityError("backup_manifest_identity_invalid") from None
             return manifest_value
     except BackupOperationError:
         raise
-    except (OSError, tarfile.TarError, UnicodeDecodeError, json.JSONDecodeError):
+    except OSError, tarfile.TarError, UnicodeDecodeError, json.JSONDecodeError:
         raise BackupIntegrityError("backup_archive_unreadable") from None
 
 
@@ -494,9 +488,7 @@ def _validate_document_catalogue(snapshot: list[dict[str, Any]]) -> None:
 
 def _apply_retention(root: Path, keep_count: int) -> None:
     candidates = [
-        path
-        for path in root.glob(f"*{BACKUP_SUFFIX}")
-        if path.is_file() and not path.is_symlink()
+        path for path in root.glob(f"*{BACKUP_SUFFIX}") if path.is_file() and not path.is_symlink()
     ]
     candidates.sort(key=lambda path: (path.stat().st_mtime_ns, path.name), reverse=True)
     for old_path in candidates[keep_count:]:
@@ -524,7 +516,7 @@ def create_backup() -> BackupResult:
         ):
             raise BackupOperationError("backup_and_document_roots_overlap")
         installation = Installation.objects.get()
-    except (Installation.DoesNotExist, Installation.MultipleObjectsReturned):
+    except Installation.DoesNotExist, Installation.MultipleObjectsReturned:
         LOGGER.error("backup.failed reason_code=installation_identity_unavailable")
         raise BackupOperationError("installation_identity_unavailable") from None
     except BackupOperationError as exc:
