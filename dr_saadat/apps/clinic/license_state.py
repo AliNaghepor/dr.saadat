@@ -13,6 +13,7 @@ import json
 from collections.abc import Mapping
 from datetime import datetime, timedelta
 from typing import Any
+from uuid import UUID
 
 from django.db import transaction
 from django.utils import timezone
@@ -24,6 +25,10 @@ from dr_saadat.apps.clinic.license_artifact import (
     verify_license_artifact,
 )
 from dr_saadat.apps.clinic.models import Installation
+from dr_saadat.apps.clinic.revocation_artifact import (
+    VerifiedRevocationSnapshot,
+    verify_revocation_snapshot,
+)
 
 
 def _seal(
@@ -47,7 +52,7 @@ def _open(installation: Installation, key: bytes) -> dict[str, Any] | None:
     state = installation.license_state
     if state is None and not installation.license_ever_activated:
         return None
-    if not installation.license_ever_activated or not isinstance(state, dict):
+    if not isinstance(state, dict):
         raise LicenseArtifactError("missing_or_corrupt_state")
     try:
         record = state["record"]
@@ -57,11 +62,22 @@ def _open(installation: Installation, key: bytes) -> dict[str, Any] | None:
         expected = _seal(installation, record, key)["mac"]
         if not hmac.compare_digest(mac, expected):
             raise ValueError
-        if set(record) != {"artifact", "license_id", "issued_at", "digest", "observed", "seen"}:
+        required = {"artifact", "license_id", "issued_at", "digest", "observed", "seen"}
+        if not required.issubset(record) or set(record) - required - {"revocation"}:
             raise ValueError
         if not isinstance(record["seen"], dict):
             raise ValueError
-        if record["seen"].get(record["license_id"]) != record["digest"]:
+        if record["license_id"] is None:
+            if (
+                installation.license_ever_activated or record["seen"]
+                or any(record[field] is not None for field in ("artifact", "issued_at", "digest"))
+                or "revocation" not in record
+            ):
+                raise ValueError
+        elif (
+            not installation.license_ever_activated
+            or record["seen"].get(record["license_id"]) != record["digest"]
+        ):
             raise ValueError
         return record
     except (KeyError, TypeError, ValueError, OverflowError, RecursionError) as exc:
@@ -80,7 +96,7 @@ def _stored_time(value: str) -> datetime:
 
 def _persist(installation: Installation, record: dict[str, Any], key: bytes) -> None:
     installation.license_state = _seal(installation, record, key)
-    installation.license_ever_activated = True
+    installation.license_ever_activated = record["license_id"] is not None
     installation.save(update_fields=["license_state", "license_ever_activated"])
 
 
@@ -99,6 +115,32 @@ def _observe(
     return max(now, previous)
 
 
+def _previous_revocation(record: dict[str, Any] | None) -> VerifiedRevocationSnapshot | None:
+    if record is None or "revocation" not in record:
+        return None
+    try:
+        value = record["revocation"]
+        return VerifiedRevocationSnapshot(
+            version=value["version"],
+            digest=value["digest"],
+            issued_at=_stored_time(value["issued_at"]),
+            valid_until=_stored_time(value["valid_until"]),
+            revoked_license_ids=frozenset(UUID(item) for item in value["revoked_license_ids"]),
+        )
+    except (KeyError, TypeError, ValueError, AttributeError) as exc:
+        raise LicenseArtifactError("missing_or_corrupt_state") from exc
+
+
+def _revocation_record(snapshot: VerifiedRevocationSnapshot) -> dict[str, Any]:
+    return {
+        "version": snapshot.version,
+        "digest": snapshot.digest,
+        "issued_at": snapshot.issued_at.isoformat(),
+        "valid_until": snapshot.valid_until.isoformat(),
+        "revoked_license_ids": sorted(str(item) for item in snapshot.revoked_license_ids),
+    }
+
+
 def accept_or_check_license(
     *,
     public_keys: Mapping[str, bytes],
@@ -107,6 +149,8 @@ def accept_or_check_license(
     clock_tolerance: timedelta,
     artifact: bytes | None = None,
     anchor: LicenseAnchor | None = None,
+    revocation_artifact: bytes | None = None,
+    revocation_maximum_lifetime: timedelta | None = None,
 ) -> VerifiedLicense:
     """Accept an artifact or re-verify the current one under a row lock.
 
@@ -129,8 +173,33 @@ def accept_or_check_license(
             record = {**record, "observed": effective.isoformat()}
             _persist(installation, record, state_key)
         try:
-            if artifact is None:
+            snapshot = None
+            if revocation_maximum_lifetime is not None or revocation_artifact is not None:
+                if revocation_maximum_lifetime is None:
+                    raise LicenseArtifactError("invalid_revocation_policy")
+                if revocation_artifact is None:
+                    raise LicenseArtifactError("revocation_snapshot_required")
+                snapshot = verify_revocation_snapshot(
+                    revocation_artifact,
+                    public_keys=public_keys,
+                    effective_time=effective,
+                    maximum_lifetime=revocation_maximum_lifetime,
+                    previous=_previous_revocation(record),
+                )
                 if record is None:
+                    record = {
+                        "artifact": None, "license_id": None, "issued_at": None,
+                        "digest": None, "observed": effective.isoformat(), "seen": {},
+                    }
+                record = {**record, "revocation": _revocation_record(snapshot)}
+                # Persist even before the first license and even if the license
+                # is revoked or expired. A failed activation must not forget a
+                # newer signed revocation snapshot.
+                _persist(installation, record, state_key)
+            elif record is not None and "revocation" in record:
+                raise LicenseArtifactError("revocation_snapshot_required")
+            if artifact is None:
+                if record is None or record["license_id"] is None:
                     raise LicenseArtifactError("activation_required")
                 try:
                     candidate = base64.b64decode(record["artifact"], validate=True)
@@ -145,9 +214,11 @@ def accept_or_check_license(
                 expected_installation_id=installation.installation_id,
                 effective_time=effective,
             )
+            if snapshot is not None:
+                snapshot.require_unrevoked(verified.license_id)
             license_id = str(verified.license_id)
             seen = {} if record is None else dict(record["seen"])
-            if record is not None:
+            if record is not None and record["license_id"] is not None:
                 prior_digest = seen.get(license_id)
                 if prior_digest is not None and prior_digest != verified.payload_digest:
                     raise LicenseArtifactError("license_id_conflict")
@@ -174,6 +245,7 @@ def accept_or_check_license(
                         "digest": verified.payload_digest,
                         "observed": effective.isoformat(),
                         "seen": seen,
+                        **({"revocation": _revocation_record(snapshot)} if snapshot is not None else {}),
                     },
                     state_key,
                 )
