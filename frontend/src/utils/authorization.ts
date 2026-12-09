@@ -2,7 +2,7 @@ import type { Appointment, InstallmentPlan, PaymentRecord, Permission, Patient, 
 import permissionRegistry from '../../shared/permission-registry.json';
 import permissionPolicy from '../../shared/permission-policy.json';
 
-type PermissionSubject = ({ role: string; permissions: readonly string[]; authorizationSource?: 'api' }) | null | undefined;
+type PermissionSubject = ({ role: string; permissions: readonly string[]; authorizationSource?: 'api'; apiPermissionCodes?: readonly string[] }) | null | undefined;
 
 export function isKnownPermission(permission: string): permission is Permission {
   return Object.prototype.hasOwnProperty.call(permissionRegistry.permissions, permission);
@@ -131,6 +131,9 @@ const MODULE_ACCESS_PERMISSIONS: Record<string, Permission[]> = {
  * The same operation permissions can be reused in nested record sections.
  */
 export function canAccessClinicModule(user: PermissionSubject, module: string): boolean {
+  if (module === 'users' && user?.authorizationSource === 'api') {
+    return Boolean(user.apiPermissionCodes?.includes('users.manage') || user.apiPermissionCodes?.includes('roles.manage'));
+  }
   if (user?.role === 'manager') return true;
   if (module === 'documents') return canAccessDocumentsModule(user);
   if (module === 'settings') {

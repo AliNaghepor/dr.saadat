@@ -23,6 +23,7 @@ import {
 import { useClinic } from '../../context/ClinicContext';
 import { useClinicNavigation } from '../../context/ClinicNavigationContext';
 import { canAccessClinicModule } from '../../utils/authorization';
+import { isApiMode } from '../../api/config';
 
 interface SidebarItem {
   id: string;
@@ -119,6 +120,11 @@ export const Sidebar: React.FC = () => {
       requiredPermission: 'access_documents_page',
     },
     {
+      id: 'users',
+      label: 'کاربران و مجوزها',
+      icon: <ShieldCheck size={19} />,
+    },
+    {
       id: 'settings',
       label: 'تنظیمات',
       icon: <Settings size={19} />,
@@ -129,6 +135,7 @@ export const Sidebar: React.FC = () => {
   // One shared rule controls module entry. Data exposure and mutations remain
   // separately authorized by the Context and Electron's IPC storage layer.
   const visibleNavItems = allNavItems.filter((item) => {
+    if (item.id === 'users' && !isApiMode) return false;
     if (item.featureKey && isFeatureLocked(item.featureKey)) return false;
     return canAccessClinicModule(currentUser, item.id);
   });
