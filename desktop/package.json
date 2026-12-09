@@ -49,7 +49,9 @@
           "Remove-ClinicRuntime.ps1",
           "Test-OfflinePrerequisiteBundle.ps1",
           "Invoke-ClinicRuntimeInstaller.ps1",
-          "Read-ClinicSetupAuthorization.ps1"
+          "Read-ClinicSetupAuthorization.ps1",
+          "Prepare-LegacyLicenseMigration.ps1",
+          "Import-ClinicRevocations.ps1"
         ]
       }
     ],
