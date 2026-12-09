@@ -2,10 +2,22 @@
 param(
     [string]$InstallRoot = "",
     [string]$DataRoot = "$env:ProgramData\SaadatClinic",
-    [string]$VerifyFile = ""
+    [string]$VerifyFile = "",
+    [string]$RehearseFile = "",
+    [int]$RehearsalPort = 0,
+    [string]$RehearsalRole = "",
+    [switch]$ConfirmIsolatedCluster
 )
 
 $ErrorActionPreference = "Stop"
+if ($VerifyFile -and $RehearseFile) { throw "Choose verification or restore rehearsal, not both." }
+if ($RehearseFile) {
+    if (-not $ConfirmIsolatedCluster -or $RehearsalPort -lt 1 -or $RehearsalPort -gt 65535 -or -not $RehearsalRole) {
+        throw "Restore rehearsal requires an empty separate local cluster, port and dedicated role."
+    }
+} elseif ($ConfirmIsolatedCluster -or $RehearsalPort -ne 0 -or $RehearsalRole) {
+    throw "Rehearsal parameters require -RehearseFile."
+}
 Set-StrictMode -Version Latest
 Import-Module (Join-Path $PSScriptRoot "ClinicRuntime.Common.psm1") -Force
 $principal = [Security.Principal.WindowsPrincipal]::new(
@@ -24,7 +36,7 @@ if ($config.mode -ne "host") { throw "Backup maintenance is available only on a 
 if ((Get-Service -Name "SaadatClinicPostgreSQL").Status -ne "Running") {
     throw "The clinic PostgreSQL service must be running."
 }
-if (-not $VerifyFile -and (Get-Service -Name "SaadatClinicApi").Status -ne "Stopped") {
+if (-not $VerifyFile -and -not $RehearseFile -and (Get-Service -Name "SaadatClinicApi").Status -ne "Stopped") {
     throw "Stop the clinic API during approved backup maintenance to prevent concurrent application writes."
 }
 $secret = Join-Path $root "secrets\api-service.dpapi"
@@ -56,6 +68,13 @@ $operation = "Create and authenticate encrypted clinic backup"
 if ($VerifyFile) {
     $arguments += @("--verify", [IO.Path]::GetFullPath($VerifyFile))
     $operation = "Authenticate existing encrypted backup"
+} elseif ($RehearseFile) {
+    $arguments += @(
+        "--rehearse", [IO.Path]::GetFullPath($RehearseFile),
+        "--target-port", [string]$RehearsalPort, "--target-role", $RehearsalRole,
+        "--confirm-isolated-cluster"
+    )
+    $operation = "Rehearse restore on empty isolated PostgreSQL cluster; delete only the new rehearsal database"
 }
 if ($PSCmdlet.ShouldProcess("Saadat Clinic Host", $operation)) {
     Invoke-ClinicNativeCommand -FilePath $python -ArgumentList $arguments -FailureMessage "Encrypted backup maintenance failed"
