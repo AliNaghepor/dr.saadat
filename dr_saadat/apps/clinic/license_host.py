@@ -75,7 +75,9 @@ def configured_license_policy() -> tuple[dict[str, bytes], bytes, timedelta, tim
     return public_keys, state_key, clock_tolerance, revocation_maximum
 
 
-def check_host_license(artifact: bytes | None = None) -> VerifiedLicense:
+def check_host_license(
+    artifact: bytes | None = None, *, allow_expired_for_read_only: bool = False
+) -> VerifiedLicense:
     public_keys, state_key, clock_tolerance, revocation_maximum = configured_license_policy()
     anchor = configured_anchor()
     # Only the protected Host directory is trusted for signed snapshot input.
@@ -96,4 +98,5 @@ def check_host_license(artifact: bytes | None = None) -> VerifiedLicense:
         anchor=anchor,
         revocation_artifact=snapshot,
         revocation_maximum_lifetime=revocation_maximum,
+        allow_expired_for_read_only=allow_expired_for_read_only,
     )
