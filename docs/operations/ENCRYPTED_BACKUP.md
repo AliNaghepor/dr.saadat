@@ -115,7 +115,7 @@ For real data protect the isolated cluster and temporary storage with
 restricted ACLs and disk encryption, and securely retire that storage afterward.
 
 The rehearsal authenticates the archive before restoration, validates all
-manifest hashes, extracts only database.dump into protected temporary storage,
+manifest hashes, extracts database.dump and the manifest-listed documents into a new protected temporary directory, rejects ambiguous Windows paths and rehashes each extracted file,
 creates a random new database and restores it using pg_restore without
 --clean or --create. It compares the installation UUID and restored document
 catalogue to the authenticated manifest, and reports patient, user and
@@ -124,8 +124,8 @@ recorded source baseline). It drops only the database created by the current
 invocation; cleanup failure is reported. No clinic configuration is changed.
 No patient document is restored into the live filesystem.
 
-This does not implement a production cutover, document materialization,
-cross-device key recovery, license reconciliation or a full recovery drill.
+This does not implement a production cutover, production document materialization,
+license reconciliation or a full recovery drill. Portable key recovery is described below.
 The restore path and cleanup require real PostgreSQL and Windows acceptance.
 
 
