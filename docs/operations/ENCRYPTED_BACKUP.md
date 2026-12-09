@@ -100,3 +100,30 @@ separate release requirements. Backups and protected configuration must have
 an independently secured recovery copy before a Host is replaced. Restoring
 an older database may trigger external-license-anchor mismatch and requires
 approved reconciliation rather than deleting the anchor.
+
+
+## Isolated restore rehearsal (DR-09-04 partial)
+
+The Windows maintenance tool accepts -RehearseFile, -RehearsalPort,
+-RehearsalRole and -ConfirmIsolatedCluster. Use a disposable separate local
+PostgreSQL 18 instance, bound to loopback on a port different from the live
+Host. It must have no non-template databases other than postgres and a
+dedicated login with CREATEDB but no superuser, CREATEROLE, REPLICATION or
+BYPASSRLS privilege. The isolated role password is prompted interactively,
+not passed in the command line or recorded in logs. Prefer synthetic data.
+For real data protect the isolated cluster and temporary storage with
+restricted ACLs and disk encryption, and securely retire that storage afterward.
+
+The rehearsal authenticates the archive before restoration, validates all
+manifest hashes, extracts only database.dump into protected temporary storage,
+creates a random new database and restores it using pg_restore without
+--clean or --create. It compares the installation UUID and restored document
+catalogue to the authenticated manifest, and reports patient, user and
+document counts (patient/user counts are observations, not comparisons to a
+recorded source baseline). It drops only the database created by the current
+invocation; cleanup failure is reported. No clinic configuration is changed.
+No patient document is restored into the live filesystem.
+
+This does not implement a production cutover, document materialization,
+cross-device key recovery, license reconciliation or a full recovery drill.
+The restore path and cleanup require real PostgreSQL and Windows acceptance.
