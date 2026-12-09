@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { ChevronLeft, ChevronRight, Loader2, Pencil, Plus, RefreshCw, Search, UserRound, X } from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { ArrowRight, ChevronLeft, ChevronRight, Pencil, Plus, RefreshCw, Search, UserRound, X, Save, IdCard, Phone, MapPin } from 'lucide-react';
 import { patientsApi, type ApiPatient, type PatientWriteInput } from '../api/patients';
 import { toApiRequestFailure, type ApiRequestFailure } from '../api/requestState';
 import { ApiRequestState } from '../components/common/ApiRequestState';
@@ -49,8 +49,8 @@ const fromPatient = (patient: ApiPatient): PatientDraft => ({
   referral_source: patient.referral_source || '',
 });
 
-const inputClass = 'mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#171821] px-3 text-sm text-[#F4F3F8] outline-none focus:border-[#59A7F5]';
-const labelClass = 'block text-xs text-[#B9B8C8]';
+const inputClass = 'mt-2 h-11 w-full rounded-xl border border-[#3D4050] bg-[#171821] px-3 text-sm text-[#F4F3F8] outline-none focus:border-[#8B5CF6] disabled:opacity-70';
+const labelClass = 'block text-sm font-medium text-[#B9B8C8]';
 
 export const ApiPatientsPage: React.FC = () => {
   const { currentUser } = useClinic();
@@ -79,6 +79,8 @@ export const ApiPatientsPage: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<ApiRequestFailure | null>(null);
   const [editorOpen, setEditorOpen] = useState(false);
+  const editorHeading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => { if (editorOpen) editorHeading.current?.focus(); }, [editorOpen]);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState<PatientDraft>(emptyDraft);
   const [saving, setSaving] = useState(false);
@@ -108,6 +110,7 @@ export const ApiPatientsPage: React.FC = () => {
   useEffect(() => { void load(); }, [load]);
 
   const openCreate = () => {
+    if (!canCreate || saving) return;
     setEditingId(null);
     setDraft(emptyDraft());
     setSaveError(null);
@@ -136,10 +139,12 @@ export const ApiPatientsPage: React.FC = () => {
 
   const save = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (saving || (editingId ? !canUpdate : !canCreate)) return;
     setSaveError(null);
     setSuccess('');
-    if (!draft.first_name.trim() || !draft.last_name.trim()) {
-      setSaveError({ status: 'validation', message: 'نام و نام خانوادگی الزامی است.' });
+    const missingFields = [!draft.first_name.trim() ? 'نام بیمار الزامی است.' : '', !draft.last_name.trim() ? 'نام خانوادگی بیمار الزامی است.' : ''].filter(Boolean);
+    if (missingFields.length) {
+      setSaveError({ status: 'validation', message: missingFields.join('\n') });
       return;
     }
     const payload: PatientWriteInput = {
@@ -166,10 +171,14 @@ export const ApiPatientsPage: React.FC = () => {
     }
     setSaving(true);
     try {
-      if (editingId) await patientsApi.update(editingId, payload);
-      else await patientsApi.create(payload);
+      if (editingId) {
+        await patientsApi.update(editingId, payload);
+        setSuccess('اطلاعات پرونده بیمار با موفقیت به‌روزرسانی شد.');
+      } else {
+        const created = await patientsApi.create(payload);
+        setSuccess('پرونده بیمار با موفقیت ایجاد شد. شماره پرونده: ' + toPersianDigits(created.file_number));
+      }
       setEditorOpen(false);
-      setSuccess(editingId ? 'اطلاعات بیمار به‌روزرسانی شد.' : 'بیمار با موفقیت ثبت شد.');
       setPage(1);
       await load();
     } catch (reason) {
@@ -183,6 +192,84 @@ export const ApiPatientsPage: React.FC = () => {
     return <ApiRequestState status="forbidden" message="مجوز patients.read برای مشاهده فهرست بیماران فعال نیست." />;
   }
 
+
+  // A patient record is a workspace, not a blocking modal. Keep list search and
+  // pagination state intact when the operator returns without saving.
+  if (editorOpen && (editingId ? canUpdate : canCreate)) {
+    const closeEditor = () => {
+      if (saving) return;
+      setEditorOpen(false);
+      setSaveError(null);
+    };
+    return (
+      <section dir="rtl" className="patient-record-editor mx-auto w-full max-w-[1240px] space-y-5">
+        <header className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#352746] text-[#8B5CF6]"><UserRound size={23}/></div>
+            <div>
+              <p className="text-xs text-[#85869A]">پرونده بیماران / {editingId ? 'ویرایش' : 'پرونده جدید'}</p>
+              <h2 ref={editorHeading} tabIndex={-1} className="mt-1 text-xl font-bold text-[#F4F3F8] outline-none">{editingId ? 'ویرایش اطلاعات پرونده' : 'ایجاد پرونده بیمار'}</h2>
+              <p className="mt-1 text-xs text-[#B9B8C8]">مشخصات بیمار را تکمیل کنید. فیلدهای ستاره‌دار الزامی هستند.</p>
+            </div>
+          </div>
+          <button type="button" disabled={saving} onClick={closeEditor} className="inline-flex h-10 items-center gap-2 rounded-xl border border-[#3D4050] bg-[#242631] px-4 text-sm text-[#F4F3F8]"><ArrowRight size={16}/> بازگشت به فهرست بیماران</button>
+        </header>
+
+        <form aria-label={editingId ? 'ویرایش پرونده بیمار' : 'ایجاد پرونده بیمار'} aria-busy={saving} noValidate onSubmit={save} className="space-y-5">
+          <fieldset disabled={saving} className="min-w-0 space-y-5">
+            <section aria-labelledby="patient-identity-title" className="rounded-2xl border border-[#3D4050] bg-[#242631] p-5 lg:p-6">
+              <div className="mb-5 flex items-center gap-2 border-b border-[#30323E] pb-4">
+                <IdCard size={19} className="text-[#8B5CF6]"/><h3 id="patient-identity-title" className="text-base font-bold text-[#F4F3F8]">اطلاعات هویتی</h3>
+              </div>
+              {!editingId && <div className="mb-5 rounded-xl border border-[#30323E] bg-[#2B2D39] p-4">
+                <p className="mb-3 text-xs leading-6 text-[#B9B8C8]">برای تشکیل پرونده، کد ملی معتبر یا در صورت نداشتن کد ملی، شناسه جایگزین وارد کنید. شماره پرونده پس از ثبت اختصاص داده می‌شود.</p>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <label className={labelClass}>کد ملی<input value={draft.national_id} onChange={event => change('national_id', event.target.value)} className={inputClass} inputMode="numeric" dir="ltr" placeholder="کد ملی ۱۰ رقمی"/></label>
+                  <label className={labelClass}>شناسه جایگزین<input value={draft.alternate_identifier} onChange={event => change('alternate_identifier', event.target.value)} className={inputClass} placeholder="در صورت نداشتن کد ملی"/></label>
+                </div>
+              </div>}
+              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                <label className={labelClass}>نام *<input required value={draft.first_name} onChange={event => change('first_name', event.target.value)} className={inputClass}/></label>
+                <label className={labelClass}>نام خانوادگی *<input required value={draft.last_name} onChange={event => change('last_name', event.target.value)} className={inputClass}/></label>
+                <label className={labelClass}>نام پدر<input value={draft.father_name} onChange={event => change('father_name', event.target.value)} className={inputClass}/></label>
+                <label className={labelClass}>جنسیت<select value={draft.gender} onChange={event => change('gender', event.target.value)} className={inputClass}><option value="unspecified">نامشخص</option><option value="male">مرد</option><option value="female">زن</option></select></label>
+                <label className={labelClass}>تاریخ تولد شمسی<input value={draft.birth_date_jalali} onChange={event => change('birth_date_jalali', event.target.value)} placeholder="۱۴۰۵/۰۱/۰۱" className={inputClass}/></label>
+                <label className={labelClass}>وضعیت تأهل<input value={draft.marital_status} onChange={event => change('marital_status', event.target.value)} className={inputClass}/></label>
+              </div>
+            </section>
+
+            <section aria-labelledby="patient-contact-title" className="rounded-2xl border border-[#3D4050] bg-[#242631] p-5 lg:p-6">
+              <div className="mb-5 flex items-center gap-2 border-b border-[#30323E] pb-4"><Phone size={18} className="text-[#8B5CF6]"/><h3 id="patient-contact-title" className="text-base font-bold text-[#F4F3F8]">اطلاعات تماس و نشانی</h3></div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className={labelClass}>موبایل<input value={draft.mobile} onChange={event => change('mobile', event.target.value)} inputMode="tel" dir="ltr" className={inputClass}/></label>
+                <label className={labelClass}>تلفن ثابت<input value={draft.landline} onChange={event => change('landline', event.target.value)} inputMode="tel" dir="ltr" className={inputClass}/></label>
+                <label className={labelClass + ' sm:col-span-2'}>نشانی<textarea value={draft.address} onChange={event => change('address', event.target.value)} rows={2} className="mt-2 w-full resize-y rounded-xl border border-[#3D4050] bg-[#171821] p-3 text-sm text-[#F4F3F8]"/></label>
+              </div>
+            </section>
+
+            <section aria-labelledby="patient-extra-title" className="rounded-2xl border border-[#3D4050] bg-[#242631] p-5 lg:p-6">
+              <div className="mb-5 flex items-center gap-2 border-b border-[#30323E] pb-4"><MapPin size={18} className="text-[#8B5CF6]"/><h3 id="patient-extra-title" className="text-base font-bold text-[#F4F3F8]">اطلاعات تکمیلی</h3></div>
+              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                <label className={labelClass}>شغل<input value={draft.occupation} onChange={event => change('occupation', event.target.value)} className={inputClass}/></label>
+                <label className={labelClass}>تحصیلات<input value={draft.education} onChange={event => change('education', event.target.value)} className={inputClass}/></label>
+                <label className={labelClass}>معرف / منبع آشنایی<input value={draft.referral_source} onChange={event => change('referral_source', event.target.value)} className={inputClass}/></label>
+              </div>
+            </section>
+          </fieldset>
+
+          <ApiRequestState status={saveError?.status ?? 'idle'} message={saveError?.message}/>
+          <footer className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#3D4050] bg-[#242631] p-4">
+            <p className="text-xs text-[#B9B8C8]">اطلاعات پس از تأیید سرویس مطب ذخیره می‌شوند.</p>
+            <div className="flex gap-2">
+              <button type="button" disabled={saving} onClick={closeEditor} className="h-11 rounded-xl border border-[#3D4050] px-5 text-sm text-[#B9B8C8]">انصراف</button>
+              <button type="submit" disabled={saving} className="inline-flex h-11 items-center gap-2 rounded-xl bg-[#8B5CF6] px-6 text-sm font-bold text-white disabled:opacity-50"><Save size={17}/>{saving ? 'در حال ذخیره...' : editingId ? 'ذخیره تغییرات' : 'ایجاد پرونده'}</button>
+            </div>
+          </footer>
+        </form>
+      </section>
+    );
+  }
+
   const totalPages = Math.max(1, Math.ceil(count / 10));
 
   return (
@@ -190,9 +277,9 @@ export const ApiPatientsPage: React.FC = () => {
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-bold text-[#F4F3F8]">فهرست بیماران</h2>
-          <p className="mt-1 text-xs text-[#A6A7B8]">اطلاعات هویتی از Django دریافت و ذخیره می‌شود؛ جزئیات کامل پرونده پزشکی و مالی هنوز در این صفحه ارائه نمی‌شود.</p>
+          <p className="mt-1 text-xs text-[#A6A7B8]">جستجوی بیماران، ایجاد پرونده جدید و دسترسی به بخش‌های درمان و پرداخت مطابق سطح دسترسی شما.</p>
         </div>
-        {canCreate && <button onClick={openCreate} className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#59A7F5] px-4 text-xs font-bold text-white"><Plus size={15}/> ثبت بیمار جدید</button>}
+        {canCreate && <button onClick={openCreate} className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#59A7F5] px-4 text-xs font-bold text-white"><Plus size={15}/> ایجاد پرونده بیمار</button>}
       </header>
 
       <form onSubmit={event => { event.preventDefault(); setPage(1); setAppliedQuery(query.trim()); }} className="flex gap-2 rounded-xl border border-[#3D4050] bg-[#242631] p-3">
@@ -226,26 +313,7 @@ export const ApiPatientsPage: React.FC = () => {
       {dentalPatient && <ApiDentalChartPanel patientId={dentalPatient.id} patientName={dentalPatient.first_name + ' ' + dentalPatient.last_name} canManage={canManageToothChart} canReadHistory={canReadTreatmentHistory} onClose={() => setDentalPatient(null)} />}
       {treatmentPatient && <div className="fixed inset-0 z-[65] flex items-center justify-center overflow-y-auto bg-black/70 p-4"><div className="my-auto w-full max-w-4xl"><div className="mb-2 flex justify-end"><button onClick={() => setTreatmentPatient(null)} className="rounded-lg border border-[#3D4050] bg-[#242631] p-2 text-[#B9B8C8]"><X size={16}/></button></div><ApiTreatmentSessionsPanel patientId={treatmentPatient.id} patientName={treatmentPatient.first_name + ' ' + treatmentPatient.last_name} canRead={canReadTreatmentSessions} canCreate={canCreateTreatmentSessions} canUpdate={canUpdateTreatmentSessions} canApprove={canApproveTreatments} canReadHistory={canReadTreatmentHistory} canCreateItem={canCreateTreatmentItems} canUseTariffs={canUseTreatmentTariffs} canUseReferrals={canUseTreatmentReferrals} canUseInsurerTariffItems={canUseInsurerTariffItems} /></div></div>}
       {paymentPatient && <ApiPatientPaymentPanel patientId={paymentPatient.id} patientName={paymentPatient.first_name + ' ' + paymentPatient.last_name} canReadChannels={canReadPaymentChannels} onClose={() => setPaymentPatient(null)} />}
-      {editorOpen && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"><form onSubmit={save} className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-[#3D4050] bg-[#242631] p-5 shadow-2xl">
-        <div className="mb-4 flex items-center justify-between"><h3 className="text-base font-bold text-[#F4F3F8]">{editingId ? 'ویرایش اطلاعات هویتی بیمار' : 'ثبت بیمار جدید'}</h3><button type="button" onClick={() => setEditorOpen(false)} className="rounded-lg p-2 text-[#A6A7B8]"><X size={17}/></button></div>
-        {!editingId && <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2"><label className={labelClass}>کد ملی<input value={draft.national_id} onChange={event => change('national_id', event.target.value)} className={inputClass} inputMode="numeric" /></label><label className={labelClass}>شناسه جایگزین (در صورت نداشتن کد ملی)<input value={draft.alternate_identifier} onChange={event => change('alternate_identifier', event.target.value)} className={inputClass}/></label></div>}
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <label className={labelClass}>نام *<input required value={draft.first_name} onChange={event => change('first_name', event.target.value)} className={inputClass}/></label>
-          <label className={labelClass}>نام خانوادگی *<input required value={draft.last_name} onChange={event => change('last_name', event.target.value)} className={inputClass}/></label>
-          <label className={labelClass}>جنسیت<select value={draft.gender} onChange={event => change('gender', event.target.value)} className={inputClass}><option value="unspecified">نامشخص</option><option value="male">مرد</option><option value="female">زن</option></select></label>
-          <label className={labelClass}>تاریخ تولد شمسی<input value={draft.birth_date_jalali} onChange={event => change('birth_date_jalali', event.target.value)} placeholder="۱۴۰۵/۰۱/۰۱" className={inputClass}/></label>
-          <label className={labelClass}>نام پدر<input value={draft.father_name} onChange={event => change('father_name', event.target.value)} className={inputClass}/></label>
-          <label className={labelClass}>موبایل<input value={draft.mobile} onChange={event => change('mobile', event.target.value)} inputMode="tel" className={inputClass}/></label>
-          <label className={labelClass}>تلفن ثابت<input value={draft.landline} onChange={event => change('landline', event.target.value)} inputMode="tel" className={inputClass}/></label>
-          <label className={labelClass}>شغل<input value={draft.occupation} onChange={event => change('occupation', event.target.value)} className={inputClass}/></label>
-          <label className={labelClass}>تحصیلات<input value={draft.education} onChange={event => change('education', event.target.value)} className={inputClass}/></label>
-          <label className={labelClass}>وضعیت تأهل<input value={draft.marital_status} onChange={event => change('marital_status', event.target.value)} className={inputClass}/></label>
-          <label className={labelClass}>معرف / منبع آشنایی<input value={draft.referral_source} onChange={event => change('referral_source', event.target.value)} className={inputClass}/></label>
-          <label className={labelClass + ' sm:col-span-2'}>نشانی<textarea value={draft.address} onChange={event => change('address', event.target.value)} rows={2} className="mt-1 w-full rounded-lg border border-[#3D4050] bg-[#171821] p-3 text-sm text-[#F4F3F8]"/></label>
-        </div>
-        <div className="mt-4"><ApiRequestState status={saveError?.status ?? 'idle'} message={saveError?.message} /></div>
-        <div className="mt-5 flex justify-end gap-2"><button type="button" onClick={() => setEditorOpen(false)} className="rounded-lg border border-[#3D4050] px-4 py-2 text-xs text-[#B9B8C8]">انصراف</button><button disabled={saving} className="rounded-lg bg-[#59A7F5] px-5 py-2 text-xs font-bold text-white disabled:opacity-50">{saving ? 'در حال ذخیره...' : 'ذخیره در سرور'}</button></div>
-      </form></div>}
+
     </section>
   );
 };

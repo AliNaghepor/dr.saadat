@@ -18,6 +18,7 @@ let listResult = {
   }],
 };
 let listError: Error | null = null;
+let createCalls: Array<Record<string, unknown>> = [];
 let listCalls: Array<Record<string, unknown>> = [];
 
 const patientsApi = {
@@ -27,7 +28,10 @@ const patientsApi = {
     return listResult;
   },
   get: async () => { throw new Error('Unexpected patientsApi.get call'); },
-  create: async () => { throw new Error('Unexpected patientsApi.create call'); },
+  create: async (payload: Record<string, unknown>) => {
+    createCalls.push(payload);
+    return {id: 'patient-new', file_number: 124};
+  },
   update: async () => { throw new Error('Unexpected patientsApi.update call'); },
 };
 
@@ -58,6 +62,7 @@ afterEach(() => {
   permissions = ['patients.read'];
   listError = null;
   listCalls = [];
+  createCalls = [];
   listResult = {
     count: 1,
     next: null,
@@ -112,6 +117,39 @@ test('renders an accessible error when the patient API request fails', async () 
 
   assert.match(
     (await screen.findByRole('alert')).textContent || '',
-    /ارتباط با سرور برقرار نشد/,
+    /دریافت فهرست بیماران ناموفق بود/,
   );
+});
+
+
+test('opens patient creation in the main workspace without a modal and returns to list', async () => {
+  permissions = ['patients.read', 'patients.create'];
+  render(<ApiPatientsPage />);
+  await screen.findByText('آزمایشی بیمار');
+  fireEvent.click(screen.getByRole('button', {name: 'ایجاد پرونده بیمار'}));
+  assert.ok(screen.getByRole('heading', {name: 'ایجاد پرونده بیمار'}));
+  assert.equal(screen.queryByRole('dialog'), null);
+  const form = screen.getByRole('form', {name: 'ایجاد پرونده بیمار'});
+  assert.equal(form.closest('.fixed'), null);
+  assert.equal(screen.queryByText('آزمایشی بیمار'), null);
+  fireEvent.click(screen.getByRole('button', {name: 'بازگشت به فهرست بیماران'}));
+  assert.ok(screen.getByText('آزمایشی بیمار'));
+  assert.equal(createCalls.length, 0);
+});
+
+test('shows missing identity fields and saves through the real patient API contract', async () => {
+  permissions = ['patients.read', 'patients.create'];
+  render(<ApiPatientsPage />);
+  await screen.findByText('آزمایشی بیمار');
+  fireEvent.click(screen.getByRole('button', {name: 'ایجاد پرونده بیمار'}));
+  fireEvent.submit(screen.getByRole('form', {name: 'ایجاد پرونده بیمار'}));
+  assert.match(screen.getByRole('alert').textContent || '', /نام بیمار الزامی است/);
+  assert.equal(createCalls.length, 0);
+  fireEvent.change(screen.getByLabelText('نام *'), {target:{value:'بیمار'}});
+  fireEvent.change(screen.getByLabelText('نام خانوادگی *'), {target:{value:'جدید'}});
+  fireEvent.change(screen.getByLabelText('شناسه جایگزین'), {target:{value:'TEST-001'}});
+  fireEvent.submit(screen.getByRole('form', {name:'ایجاد پرونده بیمار'}));
+  await waitFor(() => assert.equal(createCalls.length,1));
+  assert.equal(createCalls[0].alternate_identifier,'TEST-001');
+  assert.ok(await screen.findByText(/پرونده بیمار با موفقیت ایجاد شد/));
 });

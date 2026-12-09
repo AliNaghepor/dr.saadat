@@ -60,19 +60,19 @@ function New-BrandBitmap {
         [int]$Width,
         [int]$Height,
         [System.Drawing.Image]$Logo,
-        [ValidateSet("Icon", "Header", "Sidebar")][string]$Kind
+        [ValidateSet("Header", "Sidebar")][string]$Kind
     )
 
-    $pixelFormat = if ($Kind -eq "Icon") { [System.Drawing.Imaging.PixelFormat]::Format32bppArgb } else { [System.Drawing.Imaging.PixelFormat]::Format24bppRgb }
+    $pixelFormat = [System.Drawing.Imaging.PixelFormat]::Format24bppRgb
     $bitmap = [System.Drawing.Bitmap]::new($Width, $Height, $pixelFormat)
     $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
     $graphics.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
     $graphics.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
     $graphics.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
 
-    $navy = [System.Drawing.Color]::FromArgb(255, 10, 29, 48)
-    $blue = [System.Drawing.Color]::FromArgb(255, 22, 65, 91)
-    $teal = [System.Drawing.Color]::FromArgb(255, 35, 183, 166)
+    $navy = [System.Drawing.Color]::FromArgb(255, 23, 33, 63)
+    $blue = [System.Drawing.Color]::FromArgb(255, 32, 44, 77)
+    $teal = [System.Drawing.Color]::FromArgb(255, 101, 70, 201)
     $brush = [System.Drawing.Drawing2D.LinearGradientBrush]::new(
         [System.Drawing.Rectangle]::new(0, 0, $Width, $Height),
         $navy,
@@ -82,29 +82,7 @@ function New-BrandBitmap {
     $graphics.FillRectangle($brush, 0, 0, $Width, $Height)
     $brush.Dispose()
 
-    if ($Kind -eq "Icon") {
-        $outer = New-RoundedRectanglePath 5 5 ($Width - 10) ($Height - 10) ([Math]::Max(12, $Width * 0.16))
-        $graphics.SetClip($outer)
-        $graphics.Clear($navy)
-        $fill = [System.Drawing.Drawing2D.LinearGradientBrush]::new(
-            [System.Drawing.Rectangle]::new(0, 0, $Width, $Height), $navy, $blue, 45
-        )
-        $graphics.FillRectangle($fill, 0, 0, $Width, $Height)
-        $fill.Dispose()
-        $panelWidth = $Width * 0.84
-        $panelHeight = $Height * 0.62
-        $panelX = ($Width - $panelWidth) / 2
-        $panelY = ($Height - $panelHeight) / 2
-        $panel = New-RoundedRectanglePath $panelX $panelY $panelWidth $panelHeight ([Math]::Max(4, $Width * 0.055))
-        $graphics.FillPath([System.Drawing.Brushes]::White, $panel)
-        Draw-ContainedLogo $graphics $Logo ($panelX + 7) ($panelY + 7) ($panelWidth - 14) ($panelHeight - 14)
-        $accent = [System.Drawing.SolidBrush]::new($teal)
-        $graphics.FillRectangle($accent, ($Width * 0.34), ($Height * 0.83), ($Width * 0.32), ([Math]::Max(2, $Height * 0.025)))
-        $accent.Dispose()
-        $outer.Dispose()
-        $panel.Dispose()
-    }
-    elseif ($Kind -eq "Header") {
+    if ($Kind -eq "Header") {
         $panelWidth = $Height * 1.65
         $panelHeight = $Height * 0.76
         $panelX = 8
@@ -138,6 +116,66 @@ function New-BrandBitmap {
     return $bitmap
 }
 
+# App icons need a recognizable silhouette at 16px, not a miniature
+# rectangular wordmark. Draw in a normalized 100x100 coordinate system
+# so every ICO frame has proportional padding and valid geometry.
+function New-ClinicAppIconBitmap {
+    param([ValidateRange(16, 256)][int]$Size)
+
+    $bitmap = [System.Drawing.Bitmap]::new($Size, $Size, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+    $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+    $tile = $null
+    $tileBrush = $null
+    $tooth = $null
+    $accentPen = $null
+    try {
+        $graphics.Clear([System.Drawing.Color]::Transparent)
+        $graphics.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+        $graphics.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
+        $scale = [single]($Size / 100.0)
+        $graphics.ScaleTransform($scale, $scale)
+        $tile = New-RoundedRectanglePath 3 3 94 94 20
+        $tileBrush = [System.Drawing.Drawing2D.LinearGradientBrush]::new(
+            [System.Drawing.RectangleF]::new(0, 0, 100, 100),
+            [System.Drawing.Color]::FromArgb(255, 24, 34, 66),
+            [System.Drawing.Color]::FromArgb(255, 57, 48, 106),
+            [single]55
+        )
+        $graphics.FillPath($tileBrush, $tile)
+
+        # A balanced, filled tooth silhouette: generous negative space and
+        # no text or fragile thin border in the smallest taskbar frames.
+        $tooth = [System.Drawing.Drawing2D.GraphicsPath]::new()
+        $tooth.StartFigure()
+        $tooth.AddBezier(50, 25, 39, 17, 26, 22, 23, 35)
+        $tooth.AddBezier(23, 35, 18, 49, 29, 59, 32, 72)
+        $tooth.AddBezier(32, 72, 36, 90, 43, 82, 46, 67)
+        $tooth.AddBezier(46, 67, 48, 58, 52, 58, 54, 67)
+        $tooth.AddBezier(54, 67, 57, 82, 64, 90, 68, 72)
+        $tooth.AddBezier(68, 72, 71, 59, 82, 49, 77, 35)
+        $tooth.AddBezier(77, 35, 74, 22, 61, 17, 50, 25)
+        $tooth.CloseFigure()
+        $graphics.FillPath([System.Drawing.Brushes]::White, $tooth)
+
+        if ($Size -ge 24) {
+            $accentPen = [System.Drawing.Pen]::new([System.Drawing.Color]::FromArgb(255, 140, 112, 235), [single]5.5)
+            $accentPen.StartCap = [System.Drawing.Drawing2D.LineCap]::Round
+            $accentPen.EndCap = [System.Drawing.Drawing2D.LineCap]::Round
+            $graphics.DrawBezier($accentPen, 35, 34, 42, 42, 57, 42, 65, 34)
+        }
+    } catch {
+        $bitmap.Dispose()
+        throw
+    } finally {
+        if ($accentPen) { $accentPen.Dispose() }
+        if ($tooth) { $tooth.Dispose() }
+        if ($tileBrush) { $tileBrush.Dispose() }
+        if ($tile) { $tile.Dispose() }
+        $graphics.Dispose()
+    }
+    return $bitmap
+}
+
 function Convert-BitmapToPngBytes {
     param([System.Drawing.Bitmap]$Bitmap)
     $stream = [System.IO.MemoryStream]::new()
@@ -148,11 +186,11 @@ function Convert-BitmapToPngBytes {
 }
 
 function Write-MultiSizeIco {
-    param([System.Drawing.Image]$Logo, [string]$Path)
-    $sizes = @(16, 24, 32, 48, 64, 128, 256)
+    param([string]$Path)
+    $sizes = @(16, 20, 24, 32, 40, 48, 64, 96, 128, 256)
     $pngImages = @()
     foreach ($size in $sizes) {
-        $bitmap = New-BrandBitmap -Width $size -Height $size -Logo $Logo -Kind Icon
+        $bitmap = New-ClinicAppIconBitmap -Size $size
         try { $pngImages += ,(Convert-BitmapToPngBytes $bitmap) }
         finally { $bitmap.Dispose() }
     }
@@ -193,7 +231,7 @@ try {
     $headerPath = Join-Path $outputFullPath "installer-header.bmp"
     $sidebarPath = Join-Path $outputFullPath "installer-sidebar.bmp"
 
-    Write-MultiSizeIco -Logo $sourceLogo -Path $iconPath
+    Write-MultiSizeIco -Path $iconPath
 
     $header = New-BrandBitmap -Width 150 -Height 57 -Logo $sourceLogo -Kind Header
     try { $header.Save($headerPath, [System.Drawing.Imaging.ImageFormat]::Bmp) }
