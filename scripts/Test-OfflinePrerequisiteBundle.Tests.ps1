@@ -39,7 +39,16 @@ try {
         $rejectedWheelTamper = $false
         try { & (Join-Path $PSScriptRoot "Test-OfflinePrerequisiteBundle.ps1") -BundleRoot $bundleRoot } catch { $rejectedWheelTamper = $true }
         if (-not $rejectedWheelTamper) { throw "Verifier accepted a modified Python wheel; tamper detection is broken." }
-        Write-Host "PASS: valid bundle accepted; modified prerequisite and wheel rejected."
+        # Rebuild the manifest for the current fixture, then bind the license policy.
+        $policyPath = Join-Path $bundleRoot "license-policy.json"
+        [IO.File]::WriteAllText($policyPath, '{"public_keys":{"test":"fixture"},"clock_tolerance_seconds":0}')
+        & (Join-Path $PSScriptRoot "New-OfflinePrerequisiteManifest.ps1") -BundleRoot $bundleRoot
+        & (Join-Path $PSScriptRoot "Test-OfflinePrerequisiteBundle.ps1") -BundleRoot $bundleRoot
+        Add-Content -LiteralPath $policyPath -Value "tampered"
+        $rejectedPolicyTamper = $false
+        try { & (Join-Path $PSScriptRoot "Test-OfflinePrerequisiteBundle.ps1") -BundleRoot $bundleRoot } catch { $rejectedPolicyTamper = $true }
+        if (-not $rejectedPolicyTamper) { throw "Verifier accepted a modified license policy." }
+        Write-Host "PASS: valid bundle accepted; modified prerequisite, wheel and license policy rejected."
     } finally { Pop-Location }
 } finally {
     if (Test-Path -LiteralPath $tempRoot) { Remove-Item -LiteralPath $tempRoot -Recurse -Force }
