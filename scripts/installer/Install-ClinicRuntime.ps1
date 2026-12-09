@@ -553,6 +553,8 @@ $secretsRoot = Join-Path $dataRootFull "secrets"
 $adminSecretsRoot = Join-Path $dataRootFull "admin-secrets"
 $logsRoot = Join-Path $dataRootFull "logs"
 $documentsRoot = Join-Path $dataRootFull "documents"
+$licenseAnchorRoot = Join-Path $dataRootFull "license-anchor"
+$licenseAnchorPath = Join-Path $licenseAnchorRoot "state.json"
 $backupsRoot = Join-Path $dataRootFull "backups"
 $postgresData = Join-Path $dataRootFull "postgresql"
 $clientConfigPath = Join-Path $configRoot "client.json"
@@ -709,7 +711,13 @@ if ($existingHostData -and -not $apiSecretExists) {
 if ($apiSecretExists) {
     $preservedLicenseEnvironment = Read-ClinicApiEnvironment -Path $secretFile
     Assert-ClinicExistingLicenseEnvironment -Environment $preservedLicenseEnvironment -Policy $licensePolicy
+    if ($preservedLicenseEnvironment["DR_LICENSE_ANCHOR_PATH"] -cne $licenseAnchorPath -or
+        -not (Test-Path -LiteralPath $licenseAnchorPath -PathType Leaf)) {
+        throw "Existing Host external license anchor is unavailable or has an unexpected path. Explicit recovery is required."
+    }
     $preservedLicenseEnvironment = $null
+} elseif (Test-Path -LiteralPath $licenseAnchorRoot) {
+    throw "Existing license anchor resources without protected Host configuration; refusing fresh provisioning."
 }
 
 if (-not $existingHostData -and [string]::IsNullOrWhiteSpace($ClinicName)) {
@@ -747,7 +755,7 @@ $environmentNames = @(
     "DJANGO_SECURE_HSTS_SECONDS", "DOCUMENT_STORAGE_ROOT", "DJANGO_SETTINGS_MODULE", "PGPASSWORD",
     "DR_SAADAT_API_PORT", "DR_SAADAT_RUNTIME_INSTANCE_ID",
     "DR_LICENSE_PUBLIC_KEYS", "DR_LICENSE_CLOCK_TOLERANCE_SECONDS", "DR_LICENSE_STATE_KEY",
-    "DR_LICENSE_ACTIVATION_TOKEN", "DR_INITIAL_SETUP_TOKEN"
+    "DR_LICENSE_ACTIVATION_TOKEN", "DR_INITIAL_SETUP_TOKEN", "DR_LICENSE_ANCHOR_PATH"
 )
 $oldEnvironment = @{}
 foreach ($name in $environmentNames) {
@@ -841,6 +849,7 @@ try {
             DR_LICENSE_STATE_KEY = (New-ClinicLicenseSecret)
             DR_LICENSE_ACTIVATION_TOKEN = (New-ClinicLicenseSecret)
             DR_INITIAL_SETUP_TOKEN = (New-ClinicLicenseSecret)
+            DR_LICENSE_ANCHOR_PATH = $licenseAnchorPath
         }
     }
 
@@ -1047,6 +1056,10 @@ try {
     Set-ClinicRestrictedAcl -Path $documentsRoot -Directory
     Set-ClinicRestrictedAcl -Path $logsRoot -Directory
     Set-ClinicRestrictedAcl -Path $backupsRoot -Directory
+    if (-not (Test-Path -LiteralPath $licenseAnchorRoot)) {
+        $null = New-Item -ItemType Directory -Path $licenseAnchorRoot
+    }
+    Set-ClinicRestrictedAcl -Path $licenseAnchorRoot -Directory
 
     $postgresExecutable = Join-Path $postgresBin "postgres.exe"
     $effectiveListenAddresses = Get-ClinicPostgresConfigValue -Executable $postgresExecutable -DataDirectory $postgresData -Setting "listen_addresses"
@@ -1146,6 +1159,11 @@ if __name__ == "__main__":
         }
         Invoke-ClinicNativeCommand -FilePath $venvPython -ArgumentList $provisionArgs -FailureMessage "Creating the clinic installation profile failed"
     }
+    $anchorArgs = @($managePath, "check_license_anchor")
+    if (-not $existingHostData -and -not $isUpgrade -and -not $apiSecretExists) {
+        $anchorArgs += "--initialize-fresh"
+    }
+    Invoke-ClinicNativeCommand -FilePath $venvPython -ArgumentList $anchorArgs -FailureMessage "External license anchor verification failed"
 
     $envXml = ('<env name="DR_SAADAT_SECRETS_FILE" value="{0}" /><env name="PYTHONDONTWRITEBYTECODE" value="1" />' -f [System.Security.SecurityElement]::Escape($secretFile))
     New-ClinicWinSwConfig -Path $apiXml -ServiceId "SaadatClinicApi" -ServiceName "Saadat Clinic API" -Executable $venvPython -Arguments "-m dr_saadat.config.windows_service" -WorkingDirectory $backendRoot -LogPath $logsRoot -EnvironmentXml $envXml -DependenciesXml "<depend>SaadatClinicPostgreSQL</depend>"
