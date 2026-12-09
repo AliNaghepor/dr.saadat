@@ -8,6 +8,7 @@ has received it. This command does not create or activate a new license.
 import argparse
 import base64
 import json
+import sqlite3
 import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -145,7 +146,7 @@ def main() -> int:
             expected_backup_sha256=args.backup_sha256,
         )
         _write_new(output, artifact)
-    except (ValueError, TypeError, OSError, OverflowError):
+    except (ValueError, TypeError, OSError, OverflowError, sqlite3.Error):
         print("Restore approval issuance refused.", file=sys.stderr)
         return 1
     print("Signed backup-bound restore approval created; no Host activated.")
