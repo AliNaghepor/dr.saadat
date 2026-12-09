@@ -187,7 +187,6 @@ def _dump_database(destination: Path) -> None:
     command = [
         executable,
         "--no-password",
-        "--exit-on-error",
         "--format=custom",
         "--compress=6",
         "--no-owner",
