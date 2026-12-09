@@ -4,6 +4,7 @@ import { WindowFrame } from '../layout/WindowFrame';
 
 type LicenseStatus = {
   licensed: boolean;
+  read_only?: boolean;
   reason: string;
   installation_id?: string;
   authorization_valid_until?: string;
@@ -62,7 +63,7 @@ export function ApiLicenseActivation({ children }: { children: React.ReactNode }
   }, [revision]);
 
   useEffect(() => {
-    if (status?.licensed !== true) return;
+    if (status?.licensed !== true && status?.read_only !== true) return;
     const onLicenseDenied = () => {
       // Remove the protected workspace before rechecking the Host.
       setStatus(null);
@@ -92,7 +93,7 @@ export function ApiLicenseActivation({ children }: { children: React.ReactNode }
       window.removeEventListener('focus', refreshStatus);
       window.removeEventListener(LICENSE_ACCESS_DENIED_EVENT, onLicenseDenied);
     };
-  }, [status?.licensed]);
+  }, [status?.licensed, status?.read_only]);
 
   async function activate(event: React.FormEvent) {
     event.preventDefault();
@@ -120,7 +121,7 @@ export function ApiLicenseActivation({ children }: { children: React.ReactNode }
     }
   }
 
-  if (status?.licensed === true) return <LicenseStatusContext.Provider value={status}>{children}</LicenseStatusContext.Provider>;
+  if (status?.licensed === true || status?.read_only === true) return <LicenseStatusContext.Provider value={status}>{children}</LicenseStatusContext.Provider>;
 
   return (
     <div dir="rtl" className="app-auth-screen w-screen h-screen flex flex-col bg-[#10131D] text-[#F4F3F8]">
