@@ -13,6 +13,8 @@ import { BottomBar } from './components/layout/BottomBar';
 import { LoginScreen } from './components/auth/LoginScreen';
 import { FirstRunSetup } from './components/auth/FirstRunSetup';
 import { LicenseActivation } from './components/auth/LicenseActivation';
+import { ApiLicenseActivation } from './components/auth/ApiLicenseActivation';
+import { ApiInitialSetup } from './components/auth/ApiInitialSetup';
 import { StorageRecovery } from './components/auth/StorageRecovery';
 import { PasswordChangeScreen } from './components/auth/PasswordChangeScreen';
 import { WorkDayModal } from './components/workday/WorkDayModal';
@@ -330,13 +332,17 @@ const AppContent: React.FC = () => {
 };
 
 export default function App() {
+  const ActivationGate = isApiMode ? ApiLicenseActivation : LicenseActivation;
+  const SetupGate = isApiMode ? ApiInitialSetup : React.Fragment;
   return (
     <ClinicNavigationProvider>
-      <LicenseActivation>
+      <ActivationGate>
+        <SetupGate>
         <ClinicProvider>
           <AppContent />
         </ClinicProvider>
-      </LicenseActivation>
+        </SetupGate>
+      </ActivationGate>
     </ClinicNavigationProvider>
   );
 }
