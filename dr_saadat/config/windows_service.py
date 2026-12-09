@@ -108,6 +108,20 @@ def main() -> None:
         raise RuntimeError("DR_SAADAT_SECRETS_FILE is required for the Windows API service.")
 
     environment = load_service_environment(Path(secret_file))
+    # Trust licensing inputs only from the machine-protected service file.
+    required_license_keys = {
+        "DR_LICENSE_PUBLIC_KEYS",
+        "DR_LICENSE_STATE_KEY",
+        "DR_LICENSE_CLOCK_TOLERANCE_SECONDS",
+        "DR_LICENSE_ANCHOR_PATH",
+        "DR_LICENSE_ACTIVATION_TOKEN",
+        "DR_INITIAL_SETUP_TOKEN",
+    }
+    if required_license_keys.difference(environment):
+        raise ValueError("Protected clinic service configuration is missing licensing values.")
+    for name in tuple(os.environ):
+        if name.startswith(("DR_LICENSE_", "DR_INITIAL_SETUP_")):
+            del os.environ[name]
     os.environ.update(environment)
 
     if hasattr(signal, "SIGBREAK"):
