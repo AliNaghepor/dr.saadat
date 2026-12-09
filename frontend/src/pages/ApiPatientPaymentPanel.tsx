@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { AlertCircle, CheckCircle2, Loader2, Printer, X } from 'lucide-react';
+import { AlertCircle, Loader2, Printer, X } from 'lucide-react';
 import { financeApi, type ApiPaymentChannel, type PatientPaymentReceipt } from '../api/finance';
 import { ApiError } from '../api/client';
 import { createRecordId } from '../utils/ids';
@@ -167,11 +167,6 @@ export const ApiPatientPaymentPanel: React.FC<Props> = ({ patientId, patientName
             <button type="button" onClick={() => printElement('.patient-payment-receipt-print')} className="inline-flex items-center gap-2 rounded-lg border border-[#3D4050] px-4 py-2 text-xs text-[#B9B8C8]"><Printer size={14}/> چاپ رسید</button>
             <button type="button" onClick={onClose} className="rounded-lg bg-[#59A7F5] px-4 py-2 text-xs font-bold text-white">بستن</button>
           </div>
-        </div> : <form onSubmit={submit} className="space-y-4">
-          <div className="flex items-center gap-2 text-emerald-200"><CheckCircle2 size={18}/><strong className="text-sm">دریافت وجه با موفقیت در سرور ثبت شد.</strong></div>
-          <div className="grid grid-cols-2 gap-3 text-xs text-[#D4D3DF]"><span>مبلغ کل: {rial(receipt.amount_rial)} ریال</span><span>نقدی: {rial(receipt.cash_amount_rial)} ریال</span><span>کارت: {rial(receipt.card_amount_rial)} ریال</span><span>واریز: {rial(receipt.transfer_amount_rial)} ریال</span></div>
-          <p className="break-all text-[10px] text-[#A6A7B8]">شناسه سند: {receipt.ledger_entry_id}</p>
-          <div className="flex justify-end"><button type="button" onClick={onClose} className="rounded-lg bg-[#59A7F5] px-4 py-2 text-xs font-bold text-white">بستن</button></div>
         </div> : <form onSubmit={submit} className="space-y-4">
           <div className="rounded-lg bg-[#1D1F29] p-3 text-[11px] text-[#A6A7B8]">مبالغ را به ریال و به‌صورت عدد صحیح وارد کنید. اگر فقط نقدی دریافت می‌شود، مبلغ کارت و واریز را صفر بگذارید. این فرم فقط دریافت وجه را ثبت می‌کند و مانده بدهی بیمار را محاسبه یا نمایش نمی‌دهد.</div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">

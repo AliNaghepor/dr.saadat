@@ -61,7 +61,7 @@ test('locks an uncertain payment and retries the exact same idempotent request',
   fireEvent.click(screen.getByRole('button', { name: 'ثبت دریافت وجه' }));
 
   await waitFor(() => assert.equal(paymentCalls.length, 1));
-  assert.match(screen.getByRole('alert').textContent || '', /نتیجه ثبت از سرور مشخص نیست/);
+  assert.match((await screen.findByRole('alert')).textContent || '', /نتیجه ثبت از سرور مشخص نیست/);
   assert.equal(cashInput.disabled, true);
   assert.ok(screen.getByRole('button', { name: 'ارسال مجدد همان درخواست' }));
 
