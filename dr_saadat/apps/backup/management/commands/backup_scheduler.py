@@ -45,7 +45,7 @@ class Command(BaseCommand):
             return
 
         stop_event = threading.Event()
-        previous_handlers: dict[int, Any] = {}
+        previous_handlers: dict[signal.Signals, Any] = {}
 
         def request_stop(signum: int, frame: Any) -> None:
             del signum, frame

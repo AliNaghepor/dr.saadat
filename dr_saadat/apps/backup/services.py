@@ -446,10 +446,10 @@ def _verify_payload_archive(payload_path: Path) -> dict[str, Any]:
                 if member_name in expected_documents:
                     raise BackupIntegrityError("backup_manifest_duplicate_document")
                 expected_documents.add(member_name)
-                member = regular_files.get(member_name)
-                if member is None:
+                document_member = regular_files.get(member_name)
+                if document_member is None:
                     raise BackupIntegrityError("backup_document_missing")
-                document_hash, document_size = _hash_tar_member(archive, member)
+                document_hash, document_size = _hash_tar_member(archive, document_member)
                 if item.get("sha256") != document_hash or item.get("size_bytes") != document_size:
                     raise BackupIntegrityError("backup_document_integrity_failed")
 
