@@ -47,10 +47,13 @@ snapshot can be delivered to a source, but an offline source that has not
 received it can continue within the previously authorized validity window.
 
 Do not expose an automatic transfer redemption endpoint, edit the installation
-UUID, reset an anchor, or promise immediate offline revocation. A vendor-side restore-approval ledger now records immutable transfer scopes and signed approvals before export. A complete commercial entitlement issuance ledger and verified retirement mechanism are still required.
-A conservative candidate policy is to withhold destination issuance until
-all outstanding source authorizations have ended, or verified source retirement
-has been recorded by an approved mechanism. Vendor approval is confirmed; the specific technical retirement procedure remains unresolved. The vendor must retain authoritative issuance
+UUID, reset an anchor, or promise immediate offline revocation. A vendor-side restore-approval ledger now records immutable transfer scopes and signed approvals before export. The supported issuer now records purchase, renewal and transfer in the same ledger. Host-side consumption, production cutover and recovery testing remain required.
+Owner approved immediate disaster transfer with explicit vendor approval.
+The shared issuance ledger requires a reviewed support-case reference and a
+current signed revocation snapshot covering every outstanding source license
+before early transfer. The registry retires the source and refuses further
+renewals. An offline source may still run until its authorization expires
+or it receives the revocation; immediate remote retirement is not guaranteed. The vendor must retain authoritative issuance
 history and prevent concurrent issuance for the same entitlement.
 
 ## Remaining production blockers
@@ -67,3 +70,7 @@ A LocalMachine DPAPI key, ACL and external authenticated anchor protect against
 ordinary users and independent database rollback. They do not establish
 tamper-proof enforcement against an administrator who can replace the entire
 operating system, executable and security files.
+
+## Immediate next gate
+
+Run isolated backend tests, frontend typecheck/build and installer syntax checks on the integration branch before enabling any production restore. No source changes have passed local acceptance yet. The real Windows install, recovery rehearsal, durable one-time transfer consumption and production restore remain release blockers.
