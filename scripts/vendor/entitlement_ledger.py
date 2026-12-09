@@ -4,7 +4,7 @@ import hashlib
 import json
 import sqlite3
 from collections.abc import Mapping
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from uuid import UUID
 
@@ -12,6 +12,7 @@ from dr_saadat.apps.clinic.license_artifact import (
     _identifier, _timestamp, verify_license_artifact,
 )
 from scripts.vendor.transfer_ledger import TransferLedgerError, _connect
+from dr_saadat.apps.clinic.revocation_artifact import verify_revocation_snapshot
 
 
 def register_license(
@@ -26,11 +27,12 @@ def register_license(
     now: datetime,
     previous_installation: UUID | None = None,
     review_reference: str | None = None,
+    early_retirement_snapshot: bytes | None = None,
 ) -> bytes:
     """Atomic issuance, idempotent retry, one current Host per purchased entitlement.
 
-    Transfer requires all recorded source offline windows to have ended.
-    Early retirement based on verified evidence needs a separate reviewed workflow.
+    Early transfer is allowed only after explicit vendor review and a signed
+    current snapshot revoking every still-valid source authorization.
     """
     if not isinstance(request_id, UUID) or request_id.int == 0:
         raise TransferLedgerError("invalid_issuance_request")
@@ -45,7 +47,7 @@ def register_license(
         ):
             raise TransferLedgerError("transfer_review_required")
         review_reference = review_reference.strip()
-    elif previous_installation is not None or review_reference is not None:
+    elif previous_installation is not None or review_reference is not None or early_retirement_snapshot is not None:
         raise TransferLedgerError("unexpected_transfer_fields")
     verified = verify_license_artifact(
         candidate, public_keys=public_keys, expected_product="dr-saadat",
@@ -69,6 +71,16 @@ def register_license(
         ).fetchone()
         if stored is not None:
             if stored[:5] != (reference, host, mode, previous, review_reference) or current != (host,):
+                raise TransferLedgerError("issuance_request_conflict")
+            evidence = db.execute(
+                "SELECT snapshot_sha256 FROM early_retirement WHERE request_id=?",
+                (str(request_id),),
+            ).fetchone()
+            expected_evidence = (
+                (hashlib.sha256(early_retirement_snapshot).hexdigest(),)
+                if early_retirement_snapshot is not None else None
+            )
+            if evidence != expected_evidence:
                 raise TransferLedgerError("issuance_request_conflict")
             old = stored[6]
             if hashlib.sha256(old).hexdigest() != stored[5]:
@@ -107,8 +119,31 @@ def register_license(
                     "SELECT MAX(offline_valid_until) FROM issued_license WHERE installation_id=?",
                     (previous,),
                 ).fetchone()[0]
-                if outstanding is None or now < _timestamp(outstanding):
+                if outstanding is None:
+                    raise TransferLedgerError("source_issuance_history_missing")
+                if now < _timestamp(outstanding) and early_retirement_snapshot is None:
                     raise TransferLedgerError("source_offline_authorization_still_valid")
+                if early_retirement_snapshot is not None:
+                    snapshot = verify_revocation_snapshot(
+                        early_retirement_snapshot, public_keys=public_keys,
+                        effective_time=now, maximum_lifetime=timedelta(days=365),
+                    )
+                    outstanding_ids = {
+                        UUID(row[0]) for row in db.execute(
+                            "SELECT license_id FROM issued_license "
+                            "WHERE installation_id=? AND offline_valid_until>?",
+                            (previous, timestamp),
+                        )
+                    }
+                    if not outstanding_ids.issubset(snapshot.revoked_license_ids):
+                        raise TransferLedgerError("outstanding_source_licenses_not_revoked")
+                    snapshot.require_unrevoked(verified.license_id)
+                    db.execute(
+                        "INSERT INTO early_retirement VALUES (?,?,?,?,?,?)",
+                        (previous, str(request_id), review_reference,
+                         hashlib.sha256(early_retirement_snapshot).hexdigest(),
+                         early_retirement_snapshot, timestamp),
+                    )
                 db.execute(
                     "UPDATE entitlement_host SET retired_at=?,retirement_review=? WHERE installation_id=?",
                     (timestamp, review_reference, previous),
