@@ -294,7 +294,7 @@ $pythonInstallContracts = @(
     "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall",
     'BundleRegistered = $true',
     "A registered CPython 3.14 runtime was found",
-    "Test-ClinicPythonRuntimeVersion -Version $registeredPython.Version",
+    'Test-ClinicPythonRuntimeVersion -Version $registeredPython.Version',
     "copying it into the clinic-private runtime directory without changing the existing system installation",
     'Set-ClinicRuntimeReadAcl -Path $targetRoot',
     "supported CPython 3.14 ABI"
@@ -306,7 +306,7 @@ foreach ($contract in $pythonInstallContracts) {
 }
 
 if (-not $commonModuleContent.Contains("function Test-ClinicPythonRuntimeVersion") -or
-    -not $installScriptContent.Contains("Test-ClinicPythonRuntimeVersion -Version $registeredPython.Version")) {
+    -not $installScriptContent.Contains('Test-ClinicPythonRuntimeVersion -Version $registeredPython.Version')) {
     throw "Private Python provisioning must validate the supported CPython 3.14 ABI before copying an existing system runtime."
 }
 foreach ($pythonSmokeContract in @(
