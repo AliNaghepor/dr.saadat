@@ -62,6 +62,7 @@ export type ApiTreatmentItem = {
   insurance_letter_snapshot: Record<string, unknown>;
   insurance_only: boolean;
   insurance_only_waiver_amount: string;
+  doctor_name?: string;
   doctor_id: string;
   assistant_user_id: number | null;
   discount_amount: string;

@@ -271,6 +271,10 @@ class MedicationInputSerializer(StrictSerializer):
 
 
 class PatientMedicalUpdateSerializer(StrictSerializer):
+    confirmed_absent = serializers.ListField(
+        child=serializers.ChoiceField(choices=("allergies", "conditions", "medications")),
+        max_length=3, required=False,
+    )
     has_opg = serializers.BooleanField(required=False)
     allergies = AllergyInputSerializer(many=True, required=False)
     conditions = ConditionInputSerializer(many=True, required=False)

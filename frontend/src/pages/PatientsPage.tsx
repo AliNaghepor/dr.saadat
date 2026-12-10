@@ -48,7 +48,7 @@ const normalizePatientSearchText = (value: string) =>
 // clinical record. Do not copy national_id into the legacy Patient state model.
 const toDirectoryPatient = (patient: ApiPatient): Patient => ({
   id: patient.id,
-  fileNumber: patient.file_number,
+  fileNumber: Number(patient.file_number),
   nationalId: '',
   firstName: patient.first_name,
   lastName: patient.last_name,

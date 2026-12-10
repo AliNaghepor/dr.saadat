@@ -75,6 +75,9 @@ def test_expired_authorization_preserves_read_permissions_not_writes(tmp_path, m
             refusal = method(path, data, content_type="application/json")
             assert refusal.status_code == 403
             assert refusal.json()["error"]["code"] == "LICENSE_READ_ONLY"
+        logo_write = client.patch("/api/v1/clinic/profile/", {"logo": {"remove": True}}, content_type="application/json")
+        assert logo_write.status_code == 403
+        assert logo_write.json()["error"]["code"] == "LICENSE_READ_ONLY"
         profile.refresh_from_db()
         assert profile.theme == "royal-navy"
         denied = client.post("/api/v1/patients/", {}, content_type="application/json")

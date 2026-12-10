@@ -14,7 +14,9 @@ export type ApiDoctorSummary = {
 
 export type ApiPatient = {
   id: string;
-  file_number: number;
+  file_number: number | string;
+  last_visit?: string|null;
+  financial_summary?: {balance_rial:number; installment_remaining_rial:number};
   national_id: string;
   alternate_identifier: string;
   first_name: string;
@@ -40,6 +42,8 @@ export type ApiPatient = {
 
 
 export type ApiPatientMedical = {
+  version?: string;
+  confirmed_absent?: string[];
   has_opg: boolean;
   allergies: Array<{ id: number; substance: string; reaction: string; severity: string; notes: string; created_at: string }>;
   conditions: Array<{ id: number; name: string; description: string; diagnosed_on: string | null; created_at: string }>;
@@ -47,6 +51,7 @@ export type ApiPatientMedical = {
 };
 
 export type PatientMedicalWriteInput = {
+  confirmed_absent?: string[];
   has_opg?: boolean;
   allergies?: Array<{ substance: string; reaction?: string; severity?: string; notes?: string }>;
   conditions?: Array<{ name: string; description?: string; diagnosed_on?: string | null }>;
@@ -102,9 +107,10 @@ export const patientsApi = {
   getMedical(patientId: string): Promise<ApiPatientMedical> {
     return apiRequest(`api/v1/patients/${encodeURIComponent(patientId)}/medical/`);
   },
-  updateMedical(patientId: string, input: PatientMedicalWriteInput): Promise<ApiPatientMedical> {
+  updateMedical(patientId: string, input: PatientMedicalWriteInput, version?:string): Promise<ApiPatientMedical> {
     return apiRequest(`api/v1/patients/${encodeURIComponent(patientId)}/medical/`, {
       method: 'PUT',
+      headers: version?{'X-DR-Patient-Version':version}:undefined,
       body: JSON.stringify(input),
     });
   },

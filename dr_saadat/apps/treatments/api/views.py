@@ -87,7 +87,16 @@ def _visible_sessions(
     *, include_insurance_only: bool = True, include_item_history: bool = False
 ) -> Any:
     """Return sessions with item prefetching scoped to the caller's data permissions."""
-    items = TreatmentItem.objects.prefetch_related("tooth_links__tooth")
+    from django.db.models import OuterRef, Subquery, Value
+    from django.db.models.functions import Concat
+    from dr_saadat.apps.workforce.models import Doctor
+
+    doctors = Doctor.objects.filter(pk=OuterRef("doctor_id")).annotate(
+        display=Concat("first_name", Value(" "), "last_name")
+    )
+    items = TreatmentItem.objects.annotate(
+        doctor_name=Subquery(doctors.values("display")[:1])
+    ).prefetch_related("tooth_links__tooth")
     if include_item_history:
         items = items.prefetch_related("history__changed_by")
     if not include_insurance_only:

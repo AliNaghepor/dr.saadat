@@ -26,6 +26,9 @@ export type ApiInsuranceReferral = {
   cap_amount_rial: number;
   franchise_percent: string;
   created_at: string;
+  updated_at?: string;
+  available_for_service?: boolean;
+  issued_on?: string|null;
   expiry_date: string | null;
   is_sent: boolean;
   sent_at: string | null;
@@ -185,8 +188,8 @@ export type InsuranceReceiptCreateInput = {
 };
 
 export const insuranceClaimsApi = {
-  listInsurers(): Promise<ApiPage<ApiInsurer>> {
-    return apiRequest('api/v1/insurance/insurers/?is_active=true&page=1&page_size=50');
+  listInsurers(page=1): Promise<ApiPage<ApiInsurer>> {
+    return apiRequest('api/v1/insurance/insurers/?is_active=true&page='+page+'&page_size=50');
   },
   listClaimBatches(query: { insurer_id?: string; status?: string; page?: number; page_size?: number } = {}): Promise<ApiPage<ApiInsuranceClaimBatch>> {
     const params = new URLSearchParams();

@@ -210,3 +210,10 @@ test('new patients see only active choices and edits retain disabled historical 
     assert.ok(item.disabled && item.selected);
   }
 });
+
+test('shows one phone without a missing-number placeholder', async()=>{
+  const {formatPatientPhones}=await import('../utils/patientDisplay');
+  assert.equal(formatPatientPhones('0123',''),'0123');
+  assert.equal(formatPatientPhones(null,'021'),'021');
+  assert.equal(formatPatientPhones('',''),'');
+});

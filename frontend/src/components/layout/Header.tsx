@@ -28,10 +28,11 @@ export const Header: React.FC<HeaderProps> = ({ onOpenWorkDayModal, systemNotice
     if(!isApiMode || !currentUser) {setServerProfile(null); return;}
     let active=true;
     const refresh=()=>{void clinicProfileApi.get().then(profile=>{if(active)setServerProfile(profile);}).catch(()=>{if(active)setServerProfile(null);});};
-    refresh();window.addEventListener(CLINIC_PROFILE_CHANGED,refresh);
-    return()=>{active=false;window.removeEventListener(CLINIC_PROFILE_CHANGED,refresh);};
+    refresh();window.addEventListener("focus",refresh);window.addEventListener(CLINIC_PROFILE_CHANGED,refresh);
+    return()=>{active=false;window.removeEventListener("focus",refresh);window.removeEventListener(CLINIC_PROFILE_CHANGED,refresh);};
   },[currentUser?.id]);
 
+  const logo = isApiMode ? serverProfile?.logo : clinicIdentity.logoDataUrl;
   // Real-time clock formatted nicely in Persian
   const [currentTime, setCurrentTime] = useState('');
   const [currentDate, setCurrentDate] = useState('');
@@ -69,8 +70,8 @@ export const Header: React.FC<HeaderProps> = ({ onOpenWorkDayModal, systemNotice
       {/* Right Zone: Logo & Clinic Brand */}
       <div className="flex items-center gap-3">
         <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-[#59A7F5]/30 to-[#263B52] border border-[#59A7F5]/50 flex items-center justify-center text-[#F4F3F8] shadow-sm shadow-[#59A7F5]/20 overflow-hidden">
-          {clinicIdentity.logoDataUrl ? (
-            <img src={clinicIdentity.logoDataUrl} alt="لوگوی مطب" className="w-full h-full object-contain bg-[#20212B]" />
+          {logo ? (
+            <img src={logo} alt="لوگوی مطب" className="w-full h-full object-contain bg-[#20212B]" />
           ) : (
             <svg className="w-6 h-6 text-[#4B96E2]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M12 2C7.5 2 4 4.5 4 8c0 3 1.5 6 2.5 9 1 3 2 5 3.5 5 1.5 0 1.5-3 2-5 .5 2 .5 5 2 5 1.5 0 2.5-2 3.5-5 1-3 2.5-6 2.5-9 0-3.5-3.5-6-8-6z" />

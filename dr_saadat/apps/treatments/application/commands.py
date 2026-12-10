@@ -8,6 +8,7 @@ from uuid import UUID
 
 from django.db import IntegrityError, transaction
 from django.db.models import Sum
+from django.utils import timezone
 
 from dr_saadat.apps.appointments.application.references import appointment_matches_patient
 from dr_saadat.apps.identity.application.references import lock_active_staff_user
@@ -359,6 +360,15 @@ def create_treatment_item(
             raise TreatmentStateConflict(
                 "A submitted insurance referral cannot receive new treatments."
             )
+        today = timezone.localdate()
+        # Only new services use this rule. Existing monetary snapshots stay intact.
+        from dr_saadat.apps.insurance.application.referrals import latest_valid_referral
+
+        latest = latest_valid_referral(session.patient_id, today)
+        if latest is None or latest.pk != referral.pk or (
+            referral.issued_on and session.session_date < referral.issued_on
+        ):
+            raise TreatmentReferenceUnavailable("فقط آخرین معرفی‌نامه معتبر بیمار قابل استفاده است.")
         legacy_contract = referral.contract if referral.contract_id is not None else None
         legacy_contract_invalid = legacy_contract is not None and not legacy_contract.is_valid_on(
             session.session_date
@@ -542,7 +552,7 @@ def create_treatment_item(
             "insurer_id": str(referral.insurer_id),
             "insurer_name": referral.insurer.name,
             "contract_id": str(referral.contract_id) if referral.contract_id else None,
-            "issue_date": referral.created_at.date().isoformat(),
+            "issue_date": (referral.issued_on or referral.created_at.date()).isoformat(),
             "expiry_date": referral.expires_at.isoformat() if referral.expires_at else None,
             "franchise_percent": str(referral.franchise_percent),
             "insurance_only": insurance_only,
@@ -790,7 +800,7 @@ def update_treatment_item(
             "insurer_id": str(referral.insurer_id),
             "insurer_name": referral.insurer.name,
             "contract_id": str(referral.contract_id) if referral.contract_id else None,
-            "issue_date": referral.created_at.date().isoformat(),
+            "issue_date": (referral.issued_on or referral.created_at.date()).isoformat(),
             "expiry_date": referral.expires_at.isoformat() if referral.expires_at else None,
             "franchise_percent": str(referral.franchise_percent),
             "total_cap_rial": referral.cap_amount_rial,

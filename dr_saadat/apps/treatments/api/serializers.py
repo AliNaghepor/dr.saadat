@@ -318,6 +318,7 @@ class TreatmentItemToothReadSerializer(serializers.ModelSerializer):
 
 
 class TreatmentItemReadSerializer(serializers.ModelSerializer):
+    doctor_name = serializers.CharField(read_only=True)
     session_id = serializers.UUIDField(read_only=True)
     tariff_reference_id = serializers.UUIDField(read_only=True)
     insurance_referral_id = serializers.UUIDField(read_only=True)
@@ -349,6 +350,7 @@ class TreatmentItemReadSerializer(serializers.ModelSerializer):
             "insurance_letter_snapshot",
             "insurance_only",
             "insurance_only_waiver_amount",
+            "doctor_name",
             "doctor_id",
             "assistant_user_id",
             "discount_amount",

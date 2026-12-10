@@ -716,6 +716,7 @@ def test_inactive_patient_options_are_manager_only_and_existing_values_preserved
     updated = client.patch(
         f"/api/v1/patients/{created.data['id']}/",
         {"address": "New address", "marital_status": "single"}, format="json",
+        HTTP_X_DR_PATIENT_VERSION=client.get(f"/api/v1/patients/{created.data['id']}/").data["updated_at"],
     )
     assert updated.status_code == 200
     rejected = client.post(
@@ -725,3 +726,69 @@ def test_inactive_patient_options_are_manager_only_and_existing_values_preserved
         format="json",
     )
     assert rejected.status_code == 400
+
+
+@pytest.mark.django_db
+def test_patient_version_and_private_summary() -> None:
+    client = _client_with_permissions("patients.read", "patients.update", "patients.create")
+    base = "/api/v1/patients/"
+    created = client.post(base, {**_complete_profile(), "alternate_identifier": "TEST-EDIT",
+                                 "first_name": "نمونه", "last_name": "آزمون"}, format="json")
+    assert created.status_code == 201
+    path = base + created.data["id"] + "/"
+    row = client.get(path).data
+    assert "financial_summary" not in row
+    assert client.get(base, {"q": "۰۲۱۰۰۰۰۰۰۰۰"}).data["count"] == 1
+    assert client.patch(path, {"first_name": "Test"}, format="json").status_code == 409
+    headers = {"HTTP_X_DR_PATIENT_VERSION": row["updated_at"]}
+    for name, code in (("اول", 200), ("دوم", 409)):
+        assert client.patch(path, {"first_name": name}, format="json", **headers).status_code == code
+    saved = client.get(path).data
+    assert saved["first_name"] == "اول" and saved["file_number"] == row["file_number"]
+    assert _client_with_permissions("patients.read", "finance.reports").get(path).data["financial_summary"] == {
+        "balance_rial": 0, "installment_remaining_rial": 0,
+    }
+
+
+@pytest.mark.django_db
+def test_explicit_absence_and_medical_version_are_confidential():
+    user = User.objects.create_superuser(username="medical-version")
+    client = APIClient()
+    client.force_authenticate(user=user)
+    patient = Patient.objects.create(file_number="9", first_name="Sample", last_name="Test",
+                                     alternate_identifier="MED-TEST", created_by=user, updated_by=user)
+    path = f"/api/v1/patients/{patient.pk}/medical/"
+    initial = client.get(path).data
+    assert initial["confirmed_absent"] == []
+    headers = {"HTTP_X_DR_PATIENT_VERSION": initial["version"]}
+    result = client.put(path, {"confirmed_absent": ["allergies"]}, format="json", **headers)
+    assert result.data["confirmed_absent"] == ["allergies"]
+    assert client.put(path, {"allergies": []}, format="json", **headers).status_code == 409
+    result = client.put(path, {"allergies": [{"substance": "sample"}]}, format="json")
+    assert result.data["confirmed_absent"] == []
+    assert "confirmed_absent" not in client.get(f"/api/v1/patients/{patient.pk}/").data
+
+
+@pytest.mark.django_db(transaction=True)
+def test_two_editors_cannot_overwrite_the_same_version():
+    actor = User.objects.create_superuser(username="concurrent-edit")
+    patient = Patient.objects.create(file_number="67", alternate_identifier="EDIT-67",
+        first_name="Test", last_name="Sample", created_by=actor, updated_by=actor, **_complete_profile())
+    path = f"/api/v1/patients/{patient.pk}/"
+    client = APIClient()
+    client.force_authenticate(user=actor)
+    version = client.get(path).data["updated_at"]
+    barrier = Barrier(2)
+    def submit(name):
+        close_old_connections()
+        try:
+            c = APIClient()
+            c.force_authenticate(user=User.objects.get(pk=actor.pk))
+            barrier.wait(timeout=10)
+            return c.patch(path, {"first_name": name}, format="json", HTTP_X_DR_PATIENT_VERSION=version).status_code
+        finally:
+            connections.close_all()
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert sorted(pool.map(submit, ["First", "Second"])) == [200, 409]
+    patient.refresh_from_db()
+    assert patient.file_number == "67"

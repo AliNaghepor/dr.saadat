@@ -6,7 +6,7 @@ from typing import Any, cast
 from uuid import UUID
 
 from django.db import IntegrityError, connection, transaction
-from django.db.models import QuerySet
+from django.db.models import Q, QuerySet
 from django.db.models.functions import Length
 from django.http import Http404
 from django.shortcuts import get_object_or_404
@@ -88,7 +88,7 @@ class PatientListCreateView(APIView):
         query = request.query_params.get("q", "")
         if query:
             for term in normalize_text(query).split():
-                queryset = queryset.filter(search_document__icontains=term)
+                queryset = queryset.filter(Q(search_document__icontains=term) | Q(landline__icontains=term))
         gender = request.query_params.get("gender")
         if gender:
             if gender not in Patient.Gender.values:
@@ -118,7 +118,20 @@ class PatientListCreateView(APIView):
         serializer = PatientReadSerializer(
             page_items, many=True, context={"doctor_summaries": doctor_summaries}
         )
-        return paginator.get_paginated_response(serializer.data)
+        rows = serializer.data
+        from dr_saadat.apps.identity.application_reception import is_reception
+
+        if request.user.has_perm("appointments.read") and not is_reception(request.user):
+            from dr_saadat.apps.appointments.models import Appointment
+            from django.db.models import Max
+
+            visits = dict(Appointment.objects.filter(
+                patient_id__in=[p.pk for p in page_items], status=Appointment.Status.ATTENDED,
+                appointment_date__lte=timezone.localdate(),
+            ).values("patient_id").annotate(last=Max("appointment_date")).values_list("patient_id", "last"))
+            for row, patient in zip(rows, page_items, strict=True):
+                row["last_visit"] = visits[patient.pk].isoformat() if patient.pk in visits else None
+        return paginator.get_paginated_response(rows)
 
     @extend_schema(operation_id="patients_create")
     def post(self, request: Request) -> Response:
@@ -176,7 +189,12 @@ class PatientDetailView(APIView):
 
     @extend_schema(operation_id="patients_retrieve", responses=PatientReadSerializer)
     def get(self, request: Request, patient_id: UUID) -> Response:
-        return Response(PatientReadSerializer(_get_patient(patient_id)).data)
+        data = PatientReadSerializer(_get_patient(patient_id)).data
+        if request.user.has_perm("finance.reports"):
+            from dr_saadat.apps.finance.application.patient_summary import patient_summary
+
+            data["financial_summary"] = patient_summary(patient_id)
+        return Response(data)
 
     @extend_schema(
         operation_id="patients_update",
@@ -205,6 +223,8 @@ class PatientDetailView(APIView):
                     "patients.assign_primary_doctor"
                 ):
                     raise PermissionDenied("You do not have permission to assign a primary doctor.")
+                if not expected_version and set(changed_fields) - {"primary_doctor_id", "organization_id"}:
+                    raise Conflict("برای ویرایش مشخصات، نسخه پرونده را دوباره دریافت کنید.")
                 patient = serializer.save(updated_by=cast(Any, request.user))
                 synchronize_patient_organization(
                     patient=patient,
@@ -265,6 +285,8 @@ class PatientMedicalView(APIView):
         return Response(
             {
                 "has_opg": patient.has_opg,
+                "confirmed_absent": patient.confirmed_absent,
+                "version": patient.updated_at.isoformat(),
                 "allergies": PatientAllergyReadSerializer(
                     PatientAllergy.objects.filter(patient=patient, is_active=True), many=True
                 ).data,
@@ -283,17 +305,30 @@ class PatientMedicalView(APIView):
         patient = _patient_queryset().select_for_update().filter(pk=patient_id).first()
         if patient is None:
             raise Http404
+        version = request.headers.get("X-DR-Patient-Version")
+        if version is not None and version != patient.updated_at.isoformat():
+            raise Conflict("سوابق بیمار تغییر کرده است. پرونده را دوباره باز کنید.")
         serializer = PatientMedicalUpdateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         values = cast(dict[str, Any], serializer.validated_data)
         actor = cast(Any, request.user)
         counts: dict[str, int] = {}
 
+        absent = set(values.get("confirmed_absent", patient.confirmed_absent))
+        for key, model in (("allergies", PatientAllergy), ("conditions", PatientCondition),
+                           ("medications", PatientMedication)):
+            if key not in absent:
+                continue
+            if key in values and values[key] and "confirmed_absent" not in values:
+                absent.discard(key)
+            elif values.get(key) or (key not in values and model.objects.filter(patient=patient, is_active=True).exists()):
+                raise ValidationError({key: "وجود سابقه با گزینه ندارد سازگار نیست."})
+        patient.confirmed_absent = sorted(absent)
         if "has_opg" in values:
             patient.has_opg = values["has_opg"]
         if values:
             patient.updated_by = actor
-            update_fields = ["updated_by", "updated_at"]
+            update_fields = ["updated_by", "updated_at", "confirmed_absent"]
             if "has_opg" in values:
                 update_fields.append("has_opg")
             patient.save(update_fields=update_fields)

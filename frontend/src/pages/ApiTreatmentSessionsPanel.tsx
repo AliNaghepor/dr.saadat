@@ -3,7 +3,8 @@ import { AlertCircle, CalendarDays, ClipboardList, Loader2, Plus, RefreshCw, X }
 import { treatmentsApi, type ApiTreatmentItem, type ApiTreatmentSession, type ApiTreatmentSessionUpdateInput } from '../api/treatments';
 import { doctorsApi, type ApiDoctor } from '../api/doctors';
 import { insuranceApi, type ApiInsuranceReferral, type ApiTariff, type ApiTariffVersion } from '../api/insurance';
-import { toPersianDigits } from '../utils/jalali';
+import { useClinic } from '../context/ClinicContext';
+import { toPersianDigits, getCurrentJalaliDate, toEnglishDigits, jalaliToGregorian } from '../utils/jalali';
 
 type Props = {
   patientId: string;
@@ -49,15 +50,17 @@ const money = (value: string) => {
   return Number.isFinite(amount) ? toPersianDigits(new Intl.NumberFormat('fa-IR').format(amount)) : '—';
 };
 
-const todayIso = () => {
-  const now = new Date();
-  const local = new Date(now.getTime() - now.getTimezoneOffset() * 60000);
-  return local.toISOString().slice(0, 10);
-};
+const displayDate=(iso:string)=>new Intl.DateTimeFormat('fa-IR',{timeZone:'Asia/Tehran'}).format(new Date(iso));
+function sessionIso(input:string){
+  const [y,m,d]=toEnglishDigits(input).split('/').map(Number);
+  const [gy,gm,gd]=jalaliToGregorian(y,m,d);
+  return [gy,String(gm).padStart(2,'0'),String(gd).padStart(2,'0')].join('-');
+}
 
 export const ApiTreatmentSessionsPanel: React.FC<Props> = ({
   patientId, patientName, canRead, canCreate, canUpdate, canApprove, canReadHistory, canCreateItem, canUseTariffs, canUseReferrals, canUseInsurerTariffItems,
 }) => {
+  const palmer=useClinic().currentUser?.toothNumberDisplay==="palmer";
   const [sessions, setSessions] = useState<ApiTreatmentSession[]>([]);
   const [count, setCount] = useState(0);
   const [sessionPage, setSessionPage] = useState(1);
@@ -66,7 +69,7 @@ export const ApiTreatmentSessionsPanel: React.FC<Props> = ({
   const [saving, setSaving] = useState(false);
   const [success, setSuccess] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
-  const [sessionDate, setSessionDate] = useState(todayIso);
+  const [sessionDate, setSessionDate] = useState(getCurrentJalaliDate);
   const [sessionNote, setSessionNote] = useState('');
   const [selected, setSelected] = useState<ApiTreatmentSession | null>(null);
   const [editNote, setEditNote] = useState('');
@@ -175,7 +178,7 @@ export const ApiTreatmentSessionsPanel: React.FC<Props> = ({
     try {
       await treatmentsApi.createSession({
         patient_id: patientId,
-        session_date: sessionDate,
+        session_date: sessionIso(sessionDate),
         note: sessionNote.trim(),
       });
       setCreateOpen(false);
@@ -264,7 +267,7 @@ export const ApiTreatmentSessionsPanel: React.FC<Props> = ({
     if (canUseReferrals) {
       try {
         const result = await insuranceApi.listPatientReferrals(patientId);
-        setReferrals(result.filter(referral => !referral.is_sent && (!referral.expires_at || referral.expires_at >= selected.session_date)));
+        setReferrals(result.filter(referral => referral.available_for_service && (!referral.issued_on || referral.issued_on <= selected.session_date) && (!referral.expires_at || referral.expires_at >= selected.session_date)));
       } catch (reason) {
         setReferralError(reason instanceof Error ? reason.message : 'دریافت ارجاع‌های بیمه ناموفق بود.');
       } finally {
@@ -369,7 +372,7 @@ export const ApiTreatmentSessionsPanel: React.FC<Props> = ({
         </div>
         <div className="flex gap-2">
           <button type="button" onClick={() => void load()} disabled={loading} className="inline-flex items-center gap-1 rounded-lg border border-[#3D4050] px-3 py-2 text-xs text-[#B9B8C8] disabled:opacity-50"><RefreshCw size={13}/> تازه‌سازی</button>
-          {canCreate && <button type="button" onClick={() => { setSessionDate(todayIso()); setSessionNote(''); setCreateOpen(true); }} className="inline-flex items-center gap-1 rounded-lg bg-[#59A7F5] px-3 py-2 text-xs font-bold text-white"><Plus size={13}/> جلسه جدید</button>}
+          {canCreate && <button type="button" onClick={() => { setSessionDate(getCurrentJalaliDate()); setSessionNote(''); setCreateOpen(true); }} className="inline-flex items-center gap-1 rounded-lg bg-[#59A7F5] px-3 py-2 text-xs font-bold text-white"><Plus size={13}/> جلسه جدید</button>}
         </div>
       </header>
 
@@ -380,7 +383,7 @@ export const ApiTreatmentSessionsPanel: React.FC<Props> = ({
         {loading ? <div className="p-6 text-center text-xs text-[#A6A7B8]"><Loader2 size={17} className="mx-auto animate-spin"/>در حال دریافت جلسات...</div>
           : sessions.length === 0 ? <p className="rounded-lg bg-[#1D1F29] p-4 text-center text-xs text-[#85869A]">برای این بیمار هنوز جلسه درمانی ثبت نشده است.</p>
           : sessions.map(session => <button key={session.id} type="button" onClick={() => openSession(session)} className="flex w-full flex-wrap items-center justify-between gap-3 rounded-lg border border-[#3D4050] bg-[#1D1F29] p-3 text-right hover:border-[#59A7F5]/60">
-            <span className="flex items-center gap-2"><CalendarDays size={15} className="text-[#59A7F5]"/><span><strong className="block text-xs text-[#F4F3F8]">{session.session_number}</strong><span className="mt-1 block text-[11px] text-[#A6A7B8]">{toPersianDigits(session.session_date)} · {toPersianDigits(session.items.length)} خدمت</span></span></span>
+            <span className="flex items-center gap-2"><CalendarDays size={15} className="text-[#59A7F5]"/><span><strong className="block text-xs text-[#F4F3F8]">{session.session_number}</strong><span className="mt-1 block text-[11px] text-[#A6A7B8]">{displayDate(session.session_date)} · {toPersianDigits(session.items.length)} خدمت</span></span></span>
             <span className="rounded-md bg-[#343644] px-2 py-1 text-[11px] text-[#D4D3DF]">{sessionStatusLabels[session.status]}</span>
           </button>)}
       </div>
@@ -389,7 +392,7 @@ export const ApiTreatmentSessionsPanel: React.FC<Props> = ({
       {createOpen && <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/70 p-4">
         <form onSubmit={create} className="w-full max-w-lg space-y-4 rounded-2xl border border-[#3D4050] bg-[#242631] p-5">
           <div className="flex items-center justify-between"><h4 className="text-sm font-bold text-[#F4F3F8]">ثبت جلسه درمان جدید</h4><button type="button" onClick={() => setCreateOpen(false)} className="p-1 text-[#A6A7B8]"><X size={17}/></button></div>
-          <label className="block text-xs text-[#B9B8C8]">تاریخ جلسه<input required type="date" value={sessionDate} onChange={event => setSessionDate(event.target.value)} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#171821] px-3 text-sm text-white"/></label>
+          <label className="block text-xs text-[#B9B8C8]">تاریخ جلسه<input required dir="ltr" placeholder="۱۴۰۵/۰۱/۰۱" value={sessionDate} onChange={event => setSessionDate(event.target.value)} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#171821] px-3 text-sm text-white"/></label>
           <label className="block text-xs text-[#B9B8C8]">یادداشت<textarea value={sessionNote} onChange={event => setSessionNote(event.target.value)} rows={3} maxLength={4000} className="mt-1 w-full rounded-lg border border-[#3D4050] bg-[#171821] p-3 text-sm text-white"/></label>
           <p className="text-[11px] text-[#85869A]">شماره جلسه و سوابق آن به‌صورت خودکار در سرور ایجاد می‌شود.</p>
           <div className="flex justify-end gap-2"><button type="button" onClick={() => setCreateOpen(false)} className="rounded-lg border border-[#3D4050] px-4 py-2 text-xs text-[#B9B8C8]">انصراف</button><button disabled={saving} className="rounded-lg bg-[#59A7F5] px-4 py-2 text-xs font-bold text-white disabled:opacity-50">{saving ? 'در حال ثبت...' : 'ثبت جلسه'}</button></div>
@@ -398,7 +401,7 @@ export const ApiTreatmentSessionsPanel: React.FC<Props> = ({
 
       {selected && <div className="fixed inset-0 z-[75] flex items-center justify-center bg-black/70 p-4">
         <section className="max-h-[90vh] w-full max-w-3xl space-y-4 overflow-y-auto rounded-2xl border border-[#3D4050] bg-[#242631] p-5">
-          <header className="flex items-center justify-between"><div><h4 className="text-sm font-bold text-[#F4F3F8]">{selected.session_number}</h4><p className="mt-1 text-[11px] text-[#A6A7B8]">{toPersianDigits(selected.session_date)} · {sessionStatusLabels[selected.status]}</p></div><button type="button" onClick={() => setSelected(null)} className="p-2 text-[#A6A7B8]"><X size={17}/></button></header>
+          <header className="flex items-center justify-between"><div><h4 className="text-sm font-bold text-[#F4F3F8]">{selected.session_number}</h4><p className="mt-1 text-[11px] text-[#A6A7B8]">{displayDate(selected.session_date)} · {sessionStatusLabels[selected.status]}</p></div><button type="button" onClick={() => setSelected(null)} className="p-2 text-[#A6A7B8]"><X size={17}/></button></header>
           {canUpdate && <div className="space-y-2 rounded-lg bg-[#1D1F29] p-3">
             <label className="block text-xs text-[#B9B8C8]">یادداشت جلسه<textarea value={editNote} onChange={event => setEditNote(event.target.value)} rows={2} maxLength={4000} className="mt-1 w-full rounded-lg border border-[#3D4050] bg-[#171821] p-2 text-sm text-white"/></label>
             <div className="flex flex-wrap justify-end gap-2"><button type="button" disabled={saving || editNote === selected.note} onClick={() => void update({ note: editNote })} className="rounded-lg border border-[#3D4050] px-3 py-2 text-xs text-[#D4D3DF] disabled:opacity-40">ذخیره یادداشت</button>
@@ -408,12 +411,20 @@ export const ApiTreatmentSessionsPanel: React.FC<Props> = ({
             {sessionItemsClosed && !canApprove && <p className="text-[10px] text-[#85869A]">برای تکمیل جلسه، مجوز treatments.approve لازم است.</p>}
           </div>}
           <div><div className="mb-2 flex flex-wrap items-center justify-between gap-2"><h5 className="text-xs font-bold text-[#F4F3F8]">خدمات ثبت‌شده ({toPersianDigits(selected.items.length)})</h5>{canCreateItem && ['open', 'in_progress'].includes(selected.status) && <button type="button" onClick={() => void openItemCreate()} className="rounded-lg bg-[#59A7F5] px-3 py-2 text-[11px] font-bold text-white">ثبت خدمت</button>}</div><p className="mb-2 text-[10px] text-[#85869A]">ثبت خدمت دستی متصل است؛ با مجوزهای مربوطه، تعرفه فعال و ارجاع بیمه نیز قابل انتخاب‌اند. انتخاب خدمت جایگزین از تعرفه بیمه پشتیبانی می‌شود؛ حالت بیمه‌محورِ معاف از سهم بیمار و گردش ارسال ارجاع هنوز در این فرم فعال نیست.</p>
-            {selected.items.length ? <div className="space-y-2">{selected.items.map(item => <article key={item.id} className="rounded-lg border border-[#3D4050] bg-[#1D1F29] p-3">
-              <div className="flex flex-wrap items-start justify-between gap-2"><strong className="text-xs text-[#F4F3F8]">{item.treatment_name_snapshot}</strong><span className="text-[11px] text-[#B9B8C8]">{itemStatusLabels[item.status] || item.status}</span></div>
-              <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-[#A6A7B8]"><span>مبلغ: {money(item.treatment_price_snapshot)} ریال</span><span>سهم بیمار: {money(item.patient_share)} ریال</span><span>سهم بیمه: {money(item.insurance_share)} ریال</span>{item.tooth_links.length > 0 && <span>دندان: {item.tooth_links.map(link => link.fdi_code).join('، ')}</span>}</div>
-              {item.note && <p className="mt-2 text-[11px] text-[#85869A]">{item.note}</p>}
+            {selected.items.length ? <div className="overflow-x-auto"><table className="w-full text-right text-xs whitespace-nowrap"><thead><tr>
+              {['تاریخ','شرح خدمت','دندان','پزشک','نوع خدمت','بیمه','مبلغ واقعی (ریال)','سهم بیمه','سهم بیمار','مبنای سند','وضعیت'].map(title=><th key={title}>{title}</th>)}
+            </tr></thead><tbody>{selected.items.map(item => <tr key={item.id}>
+              <td>{displayDate(selected.session_date)}</td>
+              <td>{item.treatment_name_snapshot}{item.note&&<p className="whitespace-normal">{item.note}</p>}</td>
+              <td dir="ltr">{item.tooth_links.map(link=>palmer?link.palmer_code:link.fdi_code).join('، ')||'—'}</td>
+              <td>{item.doctor_name||'—'}</td>
+              <td>{item.insurance_only?'صرفاً بیمه‌ای':item.insurance_alternative_tariff_item_id||item.insurance_alternative_id?'معادل بیمه‌ای':item.insurance_referral_id?'بیمه‌ای':'آزاد'}</td>
+              <td>{String(item.insurance_letter_snapshot?.insurer_name||'—')}</td>
+              <td>{money(item.treatment_price_snapshot)}</td><td>{money(item.insurance_share)}</td><td>{money(item.patient_share)}</td>
+              <td>{money(String(item.insurance_letter_snapshot?.insurance_base_amount_rial))}</td>
+              <td>{itemStatusLabels[item.status]}
               {canUpdate && itemTransitions[item.status].filter(status => status !== 'completed' || canApprove).length > 0 && <div className="mt-2 flex justify-end"><select value="" disabled={saving} onChange={event => { if (event.target.value) void changeItemStatus(item.id, event.target.value as ApiTreatmentItem['status']); }} className="rounded-md border border-[#3D4050] bg-[#171821] px-2 py-1 text-[10px] text-[#D4D3DF]"><option value="" disabled>تغییر وضعیت خدمت</option>{itemTransitions[item.status].filter(status => status !== 'completed' || canApprove).map(status => <option key={status} value={status}>{itemStatusLabels[status]}</option>)}</select></div>}
-            </article>)}</div> : <p className="rounded-lg bg-[#1D1F29] p-3 text-xs text-[#85869A]">هنوز خدمتی برای این جلسه ثبت نشده است.</p>}
+            </td></tr>)}</tbody></table></div> : <p className="rounded-lg bg-[#1D1F29] p-3 text-xs text-[#85869A]">هنوز خدمتی برای این جلسه ثبت نشده است.</p>}
           </div>
           {itemCreateOpen && <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/75 p-4">
             <form onSubmit={createItem} className="w-full max-w-lg space-y-3 rounded-2xl border border-[#3D4050] bg-[#242631] p-5">
@@ -426,7 +437,7 @@ export const ApiTreatmentSessionsPanel: React.FC<Props> = ({
               </> : <>
                 <label className="block text-xs text-[#B9B8C8]">تعرفه فعال *<select required value={selectedTariffId} onChange={event => { setSelectedTariffId(event.target.value); setResolvedTariff(null); }} disabled={tariffsLoading || tariffs.length === 0} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#171821] px-3 text-sm text-white"><option value="">انتخاب تعرفه</option>{tariffs.map(tariff => <option key={tariff.id} value={tariff.id}>{tariff.code} · {tariff.name}</option>)}</select>{tariffsLoading && <span className="mt-1 block text-[10px]">در حال دریافت تعرفه‌ها...</span>}</label>
                 {tariffVersionLoading && <p className="text-[11px] text-[#A6A7B8]">در حال بررسی نسخه معتبر برای تاریخ جلسه...</p>}
-                {resolvedTariff && <p className="rounded-lg bg-[#1D1F29] p-3 text-xs text-[#D4D3DF]">نسخه {toPersianDigits(resolvedTariff.version_number)} · مبلغ مصوب: {money(String(resolvedTariff.price_rial))} ریال · اعتبار از {toPersianDigits(resolvedTariff.valid_from)}{resolvedTariff.valid_to ? ' تا ' + toPersianDigits(resolvedTariff.valid_to) : ''}</p>}
+                {resolvedTariff && <p className="rounded-lg bg-[#1D1F29] p-3 text-xs text-[#D4D3DF]">نسخه {toPersianDigits(resolvedTariff.version_number)} · مبلغ مصوب: {money(String(resolvedTariff.price_rial))} ریال · اعتبار از {displayDate(resolvedTariff.valid_from)}{resolvedTariff.valid_to ? ' تا ' + displayDate(resolvedTariff.valid_to) : ''}</p>}
                 {tariffError && <p role="alert" className="text-[11px] text-rose-200">{tariffError}</p>}
                 {!tariffsLoading && tariffs.length === 0 && <p className="text-[11px] text-[#85869A]">تعرفه فعالی در سرور پیدا نشد.</p>}
               </>}
@@ -437,7 +448,7 @@ export const ApiTreatmentSessionsPanel: React.FC<Props> = ({
                 <label className="block text-xs text-[#B9B8C8]">ارجاع بیمه (اختیاری)<select value={selectedReferralId} onChange={event => { setSelectedReferralId(event.target.value); setConfirmReferralCapOverflow(false); }} disabled={referralsLoading} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#171821] px-3 text-sm text-white"><option value="">بدون ارجاع بیمه</option>{referrals.map(referral => <option key={referral.id} value={referral.id}>{referral.insurer_name} · {referral.referral_number}{referral.policy_number ? ' · ' + referral.policy_number : ''}</option>)}</select>{referralsLoading && <span className="mt-1 block text-[10px]">در حال دریافت ارجاع‌های بیمار...</span>}</label>
                 {!referralsLoading && referrals.length === 0 && <p className="text-[10px] text-[#85869A]">ارجاع بیمه قابل استفاده‌ای برای این بیمار و تاریخ جلسه پیدا نشد.</p>}
                 {referralError && <p role="alert" className="text-[10px] text-rose-200">{referralError}</p>}
-                {selectedReferral && <div className="space-y-1 text-[10px] text-[#B9B8C8]"><p>سقف اولیه: {money(String(selectedReferral.cap_amount_rial))} ریال · مانده اعلام‌شده سرور: {money(String(selectedReferral.remaining_cap_rial))} ریال</p><p>فرانشیز: {toPersianDigits(selectedReferral.franchise_percent)}٪ · انقضا: {selectedReferral.expires_at ? toPersianDigits(selectedReferral.expires_at) : 'طبق قرارداد'}</p><label className="flex items-start gap-2 pt-1"><input type="checkbox" checked={confirmReferralCapOverflow} onChange={event => setConfirmReferralCapOverflow(event.target.checked)} className="mt-0.5"/><span>در صورت کافی نبودن سقف ارجاع، ثبت خدمت با انتقال مازاد به سهم بیمار را تأیید می‌کنم.</span></label></div>}
+                {selectedReferral && <div className="space-y-1 text-[10px] text-[#B9B8C8]"><p>سقف اولیه: {money(String(selectedReferral.cap_amount_rial))} ریال · مانده اعلام‌شده سرور: {money(String(selectedReferral.remaining_cap_rial))} ریال</p><p>فرانشیز: {toPersianDigits(selectedReferral.franchise_percent)}٪ · انقضا: {selectedReferral.expires_at ? displayDate(selectedReferral.expires_at) : 'طبق قرارداد'}</p><label className="flex items-start gap-2 pt-1"><input type="checkbox" checked={confirmReferralCapOverflow} onChange={event => setConfirmReferralCapOverflow(event.target.checked)} className="mt-0.5"/><span>در صورت کافی نبودن سقف ارجاع، ثبت خدمت با انتقال مازاد به سهم بیمار را تأیید می‌کنم.</span></label></div>}
               </div>}
               <label className="block text-xs text-[#B9B8C8]">یادداشت<textarea value={itemNote} onChange={event => setItemNote(event.target.value)} rows={2} maxLength={4000} className="mt-1 w-full rounded-lg border border-[#3D4050] bg-[#171821] p-2 text-sm text-white"/></label>
               <div className="flex justify-end gap-2"><button type="button" onClick={() => setItemCreateOpen(false)} className="rounded-lg border border-[#3D4050] px-3 py-2 text-xs text-[#B9B8C8]">انصراف</button><button disabled={saving || doctorsLoading || !itemDoctorId || referralsLoading || insurerTariffLoading || (itemMode === 'tariff' && (tariffsLoading || tariffVersionLoading || !resolvedTariff || !selectedTariffId))} className="rounded-lg bg-[#59A7F5] px-4 py-2 text-xs font-bold text-white disabled:opacity-40">{saving ? 'در حال ثبت...' : 'ثبت خدمت در سرور'}</button></div>

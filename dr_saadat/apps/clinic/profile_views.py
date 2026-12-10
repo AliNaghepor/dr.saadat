@@ -9,11 +9,13 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from dr_saadat.apps.audit.application.record import record_event
+from dr_saadat.apps.clinic.logo import ClinicLogoField
 from dr_saadat.apps.clinic.models import ClinicProfile
 from dr_saadat.apps.core.api.serializers import StrictModelSerializer
 
 
 class ClinicProfileSerializer(StrictModelSerializer):
+    logo = ClinicLogoField(required=False)
     name = serializers.CharField(max_length=200)
     responsible_doctor_name = serializers.CharField(max_length=200)
     address = serializers.CharField(max_length=2000, allow_blank=True, required=False)
@@ -21,7 +23,7 @@ class ClinicProfileSerializer(StrictModelSerializer):
 
     class Meta:
         model = ClinicProfile
-        fields = ("name", "responsible_doctor_name", "address", "phone_number", "timezone")
+        fields = ("logo", "name", "responsible_doctor_name", "address", "phone_number", "timezone")
         read_only_fields = ("timezone",)
 
 

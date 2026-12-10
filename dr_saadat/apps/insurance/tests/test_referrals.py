@@ -279,3 +279,37 @@ def test_referral_can_be_created_directly_for_insurer_with_personal_expiry() -> 
         format="json",
     )
     assert duplicate.status_code == 409
+
+
+@pytest.mark.django_db
+def test_referral_selection_print_scope_and_versioned_terms():
+    from dr_saadat.apps.clinic.models import ClinicProfile, Installation
+
+    actor, client = _client("patients.read", "insurance.referrals.read",
+                            "insurance.referrals.update", "insurance.referrals.print")
+    patient = _patient(actor)
+    other = _patient(actor)
+    contract = _contract(actor)
+    original = _referral(actor, patient, contract)
+    latest = _referral(actor, patient, contract)
+    expired = _referral(actor, patient, contract)
+    expired.expires_at = timezone.localdate() - timedelta(days=1)
+    expired.save()
+    base = "/api/v1/insurance/referrals/"
+    rows = client.get(base, {"patient_id": patient.pk}).data
+    assert [r["id"] for r in rows if r["available_for_service"]] == [str(latest.pk)]
+    path = base + str(latest.pk) + "/"
+    terms = {"updated_at": client.get(path).data["updated_at"], "franchise_percent": "23.25"}
+    _, viewer = _client("patients.read", "insurance.referrals.read")
+    assert viewer.patch(path, terms, format="json").status_code == 403
+    assert client.patch(path, terms, format="json").status_code == 200
+    assert client.patch(path, terms, format="json").status_code == 409
+    original.refresh_from_db()
+    assert int(original.franchise_percent) == 20
+    installation, _ = Installation.objects.get_or_create(singleton_key=1)
+    ClinicProfile.objects.get_or_create(installation=installation, defaults={"name": "Test"})
+    params = {"kind": "referral", "id": latest.pk}
+    page = f"/api/v1/patients/{patient.pk}/print/"
+    assert viewer.get(page, params).status_code == 403
+    assert client.get(page, params).status_code == 200
+    assert client.get(f"/api/v1/patients/{other.pk}/print/", params).status_code == 404

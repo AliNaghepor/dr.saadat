@@ -38,6 +38,7 @@ from dr_saadat.apps.identity.infrastructure.login_throttle import (
     get_login_throttle_wait,
     record_login_failure,
 )
+from dr_saadat.apps.identity.application_reception import RECEPTION_DENIED, is_reception
 from dr_saadat.apps.identity.models import IdentityProfile, PermissionCode
 
 
@@ -57,6 +58,8 @@ def _user_permissions(user: Any) -> list[str]:
         roles__profiles=profile,
         roles__is_active=True,
     )
+    if is_reception(user):
+        codes = codes.exclude(code__in=RECEPTION_DENIED)
     return list(codes.order_by("code").values_list("code", flat=True).distinct())
 
 

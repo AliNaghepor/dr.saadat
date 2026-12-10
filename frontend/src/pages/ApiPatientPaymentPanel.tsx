@@ -8,6 +8,7 @@ type Props = {
   patientId: string;
   patientName: string;
   canReadChannels: boolean;
+  onRecorded?: () => void;
   onClose: () => void;
   embedded?: boolean;
 };
@@ -15,7 +16,7 @@ type Props = {
 const rial = (value: number) => toPersianDigits(new Intl.NumberFormat('fa-IR').format(value));
 const parseAmount = (value: string) => value.trim() === '' ? 0 : Number(value);
 
-export const ApiPatientPaymentPanel: React.FC<Props> = ({ patientId, patientName, canReadChannels, onClose, embedded = false }) => {
+export const ApiPatientPaymentPanel: React.FC<Props> = ({ patientId, patientName, canReadChannels, onClose, onRecorded, embedded = false }) => {
   const [channels, setChannels] = useState<ApiPaymentChannel[]>([]);
   const [channelsLoading, setChannelsLoading] = useState(false);
   const [channelsError, setChannelsError] = useState('');
@@ -110,6 +111,7 @@ export const ApiPatientPaymentPanel: React.FC<Props> = ({ patientId, patientName
         description: description.trim() || 'دریافت وجه بیمار',
       });
       setReceipt(result);
+      onRecorded?.();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'ثبت دریافت وجه ناموفق بود. برای جلوگیری از ثبت تکراری، در صورت خطای شبکه با همین فرم دوباره تلاش کنید.');
     } finally {

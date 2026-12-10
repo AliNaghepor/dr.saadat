@@ -461,6 +461,7 @@ class InsuranceReferral(models.Model):
         null=True,
         blank=True,
     )
+    issued_on = models.DateField(null=True, blank=True)
     expires_at = models.DateField(null=True, blank=True)
     referral_number = models.CharField(max_length=64)
     policy_number = models.CharField(max_length=64, blank=True, default="")

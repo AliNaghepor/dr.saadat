@@ -136,7 +136,7 @@ def test_payment_channel_api_is_permissioned_audited_and_deactivation_is_non_des
 
 
 @pytest.mark.django_db
-def test_patient_payment_api_records_tender_and_cashbox_movement() -> None:
+def test_patient_payment_api_records_tender_and_cashbox_movement(monkeypatch) -> None:
     client, actor = _client_with_permissions(
         "finance.payment_channel.manage",
         "finance.patient_payment.record",
@@ -189,6 +189,15 @@ def test_patient_payment_api_records_tender_and_cashbox_movement() -> None:
         format="json",
     )
     assert duplicate.status_code == 409
+
+    from datetime import timedelta
+    from django.utils import timezone
+
+    tomorrow = timezone.localdate() + timedelta(days=1)
+    monkeypatch.setattr(timezone, "localdate", lambda: tomorrow)
+    assert client.get("/api/v1/finance/patient-payments/").data["count"] == 0
+    manager, _ = _client_with_permissions("finance.patient_payment.view", "finance.patient_payment.history")
+    assert manager.get("/api/v1/finance/patient-payments/").data["count"] == 1
 
 
 @pytest.mark.django_db

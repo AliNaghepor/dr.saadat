@@ -6,6 +6,7 @@ export type ApiErrorPayload = {
 
 
 const FIELD_LABELS: Record<string, string> = {
+  logo:'لوگوی مطب',issued_on:'تاریخ صدور',expires_at:'پایان اعتبار',franchise_percent:'فرانشیز',cap_amount_rial:'سقف تعهد',
   label:'عنوان گزینه', value:'شناسه گزینه', sort_order:'ترتیب نمایش',
   role_ids:'نقش‌ها', permission_ids:'مجوزها', phone:'تلفن', contact_person:'مسئول تماس',
   license_number:'شماره نظام پزشکی', specialty:'تخصص', notation:'شماره‌گذاری دندان',

@@ -6,6 +6,7 @@ from datetime import date, datetime
 from typing import Any
 from uuid import UUID
 
+from django.utils import timezone
 from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
 from django.db.models import Q, QuerySet, Sum
@@ -397,6 +398,8 @@ def list_patient_payment_tenders(
         "bank_account",
         "created_by",
     )
+    if not actor.has_perm("finance.patient_payment.history"):
+        queryset = queryset.filter(created_at__date=timezone.localdate())
     if patient_id is not None:
         _require_permission(actor, "patients.read")
         queryset = queryset.filter(ledger_entry__account__patient_id=patient_id)

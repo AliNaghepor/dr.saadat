@@ -20,6 +20,21 @@ function Feedback({error,notice}:{error:string;notice?:string}){
 }
 function ProfilePanel({readOnly}:{readOnly:boolean}){
   const [data,setData]=useState<ClinicProfile|null>(null);
+  const [logo,setLogo]=useState<{name:string;data:string}|null>();
+  const preview=logo===undefined?data?.logo:logo?.data;
+  function chooseLogo(file?:File){
+    if(!file)return;
+    setNotice('');setError('');
+    if(file.size>1048576||!/^image\/(png|jpeg|webp)$/.test(file.type)){
+      setError('تصویر PNG، JPEG یا WebP تا یک مگابایت انتخاب کنید.');return;
+    }
+    setBusy(true);
+    const reader=new FileReader();
+    reader.onload=()=>setLogo({name:file.name,data:String(reader.result)});
+    reader.onerror=()=>setError('خواندن تصویر ممکن نشد.');
+    reader.onloadend=()=>setBusy(false);
+    reader.readAsDataURL(file);
+  }
   const [submitted,setSubmitted]=useState(false);
   const [busy,setBusy]=useState(false);const [error,setError]=useState('');const [notice,setNotice]=useState('');
   const [revision,setRevision]=useState(0);
@@ -29,9 +44,19 @@ function ProfilePanel({readOnly}:{readOnly:boolean}){
     setSubmitted(true);
     const invalid=[!name.trim()?'نام مطب الزامی است.':'',!responsible_doctor_name.trim()?'نام پزشک مسئول الزامی است.':''].filter(Boolean);
     if(invalid.length)return;
-    setBusy(true);try{const updated=await clinicProfileApi.update({name:name.trim(),responsible_doctor_name:responsible_doctor_name.trim(),address,phone_number});setData(updated);setNotice('مشخصات مطب ذخیره شد.');window.dispatchEvent(new Event(CLINIC_PROFILE_CHANGED));}catch(cause){setError(formatApiError(cause,'ذخیره مشخصات مطب ناموفق بود.'));}finally{setBusy(false);}
+    setBusy(true);try{const updated=await clinicProfileApi.update({name:name.trim(),responsible_doctor_name:responsible_doctor_name.trim(),address,phone_number,...(logo===undefined?{}:{logo:logo??{remove:true}})});setData(updated);setLogo(undefined);setNotice('مشخصات مطب ذخیره شد.');window.dispatchEvent(new Event(CLINIC_PROFILE_CHANGED));}catch(cause){setError(formatApiError(cause,'ذخیره مشخصات مطب ناموفق بود.'));}finally{setBusy(false);}
   }
-  return <section className={panel}><h3 className="text-lg font-bold">مشخصات مطب</h3><Feedback error={error} notice={notice}/>{!data?<button className={secondary} onClick={()=>setRevision(v=>v+1)}>دریافت مجدد مشخصات</button>:<form className="space-y-4" onSubmit={save} noValidate><fieldset disabled={busy||readOnly} className="grid gap-4 sm:grid-cols-2">{([['name','نام مطب *',200],['responsible_doctor_name','نام پزشک مسئول *',200],['phone_number','شماره تماس',32]] as const).map(([key,label,max])=><label key={key} className="text-sm">{label}<input className={field} maxLength={max} aria-invalid={submitted&&key!=="phone_number"&&!data[key].trim()} value={data[key]} onChange={event=>setData(old=>old?{...old,[key]:event.target.value}:old)}/>{submitted&&key!=="phone_number"&&!data[key].trim()&&<span role="alert" className="settings-error block">{key==="name"?"نام مطب را وارد کنید.":"نام پزشک مسئول را وارد کنید."}</span>}</label>)}<label className="text-sm">منطقه زمانی<input readOnly value={data.timezone} className={field}/></label><label className="sm:col-span-2 text-sm">نشانی<textarea className={field} rows={3} maxLength={2000} value={data.address} onChange={event=>setData(old=>old?{...old,address:event.target.value}:old)}/></label></fieldset><button type="submit" className={primary} disabled={busy||readOnly}><Save size={16}/> ذخیره مشخصات</button></form>}</section>;
+  return <section className={panel}><h3 className="text-lg font-bold">مشخصات مطب</h3><Feedback error={error} notice={notice}/>{!data?<button className={secondary} onClick={()=>setRevision(v=>v+1)}>دریافت مجدد مشخصات</button>:<form className="space-y-4" onSubmit={save} noValidate><fieldset disabled={busy||readOnly} className="grid gap-4 sm:grid-cols-2">
+    <div className="sm:col-span-2 flex flex-wrap items-center gap-4">
+      {preview?<img src={preview} alt="پیش‌نمایش لوگوی مطب" className="size-20 rounded-lg bg-white object-contain"/>:<Building2 size={48}/>}
+      <label className="text-sm">لوگوی مطب · PNG، JPEG یا WebP تا ۱ مگابایت
+        <span className="mt-2 block rounded-lg border p-2 cursor-pointer focus-within:ring-2">{logo?.name||'انتخاب تصویر'}
+        <input className="sr-only" type="file" accept="image/png,image/jpeg,image/webp" onChange={e=>{chooseLogo(e.target.files?.[0]);e.target.value='';}}/></span>
+      </label>
+      {preview&&<button type="button" className={secondary} onClick={()=>setLogo(null)}>حذف لوگو</button>}
+      {logo!==undefined&&<button type="button" className={secondary} onClick={()=>setLogo(undefined)}>بازگردانی پیش‌نمایش</button>}
+    </div>
+    {([['name','نام مطب *',200],['responsible_doctor_name','نام پزشک مسئول *',200],['phone_number','شماره تماس',32]] as const).map(([key,label,max])=><label key={key} className="text-sm">{label}<input className={field} maxLength={max} aria-invalid={submitted&&key!=="phone_number"&&!data[key].trim()} value={data[key]} onChange={event=>setData(old=>old?{...old,[key]:event.target.value}:old)}/>{submitted&&key!=="phone_number"&&!data[key].trim()&&<span role="alert" className="settings-error block">{key==="name"?"نام مطب را وارد کنید.":"نام پزشک مسئول را وارد کنید."}</span>}</label>)}<label className="text-sm">منطقه زمانی<input readOnly value={data.timezone} className={field}/></label><label className="sm:col-span-2 text-sm">نشانی<textarea className={field} rows={3} maxLength={2000} value={data.address} onChange={event=>setData(old=>old?{...old,address:event.target.value}:old)}/></label></fieldset><button type="submit" className={primary} disabled={busy||readOnly}><Save size={16}/> ذخیره مشخصات</button></form>}</section>;
 }
 function OptionsPanel({readOnly}:{readOnly:boolean}){
   const [rows,setRows]=useState<PatientOption[]>([]);const [category,setCategory]=useState<PatientOptionCategory>('marital_status');

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Any
 from uuid import UUID
 
@@ -17,6 +18,16 @@ from dr_saadat.apps.insurance.models import (
     Insurer,
 )
 from dr_saadat.apps.patients.application.references import lock_patient
+
+
+def latest_valid_referral(patient_id: UUID, today: date) -> InsuranceReferral | None:
+    candidates = InsuranceReferral.objects.filter(
+        patient_id=patient_id, sent_at__isnull=True, insurer__is_active=True,
+    ).select_related("contract__insurer").order_by("-created_at", "-pk")
+    return next((candidate for candidate in candidates
+                 if (not candidate.issued_on or candidate.issued_on <= today)
+                 and (not candidate.expires_at or candidate.expires_at >= today)
+                 and (not candidate.contract_id or candidate.contract.is_valid_on(today))), None)
 
 
 class ReferralReferenceUnavailable(Exception):
@@ -103,7 +114,11 @@ def create_referral(*, values: dict[str, Any], actor: Any) -> InsuranceReferral:
                 "The legacy insurance contract is not active and valid today."
             )
 
+    expiry = values.get("expires_at", contract.valid_to if contract else None)
+    if values.get("issued_on") and expiry and expiry < values["issued_on"]:
+        raise ReferralReferenceUnavailable("پایان اعتبار پیش از تاریخ صدور است.")
     referral = InsuranceReferral.objects.create(
+        issued_on=values.get("issued_on"),
         patient_id=values["patient_id"],
         insurer=insurer,
         contract=contract,

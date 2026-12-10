@@ -1,4 +1,8 @@
+import base64
+from io import BytesIO
+
 import pytest
+from PIL import Image
 from django.contrib.auth import get_user_model
 from rest_framework.test import APIClient
 
@@ -20,6 +24,7 @@ def test_clinic_profile_read_and_permission_checked_audited_update() -> None:
     path = "/api/v1/clinic/profile/"
     assert client.get(path).status_code == 200
     assert client.patch(path, {"name": "Denied"}, format="json").status_code == 403
+    assert client.patch(path, {"logo": {"remove": True}}, format="json").status_code == 403
     role = Role.objects.create(code="test_profile_settings", name="Settings test")
     role.permissions.set(PermissionCode.objects.filter(code="settings.manage"))
     profile.roles.add(role)
@@ -36,3 +41,24 @@ def test_clinic_profile_read_and_permission_checked_audited_update() -> None:
     assert "Updated clinic" not in str(event.before_data)
     assert client.patch(path, {"name": ""}, format="json").status_code == 400
     assert ClinicProfile.objects.get(installation=installation).name == "Updated clinic"
+
+    for fmt in ("png", "jpeg", "webp"):
+        stream = BytesIO()
+        Image.new("RGB", (25, 25), "blue").save(stream, fmt.upper())
+        image = "data:image/" + fmt + ";base64," + base64.b64encode(stream.getvalue()).decode()
+        payload = {"name": "test." + fmt, "data": image}
+        result = client.patch(path, {"logo": payload}, format="json")
+        assert result.status_code == 200
+        assert result.data["logo"].startswith("data:image/png;base64,")
+        assert client.get(path).data["logo"] == result.data["logo"]
+        assert client.patch(path, {"logo": {"name": "../a." + fmt, "data": image}}, format="json").status_code == 400
+    stream = BytesIO()
+    Image.new("RGB", (2049, 1)).save(stream, "PNG")
+    wide = "data:image/png;base64," + base64.b64encode(stream.getvalue()).decode()
+    for bad in ({"name": "oversize.png", "data": wide}, {"name": "fake.png", "data": image}, {"name": "bad.svg", "data": image},
+                {"name": "evil.png", "data": "data:image/png;base64,TVqQ"},
+                {"name": "large.png", "data": "a" * 1400001}):
+        assert client.patch(path, {"logo": bad}, format="json").status_code == 400
+    assert client.get(path).data["logo"] == result.data["logo"]
+    assert client.patch(path, {"logo": {"remove": True}}, format="json").data["logo"] is None
+    assert AuditEvent.objects.filter(actor_id=user.pk, after_data={"changed_fields": ["logo"]}).exists()

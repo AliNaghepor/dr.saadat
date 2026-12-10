@@ -1524,3 +1524,21 @@ button:is(
 :root[data-theme='royal-navy'] .app-content [class~="text-[#85869A]"] { color:#505B76!important; }
 :root[data-theme='royal-navy'] .app-content [role="alert"][class*="bg-amber-"],
 :root[data-theme='royal-navy'] .app-content [role="status"][class*="bg-amber-"] { background:#FFF5DF!important; color:#674500!important; border-color:#D7B978!important; }
+
+.patient-directory [hidden] { display:none; }
+:is(.patient-directory,.patient-workspace) :is(th,td) { padding:.75rem; text-align:right; }
+:is(.patient-directory,.patient-workspace) td { border-bottom:1px solid #85869a45; }
+:is(.patient-record-editor,.patient-directory,.patient-workspace) :is(button,input,select,textarea):focus-visible { outline:2px solid #9073ed; outline-offset:2px; }
+:is(.patient-record-editor,.patient-directory,.patient-workspace) button:disabled { opacity:.58; cursor:not-allowed; }
+:is(.patient-record-editor,.patient-directory,.patient-workspace) button:enabled:hover { text-decoration:underline; text-underline-offset:4px; }
+:root[data-theme='royal-navy'] main.app-content :is(.patient-directory,.patient-workspace) thead { background:#eeeafd!important; color:#262749!important; }
+:root[data-theme='royal-navy'] main.app-content :is(.patient-directory,.patient-workspace) tbody tr:hover { background:#f5f3ff!important; }
+:root[data-theme='royal-navy'] main.app-content .patient-workspace .referrals :is(section,form,input,select) { background:#fff!important; color:#202947!important; border-color:#d6d5e6!important; }
+:root[data-theme='royal-navy'] main.app-content .patient-workspace :is(.text-rose-500,[role=alert]) { color:#aa213e!important; }
+:root[data-theme='royal-navy'] main.app-content .patient-workspace .text-emerald-500 { color:#07674d!important; }
+:root[data-theme='royal-navy'] main.app-content .patient-workspace .bg-amber-100 { background:#fff1cc!important; color:#674500!important; }
+
+:root[data-theme='royal-navy'] main.app-content .patient-workspace :is([class~="bg-[#1D1F29]"],[class~="bg-[#343644]"]) { background:#f4f2fb!important; color:#273352!important; }
+.patient-record-editor :is(input,select,textarea) { scroll-margin-block:6rem; }
+.patient-print { display:none; }
+@media print { body:has(.patient-print) > :not(.patient-print) { display:none!important; } }
