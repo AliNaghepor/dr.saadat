@@ -1,6 +1,6 @@
 # Patient workspace and clinic identity — recovery and review
 
-Status: interrupted local changes recovered; additional static-review corrections committed. **Final tests and acceptance pending. Do not install or release this revision yet.**
+Status: interrupted local changes recovered; additional static-review corrections committed. **Automated tests passed on a050263; visual and functional acceptance still pending. Test packaging may proceed; do not install or release without explicit approval.**
 
 ## Provenance
 
@@ -110,3 +110,11 @@ The operator reported previous interrupted-run logs: 687 backend passes, 2 skips
 Preserve the local worktree in the existing patients-review directory, fetch the exact integration revision and verify source integrity. Run the full isolated PostgreSQL test suite with migration consistency (scripts/test-backend-local-windows.ps1 and a separate user-owned PostgreSQL bin directory), frontend typecheck/unit/component/page tests, lint, production API build and desktop security tests. Use only test-only keys and data. Validate the final visual and backup evidence, fix failures, and rerun affected gates. Keep the existing installation untouched until the operator explicitly authorizes upgrade. No installer is authorized at this gate.
 
 Known remaining boundaries are listed above; do not report complete module or production readiness prematurely.
+
+## Windows operator verification — a050263
+
+The operator confirmed the original local changes were stashed and the recovered tracked files matched their local hashes before switching to 83335ad. On this application revision, TypeScript, 229 unit tests, 13 component tests and production API build succeeded. The page-test loader originally failed because the ClinicContext mock omitted useClinicOptional. Commit c30da8b corrected only the test mock; the rerun passed all 25 page tests. ESLint: 0 errors, 131 warnings (including hook dependency warnings in changed pages, not fully resolved). Electron security: 11 passed.
+
+The first isolated PostgreSQL run on c30da8b had 693 passed, 3 failed, 2 skipped. The failed fixtures omitted mandatory card_amount_rial or the current patient/medical version header. Commit a050263 updated only those test fixtures to use existing API contracts, without removing assertions or weakening application checks. The rerun on a050263 reported **696 passed, 2 skipped, 0 failed in 120.26 seconds**, and migration consistency reported no changes detected. The skips cover non-Windows guards. Temporary PostgreSQL stopped normally. Combined observed passing tests across unchanged application source: 974 (696 backend + 229 unit + 13 component + 25 page + 11 Electron security). Not all test suites were rerun on the same commit, but intervening commits affected only test files.
+
+Pillow 13.0.0 and waitress 3.0.2 installed in a separate test dependency directory. The old offline installer wheelhouse needs the compatible Pillow wheel before a new package can be built. Next gate: build a test-only package from a050263 or a documentation-only descendant, using a local copy of the previous public license policy and offline artifacts; check the complete offline dependency resolution, rebuild and verify the backend wheel/manifest and API frontend, record installer SHA-256. Do not run installer or modify live services, data, license or keys. Outstanding functional gaps in the table above remain open, particularly independent hidden-treatment flag, zero receipts/installment flows, nonzero financial-summary reconciliation, role acceptance, real printing and final backup/restore and multi-client visual validation. No production release is approved.
