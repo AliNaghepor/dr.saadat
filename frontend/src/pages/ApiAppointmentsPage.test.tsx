@@ -57,11 +57,11 @@ const patientsApi = {
   list: async () => ({ count: 0, next: null, previous: null, results: [] }),
 };
 
-mock.module('../api/appointments', { namedExports: { appointmentsApi } });
-mock.module('../api/doctors', { namedExports: { doctorsApi } });
-mock.module('../api/patients', { namedExports: { patientsApi } });
+mock.module('../api/appointments', { exports: { appointmentsApi } });
+mock.module('../api/doctors', { exports: { doctorsApi } });
+mock.module('../api/patients', { exports: { patientsApi } });
 mock.module('../context/ClinicContext', {
-  namedExports: {
+  exports: {
     useClinic: () => ({ currentUser: { apiPermissionCodes: permissions } }),
   },
 });
