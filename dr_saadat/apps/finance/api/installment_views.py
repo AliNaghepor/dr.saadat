@@ -4,20 +4,29 @@ from typing import Any
 from uuid import UUID
 
 from django.db.models import OuterRef, Prefetch, Subquery, Sum
+from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from drf_spectacular.utils import extend_schema
-from rest_framework import serializers
+from rest_framework import serializers, status
 from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from dr_saadat.apps.core.api.exceptions import Conflict
 from dr_saadat.apps.core.api.pagination import BoundedPageNumberPagination
+from dr_saadat.apps.core.api.serializers import StrictSerializer
+from dr_saadat.apps.finance.api.serializers import PatientPaymentCreateSerializer
+from dr_saadat.apps.finance.application.cashbox import CashboxDuplicateSource, CashboxInputInvalid, CashboxReferenceUnavailable
+from dr_saadat.apps.finance.application.installment_operations import open_patient_installment_plan, pay_patient_installment_plan
+from dr_saadat.apps.finance.application.installments import InstallmentDuplicateSource, InstallmentInputInvalid, InstallmentReferenceUnavailable
+from dr_saadat.apps.finance.application.ledger import LedgerDuplicateSource, LedgerInputInvalid, LedgerReferenceUnavailable
 from dr_saadat.apps.finance.models import PatientInstallment, PatientInstallmentPlanRevision
 from dr_saadat.apps.patients.api.permissions import HasPatientPermissions
 from dr_saadat.apps.patients.models import Patient
+from dr_saadat.apps.workdays.application.commands import WorkdayStateConflict
 
 
 class InstallmentRowSerializer(serializers.Serializer):
@@ -93,3 +102,86 @@ class PatientInstallmentScheduleListView(APIView):
             page, many=True, context={"today": timezone.localdate()}
         ).data
         return paginator.get_paginated_response(data)
+
+
+class InstallmentPlanCreateSerializer(StrictSerializer):
+    obligation_entry_id = serializers.UUIDField()
+    due_dates = serializers.ListField(
+        child=serializers.DateField(), min_length=1, max_length=120,
+    )
+
+
+class InstallmentPlanCreatedSerializer(serializers.Serializer):
+    plan_id = serializers.UUIDField()
+
+
+class InstallmentPlanPaymentSerializer(PatientPaymentCreateSerializer):
+    patient_id = None
+    revision_id = serializers.UUIDField()
+    installment_id = serializers.UUIDField(required=False, allow_null=True, default=None)
+
+
+class InstallmentPlanPaidSerializer(serializers.Serializer):
+    ledger_entry_id = serializers.UUIDField()
+    amount_rial = serializers.IntegerField()
+    mapping_ids = serializers.ListField(child=serializers.UUIDField())
+
+
+class PatientInstallmentPlanCreateView(APIView):
+    permission_classes = [IsAuthenticated, HasPatientPermissions]
+    required_permissions = ("patients.read", "finance.create_installment_plan")
+
+    @extend_schema(
+        operation_id="patient_installment_plan_create",
+        request=InstallmentPlanCreateSerializer,
+        responses={201: InstallmentPlanCreatedSerializer},
+    )
+    def post(self, request: Request, patient_id: UUID) -> Response:
+        serializer = InstallmentPlanCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            plan = open_patient_installment_plan(
+                patient_id=patient_id, actor=request.user, request=request._request,
+                **serializer.validated_data,
+            )
+        except InstallmentReferenceUnavailable as exc:
+            raise Http404 from exc
+        except InstallmentInputInvalid as exc:
+            raise ValidationError({"installment": str(exc)}) from exc
+        except WorkdayStateConflict as exc:
+            raise Conflict(str(exc)) from exc
+        return Response({"plan_id": str(plan.pk)}, status=status.HTTP_201_CREATED)
+
+
+class PatientInstallmentPlanPaymentView(APIView):
+    permission_classes = [IsAuthenticated, HasPatientPermissions]
+    required_permissions = (
+        "patients.read", "finance.allocate_installment_payment", "finance.patient_payment.record",
+    )
+
+    @extend_schema(
+        operation_id="patient_installment_plan_pay",
+        request=InstallmentPlanPaymentSerializer,
+        responses={201: InstallmentPlanPaidSerializer},
+    )
+    def post(self, request: Request, patient_id: UUID, plan_id: UUID) -> Response:
+        serializer = InstallmentPlanPaymentSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        payment = dict(serializer.validated_data)
+        revision_id = payment.pop("revision_id")
+        installment_id = payment.pop("installment_id")
+        try:
+            result = pay_patient_installment_plan(
+                patient_id=patient_id, plan_id=plan_id, revision_id=revision_id,
+                installment_id=installment_id, actor=request.user,
+                payment=payment, request=request._request,
+            )
+        except (InstallmentReferenceUnavailable, LedgerReferenceUnavailable) as exc:
+            raise Http404 from exc
+        except (InstallmentInputInvalid, LedgerInputInvalid, CashboxInputInvalid,
+                CashboxReferenceUnavailable) as exc:
+            raise ValidationError({"payment": str(exc)}) from exc
+        except (InstallmentDuplicateSource, LedgerDuplicateSource, CashboxDuplicateSource,
+                WorkdayStateConflict) as exc:
+            raise Conflict(str(exc)) from exc
+        return Response(result, status=status.HTTP_201_CREATED)
