@@ -1963,3 +1963,57 @@ def test_referral_franchise_change_applies_only_to_new_service():
     assert unchanged.status_code == 200, unchanged.data
     assert unchanged.data["insurance_share"] == "800.00"
     assert unchanged.data["insurance_letter_snapshot"] == old["insurance_letter_snapshot"]
+
+
+@pytest.mark.django_db
+def test_reception_hidden_treatment_is_independent_of_insurance_and_filtered_before_limit():
+    admin, writer = _admin()
+    patient = _patient(admin)
+    doctor = _doctor(admin)
+    session = _create_session(writer, patient)
+    ordinary = [_create_item(writer, session["id"], doctor) for _ in range(12)]
+    hidden = _create_item(
+        writer, session["id"], doctor, extra={"hidden_from_reception": True},
+    )
+    assert hidden["hidden_from_reception"] is True
+    assert hidden["insurance_only"] is False
+    assert hidden["patient_share"] == hidden["treatment_price_snapshot"]
+
+    reader = _limited_client("patients.read", "treatments.read", "treatments.create",
+                             "treatments.hidden.manage", "treatments.update")
+    actor = User.objects.order_by("-pk").first()
+    role, _ = Role.objects.get_or_create(code="receptionist", defaults={"name": "Reception"})
+    actor.identity_profile.roles.add(role)
+    base = "/api/v1/treatments/sessions/"
+    global_response = reader.get(base, {"page_size": 50})
+    assert global_response.status_code == 200
+    rows = [item for row in global_response.data["results"] for item in row["items"]]
+    assert {row["id"] for row in rows} == {item["id"] for item in ordinary[-10:]}
+    for response in (
+        reader.get(base, {"patient_id": str(patient.pk)}),
+        reader.get(base + session["id"] + "/"),
+        reader.get(base + session["id"] + "/items/"),
+    ):
+        assert response.status_code == 200, response.data
+    scoped = reader.get(base, {"patient_id": str(patient.pk)}).data["results"][0]["items"]
+    detail = reader.get(base + session["id"] + "/").data["items"]
+    items = reader.get(base + session["id"] + "/items/").data
+    for visible in (scoped, detail, items):
+        assert len(visible) == 12
+        assert hidden["id"] not in {row["id"] for row in visible}
+        assert all("hidden_from_reception" not in row for row in visible)
+    denied = reader.post(base + session["id"] + "/items/", {
+        "doctor_id": str(doctor.pk),
+        "treatment_name_snapshot": "Forbidden visibility",
+        "treatment_price_snapshot": "1000.00",
+        "hidden_from_reception": True,
+    }, format="json")
+    assert denied.status_code == 403
+    assert reader.patch(f"/api/v1/treatments/items/{hidden['id']}/",
+                        {"hidden_from_reception": False}, format="json").status_code == 403
+    changed = writer.patch(f"/api/v1/treatments/items/{hidden['id']}/",
+                           {"hidden_from_reception": False}, format="json")
+    assert changed.status_code == 200, changed.data
+    assert changed.data["patient_share"] == hidden["patient_share"]
+    assert changed.data["insurance_share"] == hidden["insurance_share"]
+    assert len(reader.get(base + session["id"] + "/items/").data) == 13
