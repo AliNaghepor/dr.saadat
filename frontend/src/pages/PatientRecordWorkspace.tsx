@@ -8,7 +8,7 @@ import { apiRequest, formatApiError } from '../api/client';
 import { formatRial, gregorianToJalali, toPersianDigits } from '../utils/jalali';
 
 export type PatientRecordTab='summary'|'medical'|'appointments'|'dental'|'treatments'|'payments'|'payment'|'insurance'|'documents'|'history';
-type Props={patient:ApiPatient;grants:string[];tab:PatientRecordTab;onTab:(tab:PatientRecordTab)=>void;onBack:()=>void;onEdit?:()=>void;notice?:string;dental?:React.ReactNode;treatments?:React.ReactNode;payment?:React.ReactNode};
+type Props={patient:ApiPatient;grants:string[];tab:PatientRecordTab;onTab:(tab:PatientRecordTab)=>void;onBack:()=>void;onEdit?:()=>void;notice?:string;error?:string;dental?:React.ReactNode;treatments?:React.ReactNode;payment?:React.ReactNode};
 const card='rounded-2xl border border-[#3D4050] bg-[#242631] p-5 space-y-4';
 const field='w-full rounded-xl border border-[#3D4050] bg-[#171821] p-3 text-sm text-[#F4F3F8]';
 const button='rounded-xl bg-[#8B5CF6] px-4 py-2 text-sm font-bold text-white disabled:opacity-40';
@@ -111,7 +111,7 @@ function DocumentsPanel({id,canCreate}:{id:string;canCreate:boolean}){
   return <div className="space-y-4">{canCreate&&<section className={card}><h3 className="font-bold">افزودن سند به پرونده</h3><select aria-label="نوع سند" value={category} onChange={event=>setCategory(event.target.value)} disabled={busy} className={field}><option value="other">سایر</option><option value="radiograph">رادیوگرافی</option><option value="clinical_photo">تصویر بالینی</option><option value="consent">رضایت‌نامه</option></select><input key={revision} aria-label="فایل سند" type="file" disabled={busy} onChange={event=>setFile(event.target.files?.[0]||null)}/><button disabled={!file||busy} onClick={()=>void upload()} className={button}>ثبت سند</button>{error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}</section>}
   <RecordList<DocumentRow> key={revision} load={async page=>{const r=await apiRequest<{results:DocumentRow[];next:string|null}>('api/v1/patients/'+encodeURIComponent(id)+'/documents/?page_size=20&page='+page);return {rows:r.results,more:Boolean(r.next)};}} renderRow={row=><div key={row.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-[#3D4050] pb-3"><span><FileText size={15} className="inline ml-2"/>{row.original_filename}</span><span className="text-xs">{dateLabel(row.uploaded_at)} · {toPersianDigits(row.size_bytes)} بایت · {row.scan_status==='clean'?'اسکن پاک':'اسکن نشده'}</span></div>}/></div>;
 }
-export function PatientRecordWorkspace({patient,grants,tab,onTab,onBack,onEdit,notice,dental,treatments,payment}:Props) {
+export function PatientRecordWorkspace({patient,grants,tab,onTab,onBack,onEdit,notice,error,dental,treatments,payment}:Props) {
   const can=(permission:string)=>grants.includes(permission);
   const id=patient.id;
   const [options,setOptions]=useState<PatientOption[]>([]);
@@ -129,6 +129,7 @@ export function PatientRecordWorkspace({patient,grants,tab,onTab,onBack,onEdit,n
     <header className={card}><div className="flex flex-wrap justify-between items-center gap-3"><div className="flex items-center gap-3"><div className="rounded-2xl bg-[#352746] text-[#8B5CF6] p-4"><UserRound size={26}/></div><div><p className="text-xs text-[#B9B8C8]">پرونده بیماران · شماره {toPersianDigits(patient.file_number)}</p><h2 className="text-xl font-bold text-[#F4F3F8]">{patient.first_name} {patient.last_name}</h2></div></div><div className="flex gap-2">{onEdit&&<button className={button} onClick={onEdit}><Pencil size={14} className="inline ml-1"/> ویرایش مشخصات</button>}<button onClick={onBack} className="rounded-xl border border-[#3D4050] px-4 py-2"><ArrowRight size={15} className="inline ml-1"/>بازگشت به فهرست بیماران</button></div></div>
     <nav aria-label="بخش‌های پرونده" className="flex flex-wrap gap-2 border-t border-[#3D4050] pt-3">{tabs.filter(x=>x.allowed).map(item=><button key={item.key} aria-current={active===item.key?'page':undefined} onClick={()=>onTab(item.key)} className={'rounded-xl px-4 py-2 text-sm '+(active===item.key?'bg-[#8B5CF6] text-white font-bold':'text-[#B9B8C8] hover:bg-[#2B2D39]')}>{item.name}</button>)}</nav></header>
     {notice&&<p role="status" className="text-emerald-500">{notice}</p>}
+    {error&&<p role="alert" className="text-rose-500">{error}</p>}
     {active==='summary'&&<section className={card}><h3 className="font-bold">مشخصات عمومی پرونده</h3><dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{values.map(([label,value])=><div key={label} className="rounded-xl border border-[#3D4050] bg-[#171821] p-3"><dt className="text-xs text-[#B9B8C8]">{label}</dt><dd className="mt-1 text-sm font-medium text-[#F4F3F8] break-words">{value||'—'}</dd></div>)}</dl></section>}
     {active==='medical'&&<MedicalPanel id={id} canEdit={can('patients.update')}/>}
     {active==='dental'&&dental}

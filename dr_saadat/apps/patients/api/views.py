@@ -186,6 +186,12 @@ class PatientDetailView(APIView):
                 patient = _patient_queryset().select_for_update().filter(pk=patient_id).first()
                 if patient is None:
                     raise Http404
+                expected_version = request.headers.get('X-DR-Patient-Version')
+                if (
+                    expected_version is not None
+                    and expected_version != PatientReadSerializer(patient).data['updated_at']
+                ):
+                    raise Conflict('اطلاعات پرونده توسط کاربر دیگری تغییر کرده است. فرم را دوباره باز کنید.')
                 previous_organization_id = patient.organization_id
                 previous_doctor_id = patient.primary_doctor_id
                 serializer = PatientWriteSerializer(patient, data=request.data, partial=True)

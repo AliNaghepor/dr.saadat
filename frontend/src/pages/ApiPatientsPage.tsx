@@ -82,6 +82,7 @@ export const ApiPatientsPage: React.FC = () => {
   const canReadPaymentChannels = grants.includes('finance.payment_channel.view');
   const [record, setRecord] = useState<ApiPatient | null>(null);
   const [recordTab, setRecordTab] = useState<PatientRecordTab>('summary');
+  const [recordError, setRecordError] = useState('');
   const [genderFilter, setGenderFilter] = useState('');
   const [ordering, setOrdering] = useState<'file_number'|'-file_number'|'last_name'|'-last_name'|'-created_at'>('file_number');
   const [query, setQuery] = useState('');
@@ -208,7 +209,8 @@ export const ApiPatientsPage: React.FC = () => {
     finally { setLoading(false); }
   };
   const openEdit = async (patient: ApiPatient) => {
-    if (!canUpdate) return;
+    if (!canUpdate || loading) return;
+    setRecordError('');
     setSaveError(null);
     setSuccess('');
     setLoading(true);
@@ -221,7 +223,8 @@ export const ApiPatientsPage: React.FC = () => {
       setOptionsOpen(false);
       setEditorOpen(true);
     } catch (reason) {
-      setError(toApiRequestFailure(reason, 'دریافت اطلاعات بیمار ناموفق بود.'));
+      if (record) setRecordError(formatApiError(reason, 'دریافت اطلاعات بیمار ناموفق بود.'));
+      else setError(toApiRequestFailure(reason, 'دریافت اطلاعات بیمار ناموفق بود.'));
     } finally {
       setLoading(false);
     }
@@ -274,6 +277,7 @@ export const ApiPatientsPage: React.FC = () => {
       if (!draft[key as keyof PatientDraft].trim()) errors[key as keyof PatientDraft] = label + ' الزامی است.';
     }
     if (!['male','female'].includes(draft.gender)) errors.gender = 'جنسیت بیمار را انتخاب کنید.';
+    if (canAssignDoctor && !draft.primary_doctor_id) errors.primary_doctor_id = 'پزشک معالج اصلی را انتخاب کنید.';
     const birth = toEnglishDigits(draft.birth_date_jalali.trim()).replaceAll('-','/');
     if (birth) {
       try {
@@ -336,7 +340,7 @@ export const ApiPatientsPage: React.FC = () => {
     setSaving(true);
     try {
       if (editingId) {
-        const updated = await patientsApi.update(editingId, payload);
+        const updated = await patientsApi.update(editingId, payload, original?.updated_at);
         if (record?.id === editingId) setRecord(updated);
         setSuccess('اطلاعات پرونده بیمار با موفقیت به‌روزرسانی شد.');
       } else {
@@ -388,7 +392,7 @@ export const ApiPatientsPage: React.FC = () => {
               <p className="mt-1 text-xs text-[#B9B8C8]">{editingId && original ? 'شماره پرونده: '+toPersianDigits(original.file_number)+' — ' : ''}مشخصات بیمار را تکمیل کنید. فیلدهای ستاره‌دار الزامی هستند.</p>
             </div>
           </div>
-          <button type="button" disabled={saving} onClick={closeEditor} className="inline-flex h-10 items-center gap-2 rounded-xl border border-[#3D4050] bg-[#242631] px-4 text-sm text-[#F4F3F8]"><ArrowRight size={16}/> بازگشت به فهرست بیماران</button>
+          <button type="button" disabled={saving} onClick={closeEditor} className="inline-flex h-10 items-center gap-2 rounded-xl border border-[#3D4050] bg-[#242631] px-4 text-sm text-[#F4F3F8]"><ArrowRight size={16}/> {record ? "بازگشت به پرونده بیمار" : "بازگشت به فهرست بیماران"}</button>
         </header>
 
         {catalogLoading && <p role="status" className="text-sm text-[#B9B8C8]">در حال دریافت فهرست‌های مطب…</p>}
@@ -460,7 +464,7 @@ export const ApiPatientsPage: React.FC = () => {
               <h3 className="font-bold text-[#F4F3F8]">سازمان و پزشک معالج</h3>
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className={labelClass}>سازمان بالادستی<select aria-invalid={Boolean(fieldErrors.organization_id)} value={draft.organization_id} onChange={event=>change('organization_id',event.target.value)} disabled={catalogLoading} className={inputClass}><option value="">بدون سازمان</option>{original?.organization_id!=null && !organizations.some(item=>String(item.id)===String(original.organization_id)) && <option value={String(original.organization_id)}>{original.organization_name || 'سازمان قبلی'}</option>}{organizations.filter(item=>item.is_active).map(item=><option key={item.id} value={String(item.id)}>{item.name}</option>)}</select>{fieldHint("organization_id")}</label>
-                {canAssignDoctor ? <label className={labelClass}>پزشک معالج اصلی<select aria-invalid={Boolean(fieldErrors.primary_doctor_id)} value={draft.primary_doctor_id} onChange={event=>change('primary_doctor_id',event.target.value)} disabled={catalogLoading} className={inputClass}><option value="">انتخاب پزشک معالج</option>{original?.primary_doctor_id && !doctors.some(item=>item.id===original.primary_doctor_id) && <option value={original.primary_doctor_id}>{original.primary_doctor?.full_name || 'پزشک قبلی'}</option>}{doctors.filter(item=>item.is_active).map(item=><option key={item.id} value={item.id}>{item.first_name} {item.last_name}</option>)}</select>{fieldHint("primary_doctor_id")}</label> : <p className="text-sm text-[#B9B8C8]">پزشک معالج: {original?.primary_doctor?.full_name || 'تعیین پزشک نیازمند مجوز مربوطه است.'}</p>}
+                {canAssignDoctor ? <label className={labelClass}>پزشک معالج اصلی *<select required aria-invalid={Boolean(fieldErrors.primary_doctor_id)} value={draft.primary_doctor_id} onChange={event=>change('primary_doctor_id',event.target.value)} disabled={catalogLoading} className={inputClass}><option value="">انتخاب پزشک معالج</option>{original?.primary_doctor_id && !doctors.some(item=>item.id===original.primary_doctor_id) && <option value={original.primary_doctor_id}>{original.primary_doctor?.full_name || 'پزشک قبلی'}</option>}{doctors.filter(item=>item.is_active).map(item=><option key={item.id} value={item.id}>{item.first_name} {item.last_name}</option>)}</select>{fieldHint("primary_doctor_id")}</label> : <p className="text-sm text-[#B9B8C8]">پزشک معالج: {original?.primary_doctor?.full_name || 'تعیین پزشک نیازمند مجوز مربوطه است.'}</p>}
               </div>
             </section>
           </fieldset>
@@ -481,9 +485,9 @@ export const ApiPatientsPage: React.FC = () => {
   if (record && canRead) {
     const name=record.first_name+' '+record.last_name;
     return <PatientRecordWorkspace key={record.id} patient={record} grants={grants} tab={recordTab} onTab={setRecordTab}
-      onBack={()=>{setRecord(null);setSuccess('');}}
+      onBack={()=>{setRecord(null);setSuccess('');setRecordError('');}}
       onEdit={canUpdate?()=>void openEdit(record):undefined}
-      notice={success}
+      notice={success} error={recordError}
       dental={canReadToothChart ? <ApiDentalChartPanel embedded patientId={record.id} patientName={name} canManage={canManageToothChart} canReadHistory={canReadTreatmentHistory} onClose={()=>setRecordTab('summary')}/> : undefined}
       treatments={canReadTreatmentSessions ? <ApiTreatmentSessionsPanel patientId={record.id} patientName={name} canRead={canReadTreatmentSessions} canCreate={canCreateTreatmentSessions} canUpdate={canUpdateTreatmentSessions} canApprove={canApproveTreatments} canReadHistory={canReadTreatmentHistory} canCreateItem={canCreateTreatmentItems} canUseTariffs={canUseTreatmentTariffs} canUseReferrals={canUseTreatmentReferrals} canUseInsurerTariffItems={canUseInsurerTariffItems}/> : undefined}
       payment={canRecordPatientPayment ? <ApiPatientPaymentPanel embedded patientId={record.id} patientName={name} canReadChannels={canReadPaymentChannels} onClose={()=>setRecordTab('summary')}/> : undefined}

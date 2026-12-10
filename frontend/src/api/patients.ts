@@ -108,9 +108,10 @@ export const patientsApi = {
       body: JSON.stringify(input),
     });
   },
-  update(patientId: string, input: PatientWriteInput): Promise<ApiPatient> {
+  update(patientId: string, input: PatientWriteInput, expectedVersion?: string): Promise<ApiPatient> {
     return apiRequest(`api/v1/patients/${encodeURIComponent(patientId)}/`, {
       method: 'PATCH',
+      headers: expectedVersion ? {'X-DR-Patient-Version': expectedVersion} : undefined,
       body: JSON.stringify(input),
     });
   },

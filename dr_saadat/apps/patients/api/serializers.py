@@ -229,6 +229,9 @@ class PatientWriteSerializer(StrictModelSerializer):
             if gender not in (Patient.Gender.MALE, Patient.Gender.FEMALE):
                 errors["gender"] = "جنسیت بیمار را انتخاب کنید."
 
+        if "primary_doctor_id" in submitted and attrs.get("primary_doctor_id") is None:
+            errors["primary_doctor_id"] = "پزشک معالج اصلی را انتخاب کنید."
+
         # Keep historical option values unchanged, even after deactivation.
         for category in PatientOption.Category.values:
             if category not in submitted:
