@@ -49,6 +49,8 @@ mock.module('../api/doctors',{namedExports:{doctorsApi:{
 }}});
 mock.module('../context/ClinicContext', {
   namedExports: {
+    // WindowFrame is imported by the license shell even in a browser test.
+    useClinicOptional: () => null,
     useClinic: () => ({
       currentUser: { apiPermissionCodes: permissions },
     }),
