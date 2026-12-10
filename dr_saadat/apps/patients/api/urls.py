@@ -6,6 +6,10 @@ from dr_saadat.apps.finance.api.installment_views import (
     PatientInstallmentPlanPaymentView,
     PatientInstallmentScheduleListView,
 )
+from dr_saadat.apps.finance.api.patient_adjustment_views import (
+    PatientDiscountCreateView,
+    PatientZeroReceiptListCreateView,
+)
 from dr_saadat.apps.patients.api.printing import PatientPrintView
 from dr_saadat.apps.patients.api.views import (
     PatientDetailView,
@@ -18,6 +22,16 @@ from dr_saadat.apps.patients.api.views import (
 )
 
 urlpatterns = [
+    path(
+        "<uuid:patient_id>/discounts/",
+        PatientDiscountCreateView.as_view(),
+        name="patient-discount-create",
+    ),
+    path(
+        "<uuid:patient_id>/zero-receipts/",
+        PatientZeroReceiptListCreateView.as_view(),
+        name="patient-zero-receipts",
+    ),
     path(
         "<uuid:patient_id>/installments/eligible-obligations/",
         PatientInstallmentEligibleObligationsView.as_view(),
