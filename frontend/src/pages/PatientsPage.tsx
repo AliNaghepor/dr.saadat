@@ -70,7 +70,6 @@ export const PatientsPage: React.FC = () => {
   const {
     activePatient,
     setActivePatient,
-    searchPatient,
     searchPatients,
     patients,
     addPatient,

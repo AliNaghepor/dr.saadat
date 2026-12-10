@@ -8,27 +8,14 @@ import { isApiMode } from '../api/config';
 import { ApiStaffDirectoryPage } from './ApiStaffDirectoryPage';
 import { printElement } from '../utils/printing';
 import {
-  Users,
-  UserCheck,
-  Calendar,
-  Clock,
   Plus,
-  CheckCircle2,
-  AlertCircle,
-  FileText,
-  DollarSign,
   Shield,
-  KeyRound,
-  Edit2,
   Power,
-  Search,
-  CheckSquare,
-  Square,
   UserPlus,
   Printer,
 } from 'lucide-react';
 import { useClinic } from '../context/ClinicContext';
-import { Staff, StaffPayrollAdjustment, StaffShift, User, UserRole, Permission } from '../types';
+import { Staff, StaffPayrollAdjustment, User, UserRole, Permission } from '../types';
 import { toPersianDigits, toEnglishDigits, formatRial, formatCurrencyWithCommas, parseRialInput, getCurrentJalaliDate } from '../utils/jalali';
 import { calculateFixedOvertimePayroll } from '../utils/financialCalculations';
 import { canAssignPermission, getPermissionAssignmentRestriction, hasPermission, normalizePermissionTreeSelection, togglePermissionTreeSelection } from '../utils/authorization';
@@ -80,7 +67,6 @@ const STAFF_ROLE_LABELS: Record<Staff['role'], string> = {
 const MockStaffPage: React.FC = () => {
   const {
     staffList,
-    treatments,
     payments,
     getOptionsFor,
     addStaff,

@@ -20,7 +20,7 @@ const getRoleTemplate = (employeeRole: EmployeeRole): Permission[] =>
   normalizePermissionTreeSelection((roleTemplates[employeeRole] || []).filter((permission) => canAssignPermission(permission, employeeRole)));
 
 export const ClinicSetupWizard: React.FC = () => {
-  const { clinicIdentity, updateClinicIdentity, staffList, users, addUser, updateUser, addStaff, addInsuranceCompany, insurers, addConfigurableOption, configurableOptions } = useClinic();
+  const { clinicIdentity, updateClinicIdentity, staffList, users, addUser, addStaff, addInsuranceCompany, insurers, addConfigurableOption, configurableOptions } = useClinic();
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [clinicName, setClinicName] = useState(clinicIdentity.name || '');
   const [subtitle, setSubtitle] = useState(clinicIdentity.subtitle || '');

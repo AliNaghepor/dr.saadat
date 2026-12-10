@@ -1405,7 +1405,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           } satisfies PatientReferralLetter,
         ];
       } else if (Array.isArray(nextLetters) && nextLetters.length === previousLetters.length - 1) {
-        const removedIndex = previousLetters.findIndex((letter, index) =>
+        const removedIndex = previousLetters.findIndex((letter) =>
           !nextLetters.some(nextLetter => nextLetter.id === letter.id)
         );
         const removalIsOnlyChange = removedIndex >= 0 && nextLetters.every((letter, index) =>
@@ -2590,7 +2590,6 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (!target) return false;
     const statusOnlyUpdate = Object.keys(updates).length === 1 && Object.prototype.hasOwnProperty.call(updates, 'isActive');
     if (statusOnlyUpdate) {
-      const permission = updates.isActive === true ? 'approve_insurance_services' : 'delete_insurance_services';
       if (!requireAnyPermission([updates.isActive === true ? 'approve_tariffs' : 'delete_tariffs', 'manage_tariffs'], 'تعرفه‌ها', updates.isActive ? 'فعال‌سازی نسخه تعرفه' : 'غیرفعال‌سازی نسخه تعرفه')) return false;
     } else if (!requireAnyPermission(['edit_tariffs', 'manage_tariffs'], 'تعرفه‌ها', 'ویرایش نسخه تعرفه')) {
       return false;

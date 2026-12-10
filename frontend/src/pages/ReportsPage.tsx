@@ -12,17 +12,12 @@ import {
   Printer,
   Download,
   Calendar,
-  Filter,
-  CheckCircle,
   FileText,
   DollarSign,
   TrendingUp,
   User,
   Shield,
   Clock,
-  Layers,
-  ArrowDownLeft,
-  ArrowUpRight,
   Gift,
 } from 'lucide-react';
 import { useClinic } from '../context/ClinicContext';

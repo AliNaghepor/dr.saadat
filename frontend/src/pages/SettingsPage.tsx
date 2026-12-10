@@ -14,12 +14,9 @@ import {
   Lock,
   Unlock,
   CheckCircle,
-  AlertTriangle,
   Download,
   Upload,
   Plus,
-  Edit2,
-  Trash2,
   Calendar,
 } from 'lucide-react';
 import { useClinic } from '../context/ClinicContext';

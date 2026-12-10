@@ -82,7 +82,7 @@ export function getDaysInJalaliMonth(year: number, month: number): number {
 // Convert Gregorian to Jalali
 export function gregorianToJalali(gy: number, gm: number, gd: number): [number, number, number] {
   const g_d_m = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
-  let gy2 = gm > 2 ? gy + 1 : gy;
+  const gy2 = gm > 2 ? gy + 1 : gy;
   let days =
     355666 +
     (365 * gy) +
