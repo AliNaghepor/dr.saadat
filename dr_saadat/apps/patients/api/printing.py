@@ -13,7 +13,7 @@ from rest_framework.views import APIView
 from dr_saadat.apps.appointments.models import Appointment
 from dr_saadat.apps.clinic.models import ClinicProfile
 from dr_saadat.apps.clinic.profile_views import ClinicProfileSerializer
-from dr_saadat.apps.finance.models import PatientPaymentTender
+from dr_saadat.apps.finance.models import PatientPaymentTender, PatientZeroReceipt
 from dr_saadat.apps.identity.application_reception import is_reception
 from dr_saadat.apps.insurance.models import InsuranceReferral
 from dr_saadat.apps.patients.models import Patient
@@ -27,6 +27,7 @@ class PatientPrintView(APIView):
         "referral": ("insurance.referrals.read", "insurance.referrals.print"),
         "appointment": ("appointments.read", "appointments.print"),
         "payment": ("finance.patient_payment.view", "finance.patient_payment.print"),
+        "zero_receipt": ("finance.view_zero_receipt", "finance.patient_payment.print"),
     }
 
     def get(self, request: Request, patient_id: UUID) -> Response:
@@ -61,6 +62,15 @@ class PatientPrintView(APIView):
             rows.update({"نوبت": str(JalaliDate(visit.appointment_date)),
                          "ساعت": visit.start_time.strftime("%H:%M"),
                          "پزشک": (get_doctor_summary(visit.doctor_id) or {}).get("full_name", "")})
+        elif kind == "zero_receipt":
+            receipts = PatientZeroReceipt.objects.filter(account__patient_id=patient_id)
+            if is_reception(request.user) or not request.user.has_perm("finance.patient_payment.history"):
+                receipts = receipts.filter(created_at__date=timezone.localdate())
+            receipt = get_object_or_404(receipts, pk=target)
+            local = timezone.localtime(receipt.created_at)
+            rows.update({"شناسه سند": str(target), "تاریخ": str(JalaliDate(local.date())),
+                         "ساعت": local.strftime("%H:%M"), "مبلغ پرداختی (ریال)": "0",
+                         "علت": receipt.reason})
         else:
             payments = PatientPaymentTender.objects.filter(ledger_entry__account__patient_id=patient_id)
             if is_reception(request.user) or not request.user.has_perm("finance.patient_payment.history"):
