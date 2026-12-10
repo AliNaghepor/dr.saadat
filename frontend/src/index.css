@@ -1542,3 +1542,17 @@ button:is(
 .patient-record-editor :is(input,select,textarea) { scroll-margin-block:6rem; }
 .patient-print { display:none; }
 @media print { body:has(.patient-print) > :not(.patient-print) { display:none!important; } }
+
+/* License fields and semantic notices must remain readable in every palette. */
+.app-auth-screen .license-form-field {
+  border: 1px solid var(--text-muted) !important;
+  background-color: var(--surface-1) !important;
+  color: var(--text-primary) !important;
+}
+.app-auth-screen .license-form-field:focus-visible {
+  outline: 2px solid var(--primary-text, var(--primary));
+  outline-offset: 2px;
+}
+:root[data-theme] .app-header .app-notification-dropdown .system-notice p {
+  color: #674500 !important;
+}
