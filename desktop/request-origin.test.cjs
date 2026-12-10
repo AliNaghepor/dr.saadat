@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { hasTrustedRendererOrigin, isTrustedRendererUrl } = require('./request-origin.cjs');
+const { hasTrustedRendererOrigin, isTrustedRendererUrl, desktopLogoutHeaders } = require('./request-origin.cjs');
 
 const localOrigin = 'http://127.0.0.1:43127';
 
@@ -82,4 +82,20 @@ test('fails closed when a mutation has neither Origin nor Referer', () => {
 
 test('fails closed when the configured renderer origin is invalid', () => {
   assert.equal(hasTrustedRendererOrigin({ method: 'POST', headers: { origin: localOrigin } }, 'not a URL'), false);
+});
+
+test('desktop close forwards only the current valid Django cookies for logout', () => {
+  const cookies = [
+    { name: 'sessionid', value: 'a'.repeat(32) },
+    { name: 'csrftoken', value: 'B'.repeat(32) },
+    { name: 'unrelated', value: 'do-not-forward' },
+  ];
+  assert.deepEqual(desktopLogoutHeaders(cookies, localOrigin), {
+    Origin: localOrigin,
+    Cookie: 'sessionid=' + 'a'.repeat(32) + '; csrftoken=' + 'B'.repeat(32),
+    'X-CSRFToken': 'B'.repeat(32),
+  });
+  assert.equal(desktopLogoutHeaders(cookies.slice(0, 1), localOrigin), null);
+  assert.equal(desktopLogoutHeaders([...cookies, cookies[0]], localOrigin), null);
+  assert.equal(desktopLogoutHeaders([{ name: 'sessionid', value: 'bad;cookie' }, cookies[1]], localOrigin), null);
 });
