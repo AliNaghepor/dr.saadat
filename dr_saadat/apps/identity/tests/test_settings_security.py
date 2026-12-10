@@ -82,7 +82,11 @@ def test_concurrent_requests_preserve_last_clinic_manager(operation: str) -> Non
         results = sorted(pool.map(change, ids))
     assert results[0] in (200, 204) and results[1] == 403
     assert IdentityProfile.objects.filter(roles=role, is_locked=False, user__is_active=True).count() == 1
+    last = IdentityProfile.objects.get(roles=role, is_locked=False, user__is_active=True)
     client = APIClient()
     client.force_authenticate(user=actor)
+    refusal = client.post(f"/api/v1/admin/identity/users/{last.user_id}/lock/", {}, format="json")
+    assert refusal.status_code == 403
+    assert refusal.data["error"]["details"][0]["code"] == "last_manager"
     assert client.patch(f"/api/v1/admin/identity/roles/{role.pk}/",
                         {"is_active": False}, format="json").status_code == 403

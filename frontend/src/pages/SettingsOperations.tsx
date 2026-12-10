@@ -1,5 +1,5 @@
 import React,{useEffect,useState} from 'react';
-import {apiRequest} from '../api/client';
+import {apiRequest,formatApiError} from '../api/client';
 import {gregorianToJalali} from '../utils/jalali';
 
 const panel='rounded-2xl border border-[#3D4050] bg-[#242631] p-5 space-y-4';
@@ -13,16 +13,17 @@ type Backup={available:boolean;count:number|null;latest_modified:string|null};
 export function BackupPanel(){
   const [result,setResult]=useState<Backup>();
   const [revision,reload]=useState(0);
+  const [error,setError]=useState('');
   useEffect(()=>{
     let live=true;
-    setResult(undefined);
+    setResult(undefined);setError('');
     void apiRequest<Backup>('api/v1/clinic/backup-status/').then(r=>{if(live)setResult(r);})
-      .catch(()=>{if(live)setResult({available:false,count:null,latest_modified:null});});
+      .catch(cause=>{if(live){setError(formatApiError(cause,'دریافت وضعیت پشتیبان ناموفق بود.'));setResult({available:false,count:null,latest_modified:null});}});
     return ()=>{live=false;};
   },[revision]);
   return <section className={panel}>
     <h3 className="font-bold">پشتیبان‌های سرور مطب</h3>
-    {!result?<p role="status">در حال بررسی…</p>:!result.available?<p role="alert" className="settings-error">اطلاعات پوشه پشتیبان در دسترس نیست.</p>:<>
+    {!result?<p role="status">در حال بررسی…</p>:!result.available?<p role="alert" className="settings-error">{error||"اطلاعات پوشه پشتیبان در دسترس نیست."}</p>:<>
       <p>تعداد فایل‌های پشتیبان موجود — {result.count?.toLocaleString('fa-IR')}</p>
       {result.latest_modified&&<p>آخرین تغییر فایل — {new Date(result.latest_modified).toLocaleString('fa-IR',{timeZone:'Asia/Tehran'})}</p>}
     </>}
@@ -41,7 +42,7 @@ function PolicyPanel({canEdit}:{canEdit:boolean}){
   useEffect(()=>{
     let live=true;
     void apiRequest<Policy>(path).then(value=>{if(live)setPolicy(value);})
-      .catch(()=>{if(live)setError('دریافت سیاست ساعات کاری ناموفق بود.');});
+      .catch(cause=>{if(live)setError(formatApiError(cause,'دریافت سیاست ساعات کاری ناموفق بود.'));});
     return ()=>{live=false;};
   },[path]);
   async function save(e:React.FormEvent){
@@ -55,7 +56,7 @@ function PolicyPanel({canEdit}:{canEdit:boolean}){
     try{
       setPolicy(await apiRequest<Policy>(path,{method:'PATCH',body:JSON.stringify({default_duration_minutes,allow_on_non_working_days,allow_outside_working_hours})}));
       confirm(false);setNotice('سیاست ساعات کاری ذخیره شد.');
-    }catch{setError('ذخیره سیاست ساعات کاری ناموفق بود. مجوز و اتصال به سرور را بررسی کنید.');}
+    }catch(cause){setError(formatApiError(cause,'ذخیره سیاست ساعات کاری ناموفق بود.'));}
     finally{setBusy(false);}
   }
   return <form className={panel} onSubmit={save} noValidate>
@@ -80,7 +81,7 @@ export function CalendarPanel({readOnly,grants}:{readOnly:boolean;grants:string[
   const [month,setMonth]=useState(m);
   const [revision,reload]=useState(0);
   const [calendar,setCalendar]=useState<Month>();
-  const [failed,setFailed]=useState(false);
+  const [failed,setFailed]=useState('');
   const [file,setFile]=useState<File>();
   const [busy,setBusy]=useState(false);
   const [notice,setNotice]=useState('');
@@ -90,9 +91,9 @@ export function CalendarPanel({readOnly,grants}:{readOnly:boolean;grants:string[
   useEffect(()=>{
     if(!canRead)return;
     let live=true;
-    setCalendar(undefined);setFailed(false);
+    setCalendar(undefined);setFailed('');
     void apiRequest<Month>(root+'calendar/month/?year='+year+'&month='+month)
-      .then(value=>{if(live)setCalendar(value);}).catch(()=>{if(live)setFailed(true);});
+      .then(value=>{if(live)setCalendar(value);}).catch(cause=>{if(live)setFailed(formatApiError(cause,'تقویم دریافت نشد.'));});
     return ()=>{live=false;};
   },[year,month,revision,canRead]);
   async function upload(){
@@ -102,7 +103,7 @@ export function CalendarPanel({readOnly,grants}:{readOnly:boolean;grants:string[
     try{
       const value=await apiRequest<{calendar_year:number}>(root+'calendar/packages/',{method:'POST',body:data});
       setYear(value.calendar_year);reload(v=>v+1);setFile(undefined);setNotice('بسته تقویم پس از بررسی امضا نصب شد.');
-    }catch{setUploadError('نصب انجام نشد. ساختار، نسخه و امضای بسته و دسترسی سرور را بررسی کنید.');}
+    }catch(cause){setUploadError(formatApiError(cause,'نصب بسته تقویم ناموفق بود.'));}
     finally{setBusy(false);}
   }
   const holidays=calendar?.days.filter(d=>d.is_official_holiday)||[];
@@ -114,7 +115,7 @@ export function CalendarPanel({readOnly,grants}:{readOnly:boolean;grants:string[
           <label>سال<select className={field} value={year} onChange={e=>setYear(Number(e.target.value))}>{Array.from({length:201},(_,i)=>1300+i).map(n=><option key={n} value={n}>{n.toLocaleString('fa-IR',{useGrouping:false})}</option>)}</select></label>
           <label>ماه<select className={field} value={month} onChange={e=>setMonth(Number(e.target.value))}>{'فروردین اردیبهشت خرداد تیر مرداد شهریور مهر آبان آذر دی بهمن اسفند'.split(' ').map((name,i)=><option key={name} value={i+1}>{name}</option>)}</select></label>
         </div>
-        {failed?<p role="alert" className="settings-error">تقویم دریافت نشد.</p>:!calendar?<p role="status">در حال دریافت…</p>:!calendar.package?<p>بسته معتبر این سال نصب نشده است. تعطیلات نامشخص است.</p>:<>
+        {failed?<p role="alert" className="settings-error">{failed}</p>:!calendar?<p role="status">در حال دریافت…</p>:!calendar.package?<p>بسته معتبر این سال نصب نشده است. تعطیلات نامشخص است.</p>:<>
           <p>نسخه بسته فعال — {calendar.package.package_version}</p>
           {holidays.length?<ul>{holidays.map(d=><li key={d.jalali_date}><bdi>{d.jalali_date}</bdi> — {d.events.map(event=>event.title).join('، ')||'تعطیل رسمی'}</li>)}</ul>:<p>در این ماه تعطیل رسمی ثبت نشده است.</p>}
         </>}
@@ -123,7 +124,7 @@ export function CalendarPanel({readOnly,grants}:{readOnly:boolean;grants:string[
         <label className="inline-flex flex-wrap items-center gap-2 cursor-pointer rounded-xl border border-[#85869A] p-3 focus-within:ring-2">
           انتخاب بسته امضاشده تقویم
           <span className="break-all text-sm">{file?.name||'فایلی انتخاب نشده است'}</span>
-          <input key={revision} type="file" className="sr-only" disabled={busy} onChange={e=>{setFile(e.target.files?.[0]);setNotice('');setUploadError('');}}/></label>
+          <input key={revision} type="file" accept=".zip,application/zip" className="sr-only" disabled={busy} onChange={e=>{setFile(e.target.files?.[0]);setNotice('');setUploadError('');}}/></label>
         <button className={button} disabled={!file||busy} onClick={()=>void upload()}>تأیید و نصب بسته</button>
         {uploadError&&<p role="alert" className="settings-error">{uploadError}</p>}
         {notice&&<p role="status" className="settings-success">{notice}</p>}

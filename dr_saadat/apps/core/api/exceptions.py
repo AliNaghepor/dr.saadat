@@ -47,6 +47,8 @@ _PUBLIC_PERMISSION_REASONS = {
     "own_password_reset": "برای حساب خود از تغییر رمز عبور استفاده کنید.",
     "protected_manager_role": "نقش پایه مدیر مطب از این مسیر قابل تغییر نیست.",
     "own_role_policy": "تغییر دسترسی نقش متصل به حساب خودتان مجاز نیست.",
+    "last_manager": "حداقل یک مدیر فعال باید باقی بماند.",
+    "administration_access_changed": "دسترسی شما تغییر کرده است. دوباره وارد شوید.",
 }
 
 
@@ -165,6 +167,14 @@ def api_exception_handler(exc: Exception, context: dict[str, Any]) -> Response:
         reason = getattr(normalized_exc.detail, "code", None)
         if isinstance(reason, str) and reason in _PUBLIC_PERMISSION_REASONS:
             details = [{"field": None, "code": reason, "message": _PUBLIC_PERMISSION_REASONS[reason]}]
+
+    if isinstance(normalized_exc, exceptions.APIException) and status_code == 503:
+        reason = getattr(normalized_exc.detail, "code", None)
+        if reason == "calendar_signing_key_unconfigured":
+            details = [{
+                "field": None, "code": reason,
+                "message": "کلید عمومی مورد اعتماد بسته تقویم روی سرور تنظیم نشده است.",
+            }]
 
     payload = {
         "error": {

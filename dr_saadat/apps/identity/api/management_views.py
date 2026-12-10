@@ -54,7 +54,10 @@ def _lock_administration(request: Request, view: APIView) -> None:
     if (not actor.is_active or actor.password != request.user.password
             or (profile and (profile.is_locked or profile.must_change_password))
             or not actor.has_perm(getattr(view, "required_permission", ""))):
-        raise PermissionDenied("دسترسی شما تغییر کرده است. دوباره وارد شوید.")
+        raise PermissionDenied(
+            "دسترسی شما تغییر کرده است. دوباره وارد شوید.",
+            code="administration_access_changed",
+        )
     request.user = actor
 
 
@@ -93,9 +96,13 @@ def _user_payload(user: Any) -> dict[str, Any]:
     }
 
 
-def _get_managed_user(user_id: int) -> Any:
+def _get_managed_user(user_id: int, *, for_update: bool = False) -> Any:
     try:
-        return User.objects.select_related("identity_profile").get(pk=user_id)
+        users = User.objects.select_related("identity_profile")
+        if for_update:
+            # Lock the user before its profile, matching password changes.
+            users = users.select_for_update(of=("self",))
+        return users.get(pk=user_id)
     except User.DoesNotExist as exc:
         raise Http404 from exc
 
@@ -209,7 +216,7 @@ class UserDetailView(APIView):
     @transaction.atomic
     def patch(self, request: Request, user_id: int) -> Response:
         _lock_administration(request, self)
-        user = _get_managed_user(user_id)
+        user = _get_managed_user(user_id, for_update=True)
         _ensure_manageable_target(request.user, user)
         before_data = {"first_name": user.first_name, "last_name": user.last_name}
         serializer = UserUpdateSerializer(data=request.data, partial=True)
@@ -244,7 +251,7 @@ class UserRoleAssignmentView(APIView):
     @transaction.atomic
     def put(self, request: Request, user_id: int) -> Response:
         _lock_administration(request, self)
-        user = _get_managed_user(user_id)
+        user = _get_managed_user(user_id, for_update=True)
         _ensure_manageable_target(request.user, user)
         if user.pk == request.user.pk and not request.user.is_superuser:
             raise PermissionDenied("تغییر نقش حساب خودتان مجاز نیست.", code="own_roles")
@@ -295,7 +302,7 @@ class UserPasswordResetView(APIView):
     @transaction.atomic
     def post(self, request: Request, user_id: int) -> Response:
         _lock_administration(request, self)
-        user = _get_managed_user(user_id)
+        user = _get_managed_user(user_id, for_update=True)
         _ensure_manageable_target(request.user, user)
         if user.pk == request.user.pk:
             raise PermissionDenied("برای حساب خود از تغییر رمز عبور استفاده کنید.", code="own_password_reset")
@@ -330,7 +337,7 @@ class UserStatusView(APIView):
     @transaction.atomic
     def post(self, request: Request, user_id: int, action: str) -> Response:
         _lock_administration(request, self)
-        user = _get_managed_user(user_id)
+        user = _get_managed_user(user_id, for_update=True)
         _ensure_manageable_target(request.user, user)
         if user.pk == request.user.pk:
             raise serializers.ValidationError("تغییر وضعیت حساب خودتان مجاز نیست.")

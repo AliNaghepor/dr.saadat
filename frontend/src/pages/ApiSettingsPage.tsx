@@ -80,7 +80,7 @@ function AppearancePanel({readOnly}:{readOnly:boolean}){
     let active=true;
     void Promise.all([preferencesApi.get(),preferencesApi.dental()]).then(([appearance,dental])=>{
       if(active){setTheme(appearance.theme);setNotation(dental.notation);}
-    }).catch(()=>{if(active)setError('دریافت تنظیمات شخصی ناموفق بود. صفحه را دوباره باز کنید.');});
+    }).catch(cause=>{if(active)setError(formatApiError(cause,'دریافت تنظیمات شخصی ناموفق بود. صفحه را دوباره باز کنید.'));});
     return ()=>{active=false;};
   },[]);
   async function save(id:string,kind:'theme'|'notation'){
@@ -97,7 +97,7 @@ function AppearancePanel({readOnly}:{readOnly:boolean}){
         }
       }else setNotation((await preferencesApi.notation(id as Notation)).notation);
       setNotice('تنظیمات شخصی ذخیره شد.');
-    }catch{setError('ذخیره انجام نشد. اتصال به سرور مطب و وضعیت مجوز را بررسی کنید.');}
+    }catch(cause){setError(formatApiError(cause,'ذخیره تنظیمات شخصی ناموفق بود.'));}
     finally{setBusy(false);}
   }
   const account=document.documentElement.dataset.account;

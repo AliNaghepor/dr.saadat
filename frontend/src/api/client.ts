@@ -98,6 +98,22 @@ const VALIDATION_TRANSLATIONS: Record<string, string> = {
   'A valid integer is required.': 'عدد صحیح وارد کنید.',
   'A valid number is required.': 'عدد معتبر وارد کنید.',
   'Unknown field.': 'این فیلد پشتیبانی نمی‌شود.',
+  'Calendar package exceeds the 5 MiB limit.': 'حجم بسته تقویم نباید بیشتر از ۵ مگابایت باشد.',
+  'Uncompressed calendar package exceeds 5 MiB.': 'حجم محتوای استخراج‌شده بسته بیش از ۵ مگابایت است.',
+  'Uploaded calendar package is not a valid ZIP archive.': 'فایل بسته تقویم باید یک ZIP معتبر باشد.',
+  'Calendar package signature is invalid.': 'امضای دیجیتال بسته تقویم معتبر نیست؛ بسته معتبر را از صادرکننده دریافت کنید.',
+  'Calendar package signature is not valid Base64.': 'قالب امضای دیجیتال بسته معتبر نیست.',
+  'Calendar package signature has an invalid length.': 'طول امضای دیجیتال بسته معتبر نیست.',
+  'Calendar day data checksum does not match the manifest.': 'محتوای روزهای تقویم با مشخصات امضاشده بسته تطابق ندارد.',
+  'This calendar package version is already installed.': 'این نسخه بسته تقویم قبلاً نصب شده است.',
+  'A calendar package cannot downgrade the active version.': 'نصب نسخه قدیمی‌تر از بسته فعال مجاز نیست.',
+  'Calendar package conflicts with an installed version.': 'این بسته با نسخه نصب‌شده تعارض دارد.',
+  'Closed days cannot include working or break times.': 'برای روز تعطیل نمی‌توان ساعت کار یا استراحت تعیین کرد.',
+  'Working days require start_time earlier than end_time.': 'زمان شروع کار باید قبل از زمان پایان کار باشد.',
+  'Both break_start and break_end must be provided together.': 'زمان شروع و پایان استراحت باید با هم مشخص شوند.',
+  'The break must be fully inside working hours.': 'زمان استراحت باید کاملاً در بازه ساعات کاری باشد.',
+  'Provide exactly seven weekday entries.': 'برنامه باید شامل هر هفت روز هفته باشد.',
+  'Provide exactly one entry for every weekday (0-6).': 'هر روز هفته فقط یک بار در برنامه قابل ثبت است.',
 };
 
 function validationMessage(details: unknown): string | undefined {
@@ -133,9 +149,13 @@ function safeApiMessage(status: number, payload: ApiErrorPayload, fallback: stri
     )?.code;
     if (typeof reason === 'string' && Object.hasOwn(LICENSE_REASONS, reason)) return LICENSE_REASONS[reason];
   }
+  if (status === 503 && payload.code === 'SERVICE_UNAVAILABLE' && Array.isArray(payload.details) &&
+      payload.details.some(item=>item && typeof item === 'object' && item.code === 'calendar_signing_key_unconfigured')) {
+    return 'کلید عمومی مورد اعتماد بسته تقویم روی سرور تنظیم نشده است؛ مسئول نصب باید آن را پیکربندی کند.';
+  }
   if (status >= 500) return payload.code && Object.hasOwn(CODE_MESSAGES, payload.code) ? CODE_MESSAGES[payload.code] : CODE_MESSAGES.INTERNAL_ERROR;
   if (status === 403 && payload.code === 'PERMISSION_DENIED' && Array.isArray(payload.details)) {
-    const allowed = new Set(['delegation_scope','system_account','target_scope','own_roles','own_password_reset','protected_manager_role','own_role_policy','last_manager']);
+    const allowed = new Set(['delegation_scope','system_account','target_scope','own_roles','own_password_reset','protected_manager_role','own_role_policy','last_manager','administration_access_changed']);
     const details = validationMessage(payload.details.filter(item=>item && typeof item === 'object' && typeof item.code === 'string' && allowed.has(item.code)));
     if (details) return details;
   }

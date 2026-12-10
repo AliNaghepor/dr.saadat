@@ -347,7 +347,10 @@ const AppContent: React.FC = () => {
 
 export default function App() {
   useLayoutEffect(() => {
-    if (isApiMode) return;
+    if (isApiMode) {
+      if (!document.documentElement.dataset.account) document.documentElement.dataset.theme = 'royal-navy';
+      return;
+    }
     const applyTheme = () => {
       const saved = localStorage.getItem('saadat_ui_theme');
       const migratedTheme = saved === 'soft-slate' || saved === 'midnight-lavender' ? 'royal-navy' : saved;

@@ -178,6 +178,13 @@ class PasswordChangeView(APIView):
         if request.user.pk is None:
             raise AuthenticationFailed()
         user = User.objects.select_for_update().get(pk=request.user.pk)
+        profile = IdentityProfile.objects.select_for_update().filter(user=user).first()
+        if (
+            not user.is_active
+            or user.password != request.user.password
+            or (profile is not None and profile.is_locked)
+        ):
+            raise AuthenticationFailed()
         current_password = serializer.validated_data["current_password"]
         new_password = serializer.validated_data["new_password"]
 
@@ -194,8 +201,6 @@ class PasswordChangeView(APIView):
             password_validation.validate_password(new_password, user=user)
         except DjangoValidationError as exc:
             raise serializers.ValidationError({"new_password": list(exc.messages)}) from exc
-
-        profile = IdentityProfile.objects.select_for_update().filter(user=user).first()
 
         user.set_password(new_password)
         user.save(update_fields=["password"])
