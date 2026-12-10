@@ -32,7 +32,7 @@ _READ_ONLY_ROUTES = frozenset({
     "identity-admin-roles", "identity-admin-role-detail", "identity-admin-permissions",
     "audit-events", "patient-list-create", "patient-detail", "patient-medical", "patient-options",
     "patient-option-detail", "patient-primary-doctor-history",
-    "patient-organization-history", "patient-installment-schedules", "appointment-list-create", "appointment-detail",
+    "patient-organization-history", "patient-installment-schedules", "patient-zero-receipts", "appointment-list-create", "appointment-detail",
     "appointment-history", "patient-upcoming-appointments", "calendar-convert",
     "calendar-month", "appointment-scheduling-policy", "doctor-weekly-schedule",
     "doctor-schedule-exceptions", "treatment-session-list-create",
