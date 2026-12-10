@@ -83,6 +83,9 @@ const LICENSE_REASONS: Record<string, string> = {
   license_storage_unavailable: 'ذخیره‌سازی لایسنس در دسترس نیست؛ سرویس Host را بررسی کنید.',
 };
 const VALIDATION_TRANSLATIONS: Record<string, string> = {
+  'You cannot grant permissions that you do not hold.': 'نمی‌توانید دسترسی‌ای را واگذار کنید که خودتان ندارید.',
+  'Every assigned permission must exist and be active.': 'تمام مجوزهای انتخاب‌شده باید فعال و معتبر باشند.',
+  'Every assigned role must exist and be active.': 'تمام نقش‌های انتخاب‌شده باید فعال و معتبر باشند.',
   'The current password is incorrect.': 'رمز عبور فعلی صحیح نیست.',
   'The new password must be different from the current password.': 'رمز جدید باید با رمز فعلی متفاوت باشد.',
   'This password is too common.': 'رمز عبور بسیار رایج است؛ رمز دیگری انتخاب کنید.',

@@ -5,6 +5,7 @@ export type AuthenticatedUser = {
   username: string;
   is_superuser: boolean;
   account_status: 'active' | 'inactive' | 'locked';
+  must_change_password?: boolean;
   roles: string[];
   permissions: string[];
 };
@@ -53,6 +54,9 @@ const DJANGO_PERMISSION_MAP: Record<string, Permission[]> = {
   'finance.reports': ['access_reports_page'],
   'settings.manage': ['access_settings_page'],
   'organizations.manage': ['access_settings_page'],
+  'users.manage': ['access_settings_page'],
+  'roles.manage': ['access_settings_page'],
+  'audit.read': ['access_settings_page'],
   // Finance module entry is derived only from a relevant finance capability.
   // Every data request and write remains gated by its raw Django permission.
   'finance.patient_payment.view': ['access_payments_page'],
@@ -95,7 +99,7 @@ export function toClinicUser(user: AuthenticatedUser): User {
     roleTitle: user.roles.length ? user.roles.join('، ') : 'کاربر مطب',
     permissions,
     isActive: user.account_status === 'active',
-    mustChangePassword: false,
+    mustChangePassword: user.must_change_password === true,
     authorizationSource: 'api',
     apiPermissionCodes: [...user.permissions],
   };
@@ -132,4 +136,10 @@ export async function bootstrapSession(): Promise<AuthenticatedUser | null> {
     }
     throw error;
   }
+}
+
+export async function changeServerPassword(currentPassword:string,newPassword:string):Promise<AuthenticatedUser> {
+  await apiRequest<void>('api/v1/auth/password/change/',{method:'POST',body:JSON.stringify({current_password:currentPassword,new_password:newPassword})});
+  clearCsrfToken();
+  return getCurrentUser();
 }

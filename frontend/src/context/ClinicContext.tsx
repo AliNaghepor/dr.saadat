@@ -5,7 +5,7 @@
 
 import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
 import permissionRegistry from '../../shared/permission-registry.json';
-import { bootstrapSession, loginWithPassword, logoutFromServer, toClinicUser } from '../api/auth';
+import { bootstrapSession, changeServerPassword, loginWithPassword, logoutFromServer, toClinicUser } from '../api/auth';
 import { isApiMode } from '../api/config';
 import { formatApiError } from '../api/client';
 import permissionPolicy from '../../shared/permission-policy.json';
@@ -882,6 +882,19 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const changeOwnPassword = async (currentPassword: string, newPassword: string, confirmPassword: string): Promise<{ success: boolean; message: string }> => {
     if (!currentUser) return { success: false, message: 'نشست کاربری معتبر نیست؛ دوباره وارد شوید.' };
+    if (isApiMode) {
+      if (!currentPassword) return {success:false,message:'رمز عبور فعلی را وارد کنید.'};
+      if (newPassword.length < 8 || newPassword.length > 128) return {success:false,message:'رمز جدید باید ۸ تا ۱۲۸ نویسه داشته باشد.'};
+      if (newPassword !== confirmPassword) return {success:false,message:'تکرار رمز جدید با رمز جدید یکسان نیست.'};
+      if (newPassword === currentPassword) return {success:false,message:'رمز جدید باید با رمز فعلی متفاوت باشد.'};
+      try {
+        const updated=await changeServerPassword(currentPassword,newPassword);
+        setCurrentUser(toClinicUser(updated));
+        return {success:true,message:'رمز عبور با موفقیت تغییر کرد.'};
+      } catch (error) {
+        return {success:false,message:formatApiError(error,'تغییر رمز عبور ناموفق بود.')};
+      }
+    }
     const policyError = validatePasswordChange(currentPassword, newPassword, confirmPassword);
     if (policyError) return { success: false, message: policyError };
     if (isPackagedDesktopRuntime()) {

@@ -96,7 +96,18 @@ def _ensure_permission_delegation(user: Any, requested_codes: set[str]) -> None:
     if user.is_superuser:
         return
     if not requested_codes.issubset(_effective_clinic_permissions(user)):
-        raise PermissionDenied("You cannot grant permissions that you do not hold.")
+        raise PermissionDenied("نمی‌توانید دسترسی‌ای را واگذار کنید که خودتان ندارید.")
+
+
+def _ensure_manageable_target(actor: Any, target: Any) -> None:
+    if actor.is_superuser:
+        return
+    if target.is_superuser or target.is_staff:
+        raise PermissionDenied("مدیریت حساب سیستمی از داخل مطب مجاز نیست.")
+    # Resetting a privileged user's password is equivalent to acquiring that
+    # user's permissions. Apply the same boundary to other account mutations.
+    if not _effective_clinic_permissions(target).issubset(_effective_clinic_permissions(actor)):
+        raise PermissionDenied("مدیریت حساب دارای دسترسی بالاتر از حساب شما مجاز نیست.")
 
 
 def _set_password(user: Any, raw_password: str) -> None:
@@ -173,6 +184,7 @@ class UserDetailView(APIView):
     @transaction.atomic
     def patch(self, request: Request, user_id: int) -> Response:
         user = _get_managed_user(user_id)
+        _ensure_manageable_target(request.user, user)
         before_data = {"first_name": user.first_name, "last_name": user.last_name}
         serializer = UserUpdateSerializer(data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
@@ -206,6 +218,9 @@ class UserRoleAssignmentView(APIView):
     @transaction.atomic
     def put(self, request: Request, user_id: int) -> Response:
         user = _get_managed_user(user_id)
+        _ensure_manageable_target(request.user, user)
+        if user.pk == request.user.pk and not request.user.is_superuser:
+            raise PermissionDenied("تغییر نقش حساب خودتان مجاز نیست.")
         if user.is_superuser:
             raise serializers.ValidationError("Superuser permissions are managed by Django.")
         serializer = RoleAssignmentSerializer(data=request.data)
@@ -251,6 +266,9 @@ class UserPasswordResetView(APIView):
     @transaction.atomic
     def post(self, request: Request, user_id: int) -> Response:
         user = _get_managed_user(user_id)
+        _ensure_manageable_target(request.user, user)
+        if user.pk == request.user.pk:
+            raise PermissionDenied("برای حساب خود از تغییر رمز عبور استفاده کنید.")
         serializer = PasswordResetSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         _set_password(user, serializer.validated_data["password"])
@@ -282,6 +300,7 @@ class UserStatusView(APIView):
     @transaction.atomic
     def post(self, request: Request, user_id: int, action: str) -> Response:
         user = _get_managed_user(user_id)
+        _ensure_manageable_target(request.user, user)
         if user.pk == request.user.pk:
             raise serializers.ValidationError("You cannot change your own account status.")
         if user.is_superuser:
@@ -422,6 +441,16 @@ class RoleDetailView(APIView):
     @transaction.atomic
     def patch(self, request: Request, role_id: int) -> Response:
         role = self._get_role(role_id)
+        if not request.user.is_superuser:
+            existing_codes = set(
+                role.permissions.filter(is_active=True).values_list("code", flat=True)
+            )
+            _ensure_permission_delegation(request.user, existing_codes)
+            if role.code == "manager":
+                raise PermissionDenied("نقش پایه مدیر مطب از این مسیر قابل تغییر نیست.")
+            if role.profiles.filter(user=request.user).exists():
+                if "permission_ids" in request.data or "is_active" in request.data:
+                    raise PermissionDenied("تغییر دسترسی نقش متصل به حساب خودتان مجاز نیست.")
         before_data = {
             "name": role.name,
             "is_active": role.is_active,
