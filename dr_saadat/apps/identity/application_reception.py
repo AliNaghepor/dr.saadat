@@ -5,6 +5,7 @@ RECEPTION_ROLE_CODES = ("receptionist", "reception", "secretary")
 
 RECEPTION_DENIED = {
     "treatments.insurance_only.read",
+    "treatments.hidden.manage",
     "finance.patient_payment.history",
     "finance.reports",
     "treatments.update",
