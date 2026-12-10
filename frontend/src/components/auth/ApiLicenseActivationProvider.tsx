@@ -111,6 +111,11 @@ export function ApiLicenseActivation({ children }: { children: React.ReactNode }
   }
 
   const mayEnter = status?.licensed === true || status?.read_only === true;
+  const renewing = mayEnter && showRenewal;
+  const deadline = status?.authorization_valid_until ? new Date(status.authorization_valid_until) : null;
+  const deadlineLabel = deadline && Number.isFinite(deadline.getTime())
+    ? new Intl.DateTimeFormat('fa-IR', { dateStyle: 'long', timeStyle: 'short', timeZone: 'Asia/Tehran' }).format(deadline)
+    : null;
   if (mayEnter && !showRenewal && status) return (
     <LicenseStatusContext.Provider value={{ ...status, requestRenewal: () => setShowRenewal(true) }}>
       {children}
@@ -122,27 +127,29 @@ export function ApiLicenseActivation({ children }: { children: React.ReactNode }
       <WindowFrame />
       <main className="flex-1 overflow-auto grid place-items-center p-6">
         <section className="w-full max-w-2xl rounded-3xl border border-white/10 bg-[#202431] p-8 space-y-5">
-          <h1 className="text-2xl font-black">فعال‌سازی مدیریت مطب دکتر سعادت</h1>
+          <h1 className="text-2xl font-black">{renewing ? 'تمدید اعتبار آفلاین' : 'فعال‌سازی مدیریت مطب دکتر سعادت'}</h1>
           <p role="status" className="text-sm leading-7 text-[#B8BAC8]">
-            {status ? messages[status.reason] || 'مجوز معتبر در دسترس نیست.' : 'در حال بررسی وضعیت مجوز…'}
+            {status ? (status.licensed ? 'مجوز فعلی معتبر است.' : messages[status.reason] || 'وضعیت مجوز نامشخص است؛ با پشتیبانی تماس بگیرید.') : 'در حال بررسی وضعیت مجوز…'}
           </p>
+          {renewing && <p className="text-sm leading-7">تمدید اعتبارسنجی آفلاین نیاز به خرید دوباره نرم‌افزار ندارد. فایل مجوز تمدید امضاشده را از صادرکننده دریافت کنید.</p>}
+          {deadlineLabel && <p className="text-sm leading-7">{status?.read_only ? 'پایان اعتبار قبلی:' : 'پایان اعتبار فعلی:'} <span className="font-bold">{deadlineLabel}</span> (وقت ایران)</p>}
           {status?.installation_id && (
             <div className="space-y-2">
-              <p className="text-sm">شناسه نصب را برای صدور مجوز به فروشنده ارائه کنید.</p>
+              <p className="text-sm">شناسه نصب را برای {renewing ? 'تمدید' : 'صدور'} مجوز به فروشنده ارائه کنید.</p>
               <input aria-label="شناسه نصب" readOnly dir="ltr" value={status.installation_id}
-                className="w-full select-text rounded-xl bg-[#171821] p-3 text-sm" />
+                className="license-form-field w-full select-text rounded-xl bg-[#171821] p-3 text-sm" />
               <form onSubmit={activate} className="space-y-3">
-                <label htmlFor="api-license-artifact" className="block text-sm">محتوای فایل مجوز امضاشده</label>
+                <label htmlFor="api-license-artifact" className="block text-sm">{renewing ? 'محتوای فایل مجوز تمدید امضاشده' : 'محتوای فایل مجوز امضاشده'}</label>
                 <textarea id="api-license-artifact" required dir="ltr" rows={6} spellCheck={false}
                   value={artifact} onChange={(event) => setArtifact(event.target.value)}
-                  className="w-full rounded-xl bg-[#171821] p-3 text-sm" />
+                  className="license-form-field w-full rounded-xl bg-[#171821] p-3 text-sm" />
                 <label htmlFor="api-license-authority" className="block text-sm">مجوز ثبت Host (دریافت از مسئول نصب)</label>
                 <input id="api-license-authority" required type="password" dir="ltr" autoComplete="off"
                   value={authorization} onChange={(event) => setAuthorization(event.target.value)}
-                  className="w-full rounded-xl bg-[#171821] p-3 text-sm" />
+                  className="license-form-field w-full rounded-xl bg-[#171821] p-3 text-sm" />
                 <button disabled={busy || !artifact.trim() || !authorization.trim()}
                   type="submit" className="w-full rounded-xl bg-[#7652C8] p-3 font-bold disabled:opacity-50">
-                  {busy ? 'در حال اعتبارسنجی…' : 'فعال‌سازی'}
+                  {busy ? 'در حال اعتبارسنجی…' : renewing ? 'ثبت تمدید اعتبار' : 'فعال‌سازی'}
                 </button>
               </form>
             </div>
