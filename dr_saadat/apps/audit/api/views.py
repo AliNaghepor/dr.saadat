@@ -93,4 +93,10 @@ class AuditEventListView(APIView):
         paginator = BoundedPageNumberPagination()
         page = paginator.paginate_queryset(queryset, request, view=self)
         data = AuditEventSerializer(page, many=True).data
+        if is_reception(request.user):
+            # A personal activity log must not disclose internal snapshots.
+            for row in data:
+                row["before_data"] = None
+                row["after_data"] = None
+                row["description"] = ""
         return paginator.get_paginated_response(data)

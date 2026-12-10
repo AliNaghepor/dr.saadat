@@ -29,7 +29,9 @@ from dr_saadat.apps.identity.api.management_serializers import (
     UserCreateSerializer,
     UserUpdateSerializer,
 )
-from dr_saadat.apps.identity.application_reception import RECEPTION_DENIED, is_reception
+from dr_saadat.apps.identity.application_reception import (
+    RECEPTION_DENIED, RECEPTION_ROLE_CODES, is_reception,
+)
 from dr_saadat.apps.identity.models import IdentityProfile, PermissionCode, Role
 
 User = get_user_model()
@@ -276,6 +278,8 @@ class UserRoleAssignmentView(APIView):
         )
         _ensure_permission_delegation(request.user, requested_codes)
         before_roles = list(profile.roles.order_by("code").values_list("code", flat=True))
+        if roles.filter(code="manager").exists() and roles.filter(code__in=RECEPTION_ROLE_CODES).exists():
+            raise serializers.ValidationError({"role_ids": "نقش مدیر و منشی نباید هم‌زمان به یک حساب واگذار شوند."})
         if not roles.filter(code="manager").exists():
             _protect_manager(user)
         profile.roles.set(roles)

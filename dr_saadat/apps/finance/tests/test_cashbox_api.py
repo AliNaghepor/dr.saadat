@@ -582,3 +582,28 @@ def test_bank_transfer_expense_requires_payment_reference() -> None:
     assert recorded.status_code == 201, recorded.data
     assert recorded.data["payment_reference"] == "BANK-EXPENSE-12000"
     assert recorded.data["cashbox_movement_id"] is None
+
+
+@pytest.mark.django_db
+def test_reception_global_payment_register_is_bounded_before_filters():
+    manager = User.objects.create_superuser(username="payment-cap-owner")
+    writer = APIClient()
+    writer.force_authenticate(user=manager)
+    patient = _patient(manager)
+    path = "/api/v1/finance/patient-payments/"
+    receipts = []
+    for index in range(12):
+        result = writer.post(path, {"patient_id": str(patient.pk),
+            "cash_amount_rial": 1000, "source_key": f"reception-cap:{index}"}, format="json")
+        assert result.status_code == 201, result.data
+        receipts.append(result.data["ledger_entry_id"])
+    reader, actor = _client_with_permissions("patients.read", "finance.patient_payment.view",
+                                             "finance.patient_payment.history")
+    role, _ = Role.objects.get_or_create(code="receptionist", defaults={"name": "Reception"})
+    actor.identity_profile.roles.add(role)
+    first = reader.get(path, {"limit": 100})
+    assert first.status_code == 200, first.data
+    assert first.data["count"] == 10
+    assert {row["ledger_entry_id"] for row in first.data["results"]} == set(receipts[-10:])
+    assert reader.get(path, {"offset": 10}).data["results"] == []
+    assert reader.get(path, {"patient_id": str(patient.pk), "limit": 100}).data["count"] == 12

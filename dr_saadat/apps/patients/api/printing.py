@@ -63,7 +63,7 @@ class PatientPrintView(APIView):
                          "پزشک": (get_doctor_summary(visit.doctor_id) or {}).get("full_name", "")})
         else:
             payments = PatientPaymentTender.objects.filter(ledger_entry__account__patient_id=patient_id)
-            if not request.user.has_perm("finance.patient_payment.history"):
+            if is_reception(request.user) or not request.user.has_perm("finance.patient_payment.history"):
                 payments = payments.filter(created_at__date=timezone.localdate())
             receipt = get_object_or_404(payments, ledger_entry_id=target)
             local = timezone.localtime(receipt.created_at)

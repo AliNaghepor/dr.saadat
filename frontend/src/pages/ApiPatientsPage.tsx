@@ -66,7 +66,7 @@ const labelClass = 'block text-sm font-medium text-[#B9B8C8]';
 export const ApiPatientsPage: React.FC = () => {
   const { currentUser } = useClinic();
   const readOnly=useApiLicenseStatus()?.read_only===true;
-  const grants = (currentUser?.apiPermissionCodes ?? []).filter(code=>!readOnly||code.endsWith('.read'));
+  const grants = (currentUser?.apiPermissionCodes ?? []).filter(code=>!readOnly||code.endsWith('.read')||code==='finance.patient_payment.view'||code==='finance.reports');
   const canRead = grants.includes('patients.read');
   const canCreate = grants.includes('patients.create');
   const canUpdate = grants.includes('patients.update') && canRead;

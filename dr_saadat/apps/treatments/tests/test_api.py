@@ -1914,3 +1914,27 @@ def test_creating_insurance_only_treatment_also_requires_read_permission() -> No
 
     assert response.status_code == 403
     assert not TreatmentItem.objects.filter(session_id=session["id"], insurance_only=True).exists()
+
+
+@pytest.mark.django_db
+def test_reception_global_treatment_items_are_bounded_and_flags_redacted():
+    admin, writer = _admin()
+    patient = _patient(admin)
+    doctor = _doctor(admin)
+    session = _create_session(writer, patient)
+    items = [_create_item(writer, session["id"], doctor) for _ in range(12)]
+    reader = _limited_client("patients.read", "treatments.read", "treatments.update",
+                             "treatments.insurance_only.read", "treatments.history.read")
+    actor = User.objects.order_by("-pk").first()
+    role, _ = Role.objects.get_or_create(code="receptionist", defaults={"name": "Reception"})
+    actor.identity_profile.roles.add(role)
+    path = "/api/v1/treatments/sessions/"
+    global_rows = reader.get(path, {"page_size": 100})
+    assert global_rows.status_code == 200, global_rows.data
+    visible = [item for row in global_rows.data["results"] for item in row["items"]]
+    assert {row["id"] for row in visible} == {item["id"] for item in items[-10:]}
+    assert all("insurance_only" not in row and "insurance_only_waiver_amount" not in row for row in visible)
+    scoped = reader.get(path, {"patient_id": str(patient.pk)})
+    assert len(scoped.data["results"][0]["items"]) == 12
+    assert reader.patch(path + session["id"] + "/", {"note": "Denied"}, format="json").status_code == 403
+    assert reader.get(path + session["id"] + "/history/").status_code == 403

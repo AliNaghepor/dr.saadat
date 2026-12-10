@@ -204,7 +204,7 @@ class TreatmentSessionListCreateView(APIView):
         page: list[TreatmentSession] | None = paginator.paginate_queryset(
             sessions, request, view=self
         )
-        serializer = TreatmentSessionReadSerializer(page or [], many=True)
+        serializer = TreatmentSessionReadSerializer(page or [], many=True, context={"request": request})
         return paginator.get_paginated_response(serializer.data)
 
     @extend_schema(
@@ -241,7 +241,7 @@ class TreatmentSessionListCreateView(APIView):
             request=request._request,
         )
         return Response(
-            TreatmentSessionReadSerializer(session).data,
+            TreatmentSessionReadSerializer(session, context={"request": request}).data,
             status=status.HTTP_201_CREATED,
         )
 
@@ -264,7 +264,7 @@ class TreatmentSessionDetailView(APIView):
     def get(self, request: Request, session_id: UUID) -> Response:
         _require_patient_read(request)
         session = _get_session(session_id, include_insurance_only=_can_view_insurance_only(request))
-        return Response(TreatmentSessionReadSerializer(session).data)
+        return Response(TreatmentSessionReadSerializer(session, context={"request": request}).data)
 
     @extend_schema(
         operation_id="treatments_update_session",
@@ -305,7 +305,7 @@ class TreatmentSessionDetailView(APIView):
         updated_session = _get_session(
             updated.pk, include_insurance_only=_can_view_insurance_only(request)
         )
-        return Response(TreatmentSessionReadSerializer(updated_session).data)
+        return Response(TreatmentSessionReadSerializer(updated_session, context={"request": request}).data)
 
 
 class TreatmentItemListCreateView(APIView):
@@ -329,7 +329,7 @@ class TreatmentItemListCreateView(APIView):
         items = session.items.select_related("session").prefetch_related("tooth_links__tooth")
         if not _can_view_insurance_only(request):
             items = items.filter(insurance_only=False)
-        return Response(TreatmentItemReadSerializer(items, many=True).data)
+        return Response(TreatmentItemReadSerializer(items, many=True, context={"request": request}).data)
 
     @extend_schema(
         operation_id="treatments_create_item",
@@ -373,7 +373,7 @@ class TreatmentItemListCreateView(APIView):
             after_data=_item_audit_data(item),
             request=request._request,
         )
-        return Response(TreatmentItemReadSerializer(item).data, status=status.HTTP_201_CREATED)
+        return Response(TreatmentItemReadSerializer(item, context={"request": request}).data, status=status.HTTP_201_CREATED)
 
 
 class TreatmentItemDetailView(APIView):
@@ -433,7 +433,7 @@ class TreatmentItemDetailView(APIView):
             after_data=_item_audit_data(updated),
             request=request._request,
         )
-        return Response(TreatmentItemReadSerializer(updated).data)
+        return Response(TreatmentItemReadSerializer(updated, context={"request": request}).data)
 
 
 class TreatmentSessionHistoryView(APIView):

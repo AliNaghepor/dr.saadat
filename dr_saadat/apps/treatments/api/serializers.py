@@ -6,6 +6,7 @@ from typing import Any
 from rest_framework import serializers
 
 from dr_saadat.apps.core.api.serializers import StrictSerializer
+from dr_saadat.apps.identity.application_reception import is_reception
 from dr_saadat.apps.treatments.models import (
     DentalNotationPreference,
     PatientToothStatus,
@@ -328,6 +329,20 @@ class TreatmentItemReadSerializer(serializers.ModelSerializer):
     updated_by_id = serializers.IntegerField(read_only=True)
     tooth_links = TreatmentItemToothReadSerializer(many=True, read_only=True)
     is_manual = serializers.BooleanField(read_only=True)
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        request = self.context.get("request")
+        if request is not None and is_reception(request.user):
+            data.pop("insurance_only", None)
+            data.pop("insurance_only_waiver_amount", None)
+            snapshot = data.get("insurance_letter_snapshot")
+            if isinstance(snapshot, dict):
+                data["insurance_letter_snapshot"] = {
+                    key: value for key, value in snapshot.items()
+                    if not key.startswith("insurance_only")
+                }
+        return data
 
     class Meta:
         model = TreatmentItem
