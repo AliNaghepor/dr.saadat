@@ -755,6 +755,8 @@ def test_patient_version_and_private_summary() -> None:
     assert saved["first_name"] == "اول" and saved["file_number"] == row["file_number"]
     assert _client_with_permissions("patients.read", "finance.reports").get(path).data["financial_summary"] == {
         "balance_rial": 0, "installment_remaining_rial": 0,
+        "non_installment_debt_rial": 0, "credit_rial": 0,
+        "installment_reconciliation_gap_rial": 0,
     }
 
 
@@ -812,7 +814,11 @@ def test_patient_summary_has_independent_permission() -> None:
     client = _client_with_permissions("patients.read", "finance.patient_summary.read")
     response = client.get(f"/api/v1/patients/{patient.pk}/")
     assert response.status_code == 200
-    assert response.data["financial_summary"] == {"balance_rial": 0, "installment_remaining_rial": 0}
+    assert response.data["financial_summary"] == {
+        "balance_rial": 0, "installment_remaining_rial": 0,
+        "non_installment_debt_rial": 0, "credit_rial": 0,
+        "installment_reconciliation_gap_rial": 0,
+    }
     assert "financial_summary" not in _client_with_permissions("patients.read").get(
         f"/api/v1/patients/{patient.pk}/").data
 
