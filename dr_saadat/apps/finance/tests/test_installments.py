@@ -497,8 +497,13 @@ def test_installment_commands_record_one_receipt_and_reject_duplicate_or_wrong_p
         f"/api/v1/patients/{other_patient.pk}/installments/create/",
         create_body, format="json",
     ).status_code == 404
+    eligible = client.get(base + "eligible-obligations/")
+    assert eligible.status_code == 200, eligible.data
+    assert eligible.data["count"] == 1
+    assert eligible.data["results"][0]["id"] == str(obligation.pk)
     response = client.post(base + "create/", create_body, format="json")
     assert response.status_code == 201, response.data
+    assert client.get(base + "eligible-obligations/").data["count"] == 0
     plan = PatientInstallmentPlan.objects.get(pk=response.data["plan_id"])
     revision = plan.revisions.get(revision_number=1)
     first = revision.installments.get(sequence=1)
@@ -562,6 +567,7 @@ def test_installment_write_permission_is_not_implied_by_read_permission() -> Non
     client.force_authenticate(user=user)
     base = f"/api/v1/patients/{patient.pk}/installments/"
     assert client.get(base).status_code == 200
+    assert client.get(base + "eligible-obligations/").status_code == 403
     assert client.post(base + "create/", {}, format="json").status_code == 403
     from uuid import uuid4
 
