@@ -4,6 +4,8 @@ import {cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react';
 
 let grants:string[]=[];
 let policyWrites=0;
+let doctorRows:Array<{id:string;first_name:string;last_name:string;is_active:boolean}>=[];
+let scheduleWrites:unknown[]=[];
 let withCalendar=false;
 mock.module('../api/client',{namedExports:{
   formatApiError:(_:unknown,message:string)=>message,
@@ -12,6 +14,11 @@ mock.module('../api/client',{namedExports:{
     if(path.includes('/calendar/month/'))return withCalendar?{
       package:{package_version:'v1'},days:[{jalali_date:'1405-01-01',is_official_holiday:true,events:[{title:'نوروز'}]}],
     }:{package:null,days:[]};
+    if(path.includes('/schedules/') && path.endsWith('/exceptions/'))return [];
+    if(path.includes('/schedules/')){
+      if(opts?.method==='PUT'){const body=JSON.parse(opts.body);scheduleWrites.push(body);return body.days;}
+      return [];
+    }
     if(path.endsWith('/scheduling-policy/')){
       if(opts?.method==='PATCH'){policyWrites++;return JSON.parse(opts.body);}
       return {default_duration_minutes:15,allow_outside_working_hours:false,allow_on_non_working_days:false};
@@ -26,7 +33,7 @@ mock.module('../api/preferences',{namedExports:{preferencesApi:{
   theme:async(value:string)=>({theme:theme=value}),
   notation:async(value:string)=>({notation:notation=value}),
 }}});
-mock.module('../api/doctors',{namedExports:{doctorsApi:{list:async()=>({results:[],count:0})}}});
+mock.module('../api/doctors',{namedExports:{doctorsApi:{list:async()=>({results:doctorRows,count:doctorRows.length,next:null})}}});
 
 let readOnly=false;
 let optionRows:Array<{id:number;category:string;value:string;label:string;is_active:boolean;sort_order:number}>=[];
@@ -58,7 +65,7 @@ mock.module('../api/identityAdmin',{namedExports:{
   allAdminRoles:async()=>[],
 }});
 const {ApiSettingsPage}=await import('./ApiSettingsPage');
-afterEach(()=>{cleanup();grants=[];readOnly=false;optionRows=[];listCalls=0;writes=0;userReads=0;userWrites=0;});
+afterEach(()=>{cleanup();grants=[];readOnly=false;optionRows=[];listCalls=0;writes=0;userReads=0;userWrites=0;doctorRows=[];scheduleWrites=[];});
 test('settings does not access catalogs without permission',async()=>{
   render(<ApiSettingsPage/>);
   assert.ok(await screen.findByText('تم فعلی'));
@@ -206,4 +213,40 @@ test('backup inventory never advertises operational restore',async()=>{
   fireEvent.click(screen.getByRole('button',{name:'پشتیبان‌گیری'}));
   await screen.findByText(/تعداد فایل‌های پشتیبان موجود/);
   assert.equal(screen.queryByRole('button',{name:/بازیابی/}),null);
+});
+
+test('doctor weekly schedule uses seven weekdays and requires confirmation',async()=>{
+  grants=['appointments.schedule.read','appointments.schedule.manage','doctors.read'];
+  doctorRows=[{id:'doctor-1',first_name:'پزشک',last_name:'تست',is_active:true}];
+  render(<ApiSettingsPage/>);
+  fireEvent.click(await screen.findByRole('button',{name:'پزشک تست'}));
+  await screen.findByText(/برنامه کامل هفت‌روزه هنوز تعریف نشده/);
+  const save=screen.getByRole('button',{name:'ذخیره برنامه هفتگی'}) as HTMLButtonElement;
+  assert.ok(save.disabled);
+  fireEvent.click(screen.getByLabelText('شنبه روز کاری'));
+  fireEvent.click(screen.getByLabelText(/ثبت برنامه کامل هفت روز/));
+  fireEvent.click(save);
+  assert.match(screen.getByRole('alert').textContent||'',/شنبه/);
+  assert.equal(scheduleWrites.length,0);
+  fireEvent.change(screen.getByLabelText('شنبه شروع کار'),{target:{value:'08:00'}});
+  fireEvent.change(screen.getByLabelText('شنبه پایان کار'),{target:{value:'16:00'}});
+  assert.ok(save.disabled);
+  fireEvent.click(screen.getByLabelText(/ثبت برنامه کامل هفت روز/));
+  fireEvent.click(save);
+  await screen.findByText('برنامه هفتگی پزشک ذخیره شد.');
+  assert.equal(scheduleWrites.length,1);
+  const payload=scheduleWrites[0] as {days:Array<{weekday:number;is_working:boolean;start_time:string|null}>};
+  assert.equal(payload.days.length,7);
+  assert.deepEqual(payload.days.map(day=>day.weekday).sort(),[0,1,2,3,4,5,6]);
+  assert.equal(payload.days.find(day=>day.weekday===5)?.start_time,'08:00');
+});
+test('read-only license hides doctor schedule mutations',async()=>{
+  grants=['appointments.schedule.read','appointments.schedule.manage','doctors.read'];readOnly=true;
+  doctorRows=[{id:'doctor-1',first_name:'پزشک',last_name:'تست',is_active:true}];
+  render(<ApiSettingsPage/>);
+  fireEvent.click(await screen.findByRole('button',{name:'پزشک تست'}));
+  await screen.findByText(/برنامه کامل هفت‌روزه هنوز تعریف نشده/);
+  assert.equal(screen.queryByRole('button',{name:'ذخیره برنامه هفتگی'}),null);
+  assert.equal(screen.queryByRole('button',{name:'ذخیره استثنا'}),null);
+  assert.equal(scheduleWrites.length,0);
 });

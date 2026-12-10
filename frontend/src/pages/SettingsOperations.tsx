@@ -1,6 +1,7 @@
 import React,{useEffect,useState} from 'react';
 import {apiRequest,formatApiError} from '../api/client';
 import {gregorianToJalali} from '../utils/jalali';
+import {DoctorSchedulesPanel} from './SettingsDoctorSchedules';
 
 const panel='rounded-2xl border border-[#3D4050] bg-[#242631] p-5 space-y-4';
 const field='block mt-2 rounded-xl border border-[#3D4050] bg-[#171821] p-3 text-sm';
@@ -130,6 +131,9 @@ export function CalendarPanel({readOnly,grants}:{readOnly:boolean;grants:string[
         {notice&&<p role="status" className="settings-success">{notice}</p>}
       </div>}
     </section>}
-    {grants.includes('appointments.schedule.read')&&<PolicyPanel canEdit={!readOnly&&grants.includes('appointments.schedule.manage')}/>}
+    {grants.includes('appointments.schedule.read')&&<>
+      <PolicyPanel canEdit={!readOnly&&grants.includes('appointments.schedule.manage')}/>
+      <DoctorSchedulesPanel canReadDoctors={grants.includes('doctors.read')||grants.includes('workforce.manage')} canEdit={!readOnly&&grants.includes('appointments.schedule.manage')}/>
+    </>}
   </>;
 }
