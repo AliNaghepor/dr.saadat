@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowRight, ChevronLeft, ChevronRight, Pencil, Plus, RefreshCw, Search, UserRound, X, Save, IdCard, Phone, MapPin } from 'lucide-react';
-import { patientsApi, type ApiPatient, type PatientWriteInput } from '../api/patients';
+import { patientsApi, patientOptionsApi, listPatientOrganizations, type PatientOption, type PatientOptionCategory, type PatientOrganization, type ApiPatient, type PatientWriteInput } from '../api/patients';
+import { doctorsApi, type ApiDoctor } from '../api/doctors';
+import { formatApiError } from '../api/client';
 import { toApiRequestFailure, type ApiRequestFailure } from '../api/requestState';
 import { ApiRequestState } from '../components/common/ApiRequestState';
 import { useClinic } from '../context/ClinicContext';
-import { toPersianDigits } from '../utils/jalali';
+import { toPersianDigits, toEnglishDigits, isValidIranianNationalId, jalaliToGregorian, getCurrentJalaliDate } from '../utils/jalali';
 import { ApiDentalChartPanel } from './ApiDentalChartPanel';
 import { ApiTreatmentSessionsPanel } from './ApiTreatmentSessionsPanel';
 import { ApiPatientPaymentPanel } from './ApiPatientPaymentPanel';
@@ -24,13 +26,15 @@ type PatientDraft = {
   referral_source: string;
   national_id: string;
   alternate_identifier: string;
+  primary_doctor_id: string;
+  organization_id: string;
 };
 
 const emptyDraft = (): PatientDraft => ({
-  first_name: '', last_name: '', gender: 'unspecified', birth_date_jalali: '',
+  first_name: '', last_name: '', gender: '', birth_date_jalali: '',
   father_name: '', mobile: '', landline: '', address: '', occupation: '',
   education: '', marital_status: '', referral_source: '', national_id: '',
-  alternate_identifier: '',
+  alternate_identifier: '', primary_doctor_id: '', organization_id: '',
 });
 
 const fromPatient = (patient: ApiPatient): PatientDraft => ({
@@ -47,6 +51,8 @@ const fromPatient = (patient: ApiPatient): PatientDraft => ({
   education: patient.education || '',
   marital_status: patient.marital_status || '',
   referral_source: patient.referral_source || '',
+  primary_doctor_id: patient.primary_doctor_id || '',
+  organization_id: patient.organization_id == null ? '' : String(patient.organization_id),
 });
 
 const inputClass = 'mt-2 h-11 w-full rounded-xl border border-[#3D4050] bg-[#171821] px-3 text-sm text-[#F4F3F8] outline-none focus:border-[#8B5CF6] disabled:opacity-70';
@@ -58,6 +64,8 @@ export const ApiPatientsPage: React.FC = () => {
   const canRead = grants.includes('patients.read');
   const canCreate = grants.includes('patients.create');
   const canUpdate = grants.includes('patients.update') && canRead;
+  const canManageOptions = grants.includes('settings.manage');
+  const canAssignDoctor = grants.includes('patients.assign_primary_doctor') && (grants.includes('doctors.read') || grants.includes('workforce.manage'));
   const canReadToothChart = canRead && grants.includes('treatments.tooth_chart.read');
   const canManageToothChart = canReadToothChart && grants.includes('treatments.tooth_chart.manage');
   const canReadTreatmentHistory = canRead && grants.includes('treatments.history.read');
@@ -83,6 +91,73 @@ export const ApiPatientsPage: React.FC = () => {
   useEffect(() => { if (editorOpen) editorHeading.current?.focus(); }, [editorOpen]);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState<PatientDraft>(emptyDraft);
+  const [original, setOriginal] = useState<ApiPatient | null>(null);
+  const [options, setOptions] = useState<PatientOption[]>([]);
+  const [doctors, setDoctors] = useState<ApiDoctor[]>([]);
+  const [organizations, setOrganizations] = useState<PatientOrganization[]>([]);
+  const [catalogLoading, setCatalogLoading] = useState(false);
+  const [catalogError, setCatalogError] = useState('');
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  const [optionCategory, setOptionCategory] = useState<PatientOptionCategory>('marital_status');
+  const [optionLabel, setOptionLabel] = useState('');
+  const [optionEdit, setOptionEdit] = useState<number | null>(null);
+  const [optionBusy, setOptionBusy] = useState(false);
+  const [optionError, setOptionError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<keyof PatientDraft, string>>>({});
+  const optionLabels: Record<PatientOptionCategory, string> = {
+    occupation:'شغل', education:'تحصیلات', marital_status:'وضعیت تأهل', referral_source:'نحوه آشنایی'
+  };
+  const loadCatalog = useCallback(async () => {
+    setCatalogLoading(true);
+    setCatalogError('');
+    try {
+      setOptions(await patientOptionsApi.list(canManageOptions));
+      const allOrganizations: PatientOrganization[] = [];
+      for (let page = 1; ; page++) {
+        const result = await listPatientOrganizations(page);
+        allOrganizations.push(...result.results);
+        if (!result.next) break;
+      }
+      setOrganizations(allOrganizations);
+      if (canAssignDoctor) {
+        const allDoctors: ApiDoctor[] = [];
+        for (let page = 1; ; page++) {
+          const result = await doctorsApi.list({page, page_size:50});
+          allDoctors.push(...result.results);
+          if (!result.next) break;
+        }
+        setDoctors(allDoctors);
+      } else setDoctors([]);
+    } catch (cause) {
+      setCatalogError(formatApiError(cause, 'دریافت گزینه‌های پرونده، پزشکان یا سازمان‌ها ناموفق بود.'));
+    } finally { setCatalogLoading(false); }
+  }, [canManageOptions, canAssignDoctor]);
+  useEffect(() => { if (editorOpen) void loadCatalog(); }, [editorOpen, loadCatalog]);
+  async function saveOption() {
+    if (!canManageOptions || optionBusy) return;
+    const label = optionLabel.trim();
+    const maxLength = optionEdit === null && optionCategory === 'marital_status' ? 32 : 100;
+    if (!label || label.length > maxLength) {
+      setOptionError('عنوان گزینه الزامی است و باید حداکثر ' + maxLength + ' نویسه داشته باشد.'); return;
+    }
+    setOptionBusy(true); setOptionError('');
+    try {
+      if (optionEdit === null) await patientOptionsApi.create({category:optionCategory,value:label,label});
+      else await patientOptionsApi.update(optionEdit,{label});
+      setOptionLabel(''); setOptionEdit(null);
+      setOptions(await patientOptionsApi.list(true));
+    } catch (cause) { setOptionError(formatApiError(cause,'ذخیره گزینه ناموفق بود.')); }
+    finally { setOptionBusy(false); }
+  }
+  async function toggleOption(option: PatientOption) {
+    if (!canManageOptions || optionBusy) return;
+    setOptionBusy(true); setOptionError('');
+    try {
+      await patientOptionsApi.update(option.id,{is_active:!option.is_active});
+      setOptions(await patientOptionsApi.list(true));
+    } catch (cause) { setOptionError(formatApiError(cause,'تغییر وضعیت گزینه ناموفق بود.')); }
+    finally { setOptionBusy(false); }
+  }
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<ApiRequestFailure | null>(null);
   const [success, setSuccess] = useState('');
@@ -113,6 +188,9 @@ export const ApiPatientsPage: React.FC = () => {
     if (!canCreate || saving) return;
     setEditingId(null);
     setDraft(emptyDraft());
+    setOriginal(null);
+    setFieldErrors({});
+    setOptionsOpen(false);
     setSaveError(null);
     setSuccess('');
     setEditorOpen(true);
@@ -127,6 +205,9 @@ export const ApiPatientsPage: React.FC = () => {
       const detail = await patientsApi.get(patient.id);
       setEditingId(detail.id);
       setDraft(fromPatient(detail));
+      setOriginal(detail);
+      setFieldErrors({});
+      setOptionsOpen(false);
       setEditorOpen(true);
     } catch (reason) {
       setError(toApiRequestFailure(reason, 'دریافت اطلاعات بیمار ناموفق بود.'));
@@ -135,26 +216,84 @@ export const ApiPatientsPage: React.FC = () => {
     }
   };
 
-  const change = (key: keyof PatientDraft, value: string) => setDraft(previous => ({ ...previous, [key]: value }));
+  const change = (key: keyof PatientDraft, value: string) => {
+    setDraft(previous => ({ ...previous, [key]: value }));
+    setFieldErrors(previous => ({ ...previous, [key]: undefined }));
+  };
+  const fieldHint = (key: keyof PatientDraft) => fieldErrors[key] ?
+    <span className="mt-1 block text-xs text-[#EF5B6B]">{fieldErrors[key]}</span> : null;
+  const optionSelect = (category: PatientOptionCategory, required = false) => {
+    const current = draft[category];
+    const active = options.filter(option => option.category === category && option.is_active);
+    const retained = Boolean(editingId && current && !active.some(option => option.value === current));
+    return <label className={labelClass}>{optionLabels[category]}{required ? ' *' : ''}
+      <select aria-label={optionLabels[category]} required={required} value={current} onChange={event => change(category,event.target.value)} className={inputClass} aria-invalid={Boolean(fieldErrors[category])} disabled={catalogLoading}>
+        <option value="">انتخاب {optionLabels[category]}</option>
+        {retained && <option value={current}>{options.find(option=>option.category===category && option.value===current)?.label || current} (مقدار قبلی)</option>}
+        {active.map(option=><option key={option.id} value={option.value}>{option.label}</option>)}
+      </select>
+      {!active.length && !catalogLoading && <span className="mt-1 block text-xs text-[#85869A]">گزینه فعالی تعریف نشده است.{canManageOptions ? ' از مدیریت فهرست‌ها گزینه اضافه کنید.' : ' از مدیر مطب بخواهید گزینه‌ها را تعریف کند.'}</span>}
+      {fieldHint(category)}
+    </label>;
+  };
 
   const save = async (event: React.FormEvent) => {
     event.preventDefault();
     if (saving || (editingId ? !canUpdate : !canCreate)) return;
     setSaveError(null);
     setSuccess('');
-    const missingFields = [!draft.first_name.trim() ? 'نام بیمار الزامی است.' : '', !draft.last_name.trim() ? 'نام خانوادگی بیمار الزامی است.' : ''].filter(Boolean);
-    if (missingFields.length) {
-      setSaveError({ status: 'validation', message: missingFields.join('\n') });
+    const errors: Partial<Record<keyof PatientDraft,string>> = {};
+    const required: Partial<Record<keyof PatientDraft,string>> = {
+      first_name:'نام بیمار',last_name:'نام خانوادگی بیمار',birth_date_jalali:'تاریخ تولد',
+      mobile:'تلفن همراه',landline:'تلفن ثابت',address:'نشانی',marital_status:'وضعیت تأهل'
+    };
+    for (const [key,label] of Object.entries(required)) {
+      if (!draft[key as keyof PatientDraft].trim()) errors[key as keyof PatientDraft] = label + ' الزامی است.';
+    }
+    if (!['male','female'].includes(draft.gender)) errors.gender = 'جنسیت بیمار را انتخاب کنید.';
+    const birth = toEnglishDigits(draft.birth_date_jalali.trim()).replaceAll('-','/');
+    if (birth) {
+      try {
+        if (!/^\d{4}\/\d{2}\/\d{2}$/.test(birth)) throw new Error();
+        const [year,month,day] = birth.split('/').map(Number);
+        jalaliToGregorian(year,month,day);
+        const today = toEnglishDigits(getCurrentJalaliDate());
+        if (birth > today) errors.birth_date_jalali = 'تاریخ تولد نمی‌تواند در آینده باشد.';
+      } catch { errors.birth_date_jalali = 'تاریخ تولد شمسی معتبر با قالب سال/ماه/روز وارد کنید.'; }
+    }
+    const phone = (value:string) => {
+      let normalized=toEnglishDigits(value).replace(/[\s()-]/g,'');
+      if(normalized.startsWith('+98')) normalized='0'+normalized.slice(3);
+      else if(normalized.startsWith('0098')) normalized='0'+normalized.slice(4);
+      else if(normalized.startsWith('00')) normalized='+'+normalized.slice(2);
+      return normalized;
+    };
+    if (draft.mobile.trim() && !/^(09\d{9}|\+[1-9]\d{7,14})$/.test(phone(draft.mobile))) errors.mobile='شماره همراه را با ۰۹ و ۱۱ رقم یا با پیش‌شماره بین‌المللی وارد کنید.';
+    if (draft.landline.trim() && !/^(0\d{9,10}|\+[1-9]\d{7,14})$/.test(phone(draft.landline))) errors.landline='تلفن ثابت را با کد شهر یا پیش‌شماره بین‌المللی وارد کنید.';
+    if (!editingId) {
+      const national = toEnglishDigits(draft.national_id.trim());
+      const alternate = draft.alternate_identifier.trim();
+      if (!national && !alternate) errors.national_id = 'کد ملی معتبر یا شناسه رسمی اتباع الزامی است.';
+      else if (national && alternate) errors.alternate_identifier = 'فقط یکی از دو شناسه را وارد کنید.';
+      else if (national && !isValidIranianNationalId(national)) errors.national_id = 'کد ملی ۱۰ رقمی و معتبر وارد کنید.';
+    }
+    setFieldErrors(errors);
+    if (Object.keys(errors).length) {
+      setSaveError({status:'validation',message:Object.values(errors).join('\n')});
+      return;
+    }
+    if (catalogLoading || catalogError || optionBusy) {
+      setSaveError({status:'validation',message:'ابتدا دریافت و مدیریت فهرست‌های مطب را تکمیل کنید.'});
       return;
     }
     const payload: PatientWriteInput = {
       first_name: draft.first_name.trim(),
       last_name: draft.last_name.trim(),
       gender: draft.gender,
-      birth_date_jalali: draft.birth_date_jalali.trim(),
+      birth_date_jalali: birth,
       father_name: draft.father_name.trim(),
-      mobile: draft.mobile.trim(),
-      landline: draft.landline.trim(),
+      mobile: phone(draft.mobile),
+      landline: phone(draft.landline),
       address: draft.address.trim(),
       occupation: draft.occupation.trim(),
       education: draft.education.trim(),
@@ -162,13 +301,15 @@ export const ApiPatientsPage: React.FC = () => {
       referral_source: draft.referral_source.trim(),
     };
     if (!editingId) {
-      if (draft.national_id.trim()) payload.national_id = draft.national_id.trim();
+      if (draft.national_id.trim()) payload.national_id = toEnglishDigits(draft.national_id.trim());
       else if (draft.alternate_identifier.trim()) payload.alternate_identifier = draft.alternate_identifier.trim();
       else {
         setSaveError({ status: 'validation', message: 'برای ثبت بیمار، کد ملی معتبر یا شناسه جایگزین الزامی است.' });
         return;
       }
     }
+    if (canAssignDoctor && draft.primary_doctor_id !== (original?.primary_doctor_id || '')) payload.primary_doctor_id = draft.primary_doctor_id || null;
+    if (draft.organization_id !== (original?.organization_id == null ? '' : String(original.organization_id))) payload.organization_id = draft.organization_id ? Number(draft.organization_id) : null;
     setSaving(true);
     try {
       if (editingId) {
@@ -215,6 +356,22 @@ export const ApiPatientsPage: React.FC = () => {
           <button type="button" disabled={saving} onClick={closeEditor} className="inline-flex h-10 items-center gap-2 rounded-xl border border-[#3D4050] bg-[#242631] px-4 text-sm text-[#F4F3F8]"><ArrowRight size={16}/> بازگشت به فهرست بیماران</button>
         </header>
 
+        {catalogLoading && <p role="status" className="text-sm text-[#B9B8C8]">در حال دریافت فهرست‌های مطب…</p>}
+        {catalogError && <div role="alert" className="rounded-xl border border-rose-300 p-3 text-sm text-rose-600">{catalogError} <button type="button" onClick={()=>void loadCatalog()} className="underline">تلاش مجدد</button></div>}
+        {canManageOptions && <section className="rounded-2xl border border-[#3D4050] bg-[#242631] p-4">
+          <button type="button" disabled={saving} onClick={()=>setOptionsOpen(value=>!value)} aria-expanded={optionsOpen} className="font-bold text-[#8B5CF6]">مدیریت فهرست‌های پرونده {optionsOpen ? '−' : '+'}</button>
+          {optionsOpen && <div className="mt-4 space-y-3">
+            <p className="text-xs text-[#B9B8C8]">گزینه‌ها روی Host ذخیره می‌شوند. غیرفعال‌کردن گزینه، اطلاعات پرونده‌های قبلی را حذف نمی‌کند.</p>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <label className={labelClass}>فهرست<select value={optionCategory} onChange={event=>{setOptionCategory(event.target.value as PatientOptionCategory);setOptionEdit(null);setOptionLabel('');}} className={inputClass} disabled={optionBusy}>{Object.entries(optionLabels).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
+              <label className={labelClass}>عنوان گزینه<input value={optionLabel} onChange={event=>setOptionLabel(event.target.value)} className={inputClass} maxLength={optionEdit===null && optionCategory==='marital_status'?32:100} disabled={optionBusy}/></label>
+              <button type="button" disabled={optionBusy || saving} onClick={()=>void saveOption()} className="self-end h-11 rounded-xl bg-[#8B5CF6] text-white font-bold">{optionEdit===null?'افزودن گزینه':'ذخیره عنوان'}</button>
+            </div>
+            {optionEdit!==null && <button type="button" onClick={()=>{setOptionEdit(null);setOptionLabel('');}} className="text-xs underline">انصراف از ویرایش گزینه</button>}
+            {optionError && <p role="alert" className="text-sm text-[#EF5B6B]">{optionError}</p>}
+            {options.filter(option=>option.category===optionCategory).map(option=><div key={option.id} className="flex items-center justify-between gap-2 rounded-lg border border-[#30323E] p-2 text-sm"><span>{option.label} — {option.is_active?'فعال':'غیرفعال'}</span><div className="flex gap-3"><button type="button" disabled={optionBusy || saving} onClick={()=>{setOptionEdit(option.id);setOptionLabel(option.label);}} className="text-[#8B5CF6]">ویرایش عنوان</button><button type="button" disabled={optionBusy || saving} onClick={()=>void toggleOption(option)}>{option.is_active?'غیرفعال کردن':'فعال کردن'}</button></div></div>)}
+          </div>}
+        </section>}
         <form aria-label={editingId ? 'ویرایش پرونده بیمار' : 'ایجاد پرونده بیمار'} aria-busy={saving} noValidate onSubmit={save} className="space-y-5">
           <fieldset disabled={saving} className="min-w-0 space-y-5">
             <section aria-labelledby="patient-identity-title" className="rounded-2xl border border-[#3D4050] bg-[#242631] p-5 lg:p-6">
@@ -224,35 +381,42 @@ export const ApiPatientsPage: React.FC = () => {
               {!editingId && <div className="mb-5 rounded-xl border border-[#30323E] bg-[#2B2D39] p-4">
                 <p className="mb-3 text-xs leading-6 text-[#B9B8C8]">برای تشکیل پرونده، کد ملی معتبر یا در صورت نداشتن کد ملی، شناسه جایگزین وارد کنید. شماره پرونده پس از ثبت اختصاص داده می‌شود.</p>
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <label className={labelClass}>کد ملی<input value={draft.national_id} onChange={event => change('national_id', event.target.value)} className={inputClass} inputMode="numeric" dir="ltr" placeholder="کد ملی ۱۰ رقمی"/></label>
-                  <label className={labelClass}>شناسه جایگزین<input value={draft.alternate_identifier} onChange={event => change('alternate_identifier', event.target.value)} className={inputClass} placeholder="در صورت نداشتن کد ملی"/></label>
+                  <label className={labelClass}>کد ملی<input value={draft.national_id} onChange={event => change('national_id', event.target.value)} className={inputClass} inputMode="numeric" dir="ltr" placeholder="کد ملی ۱۰ رقمی"/>{fieldHint("national_id")}</label>
+                  <label className={labelClass}>شناسه جایگزین<input value={draft.alternate_identifier} onChange={event => change('alternate_identifier', event.target.value)} className={inputClass} placeholder="شناسه رسمی اتباع"/>{fieldHint("alternate_identifier")}</label>
                 </div>
               </div>}
               <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                <label className={labelClass}>نام *<input required value={draft.first_name} onChange={event => change('first_name', event.target.value)} className={inputClass}/></label>
-                <label className={labelClass}>نام خانوادگی *<input required value={draft.last_name} onChange={event => change('last_name', event.target.value)} className={inputClass}/></label>
+                <label className={labelClass}>نام *<input aria-label="نام" aria-invalid={Boolean(fieldErrors.first_name)} required value={draft.first_name} onChange={event => change('first_name', event.target.value)} className={inputClass}/>{fieldHint("first_name")}</label>
+                <label className={labelClass}>نام خانوادگی *<input aria-label="نام خانوادگی" aria-invalid={Boolean(fieldErrors.last_name)} required value={draft.last_name} onChange={event => change('last_name', event.target.value)} className={inputClass}/>{fieldHint("last_name")}</label>
                 <label className={labelClass}>نام پدر<input value={draft.father_name} onChange={event => change('father_name', event.target.value)} className={inputClass}/></label>
-                <label className={labelClass}>جنسیت<select value={draft.gender} onChange={event => change('gender', event.target.value)} className={inputClass}><option value="unspecified">نامشخص</option><option value="male">مرد</option><option value="female">زن</option></select></label>
-                <label className={labelClass}>تاریخ تولد شمسی<input value={draft.birth_date_jalali} onChange={event => change('birth_date_jalali', event.target.value)} placeholder="۱۴۰۵/۰۱/۰۱" className={inputClass}/></label>
-                <label className={labelClass}>وضعیت تأهل<input value={draft.marital_status} onChange={event => change('marital_status', event.target.value)} className={inputClass}/></label>
+                <label className={labelClass}>جنسیت *<select aria-label="جنسیت" required aria-invalid={Boolean(fieldErrors.gender)} value={draft.gender} onChange={event => change('gender', event.target.value)} className={inputClass}><option value="">انتخاب جنسیت</option><option value="male">مرد</option><option value="female">زن</option></select>{fieldHint("gender")}</label>
+                <label className={labelClass}>تاریخ تولد شمسی *<input aria-label="تاریخ تولد شمسی" required aria-invalid={Boolean(fieldErrors.birth_date_jalali)} value={draft.birth_date_jalali} onChange={event => change('birth_date_jalali', event.target.value)} placeholder="۱۳۷۵/۰۱/۱۵" className={inputClass}/>{fieldHint("birth_date_jalali")}</label>
+                {optionSelect("marital_status",true)}
               </div>
             </section>
 
             <section aria-labelledby="patient-contact-title" className="rounded-2xl border border-[#3D4050] bg-[#242631] p-5 lg:p-6">
               <div className="mb-5 flex items-center gap-2 border-b border-[#30323E] pb-4"><Phone size={18} className="text-[#8B5CF6]"/><h3 id="patient-contact-title" className="text-base font-bold text-[#F4F3F8]">اطلاعات تماس و نشانی</h3></div>
               <div className="grid gap-4 sm:grid-cols-2">
-                <label className={labelClass}>موبایل<input value={draft.mobile} onChange={event => change('mobile', event.target.value)} inputMode="tel" dir="ltr" className={inputClass}/></label>
-                <label className={labelClass}>تلفن ثابت<input value={draft.landline} onChange={event => change('landline', event.target.value)} inputMode="tel" dir="ltr" className={inputClass}/></label>
-                <label className={labelClass + ' sm:col-span-2'}>نشانی<textarea value={draft.address} onChange={event => change('address', event.target.value)} rows={2} className="mt-2 w-full resize-y rounded-xl border border-[#3D4050] bg-[#171821] p-3 text-sm text-[#F4F3F8]"/></label>
+                <label className={labelClass}>تلفن همراه *<input aria-label="تلفن همراه" required aria-invalid={Boolean(fieldErrors.mobile)} value={draft.mobile} onChange={event => change('mobile', event.target.value)} inputMode="tel" dir="ltr" className={inputClass}/>{fieldHint("mobile")}</label>
+                <label className={labelClass}>تلفن ثابت *<input aria-label="تلفن ثابت" required aria-invalid={Boolean(fieldErrors.landline)} value={draft.landline} onChange={event => change('landline', event.target.value)} inputMode="tel" dir="ltr" className={inputClass}/>{fieldHint("landline")}</label>
+                <label className={labelClass + ' sm:col-span-2'}>نشانی *<textarea aria-label="نشانی" required aria-invalid={Boolean(fieldErrors.address)} value={draft.address} onChange={event => change('address', event.target.value)} rows={2} className="mt-2 w-full resize-y rounded-xl border border-[#3D4050] bg-[#171821] p-3 text-sm text-[#F4F3F8]"/>{fieldHint("address")}</label>
               </div>
             </section>
 
             <section aria-labelledby="patient-extra-title" className="rounded-2xl border border-[#3D4050] bg-[#242631] p-5 lg:p-6">
               <div className="mb-5 flex items-center gap-2 border-b border-[#30323E] pb-4"><MapPin size={18} className="text-[#8B5CF6]"/><h3 id="patient-extra-title" className="text-base font-bold text-[#F4F3F8]">اطلاعات تکمیلی</h3></div>
               <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                <label className={labelClass}>شغل<input value={draft.occupation} onChange={event => change('occupation', event.target.value)} className={inputClass}/></label>
-                <label className={labelClass}>تحصیلات<input value={draft.education} onChange={event => change('education', event.target.value)} className={inputClass}/></label>
-                <label className={labelClass}>معرف / منبع آشنایی<input value={draft.referral_source} onChange={event => change('referral_source', event.target.value)} className={inputClass}/></label>
+                {optionSelect("occupation")}
+                {optionSelect("education")}
+                {optionSelect("referral_source")}
+              </div>
+            </section>
+            <section className="rounded-2xl border border-[#3D4050] bg-[#242631] p-5 space-y-4">
+              <h3 className="font-bold text-[#F4F3F8]">سازمان و پزشک معالج</h3>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className={labelClass}>سازمان بالادستی<select value={draft.organization_id} onChange={event=>change('organization_id',event.target.value)} disabled={catalogLoading} className={inputClass}><option value="">بدون سازمان</option>{original?.organization_id!=null && !organizations.some(item=>String(item.id)===String(original.organization_id)) && <option value={String(original.organization_id)}>{original.organization_name || 'سازمان قبلی'}</option>}{organizations.filter(item=>item.is_active).map(item=><option key={item.id} value={String(item.id)}>{item.name}</option>)}</select></label>
+                {canAssignDoctor ? <label className={labelClass}>پزشک معالج اصلی<select value={draft.primary_doctor_id} onChange={event=>change('primary_doctor_id',event.target.value)} disabled={catalogLoading} className={inputClass}><option value="">انتخاب پزشک معالج</option>{original?.primary_doctor_id && !doctors.some(item=>item.id===original.primary_doctor_id) && <option value={original.primary_doctor_id}>{original.primary_doctor?.full_name || 'پزشک قبلی'}</option>}{doctors.filter(item=>item.is_active).map(item=><option key={item.id} value={item.id}>{item.first_name} {item.last_name}</option>)}</select></label> : <p className="text-sm text-[#B9B8C8]">پزشک معالج: {original?.primary_doctor?.full_name || 'تعیین پزشک نیازمند مجوز مربوطه است.'}</p>}
               </div>
             </section>
           </fieldset>
@@ -262,7 +426,7 @@ export const ApiPatientsPage: React.FC = () => {
             <p className="text-xs text-[#B9B8C8]">اطلاعات پس از تأیید سرویس مطب ذخیره می‌شوند.</p>
             <div className="flex gap-2">
               <button type="button" disabled={saving} onClick={closeEditor} className="h-11 rounded-xl border border-[#3D4050] px-5 text-sm text-[#B9B8C8]">انصراف</button>
-              <button type="submit" disabled={saving} className="inline-flex h-11 items-center gap-2 rounded-xl bg-[#8B5CF6] px-6 text-sm font-bold text-white disabled:opacity-50"><Save size={17}/>{saving ? 'در حال ذخیره...' : editingId ? 'ذخیره تغییرات' : 'ایجاد پرونده'}</button>
+              <button type="submit" disabled={saving || catalogLoading || Boolean(catalogError) || optionBusy} className="inline-flex h-11 items-center gap-2 rounded-xl bg-[#8B5CF6] px-6 text-sm font-bold text-white disabled:opacity-50"><Save size={17}/>{saving ? 'در حال ذخیره...' : editingId ? 'ذخیره تغییرات' : 'ایجاد پرونده'}</button>
             </div>
           </footer>
         </form>

@@ -36,7 +36,11 @@ const patientsApi = {
 };
 
 mock.module('../api/patients', {
-  namedExports: { patientsApi },
+  namedExports: {
+    patientsApi,
+    patientOptionsApi: {list: async () => [{id:1,category:'marital_status',value:'single',label:'مجرد',is_active:true,sort_order:0}]},
+    listPatientOrganizations: async () => ({results:[],next:null}),
+  },
 });
 mock.module('../context/ClinicContext', {
   namedExports: {
@@ -144,10 +148,20 @@ test('shows missing identity fields and saves through the real patient API contr
   fireEvent.click(screen.getByRole('button', {name: 'ایجاد پرونده بیمار'}));
   fireEvent.submit(screen.getByRole('form', {name: 'ایجاد پرونده بیمار'}));
   assert.match(screen.getByRole('alert').textContent || '', /نام بیمار الزامی است/);
+  assert.match(screen.getByRole('alert').textContent || '', /تاریخ تولد الزامی است/);
+  assert.match(screen.getByRole('alert').textContent || '', /تلفن ثابت الزامی است/);
   assert.equal(createCalls.length, 0);
-  fireEvent.change(screen.getByLabelText('نام *'), {target:{value:'بیمار'}});
-  fireEvent.change(screen.getByLabelText('نام خانوادگی *'), {target:{value:'جدید'}});
-  fireEvent.change(screen.getByLabelText('شناسه جایگزین'), {target:{value:'TEST-001'}});
+  fireEvent.change(screen.getByLabelText('نام',{exact:true}), {target:{value:'بیمار'}});
+  fireEvent.change(screen.getByLabelText('نام خانوادگی',{exact:true}), {target:{value:'جدید'}});
+  fireEvent.change(screen.getByLabelText(/^شناسه جایگزین/), {target:{value:'TEST-001'}});
+  fireEvent.change(screen.getByLabelText('جنسیت',{exact:true}), {target:{value:'male'}});
+  fireEvent.change(screen.getByLabelText('تاریخ تولد شمسی',{exact:true}), {target:{value:'1375/01/15'}});
+  fireEvent.change(screen.getByLabelText('تلفن همراه',{exact:true}), {target:{value:'09120000000'}});
+  fireEvent.change(screen.getByLabelText('تلفن ثابت',{exact:true}), {target:{value:'02100000000'}});
+  fireEvent.change(screen.getByLabelText('نشانی',{exact:true}), {target:{value:'نشانی آزمایشی'}});
+  await waitFor(()=>assert.ok(screen.getByRole('option',{name:'مجرد'})));
+  fireEvent.change(screen.getByLabelText('وضعیت تأهل',{exact:true}), {target:{value:'single'}});
+  await waitFor(()=>assert.equal((screen.getByRole('button',{name:'ایجاد پرونده'}) as HTMLButtonElement).disabled,false));
   fireEvent.submit(screen.getByRole('form', {name:'ایجاد پرونده بیمار'}));
   await waitFor(() => assert.equal(createCalls.length,1));
   assert.equal(createCalls[0].alternate_identifier,'TEST-001');
