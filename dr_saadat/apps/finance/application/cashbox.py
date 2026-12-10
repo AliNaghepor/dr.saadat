@@ -369,6 +369,7 @@ def record_patient_payment(
 def list_patient_payment_tenders(
     *,
     actor: Any,
+    patient_id: UUID | None = None,
     date_from: date | None = None,
     date_to: date | None = None,
     tender_type: str | None = None,
@@ -396,6 +397,9 @@ def list_patient_payment_tenders(
         "bank_account",
         "created_by",
     )
+    if patient_id is not None:
+        _require_permission(actor, "patients.read")
+        queryset = queryset.filter(ledger_entry__account__patient_id=patient_id)
     if date_from is not None:
         queryset = queryset.filter(created_at__date__gte=date_from)
     if date_to is not None:

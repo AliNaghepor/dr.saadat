@@ -214,6 +214,7 @@ class PatientPaymentListCreateView(APIView):
     )
     def get(self, request: Request) -> Response:
         allowed = {
+            "patient_id",
             "date_from",
             "date_to",
             "tender_type",
@@ -239,9 +240,13 @@ class PatientPaymentListCreateView(APIView):
             minimum=0,
             maximum=1_000_000,
         )
+        patient_id = _parse_uuid_query(request, name="patient_id")
+        if patient_id is not None and not request.user.has_perm("patients.read"):
+            raise PermissionDenied("You do not have permission to read patient records.")
         try:
             result = list_patient_payment_tenders(
                 actor=request.user,
+                patient_id=patient_id,
                 date_from=_parse_date_query(request, name="date_from"),
                 date_to=_parse_date_query(request, name="date_to"),
                 tender_type=request.query_params.get("tender_type"),

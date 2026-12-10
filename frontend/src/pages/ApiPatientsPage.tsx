@@ -10,6 +10,7 @@ import { toPersianDigits, toEnglishDigits, isValidIranianNationalId, jalaliToGre
 import { ApiDentalChartPanel } from './ApiDentalChartPanel';
 import { ApiTreatmentSessionsPanel } from './ApiTreatmentSessionsPanel';
 import { ApiPatientPaymentPanel } from './ApiPatientPaymentPanel';
+import { PatientRecordWorkspace, type PatientRecordTab } from './PatientRecordWorkspace';
 
 type PatientDraft = {
   first_name: string;
@@ -79,6 +80,10 @@ export const ApiPatientsPage: React.FC = () => {
   const canUseInsurerTariffItems = grants.includes('insurance.tariff_versions.read');
   const canRecordPatientPayment = grants.includes('finance.patient_payment.record');
   const canReadPaymentChannels = grants.includes('finance.payment_channel.view');
+  const [record, setRecord] = useState<ApiPatient | null>(null);
+  const [recordTab, setRecordTab] = useState<PatientRecordTab>('summary');
+  const [genderFilter, setGenderFilter] = useState('');
+  const [ordering, setOrdering] = useState<'file_number'|'-file_number'|'last_name'|'-last_name'|'-created_at'>('file_number');
   const [query, setQuery] = useState('');
   const [appliedQuery, setAppliedQuery] = useState('');
   const [page, setPage] = useState(1);
@@ -161,16 +166,13 @@ export const ApiPatientsPage: React.FC = () => {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<ApiRequestFailure | null>(null);
   const [success, setSuccess] = useState('');
-  const [dentalPatient, setDentalPatient] = useState<ApiPatient | null>(null);
-  const [treatmentPatient, setTreatmentPatient] = useState<ApiPatient | null>(null);
-  const [paymentPatient, setPaymentPatient] = useState<ApiPatient | null>(null);
 
   const load = useCallback(async () => {
     if (!canRead) return;
     setLoading(true);
     setError(null);
     try {
-      const result = await patientsApi.list({ q: appliedQuery || undefined, page, page_size: 10, ordering: 'file_number' });
+      const result = await patientsApi.list({ q: appliedQuery || undefined, page, page_size: 10, ordering, ...(genderFilter ? {gender:genderFilter} : {}) });
       setRows(result.results);
       setCount(result.count);
     } catch (reason) {
@@ -180,12 +182,13 @@ export const ApiPatientsPage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [appliedQuery, canRead, page]);
+  }, [appliedQuery, canRead, page, genderFilter, ordering]);
 
   useEffect(() => { void load(); }, [load]);
 
   const openCreate = () => {
     if (!canCreate || saving) return;
+    setRecord(null);
     setEditingId(null);
     setDraft(emptyDraft());
     setOriginal(null);
@@ -196,6 +199,14 @@ export const ApiPatientsPage: React.FC = () => {
     setEditorOpen(true);
   };
 
+  const openRecord = async (patient: ApiPatient, tab: PatientRecordTab = 'summary') => {
+    if (!canRead || loading) return;
+    setLoading(true);
+    setError(null);
+    try { setRecord(await patientsApi.get(patient.id)); setRecordTab(tab); }
+    catch (cause) { setError(toApiRequestFailure(cause,'دریافت پرونده بیمار ناموفق بود.')); }
+    finally { setLoading(false); }
+  };
   const openEdit = async (patient: ApiPatient) => {
     if (!canUpdate) return;
     setSaveError(null);
@@ -325,7 +336,8 @@ export const ApiPatientsPage: React.FC = () => {
     setSaving(true);
     try {
       if (editingId) {
-        await patientsApi.update(editingId, payload);
+        const updated = await patientsApi.update(editingId, payload);
+        if (record?.id === editingId) setRecord(updated);
         setSuccess('اطلاعات پرونده بیمار با موفقیت به‌روزرسانی شد.');
       } else {
         const created = await patientsApi.create(payload);
@@ -466,6 +478,18 @@ export const ApiPatientsPage: React.FC = () => {
     );
   }
 
+  if (record && canRead) {
+    const name=record.first_name+' '+record.last_name;
+    return <PatientRecordWorkspace key={record.id} patient={record} grants={grants} tab={recordTab} onTab={setRecordTab}
+      onBack={()=>{setRecord(null);setSuccess('');}}
+      onEdit={canUpdate?()=>void openEdit(record):undefined}
+      notice={success}
+      dental={canReadToothChart ? <ApiDentalChartPanel embedded patientId={record.id} patientName={name} canManage={canManageToothChart} canReadHistory={canReadTreatmentHistory} onClose={()=>setRecordTab('summary')}/> : undefined}
+      treatments={canReadTreatmentSessions ? <ApiTreatmentSessionsPanel patientId={record.id} patientName={name} canRead={canReadTreatmentSessions} canCreate={canCreateTreatmentSessions} canUpdate={canUpdateTreatmentSessions} canApprove={canApproveTreatments} canReadHistory={canReadTreatmentHistory} canCreateItem={canCreateTreatmentItems} canUseTariffs={canUseTreatmentTariffs} canUseReferrals={canUseTreatmentReferrals} canUseInsurerTariffItems={canUseInsurerTariffItems}/> : undefined}
+      payment={canRecordPatientPayment ? <ApiPatientPaymentPanel embedded patientId={record.id} patientName={name} canReadChannels={canReadPaymentChannels} onClose={()=>setRecordTab('summary')}/> : undefined}
+    />;
+  }
+
   const totalPages = Math.max(1, Math.ceil(count / 10));
 
   return (
@@ -484,6 +508,7 @@ export const ApiPatientsPage: React.FC = () => {
         <button type="button" onClick={() => { setQuery(''); setAppliedQuery(''); setPage(1); }} className="rounded-lg border border-[#3D4050] px-3 text-xs text-[#B9B8C8]">پاک‌کردن</button>
       </form>
 
+      <div className="flex flex-wrap gap-3 items-center rounded-xl border border-[#3D4050] bg-[#242631] p-3"><label className="text-sm text-[#B9B8C8]">جنسیت <select aria-label="فیلتر جنسیت" value={genderFilter} onChange={event=>{setGenderFilter(event.target.value);setPage(1);}} className="rounded-lg border border-[#3D4050] bg-[#171821] p-2"><option value="">همه</option><option value="male">مرد</option><option value="female">زن</option><option value="unspecified">ثبت نشده</option></select></label><label className="text-sm text-[#B9B8C8]">مرتب‌سازی <select aria-label="مرتب‌سازی بیماران" value={ordering} onChange={event=>{setOrdering(event.target.value as typeof ordering);setPage(1);}} className="rounded-lg border border-[#3D4050] bg-[#171821] p-2"><option value="file_number">شماره پرونده</option><option value="-file_number">شماره پرونده نزولی</option><option value="last_name">نام خانوادگی</option><option value="-last_name">نام خانوادگی نزولی</option><option value="-created_at">جدیدترین پرونده</option></select></label></div>
       {success && <p role="status" className="rounded-lg border border-emerald-400/30 bg-emerald-400/10 p-3 text-xs text-emerald-200">{success}</p>}
 
       <ApiRequestState
@@ -499,16 +524,13 @@ export const ApiPatientsPage: React.FC = () => {
           <table className="w-full min-w-[680px] text-right text-xs">
             <thead className="bg-[#1D1F29] text-[#85869A]"><tr><th className="px-4 py-3">شماره پرونده</th><th className="px-4 py-3">نام بیمار</th><th className="px-4 py-3">موبایل</th><th className="px-4 py-3">پزشک اصلی</th><th className="px-4 py-3">عملیات</th></tr></thead>
             <tbody className="divide-y divide-[#3D4050]">
-              {rows.map(patient => <tr key={patient.id} className="hover:bg-[#2B2D39]"><td className="px-4 py-3 font-mono text-[#59A7F5]">{toPersianDigits(patient.file_number)}</td><td className="px-4 py-3 font-bold text-[#F4F3F8]"><span className="inline-flex items-center gap-2"><UserRound size={14}/>{patient.first_name} {patient.last_name}</span></td><td className="px-4 py-3 text-[#B9B8C8]">{patient.mobile || '—'}</td><td className="px-4 py-3 text-[#B9B8C8]">{patient.primary_doctor?.full_name || '—'}</td><td className="px-4 py-3"><div className="flex flex-wrap gap-2">{canUpdate && <button onClick={() => void openEdit(patient)} className="inline-flex items-center gap-1 rounded-md border border-[#3D4050] px-2 py-1 text-[#B9B8C8]"><Pencil size={12}/> ویرایش</button>}{canReadToothChart && <button onClick={() => setDentalPatient(patient)} className="inline-flex items-center gap-1 rounded-md border border-[#3D4050] px-2 py-1 text-[#B9B8C8]">چارت دندان</button>}{canReadTreatmentSessions && <button onClick={() => setTreatmentPatient(patient)} className="inline-flex items-center gap-1 rounded-md border border-[#3D4050] px-2 py-1 text-[#B9B8C8]">جلسات درمان</button>}{canRecordPatientPayment && <button onClick={() => setPaymentPatient(patient)} className="inline-flex items-center gap-1 rounded-md border border-[#3D4050] px-2 py-1 text-[#B9B8C8]">ثبت دریافت وجه</button>}</div></td></tr>)}
+              {rows.map(patient => <tr key={patient.id} className="hover:bg-[#2B2D39]"><td className="px-4 py-3 font-mono text-[#59A7F5]">{toPersianDigits(patient.file_number)}</td><td className="px-4 py-3 font-bold text-[#F4F3F8]"><button type="button" disabled={loading} onClick={()=>void openRecord(patient)} className="inline-flex items-center gap-2 hover:underline"><UserRound size={14}/>{patient.first_name} {patient.last_name}</button></td><td className="px-4 py-3 text-[#B9B8C8]">{patient.mobile || '—'}</td><td className="px-4 py-3 text-[#B9B8C8]">{patient.primary_doctor?.full_name || '—'}</td><td className="px-4 py-3"><div className="flex flex-wrap gap-2">{canUpdate && <button onClick={() => void openEdit(patient)} className="inline-flex items-center gap-1 rounded-md border border-[#3D4050] px-2 py-1 text-[#B9B8C8]"><Pencil size={12}/> ویرایش</button>}{canReadToothChart && <button onClick={() => void openRecord(patient,"dental")} className="inline-flex items-center gap-1 rounded-md border border-[#3D4050] px-2 py-1 text-[#B9B8C8]">چارت دندان</button>}{canReadTreatmentSessions && <button onClick={() => void openRecord(patient,"treatments")} className="inline-flex items-center gap-1 rounded-md border border-[#3D4050] px-2 py-1 text-[#B9B8C8]">جلسات درمان</button>}{canRecordPatientPayment && <button onClick={() => void openRecord(patient,"payment")} className="inline-flex items-center gap-1 rounded-md border border-[#3D4050] px-2 py-1 text-[#B9B8C8]">ثبت دریافت وجه</button>}</div></td></tr>)}
             </tbody>
           </table>
         </div>
         <footer className="flex items-center justify-between border-t border-[#3D4050] px-4 py-3 text-xs text-[#A6A7B8]"><span>صفحه {toPersianDigits(page)} از {toPersianDigits(totalPages)}</span><div className="flex gap-2"><button disabled={page <= 1 || loading} onClick={() => setPage(value => value - 1)} className="rounded-lg border border-[#3D4050] p-2 disabled:opacity-40"><ChevronRight size={15}/></button><button disabled={page >= totalPages || loading} onClick={() => setPage(value => value + 1)} className="rounded-lg border border-[#3D4050] p-2 disabled:opacity-40"><ChevronLeft size={15}/></button></div></footer>
       </div>
 
-      {dentalPatient && <ApiDentalChartPanel patientId={dentalPatient.id} patientName={dentalPatient.first_name + ' ' + dentalPatient.last_name} canManage={canManageToothChart} canReadHistory={canReadTreatmentHistory} onClose={() => setDentalPatient(null)} />}
-      {treatmentPatient && <div className="fixed inset-0 z-[65] flex items-center justify-center overflow-y-auto bg-black/70 p-4"><div className="my-auto w-full max-w-4xl"><div className="mb-2 flex justify-end"><button onClick={() => setTreatmentPatient(null)} className="rounded-lg border border-[#3D4050] bg-[#242631] p-2 text-[#B9B8C8]"><X size={16}/></button></div><ApiTreatmentSessionsPanel patientId={treatmentPatient.id} patientName={treatmentPatient.first_name + ' ' + treatmentPatient.last_name} canRead={canReadTreatmentSessions} canCreate={canCreateTreatmentSessions} canUpdate={canUpdateTreatmentSessions} canApprove={canApproveTreatments} canReadHistory={canReadTreatmentHistory} canCreateItem={canCreateTreatmentItems} canUseTariffs={canUseTreatmentTariffs} canUseReferrals={canUseTreatmentReferrals} canUseInsurerTariffItems={canUseInsurerTariffItems} /></div></div>}
-      {paymentPatient && <ApiPatientPaymentPanel patientId={paymentPatient.id} patientName={paymentPatient.first_name + ' ' + paymentPatient.last_name} canReadChannels={canReadPaymentChannels} onClose={() => setPaymentPatient(null)} />}
 
     </section>
   );

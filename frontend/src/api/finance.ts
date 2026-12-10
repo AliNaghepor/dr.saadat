@@ -143,6 +143,7 @@ export type ApiCashboxMovementQuery = {
 };
 
 export type ApiPatientPaymentListQuery = {
+  patient_id?: string;
   date_from?: string;
   date_to?: string;
   tender_type?: string;

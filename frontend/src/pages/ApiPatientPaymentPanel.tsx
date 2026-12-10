@@ -9,12 +9,13 @@ type Props = {
   patientName: string;
   canReadChannels: boolean;
   onClose: () => void;
+  embedded?: boolean;
 };
 
 const rial = (value: number) => toPersianDigits(new Intl.NumberFormat('fa-IR').format(value));
 const parseAmount = (value: string) => value.trim() === '' ? 0 : Number(value);
 
-export const ApiPatientPaymentPanel: React.FC<Props> = ({ patientId, patientName, canReadChannels, onClose }) => {
+export const ApiPatientPaymentPanel: React.FC<Props> = ({ patientId, patientName, canReadChannels, onClose, embedded = false }) => {
   const [channels, setChannels] = useState<ApiPaymentChannel[]>([]);
   const [channelsLoading, setChannelsLoading] = useState(false);
   const [channelsError, setChannelsError] = useState('');
@@ -117,8 +118,8 @@ export const ApiPatientPaymentPanel: React.FC<Props> = ({ patientId, patientName
   };
 
   return (
-    <div className="fixed inset-0 z-[85] flex items-center justify-center bg-black/75 p-4" dir="rtl">
-      <section className="max-h-[92vh] w-full max-w-2xl space-y-4 overflow-y-auto rounded-2xl border border-[#3D4050] bg-[#242631] p-5">
+    <div className={embedded ? "w-full" : "fixed inset-0 z-[85] flex items-center justify-center bg-black/75 p-4"} dir="rtl">
+      <section className={embedded ? "w-full space-y-4 rounded-2xl border border-[#3D4050] bg-[#242631] p-5" : "max-h-[92vh] w-full max-w-2xl space-y-4 overflow-y-auto rounded-2xl border border-[#3D4050] bg-[#242631] p-5"}>
         <header className="flex items-center justify-between"><div><h3 className="text-sm font-bold text-[#F4F3F8]">ثبت دریافت وجه</h3><p className="mt-1 text-[11px] text-[#A6A7B8]">{patientName}</p></div><button type="button" onClick={onClose} disabled={saving} className="p-2 text-[#A6A7B8] disabled:opacity-40"><X size={17}/></button></header>
 
         {error && <div role="alert" className="flex items-start gap-2 rounded-lg border border-rose-400/30 bg-rose-400/10 p-3 text-xs text-rose-200"><AlertCircle size={15} className="mt-0.5 shrink-0"/>{error}</div>}

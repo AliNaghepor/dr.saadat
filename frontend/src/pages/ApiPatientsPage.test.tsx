@@ -27,7 +27,7 @@ const patientsApi = {
     if (listError) throw listError;
     return listResult;
   },
-  get: async () => { throw new Error('Unexpected patientsApi.get call'); },
+  get: async (id:string) => ({...listResult.results[0],id,birth_date_jalali:'1375/01/15',address:'آدرس تست'}),
   create: async (payload: Record<string, unknown>) => {
     createCalls.push(payload);
     return {id: 'patient-new', file_number: 124};
@@ -166,4 +166,14 @@ test('shows missing identity fields and saves through the real patient API contr
   await waitFor(() => assert.equal(createCalls.length,1));
   assert.equal(createCalls[0].alternate_identifier,'TEST-001');
   assert.ok(await screen.findByText(/پرونده بیمار با موفقیت ایجاد شد/));
+});
+
+test('opens a patient record in the workspace and preserves search when returning', async () => {
+  render(<ApiPatientsPage />);
+  const button = await screen.findByRole('button',{name:'آزمایشی بیمار'});
+  fireEvent.click(button);
+  assert.ok(await screen.findByRole('heading',{name:'آزمایشی بیمار'}));
+  assert.equal(screen.queryByRole('button',{name:'سوابق پزشکی'}),null);
+  fireEvent.click(screen.getByRole('button',{name:'بازگشت به فهرست بیماران'}));
+  assert.ok(await screen.findByRole('button',{name:'آزمایشی بیمار'}));
 });
