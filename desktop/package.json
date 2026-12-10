@@ -7,7 +7,7 @@
   "scripts": {
     "start": "electron .",
     "dist:win": "powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File ./scripts/Prepare-BrandingAssets.ps1 && node ./assert-release-ready.cjs && electron-builder --win nsis --x64 --publish never",
-    "test:security": "node --test ./request-origin.test.cjs"
+    "test:security": "node --test ./request-origin.test.cjs ./build-path-security.test.cjs"
   },
   "devDependencies": {
     "electron": "45.2.3",

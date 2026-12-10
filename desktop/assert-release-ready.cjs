@@ -3,6 +3,15 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
 const root = path.resolve(__dirname, '..');
+const { assertSafeBuildPaths } = require('./build-path-security.cjs');
+
+try {
+  assertSafeBuildPaths([root, __dirname, process.cwd()]);
+} catch {
+  process.stderr.write('Windows installer build is blocked: use existing, accessible build paths without braces.\n');
+  process.exit(1);
+}
+
 const required = [
   'desktop/package-lock.json',
   'frontend/package.json',
