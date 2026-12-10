@@ -7,6 +7,7 @@ import pytest
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied
 from django.db import DatabaseError, transaction
+from rest_framework.test import APIClient
 
 from dr_saadat.apps.finance.application.installments import (
     InstallmentInputInvalid,
@@ -22,7 +23,7 @@ from dr_saadat.apps.finance.models import (
     PatientInstallmentPlanRevision,
     PatientLedgerEntry,
 )
-from dr_saadat.apps.identity.models import IdentityProfile
+from dr_saadat.apps.identity.models import IdentityProfile, PermissionCode, Role
 from dr_saadat.apps.patients.models import Patient
 
 User = get_user_model()
@@ -397,3 +398,81 @@ def test_database_rejects_payment_on_a_superseded_revision() -> None:
             allocated_by=actor,
             source_key="inst:payment:stale-db",
         )
+
+
+@pytest.mark.django_db
+def test_current_installment_schedule_api_is_patient_scoped_and_permissioned() -> None:
+    actor = _actor()
+    patient = _patient(actor)
+    other_patient = _patient(actor)
+    obligation = _entry(
+        actor, patient, PatientLedgerEntry.EntryType.OBLIGATION, 9_000, "inst:api:obligation"
+    )
+    other_obligation = _entry(
+        actor, other_patient, PatientLedgerEntry.EntryType.OBLIGATION, 3_000, "inst:api:other"
+    )
+    plan = create_installment_plan(
+        obligation_entry_id=obligation.pk,
+        installment_count=3,
+        due_dates=DUE_DATES,
+        actor=actor,
+    )
+    create_installment_plan(
+        obligation_entry_id=other_obligation.pk,
+        installment_count=3,
+        due_dates=DUE_DATES,
+        actor=actor,
+    )
+    receipt = _entry(actor, patient, PatientLedgerEntry.EntryType.RECEIPT, 1_000, "inst:api:receipt")
+    allocation = allocate_patient_credit(
+        credit_entry_id=receipt.pk,
+        obligation_entry_id=obligation.pk,
+        amount_rial=1_000,
+        actor=actor,
+        source_key="inst:api:allocation",
+    )
+    old_row = plan.revisions.get(revision_number=1).installments.get(sequence=1)
+    allocate_installment_payment(
+        installment_id=old_row.pk,
+        ledger_allocation_id=allocation.pk,
+        amount_rial=1_000,
+        actor=actor,
+    )
+    revision = revise_installment_plan(
+        plan_id=plan.pk,
+        installment_count=2,
+        due_dates=DUE_DATES[:2],
+        reason="Test revised schedule",
+        actor=actor,
+    )
+
+    user = User.objects.create_user(username="inst-api-reader", password="Strong-test-password-123")
+    profile = IdentityProfile.objects.create(user=user)
+    role = Role.objects.create(code="inst_api_reader", name="Installment API reader")
+    role.permissions.add(PermissionCode.objects.get(code="patients.read"))
+    profile.roles.add(role)
+    path = f"/api/v1/patients/{patient.pk}/installments/"
+    client = APIClient()
+    client.force_authenticate(user=user)
+    assert client.get(path).status_code == 403
+    role.permissions.add(PermissionCode.objects.get(code="finance.view_installment_plan"))
+    client.force_authenticate(user=User.objects.get(pk=user.pk))
+    response = client.get(path)
+    assert response.status_code == 200, response.data
+    assert response.data["count"] == 1
+    schedule = response.data["results"][0]
+    assert schedule["plan_id"] == str(plan.pk)
+    assert schedule["id"] == str(revision.pk)
+    assert schedule["revision_number"] == 2
+    assert schedule["installment_count"] == 2
+    assert [row["amount_rial"] for row in schedule["installments"]] == [4_500, 4_500]
+    assert [row["paid_amount_rial"] for row in schedule["installments"]] == [1_000, 0]
+    assert sum(row["remaining_amount_rial"] for row in schedule["installments"]) == 8_000
+    assert schedule["installments"][0]["status"] == "partial"
+    assert client.get(path, {"patient_id": str(other_patient.pk)}).status_code == 400
+    assert client.get("/api/v1/finance/installments/").status_code == 404
+    assert client.post(path, {}, format="json").status_code == 405
+
+    role.permissions.remove(PermissionCode.objects.get(code="patients.read"))
+    client.force_authenticate(user=User.objects.get(pk=user.pk))
+    assert client.get(path).status_code == 403
