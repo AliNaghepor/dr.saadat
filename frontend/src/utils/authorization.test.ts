@@ -1365,7 +1365,11 @@ test('receptionist can see all payment history only for the currently opened pat
     { id: 'old-patient-1', fileNumber: 1, dateJalali: '1405/07/01' },
     { id: 'today-patient-1', fileNumber: 1, dateJalali: '1405/08/20' },
     { id: 'today-patient-2', fileNumber: 2, dateJalali: '1405/08/20' },
-  ] as any[];
+  ].map((row, index): import('../types').PaymentRecord => ({
+    ...row, receiptNumber: index + 1, patientName: 'Test patient', grossAmount: 100,
+    discount: 0, netAmount: 100, cashAmount: 100, cardAmount: 0,
+    paymentMethod: 'cash', time: '10:00', createdBy: 'test',
+  }));
   const receptionist = { role: 'receptionist', permissions: ['view_payments', 'view_patient_payment_balance'] };
   assert.deepEqual(projectPaymentRecordsForPermission(receptionist, rows, '1405/08/20').map(item => item.id), []);
   assert.deepEqual(projectPaymentRecordsForPermission({ role: 'receptionist', permissions: ['view_payments'] }, rows, '1405/08/20', 1), []);

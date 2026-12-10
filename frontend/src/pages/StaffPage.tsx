@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import { useClinic } from '../context/ClinicContext';
 import { Staff, StaffPayrollAdjustment, User, UserRole, Permission } from '../types';
-import { toPersianDigits, toEnglishDigits, formatRial, formatCurrencyWithCommas, parseRialInput, getCurrentJalaliDate } from '../utils/jalali';
+import { toPersianDigits, toEnglishDigits, formatRial, formatCurrencyWithCommas, getCurrentJalaliDate } from '../utils/jalali';
 import { calculateFixedOvertimePayroll } from '../utils/financialCalculations';
 import { canAssignPermission, getPermissionAssignmentRestriction, hasPermission, normalizePermissionTreeSelection, togglePermissionTreeSelection } from '../utils/authorization';
 import permissionRegistry from '../../shared/permission-registry.json';
@@ -72,7 +72,6 @@ const MockStaffPage: React.FC = () => {
     addStaff,
     updateStaff,
     addPayrollAdjustment,
-    addStaffPayrollPayment,
     setPayrollAdjustmentDeduction,
     setEmployeeDiscountDeduction,
     shifts,
@@ -108,9 +107,6 @@ const MockStaffPage: React.FC = () => {
   const [shiftDate, setShiftDate] = useState('');
   const [payrollMonth, setPayrollMonth] = useState(toEnglishDigits(getCurrentJalaliDate()).slice(0, 7));
   const [payrollYear, setPayrollYear] = useState(toEnglishDigits(getCurrentJalaliDate()).slice(0, 4));
-  const [payrollPaymentAmount, setPayrollPaymentAmount] = useState('');
-  const [payrollPaymentMethod, setPayrollPaymentMethod] = useState('');
-  const [payrollPaymentNote, setPayrollPaymentNote] = useState('');
   const [payrollSlipStaffId, setPayrollSlipStaffId] = useState<string | null>(null);
   const [adjustmentCategory, setAdjustmentCategory] = useState<StaffPayrollAdjustment['category']>('fine');
   const [adjustmentDirection, setAdjustmentDirection] = useState<StaffPayrollAdjustment['direction']>('deduction');
@@ -127,7 +123,6 @@ const MockStaffPage: React.FC = () => {
   const [staffRole, setStaffRole] = useState<Staff['role'] | ''>('');
   const [staffPayModel, setStaffPayModel] = useState<Staff['payModel'] | ''>('');
   const [staffBaseRate, setStaffBaseRate] = useState('');
-  const [staffOvertimeRate, setStaffOvertimeRate] = useState('');
   const [staffCommission, setStaffCommission] = useState('');
   const [staffBankInfo, setStaffBankInfo] = useState('');
   const [staffNotesInput, setStaffNotesInput] = useState('');
@@ -144,7 +139,6 @@ const MockStaffPage: React.FC = () => {
   const doctors = staffList.filter((s) => s.role === 'doctor');
   const assistants = staffList.filter((s) => s.role === 'assistant');
   const payrollStaff = staffList.filter((s) => s.role !== 'doctor' && s.status === 'active');
-  const payrollPaymentMethods = getOptionsFor('paymentMethod').map((option) => option.label);
   const isManager = currentUser?.role === 'manager';
   const canManageStaff = hasPermission(currentUser, 'manage_staff');
   const canCreateStaff = canManageStaff || hasPermission(currentUser, 'create_staff');
@@ -212,17 +206,6 @@ const MockStaffPage: React.FC = () => {
   const payrollSlipPayments = payrollSlipStaff?.payrollPayments?.filter((item) => item.periodKey === payrollMonth) || [];
   const payrollSlipPaid = payrollSlipPayments.reduce((sum, item) => sum + item.amount, 0);
   const payrollSlipRemaining = Math.max(0, payrollSlipNet - payrollSlipPaid);
-  const handlePayStaffSalary = () => {
-    if (!payrollSlipStaff) return;
-    const amount = parseRialInput(payrollPaymentAmount);
-    if (amount <= 0 || amount > payrollSlipRemaining) { alert('مبلغ واریز باید مثبت و حداکثر برابر مانده حقوق این ماه باشد.'); return; }
-    if (!payrollPaymentMethod) { alert('روش پرداخت حقوق را انتخاب کنید.'); return; }
-    const saved = addStaffPayrollPayment(payrollSlipStaff.id, payrollMonth, amount, payrollPaymentMethod, payrollPaymentNote);
-    if (!saved) { alert('ثبت واریز حقوق انجام نشد؛ مجوز، باز بودن روز کاری و روش پرداخت را بررسی کنید.'); return; }
-    setPayrollPaymentAmount('');
-    setPayrollPaymentNote('');
-    alert('واریز حقوق با موفقیت ثبت شد و در سوابق مالی و فیش این ماه قرار گرفت.');
-  };
   const handleSavePayrollAdjustment = (event: React.FormEvent) => {
     event.preventDefault();
     if (!payrollSlipStaff) return;
@@ -306,7 +289,7 @@ const MockStaffPage: React.FC = () => {
     setEditingStaffId(null);
     setStaffFullName(''); setStaffNationalId(''); setStaffPhone('');
     setStaffRole(''); setStaffPayModel('');
-    setStaffBaseRate(''); setStaffOvertimeRate(''); setStaffCommission('');
+    setStaffBaseRate(''); setStaffCommission('');
     setStaffBankInfo(''); setStaffNotesInput('');
     setCreateLoginUser(false); setNewUsername(''); setNewUserPassword(''); setNewUserPasswordConfirm('');
     setSelectedNewPermissions([]);
@@ -322,7 +305,6 @@ const MockStaffPage: React.FC = () => {
     setStaffRole(person.role);
     setStaffPayModel(person.payModel);
     setStaffBaseRate(formatCurrencyWithCommas(person.baseRate));
-    setStaffOvertimeRate(person.overtimeRate ? formatCurrencyWithCommas(person.overtimeRate) : '');
     setStaffCommission(String(person.doctorCommissionRate ?? 50));
     setStaffBankInfo(person.bankInfo || '');
     setStaffNotesInput(person.notes || '');
@@ -958,7 +940,7 @@ const MockStaffPage: React.FC = () => {
                       <td className="py-3 font-bold text-[#F4F3F8]">
                         <div>{ast.fullName}</div>
                         <div className="mt-1 flex flex-wrap items-center gap-3">
-                          <button type="button" onClick={() => { const paidMonths=(ast.payrollPayments||[]).map((payment)=>toEnglishDigits(payment.periodKey||'')).filter((month)=>/^\d{4}\/(0[1-9]|1[0-2])$/.test(month)).sort(); setPayrollSlipStaffId(ast.id); setPayrollMonth(paidMonths[paidMonths.length-1]||toEnglishDigits(ast.startDateJalali).slice(0,7)); setAdjustmentDate(getCurrentJalaliDate()); setPayrollPaymentAmount(''); setPayrollPaymentMethod(payrollPaymentMethods[0] || ''); setPayrollPaymentNote(''); }} className="text-[10px] text-[#59A7F5] hover:text-[#59A7F5]">مشاهده فیش جزئیات</button>
+                          <button type="button" onClick={() => { const paidMonths=(ast.payrollPayments||[]).map((payment)=>toEnglishDigits(payment.periodKey||'')).filter((month)=>/^\d{4}\/(0[1-9]|1[0-2])$/.test(month)).sort(); setPayrollSlipStaffId(ast.id); setPayrollMonth(paidMonths[paidMonths.length-1]||toEnglishDigits(ast.startDateJalali).slice(0,7)); setAdjustmentDate(getCurrentJalaliDate()); }} className="text-[10px] text-[#59A7F5] hover:text-[#59A7F5]">مشاهده فیش جزئیات</button>
                           {canEditPayroll && <button type="button" onClick={() => handleOpenEditStaff(ast)} className="text-[10px] text-[#F5B544] hover:text-[#F7CA72]">ویرایش نرخ حقوق</button>}
                         </div>
                       </td>

@@ -258,6 +258,13 @@ declare global {
       }>;
       securityStatus: () => DeviceSecurityStatus;
       unlockDevice: (token: unknown) => Promise<{ ok: boolean }>;
+      getSession: () => User | null;
+      login: (credentials: { username: string; password: string }) => Promise<User | null>;
+      changePassword: (request: { currentPassword: string; newPassword: string; confirmPassword: string }) => Promise<unknown>;
+      logout: () => void;
+      setup: (request: { username: string; fullName: string; password: string }) => Promise<User | null>;
+      createUser: (request: Pick<User, 'username' | 'fullName' | 'role' | 'roleTitle' | 'staffId' | 'permissions'> & { password: string }) => Promise<Omit<User, 'passwordHash'>>;
+      resetUserPassword: (request: { userId: string; newPassword: string }) => Promise<unknown>;
     };
     clinicBranding?: {
       getIdentity: () => Partial<ClinicIdentity> | null;
@@ -291,7 +298,8 @@ function parseStoredValue<T>(serialized: string, fallback: T, key?: string): T {
   }
   const sanitized = key === 'patients' && Array.isArray(parsed)
     ? parsed.map((record) => {
-        const { insuranceNumber: _legacyInsuranceNumber, ...patient } = record as Record<string, unknown>;
+        const patient = { ...record as Record<string, unknown> };
+        delete patient.insuranceNumber;
         return patient;
       })
     : parsed;
@@ -399,7 +407,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Section 13.3: First run always starts on Login Screen!
   const [currentUser, setCurrentUser] = useState<User | null>(() => {
-    try { return isPackagedDesktopRuntime() ? ((window as any).clinicAuth?.getSession?.() || null) : null; } catch { return null; }
+    try { return isPackagedDesktopRuntime() ? (window.clinicAuth?.getSession?.() || null) : null; } catch { return null; }
   });
   const [securityStatus, setSecurityStatus] = useState<DeviceSecurityStatus | null>(() => {
     try { return isPackagedDesktopRuntime() ? (window.clinicAuth?.securityStatus?.() || null) : null; } catch { return null; }
@@ -852,7 +860,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
     if (isPackagedDesktopRuntime()) {
       try {
-        const authenticatedUser = await (window as any).clinicAuth.login({ username, password });
+        const authenticatedUser = await window.clinicAuth!.login({ username, password });
         try { setSecurityStatus(window.clinicAuth?.securityStatus?.() || null); } catch { /* retain last known state */ }
         if (!authenticatedUser) return false;
         // The authenticated reload hydrates the records only after the main process has granted this renderer a session.
@@ -886,7 +894,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (policyError) return { success: false, message: policyError };
     if (isPackagedDesktopRuntime()) {
       try {
-        await (window as any).clinicAuth.changePassword({ currentPassword, newPassword, confirmPassword });
+        await window.clinicAuth!.changePassword({ currentPassword, newPassword, confirmPassword });
         // Recreate the renderer state only after the main process has lifted the mandatory-password gate.
         window.location.reload();
         return { success: true, message: 'رمز عبور با موفقیت تغییر کرد.' };
@@ -912,7 +920,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       return;
     }
     if (isPackagedDesktopRuntime()) {
-      (window as any).clinicAuth?.logout?.();
+      window.clinicAuth?.logout?.();
       window.location.reload();
       return;
     }
@@ -938,7 +946,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     firstManagerInitializationInProgress = true;
     try {
       if (isPackagedDesktopRuntime()) {
-        const manager = await (window as any).clinicAuth.setup({ username: data.username, fullName: data.fullName, password: data.password });
+        const manager = await window.clinicAuth!.setup({ username: data.username, fullName: data.fullName, password: data.password });
         if (!manager) return { success: false, message: genericFailure };
         // The main process has already created the account and authenticated this renderer.
         // Keep that session alive instead of reloading and discarding it.
@@ -1002,7 +1010,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
     try {
       if (isPackagedDesktopRuntime()) {
-        const created = await (window as any).clinicAuth.createUser({
+        const created = await window.clinicAuth!.createUser({
           username, fullName, role: userData.role, roleTitle: userData.roleTitle,
           staffId: userData.staffId, permissions: userData.permissions, password: userData.password,
         });
@@ -1070,7 +1078,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (!target || target.role === 'manager') return false;
     try {
       if (isPackagedDesktopRuntime()) {
-        await (window as any).clinicAuth.resetUserPassword({ userId, newPassword });
+        await window.clinicAuth!.resetUserPassword({ userId, newPassword });
         setUsers(previous => previous.map(user => user.id === userId ? { ...user, mustChangePassword: true } : user));
       } else {
         const passwordHash = await hashPassword(newPassword);
@@ -1877,7 +1885,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (!patient) return false;
 
     const changed = Object.keys(updates).filter((key) =>
-      JSON.stringify((existing as any)[key]) !== JSON.stringify((updates as any)[key]));
+      JSON.stringify(existing[key as keyof typeof updates]) !== JSON.stringify(updates[key as keyof typeof updates]));
     if (!changed.length) return true;
     const generalTreatmentFields = new Set(['doctorId', 'assistantId', 'serviceCode', 'serviceName', 'toothNumber', 'dateJalali', 'time', 'notes']);
     if (changed.some(field => generalTreatmentFields.has(field)) &&
@@ -2176,7 +2184,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       const nextStatus: InstallmentItem['status'] = nextPaidAmount >= installment.amount ? 'paid' : nextPaidAmount > 0 ? 'partial' : 'unpaid';
       const nextInstallments = plan.installments.map((item) => {
         if (item.id !== installment.id) return item;
-        const { paidDateJalali: _paidDate, ...withoutPaidDate } = item;
+        const withoutPaidDate = { ...item };
+        delete withoutPaidDate.paidDateJalali;
         return {
           ...withoutPaidDate,
           paidAmount: nextPaidAmount,
@@ -3020,7 +3029,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       logAuditEvent('مدیریت پرسنل', 'رد تغییر نام پرسنل متصل به حساب', 'برای جلوگیری از قطع دسترسی حساب کاربری، تغییر نام پرسنل دارای حساب ورود تا زمان فراهم شدن ویرایش هم‌زمان هویت حساب مسدود است.', id, 'failure');
       return false;
     }
-    const { id: _staffId, ...mergedData } = { ...existing, ...updates };
+    const mergedData: Omit<Staff, 'id'> & { id?: string } = { ...existing, ...updates };
+    delete mergedData.id;
     if (existing.role === 'doctor' && (updates.doctorCommissionRates || updates.doctorCommissionRate !== undefined || updates.insuranceCommissionBasis || updates.doctorCommissionSchedules)) {
       const effectiveFrom = toEnglishDigits(getCurrentJalaliDate()).slice(0, 7);
       const priorRates = existing.doctorCommissionRates || { free: existing.doctorCommissionRate ?? DEFAULT_DOCTOR_COMMISSION_RATE, franchise: existing.doctorCommissionRate ?? DEFAULT_DOCTOR_COMMISSION_RATE, insurance: existing.doctorCommissionRate ?? DEFAULT_DOCTOR_COMMISSION_RATE };
