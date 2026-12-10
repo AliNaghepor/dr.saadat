@@ -1,12 +1,15 @@
 """Discount and zero-value receipt invariants."""
 
+from datetime import date
 from typing import Any
 
 import pytest
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied
 from django.db import DatabaseError, transaction
+from rest_framework.test import APIClient
 
+from dr_saadat.apps.finance.application.installments import create_installment_plan
 from dr_saadat.apps.finance.application.ledger import (
     LedgerInputInvalid,
     ZeroReceiptDuplicateSource,
@@ -15,7 +18,7 @@ from dr_saadat.apps.finance.application.ledger import (
     post_patient_entry,
 )
 from dr_saadat.apps.finance.models import PatientAccount, PatientLedgerEntry, PatientZeroReceipt
-from dr_saadat.apps.identity.models import IdentityProfile
+from dr_saadat.apps.identity.models import IdentityProfile, PermissionCode, Role
 from dr_saadat.apps.patients.models import Patient
 
 User = get_user_model()
@@ -238,3 +241,69 @@ def test_database_rejects_nonzero_or_reasonless_zero_receipts() -> None:
                 reason="   ",
                 created_by=actor,
             )
+
+
+@pytest.mark.django_db
+def test_zero_receipt_api_preserves_balance_and_rejects_duplicate_and_overposting() -> None:
+    actor = _actor()
+    account = _account(actor, debt_rial=2000)
+    other = _account(actor, debt_rial=0)
+    client = APIClient()
+    client.force_authenticate(user=actor)
+    path = f"/api/v1/patients/{account.patient_id}/zero-receipts/"
+    body = {"reason": "Free service", "source_key": "zero:api:one"}
+    response = client.post(path, body, format="json")
+    assert response.status_code == 201, response.data
+    assert response.data["net_amount_rial"] == 0
+    assert client.post(path, body, format="json").status_code == 409
+    assert client.post(path, {**body, "amount_rial": 1}, format="json").status_code == 400
+    assert client.get(path).data["count"] == 1
+    assert client.get(f"/api/v1/patients/{other.patient_id}/zero-receipts/").data["count"] == 0
+    account.refresh_from_db()
+    assert account.balance_rial == 2000
+    assert account.entries.count() == 1
+
+
+@pytest.mark.django_db
+def test_discount_api_does_not_consume_reserved_installments() -> None:
+    actor = _actor()
+    account = _account(actor, debt_rial=6000)
+    obligation = account.entries.get(entry_type=PatientLedgerEntry.EntryType.OBLIGATION)
+    create_installment_plan(
+        obligation_entry_id=obligation.pk, installment_count=2,
+        due_dates=[date(2027, 1, 1), date(2027, 2, 1)], actor=actor,
+    )
+    post_patient_entry(
+        patient_id=account.patient_id, entry_type=PatientLedgerEntry.EntryType.OBLIGATION,
+        amount_rial=2000, actor=actor, source_key="discount:api:other-debt",
+    )
+    client = APIClient()
+    client.force_authenticate(user=actor)
+    path = f"/api/v1/patients/{account.patient_id}/discounts/"
+    body = {"amount_rial": 2000, "reason": "Approved", "source_key": "discount:api:one"}
+    assert client.post(path, {**body, "amount_rial": 2001}, format="json").status_code == 400
+    response = client.post(path, body, format="json")
+    assert response.status_code == 201, response.data
+    account.refresh_from_db()
+    assert account.balance_rial == 6000
+    assert client.post(path, {**body, "source_key": "discount:api:two", "amount_rial": 1},
+                       format="json").status_code == 400
+    assert account.entries.filter(entry_type=PatientLedgerEntry.EntryType.DISCOUNT).count() == 1
+
+
+@pytest.mark.django_db
+def test_zero_receipt_and_discount_permissions_are_independent() -> None:
+    actor = _actor()
+    account = _account(actor)
+    user = _actor(superuser=False)
+    role = Role.objects.create(code="zero_api_reader", name="Zero receipt reader")
+    role.permissions.add(*PermissionCode.objects.filter(
+        code__in=("patients.read", "finance.view_zero_receipt"),
+    ))
+    user.identity_profile.roles.add(role)
+    client = APIClient()
+    client.force_authenticate(user=user)
+    base = f"/api/v1/patients/{account.patient_id}/"
+    assert client.get(base + "zero-receipts/").status_code == 200
+    assert client.post(base + "zero-receipts/", {}, format="json").status_code == 403
+    assert client.post(base + "discounts/", {}, format="json").status_code == 403
