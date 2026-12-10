@@ -14,6 +14,7 @@ let listResult = {
     last_name: 'بیمار',
     gender: 'unspecified',
     mobile: '09120000000',
+    landline: '02100000000', national_id: '0012345679',
     primary_doctor: null,
   }],
 };
@@ -78,6 +79,7 @@ afterEach(() => {
       last_name: 'بیمار',
       gender: 'unspecified',
       mobile: '09120000000',
+      landline: '02100000000', national_id: '0012345679',
       primary_doctor: null,
     }],
   };
@@ -92,10 +94,15 @@ test('blocks the patient directory when patients.read is missing', () => {
   assert.equal(listCalls.length, 0);
 });
 
-test('loads patients and applies the submitted search query to the API request', async () => {
+test('initially hides patients and loads the directory only on explicit request', async () => {
   render(<ApiPatientsPage />);
+  assert.equal(listCalls.length,0);
+  assert.equal(screen.queryByText('آزمایشی بیمار'),null);
+  fireEvent.click(screen.getByRole('button',{name:'نمایش همه بیماران'}));
 
   assert.ok(await screen.findByText('آزمایشی بیمار'));
+  assert.ok(screen.getByText('0012345679'));
+  assert.ok(screen.getByText('09120000000 - 02100000000'));
   await waitFor(() => assert.equal(listCalls.length, 1));
   assert.deepEqual(listCalls[0], {
     q: undefined,
@@ -118,6 +125,7 @@ test('renders an accessible error when the patient API request fails', async () 
   listError = new Error('ارتباط با سرور برقرار نشد');
 
   render(<ApiPatientsPage />);
+  fireEvent.click(screen.getByRole('button',{name:'نمایش همه بیماران'}));
 
   assert.match(
     (await screen.findByRole('alert')).textContent || '',
@@ -129,6 +137,7 @@ test('renders an accessible error when the patient API request fails', async () 
 test('opens patient creation in the main workspace without a modal and returns to list', async () => {
   permissions = ['patients.read', 'patients.create'];
   render(<ApiPatientsPage />);
+  fireEvent.click(screen.getByRole('button',{name:'نمایش همه بیماران'}));
   await screen.findByText('آزمایشی بیمار');
   fireEvent.click(screen.getByRole('button', {name: 'ایجاد پرونده بیمار'}));
   assert.ok(screen.getByRole('heading', {name: 'ایجاد پرونده بیمار'}));
@@ -144,6 +153,7 @@ test('opens patient creation in the main workspace without a modal and returns t
 test('shows missing identity fields and saves through the real patient API contract', async () => {
   permissions = ['patients.read', 'patients.create'];
   render(<ApiPatientsPage />);
+  fireEvent.click(screen.getByRole('button',{name:'نمایش همه بیماران'}));
   await screen.findByText('آزمایشی بیمار');
   fireEvent.click(screen.getByRole('button', {name: 'ایجاد پرونده بیمار'}));
   fireEvent.submit(screen.getByRole('form', {name: 'ایجاد پرونده بیمار'}));
@@ -170,6 +180,7 @@ test('shows missing identity fields and saves through the real patient API contr
 
 test('opens a patient record in the workspace and preserves search when returning', async () => {
   render(<ApiPatientsPage />);
+  fireEvent.click(screen.getByRole('button',{name:'نمایش همه بیماران'}));
   const button = await screen.findByRole('button',{name:'آزمایشی بیمار'});
   fireEvent.click(button);
   assert.ok(await screen.findByRole('heading',{name:'آزمایشی بیمار'}));

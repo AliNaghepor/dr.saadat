@@ -1507,3 +1507,20 @@ button:is(
   [role="alert"] { white-space: pre-line; overflow-wrap:anywhere; }
   .api-form-help { color:var(--text-secondary); font-size:.8rem; line-height:1.75; }
 }
+
+
+/* Status messages retain semantic contrast; system notices live in the bell. */
+.settings-error { border:1px solid #D9969F; background:#FCE8EB; color:#8F2134; padding:12px 16px; border-radius:12px; line-height:1.75; }
+.settings-success { border:1px solid #8FC5AB; background:#E8F7EE; color:#145C3C; padding:12px 16px; border-radius:12px; line-height:1.75; }
+.system-notice { background:#FFF5DF; color:#674500; border:1px solid #D7B978; border-radius:12px; padding:12px; }
+.app-header .license-readonly-chip { background:#FCE8EB; color:#8F2134; border-radius:8px; padding:6px 10px; font-size:12px; font-weight:700; white-space:nowrap; }
+:root[data-theme='royal-navy'] .app-header .app-notification-dropdown { background:#FFFFFF!important; color:#202947!important; border-color:#D8D6E8!important; }
+:root[data-theme='royal-navy'] .app-header .app-notification-dropdown [class~="text-[#F4F3F8]"] { color:#202947!important; }
+:root[data-theme='royal-navy'] .app-header .app-notification-dropdown [class~="text-[#B9B8C8]"],
+:root[data-theme='royal-navy'] .app-header .app-notification-dropdown [class~="text-[#85869A]"] { color:#505B76!important; }
+:root[data-theme='royal-navy'] .app-header .app-notification-dropdown [class~="bg-[#2B2D39]"] { background:#F5F4FB!important; border-color:#D8D6E8!important; }
+:root[data-theme='royal-navy'] .app-content [class~="bg-[#59A7F5]"].text-white { background:#6546C9!important; color:#FFFFFF!important; }
+:root[data-theme='royal-navy'] .app-content [class~="text-[#A6A7B8]"],
+:root[data-theme='royal-navy'] .app-content [class~="text-[#85869A]"] { color:#505B76!important; }
+:root[data-theme='royal-navy'] .app-content [role="alert"][class*="bg-amber-"],
+:root[data-theme='royal-navy'] .app-content [role="status"][class*="bg-amber-"] { background:#FFF5DF!important; color:#674500!important; border-color:#D7B978!important; }

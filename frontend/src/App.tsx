@@ -7,7 +7,7 @@ import React, { lazy, Suspense, useLayoutEffect, useState } from 'react';
 import { ClinicProvider, useClinic } from './context/ClinicContext';
 import { ClinicNavigationProvider, useClinicNavigation } from './context/ClinicNavigationContext';
 import { WindowFrame } from './components/layout/WindowFrame';
-import { Header } from './components/layout/Header';
+import { Header, type SystemNotice } from './components/layout/Header';
 import { Sidebar } from './components/layout/Sidebar';
 import { BottomBar } from './components/layout/BottomBar';
 import { LoginScreen } from './components/auth/LoginScreen';
@@ -273,41 +273,27 @@ const AppContent: React.FC = () => {
     }
   };
 
+  const systemNotices: SystemNotice[] = [];
+  if (isApiMode && licenseStatus) {
+    const canRenew = currentUser.apiPermissionCodes?.includes('settings.manage');
+    const renewal = canRenew ? licenseStatus.requestRenewal : undefined;
+    if (licenseStatus.read_only === true) {
+      systemNotices.push({id:'license-read-only',title:'حالت فقط‌خواندنی',message:'اعتبار آفلاین پایان یافته است. ثبت و تغییر اطلاعات در Host مسدود است.',critical:true,action:renewal,actionLabel:'تمدید اعتبار'});
+    } else if (canRenew && licenseStatus.licensed && typeof licenseStatus.days_remaining === 'number' && licenseStatus.days_remaining <= 30) {
+      systemNotices.push({id:'license-renewal',title:'تمدید اعتبار آفلاین',message:licenseStatus.days_remaining.toLocaleString('fa-IR')+' روز تا پایان اعتبارسنجی باقی مانده است. نیازی به خرید دوباره نرم‌افزار نیست.',action:renewal,actionLabel:'تمدید اعتبار'});
+    }
+  }
+
   return (
     <div className="app-shell w-screen h-screen flex flex-col bg-[#171821] text-[#F4F3F8] select-none overflow-hidden font-['Vazirmatn_Variable',system-ui,sans-serif]" dir="rtl">
       {/* Windows 11 Chrome Title Bar */}
       <WindowFrame />
 
       {/* 72px Clinic Header */}
-      <Header onOpenWorkDayModal={() => setIsWorkDayModalOpen(true)} />
+      <Header onOpenWorkDayModal={() => setIsWorkDayModalOpen(true)} systemNotices={systemNotices} />
       {storageAlert}
 
-      {isApiMode && licenseStatus?.read_only === true && (
-        <div role="alert" className="mx-5 mt-3 rounded-xl border border-amber-400/40 bg-amber-400/10 px-4 py-2 text-sm text-amber-100">
-          اعتبارسنجی آفلاین پایان یافته است. مشاهده اطلاعات با سطح دسترسی فعلی امکان‌پذیر است؛ ثبت و تغییر اطلاعات در سرور مسدود است.
-          {currentUser.apiPermissionCodes?.includes('settings.manage') && (
-            <button type="button" className="mr-3 underline" onClick={licenseStatus.requestRenewal}>تمدید اعتبار</button>
-          )}
-        </div>
-      )}
-
-      {isApiMode && currentUser.apiPermissionCodes?.includes('settings.manage') &&
-        licenseStatus?.licensed === true &&
-        typeof licenseStatus.days_remaining === 'number' &&
-        licenseStatus.days_remaining <= 30 && (
-          <div role="status" className="mx-5 mt-3 rounded-xl border border-amber-400/40 bg-amber-400/10 px-4 py-2 text-sm text-amber-100">
-            {licenseStatus.days_remaining.toLocaleString('fa-IR')} روز تا پایان اعتبارسنجی آفلاین باقی مانده است.
-            {' '}برای دریافت مجوز اعتبارسنجی جدید با فروشنده هماهنگ کنید؛ نیازی به خرید دوباره نرم‌افزار نیست.
-            <button type="button" className="mr-3 underline" onClick={licenseStatus.requestRenewal}>تمدید اعتبار</button>
-          </div>
-      )}
-
-      {isApiMode ? (
-        <div role="status" aria-live="polite" className="mx-5 mt-3 rounded-xl border border-amber-400/40 bg-amber-400/10 px-4 py-3 text-xs leading-6 text-amber-100">
-          <strong className="font-bold">حالت اتصال به بک‌اند فعال است.</strong>
-          <span className="mr-2">بخش‌های متصل‌شده فقط از Django و PostgreSQL داده می‌گیرند. سایر بخش‌ها تا تکمیل API مربوطه غیرفعال‌اند و هیچ داده نمایشی یا ذخیره‌سازی محلی جایگزین اطلاعات سرور نمی‌شود.</span>
-        </div>
-      ) : (
+      {!isApiMode && (
         <div role="status" aria-live="polite" className="mx-5 mt-3 rounded-xl border border-sky-400/30 bg-sky-400/10 px-4 py-2.5 text-xs leading-6 text-sky-100">
           <strong className="font-bold">حالت نمایشی (Mock) فعال است.</strong>
           <span className="mr-2">اطلاعات این محیط داده واقعی مطب یا داده دریافت‌شده از سرور نیست.</span>

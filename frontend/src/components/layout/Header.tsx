@@ -11,11 +11,14 @@ import { isApiMode } from '../../api/config';
 import { clinicProfileApi, CLINIC_PROFILE_CHANGED, type ClinicProfile } from '../../api/settings';
 import { toPersianDigits, toEnglishDigits, getCurrentJalaliDate, formatRial } from '../../utils/jalali';
 
+export type SystemNotice = {id:string;title:string;message:string;critical?:boolean;action?:()=>void;actionLabel?:string};
+
 interface HeaderProps {
   onOpenWorkDayModal: () => void;
+  systemNotices?: SystemNotice[];
 }
 
-export const Header: React.FC<HeaderProps> = ({ onOpenWorkDayModal }) => {
+export const Header: React.FC<HeaderProps> = ({ onOpenWorkDayModal, systemNotices = [] }) => {
   const { clinicIdentity, currentUser, logout, workDay, inventory, appointments, installmentPlans, updateOwnToothNumberDisplay } = useClinic();
   const { setActiveModule } = useClinicNavigation();
   const [showNotifications, setShowNotifications] = useState(false);
@@ -58,7 +61,8 @@ export const Header: React.FC<HeaderProps> = ({ onOpenWorkDayModal }) => {
     ? plan.installments.filter((item) => item.status !== 'paid' && item.amount > item.paidAmount && toEnglishDigits(item.dueDateJalali) < todayKey)
       .map((item) => ({ id: item.id, patientName: plan.patientName, fileNumber: plan.fileNumber, dueDate: item.dueDateJalali, remaining: item.amount - item.paidAmount }))
     : []);
-  const alertCount = lowStockItems.length + todaysAppointments.length + overdueInstallments.length;
+  const alertCount = (isApiMode ? 0 : lowStockItems.length + todaysAppointments.length + overdueInstallments.length) + systemNotices.length;
+  const isReadOnly = systemNotices.some(notice=>notice.critical);
 
   return (
     <header className="app-header h-[72px] bg-[#20212B] border-b border-[#30323E] flex items-center justify-between px-6 select-none z-40 relative">
@@ -94,6 +98,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenWorkDayModal }) => {
 
       {/* Left Zone: Notifications & User Profile */}
       <div className="flex items-center gap-4">
+        {isReadOnly && <span className="license-readonly-chip" role="status">فقط‌خواندنی</span>}
         {/* Notifications */}
         <div className="relative">
           <button
@@ -102,7 +107,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenWorkDayModal }) => {
               setShowUserMenu(false);
             }}
             className="w-10 h-10 rounded-xl bg-[#242631] border border-[#3D4050] hover:bg-[#2B2D39] text-[#B9B8C8] hover:text-[#F4F3F8] flex items-center justify-center transition-colors relative"
-            title="اعلان‌ها و هشدارها"
+            title="اعلان‌ها و هشدارها" aria-label="اعلان‌ها و هشدارها" aria-expanded={showNotifications}
           >
             <Bell size={18} />
             {alertCount > 0 && (
@@ -114,7 +119,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenWorkDayModal }) => {
 
           {/* Notifications Dropdown */}
           {showNotifications && (
-            <div className="absolute left-0 mt-2 w-[min(26rem,calc(100vw-2rem))] bg-[#242631] border border-[#3D4050] rounded-2xl shadow-2xl p-4 z-50 animate-in fade-in slide-in-from-top-2 duration-150">
+            <div className="app-notification-dropdown absolute left-0 mt-2 w-[min(26rem,calc(100vw-2rem))] bg-[#242631] border border-[#3D4050] rounded-2xl shadow-2xl p-4 z-50 animate-in fade-in slide-in-from-top-2 duration-150">
               <div className="flex items-center justify-between pb-3 border-b border-[#30323E] mb-3">
                 <span className="text-sm font-semibold text-[#F4F3F8]">اعلان‌ها و هشدارهای سیستم</span>
                 <span className="text-xs bg-[#EF5B6B]/20 text-[#EF5B6B] px-2 py-0.5 rounded-md">
@@ -122,7 +127,8 @@ export const Header: React.FC<HeaderProps> = ({ onOpenWorkDayModal }) => {
                 </span>
               </div>
               <div className="space-y-3 max-h-[min(70vh,30rem)] overflow-y-auto pr-0.5">
-                {lowStockItems.length > 0 && <section className="space-y-2">
+                {systemNotices.map(notice=><article key={notice.id} className="system-notice"><h4 className="font-bold text-sm"><AlertTriangle size={16} className="inline ml-2"/>{notice.title}</h4><p className="mt-2 text-sm leading-6">{notice.message}</p>{notice.action&&<button type="button" className="mt-2 underline font-semibold text-sm" onClick={()=>{setShowNotifications(false);notice.action?.();}}>{notice.actionLabel||"مشاهده"}</button>}</article>)}
+                {!isApiMode && lowStockItems.length > 0 && <section className="space-y-2">
                   <h4 className="text-[11px] font-bold text-[#F5B544]">انبار · نیازمند رسیدگی ({toPersianDigits(lowStockItems.length)})</h4>
                   {lowStockItems.map((item) => (
                     <button type="button" key={item.id} onClick={() => { setShowNotifications(false); setActiveModule('inventory'); }} className="w-full text-right p-3 rounded-xl bg-[#2B2D39] border border-[#3D4050] hover:border-[#F5B544]/50 flex items-start gap-2.5">
@@ -131,7 +137,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenWorkDayModal }) => {
                     </button>
                   ))}
                 </section>}
-                {overdueInstallments.length > 0 && <section className="space-y-2">
+                {!isApiMode && overdueInstallments.length > 0 && <section className="space-y-2">
                   <h4 className="text-[11px] font-bold text-[#EF8B96]">اقساط · سررسید گذشته ({toPersianDigits(overdueInstallments.length)})</h4>
                   {overdueInstallments.map((item) => (
                     <button type="button" key={item.id} onClick={() => { setShowNotifications(false); setActiveModule('payments'); }} className="w-full text-right p-3 rounded-xl bg-[#2B2D39] border border-[#3D4050] hover:border-[#EF5B6B]/50 flex items-start gap-2.5">
@@ -140,7 +146,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenWorkDayModal }) => {
                     </button>
                   ))}
                 </section>}
-                {todaysAppointments.length > 0 && <section className="space-y-2">
+                {!isApiMode && todaysAppointments.length > 0 && <section className="space-y-2">
                   <h4 className="text-[11px] font-bold text-[#59A7F5]">نوبت‌های امروز ({toPersianDigits(todaysAppointments.length)})</h4>
                   {todaysAppointments.map((item) => (
                     <button type="button" key={item.id} onClick={() => { setShowNotifications(false); setActiveModule('appointments'); }} className="w-full text-right p-3 rounded-xl bg-[#2B2D39] border border-[#3D4050] hover:border-[#59A7F5]/50 flex items-start gap-2.5">
@@ -149,7 +155,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenWorkDayModal }) => {
                     </button>
                   ))}
                 </section>}
-                {alertCount === 0 && <div className="rounded-xl border border-[#3D4050] bg-[#2B2D39] p-5 text-center"><CheckCircle2 size={22} className="mx-auto mb-2 text-[#2EC4A6]" /><p className="text-xs font-semibold text-[#F4F3F8]">اعلان فعالی وجود ندارد</p><p className="mt-1 text-[11px] text-[#85869A]">موجودی، نوبت‌های امروز و سررسید اقساط بررسی شدند.</p></div>}
+                {alertCount === 0 && <div className="rounded-xl border border-[#3D4050] bg-[#2B2D39] p-5 text-center"><CheckCircle2 size={22} className="mx-auto mb-2 text-[#2EC4A6]" /><p className="text-xs font-semibold text-[#F4F3F8]">اعلان فعالی وجود ندارد</p><p className="mt-1 text-[11px] text-[#85869A]">{isApiMode ? "اعلان سیستمی فعالی در این بخش وجود ندارد." : "موجودی، نوبت‌های امروز و سررسید اقساط بررسی شدند."}</p></div>}
               </div>
             </div>
           )}

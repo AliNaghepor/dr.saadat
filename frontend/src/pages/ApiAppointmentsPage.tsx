@@ -1,3 +1,4 @@
+import { formatPatientPhones } from '../utils/patientDisplay';
 import { formatApiError } from '../api/client';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useClinic } from '../context/ClinicContext';
@@ -376,7 +377,7 @@ export const ApiAppointmentsPage: React.FC = () => {
                 const temporary = appointment.temporary_patient_info as Partial<ApiTemporaryPatientInfo>;
                 const temporaryName = [temporary.first_name, temporary.last_name].filter(Boolean).join(' ');
                 const patientName = appointment.patient_id ? 'بیمار دارای پرونده' : temporaryName || 'مراجع موقت';
-                const patientPhone = temporary.mobile || temporary.landline || '';
+                const patientPhone = formatPatientPhones(temporary.mobile,temporary.landline);
                 return <tr key={appointment.id} className="text-[#B9B8C8]">
                   <td className="whitespace-nowrap px-3 py-3 font-semibold text-[#59A7F5]">{toPersianDigits(appointment.appointment_number)}</td>
                   <td className="whitespace-nowrap px-3 py-3" dir="ltr">{toPersianDigits(appointment.start_time.slice(0, 5))}</td>

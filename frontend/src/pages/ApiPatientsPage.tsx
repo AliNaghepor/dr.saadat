@@ -11,6 +11,7 @@ import { ApiDentalChartPanel } from './ApiDentalChartPanel';
 import { ApiTreatmentSessionsPanel } from './ApiTreatmentSessionsPanel';
 import { ApiPatientPaymentPanel } from './ApiPatientPaymentPanel';
 import { PatientRecordWorkspace, type PatientRecordTab } from './PatientRecordWorkspace';
+import { formatPatientPhones } from '../utils/patientDisplay';
 
 type PatientDraft = {
   first_name: string;
@@ -86,6 +87,8 @@ export const ApiPatientsPage: React.FC = () => {
   const [genderFilter, setGenderFilter] = useState('');
   const [ordering, setOrdering] = useState<'file_number'|'-file_number'|'last_name'|'-last_name'|'-created_at'>('file_number');
   const [query, setQuery] = useState('');
+  const [listing, setListing] = useState(false);
+  const listRequest = useRef(0);
   const [appliedQuery, setAppliedQuery] = useState('');
   const [page, setPage] = useState(1);
   const [rows, setRows] = useState<ApiPatient[]>([]);
@@ -169,23 +172,26 @@ export const ApiPatientsPage: React.FC = () => {
   const [success, setSuccess] = useState('');
 
   const load = useCallback(async () => {
-    if (!canRead) return;
+    const requestId = ++listRequest.current;
+    if (!canRead || !listing) { setRows([]); setCount(0); setError(null); setLoading(false); return; }
     setLoading(true);
     setError(null);
     try {
       const result = await patientsApi.list({ q: appliedQuery || undefined, page, page_size: 10, ordering, ...(genderFilter ? {gender:genderFilter} : {}) });
+      if(requestId !== listRequest.current) return;
       setRows(result.results);
       setCount(result.count);
     } catch (reason) {
+      if(requestId !== listRequest.current) return;
       setRows([]);
       setCount(0);
       setError(toApiRequestFailure(reason, 'دریافت فهرست بیماران ناموفق بود.'));
     } finally {
-      setLoading(false);
+      if(requestId === listRequest.current) setLoading(false);
     }
-  }, [appliedQuery, canRead, page, genderFilter, ordering]);
+  }, [appliedQuery, canRead, page, genderFilter, ordering, listing]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { void load(); return ()=>{++listRequest.current;}; }, [load]);
 
   const openCreate = () => {
     if (!canCreate || saving) return;
@@ -506,35 +512,36 @@ export const ApiPatientsPage: React.FC = () => {
         {canCreate && <button onClick={openCreate} className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#59A7F5] px-4 text-xs font-bold text-white"><Plus size={15}/> ایجاد پرونده بیمار</button>}
       </header>
 
-      <form onSubmit={event => { event.preventDefault(); setPage(1); setAppliedQuery(query.trim()); }} className="flex gap-2 rounded-xl border border-[#3D4050] bg-[#242631] p-3">
+      <form onSubmit={event => { event.preventDefault(); setPage(1); setAppliedQuery(query.trim()); setListing(Boolean(query.trim())); }} className="flex gap-2 rounded-xl border border-[#3D4050] bg-[#242631] p-3">
         <div className="relative flex-1"><Search size={16} className="absolute right-3 top-3 text-[#85869A]"/><input value={query} onChange={event => setQuery(event.target.value)} placeholder="جستجو بر اساس نام، شماره پرونده یا شناسه..." className="h-10 w-full rounded-lg border border-[#3D4050] bg-[#171821] pr-9 pl-3 text-sm text-[#F4F3F8]" /></div>
-        <button className="rounded-lg bg-[#343644] px-4 text-xs font-bold text-white">جستجو</button>
-        <button type="button" onClick={() => { setQuery(''); setAppliedQuery(''); setPage(1); }} className="rounded-lg border border-[#3D4050] px-3 text-xs text-[#B9B8C8]">پاک‌کردن</button>
+        <button className="rounded-lg bg-[#8B5CF6] px-4 text-xs font-bold text-white">جستجو</button>
+        <button type="button" onClick={()=>{setQuery("");setAppliedQuery("");setGenderFilter("");setPage(1);setListing(true);}} className="rounded-lg border border-[#3D4050] px-4 text-xs font-bold text-[#F4F3F8] whitespace-nowrap">نمایش همه بیماران</button>
+        <button type="button" onClick={() => { setQuery(''); setAppliedQuery(''); setPage(1); setListing(false); }} className="rounded-lg border border-[#3D4050] px-3 text-xs text-[#B9B8C8]">پاک‌کردن</button>
       </form>
 
       <div className="flex flex-wrap gap-3 items-center rounded-xl border border-[#3D4050] bg-[#242631] p-3"><label className="text-sm text-[#B9B8C8]">جنسیت <select aria-label="فیلتر جنسیت" value={genderFilter} onChange={event=>{setGenderFilter(event.target.value);setPage(1);}} className="rounded-lg border border-[#3D4050] bg-[#171821] p-2"><option value="">همه</option><option value="male">مرد</option><option value="female">زن</option><option value="unspecified">ثبت نشده</option></select></label><label className="text-sm text-[#B9B8C8]">مرتب‌سازی <select aria-label="مرتب‌سازی بیماران" value={ordering} onChange={event=>{setOrdering(event.target.value as typeof ordering);setPage(1);}} className="rounded-lg border border-[#3D4050] bg-[#171821] p-2"><option value="file_number">شماره پرونده</option><option value="-file_number">شماره پرونده نزولی</option><option value="last_name">نام خانوادگی</option><option value="-last_name">نام خانوادگی نزولی</option><option value="-created_at">جدیدترین پرونده</option></select></label></div>
       {success && <p role="status" className="rounded-lg border border-emerald-400/30 bg-emerald-400/10 p-3 text-xs text-emerald-200">{success}</p>}
 
       <ApiRequestState
-        status={loading ? 'loading' : error?.status ?? (rows.length === 0 ? 'empty' : 'success')}
+        status={!listing ? 'idle' : loading ? 'loading' : error?.status ?? (rows.length === 0 ? 'empty' : 'success')}
         message={error?.message}
         emptyMessage="بیماری برای نمایش وجود ندارد."
         onRetry={error?.status === 'error' ? () => void load() : undefined}
       />
 
-      <div className="overflow-hidden rounded-xl border border-[#3D4050] bg-[#242631]">
+      {!listing && <div className="rounded-xl border border-[#3D4050] bg-[#242631] p-10 text-center text-sm text-[#B9B8C8]">برای مشاهده پرونده‌ها جستجو کنید یا دکمه «نمایش همه بیماران» را بزنید.</div>}
+      {listing && <div className="overflow-hidden rounded-xl border border-[#3D4050] bg-[#242631]">
         <div className="flex items-center justify-between border-b border-[#3D4050] px-4 py-3 text-xs text-[#A6A7B8]"><span>{toPersianDigits(count)} بیمار</span><button onClick={() => void load()} className="inline-flex items-center gap-1"><RefreshCw size={13}/> تازه‌سازی</button></div>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[680px] text-right text-xs">
-            <thead className="bg-[#1D1F29] text-[#85869A]"><tr><th className="px-4 py-3">شماره پرونده</th><th className="px-4 py-3">نام بیمار</th><th className="px-4 py-3">موبایل</th><th className="px-4 py-3">پزشک اصلی</th><th className="px-4 py-3">عملیات</th></tr></thead>
+            <thead className="bg-[#1D1F29] text-[#85869A]"><tr><th className="px-4 py-3">شماره پرونده</th><th className="px-4 py-3">نام بیمار</th><th className="px-4 py-3">کد ملی / شناسه اتباع</th><th className="px-4 py-3">موبایل - ثابت</th><th className="px-4 py-3">پزشک اصلی</th><th className="px-4 py-3">عملیات</th></tr></thead>
             <tbody className="divide-y divide-[#3D4050]">
-              {rows.map(patient => <tr key={patient.id} className="hover:bg-[#2B2D39]"><td className="px-4 py-3 font-mono text-[#59A7F5]">{toPersianDigits(patient.file_number)}</td><td className="px-4 py-3 font-bold text-[#F4F3F8]"><button type="button" disabled={loading} onClick={()=>void openRecord(patient)} className="inline-flex items-center gap-2 hover:underline"><UserRound size={14}/>{patient.first_name} {patient.last_name}</button></td><td className="px-4 py-3 text-[#B9B8C8]">{patient.mobile || '—'}</td><td className="px-4 py-3 text-[#B9B8C8]">{patient.primary_doctor?.full_name || '—'}</td><td className="px-4 py-3"><div className="flex flex-wrap gap-2">{canUpdate && <button onClick={() => void openEdit(patient)} className="inline-flex items-center gap-1 rounded-md border border-[#3D4050] px-2 py-1 text-[#B9B8C8]"><Pencil size={12}/> ویرایش</button>}{canReadToothChart && <button onClick={() => void openRecord(patient,"dental")} className="inline-flex items-center gap-1 rounded-md border border-[#3D4050] px-2 py-1 text-[#B9B8C8]">چارت دندان</button>}{canReadTreatmentSessions && <button onClick={() => void openRecord(patient,"treatments")} className="inline-flex items-center gap-1 rounded-md border border-[#3D4050] px-2 py-1 text-[#B9B8C8]">جلسات درمان</button>}{canRecordPatientPayment && <button onClick={() => void openRecord(patient,"payment")} className="inline-flex items-center gap-1 rounded-md border border-[#3D4050] px-2 py-1 text-[#B9B8C8]">ثبت دریافت وجه</button>}</div></td></tr>)}
+              {rows.map(patient => <tr key={patient.id} className="hover:bg-[#2B2D39]"><td className="px-4 py-3 font-mono text-[#59A7F5]">{toPersianDigits(patient.file_number)}</td><td className="px-4 py-3 font-bold text-[#F4F3F8]"><button type="button" disabled={loading} onClick={()=>void openRecord(patient)} className="inline-flex items-center gap-2 hover:underline"><UserRound size={14}/>{patient.first_name} {patient.last_name}</button></td><td className="px-4 py-3 text-[#F4F3F8] tabular-nums" dir="ltr">{patient.national_id || patient.alternate_identifier || "—"}</td><td className="px-4 py-3 text-[#F4F3F8]"><span dir="ltr" className="inline-block whitespace-nowrap rounded-lg border border-[#3D4050] px-2 py-1 tabular-nums">{formatPatientPhones(patient.mobile,patient.landline)}</span></td><td className="px-4 py-3 text-[#B9B8C8]">{patient.primary_doctor?.full_name || '—'}</td><td className="px-4 py-3"><div className="flex flex-wrap gap-2">{canUpdate && <button onClick={() => void openEdit(patient)} className="inline-flex items-center gap-1 rounded-md border border-[#3D4050] px-2 py-1 text-[#B9B8C8]"><Pencil size={12}/> ویرایش</button>}{canReadToothChart && <button onClick={() => void openRecord(patient,"dental")} className="inline-flex items-center gap-1 rounded-md border border-[#3D4050] px-2 py-1 text-[#B9B8C8]">چارت دندان</button>}{canReadTreatmentSessions && <button onClick={() => void openRecord(patient,"treatments")} className="inline-flex items-center gap-1 rounded-md border border-[#3D4050] px-2 py-1 text-[#B9B8C8]">جلسات درمان</button>}{canRecordPatientPayment && <button onClick={() => void openRecord(patient,"payment")} className="inline-flex items-center gap-1 rounded-md border border-[#3D4050] px-2 py-1 text-[#B9B8C8]">ثبت دریافت وجه</button>}</div></td></tr>)}
             </tbody>
           </table>
         </div>
         <footer className="flex items-center justify-between border-t border-[#3D4050] px-4 py-3 text-xs text-[#A6A7B8]"><span>صفحه {toPersianDigits(page)} از {toPersianDigits(totalPages)}</span><div className="flex gap-2"><button disabled={page <= 1 || loading} onClick={() => setPage(value => value - 1)} className="rounded-lg border border-[#3D4050] p-2 disabled:opacity-40"><ChevronRight size={15}/></button><button disabled={page >= totalPages || loading} onClick={() => setPage(value => value + 1)} className="rounded-lg border border-[#3D4050] p-2 disabled:opacity-40"><ChevronLeft size={15}/></button></div></footer>
-      </div>
-
+      </div>}
 
     </section>
   );
