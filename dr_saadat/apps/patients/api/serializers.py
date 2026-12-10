@@ -7,6 +7,7 @@ from datetime import date
 from typing import Any
 from uuid import UUID
 
+from django.utils import timezone
 from rest_framework import serializers
 
 from dr_saadat.apps.core.api.serializers import StrictModelSerializer, StrictSerializer
@@ -111,7 +112,7 @@ class PatientWriteSerializer(StrictModelSerializer):
 
     def validate_primary_doctor_id(self, value: UUID | None) -> UUID | None:
         if value is not None and not is_active_doctor(value):
-            raise serializers.ValidationError("Select an existing active doctor.")
+            raise serializers.ValidationError("پزشک معالج باید از میان پزشکان فعال انتخاب شود.")
         return value
 
     def validate_birth_date_jalali(self, value: str) -> str:
@@ -120,12 +121,14 @@ class PatientWriteSerializer(StrictModelSerializer):
             self._birth_date = None
             return ""
         if not re.fullmatch(r"\d{4}/\d{2}/\d{2}", normalized):
-            raise serializers.ValidationError("Use Jalali date format YYYY/MM/DD.")
+            raise serializers.ValidationError("تاریخ تولد شمسی را به صورت سال/ماه/روز وارد کنید؛ مانند ۱۳۷۵/۰۱/۱۵.")
         year, month, day = (int(part) for part in normalized.split("/"))
         try:
             self._birth_date = jalali_to_gregorian(year, month, day)
         except ValueError as exc:
-            raise serializers.ValidationError("Enter a valid Jalali date.") from exc
+            raise serializers.ValidationError("تاریخ تولد شمسی معتبر نیست.") from exc
+        if self._birth_date > timezone.localdate():
+            raise serializers.ValidationError("تاریخ تولد نمی‌تواند در آینده باشد.")
         return normalized
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
@@ -139,30 +142,30 @@ class PatientWriteSerializer(StrictModelSerializer):
         if national_id:
             if not is_valid_iranian_national_id(national_id):
                 raise serializers.ValidationError(
-                    {"national_id": "Enter a valid 10-digit Iranian national ID."}
+                    {"national_id": "کد ملی باید ۱۰ رقمی و دارای رقم کنترل معتبر باشد."}
                 )
             if alternate_id:
                 raise serializers.ValidationError(
-                    {"alternate_identifier": "Use either national_id or alternate_identifier."}
+                    {"alternate_identifier": "فقط یکی از کد ملی و شناسه جایگزین را وارد کنید."}
                 )
             duplicate = Patient.objects.filter(national_id=national_id)
             if self.instance is not None:
                 duplicate = duplicate.exclude(pk=self.instance.pk)
             if duplicate.exists():
                 raise serializers.ValidationError(
-                    {"national_id": "A patient with this national ID already exists."}
+                    {"national_id": "این کد ملی قبلاً برای بیمار دیگری ثبت شده است."}
                 )
         else:
             if not alternate_id:
                 raise serializers.ValidationError(
-                    {"alternate_identifier": "Required when the patient has no national ID."}
+                    {"alternate_identifier": "در صورت نداشتن کد ملی ایرانی، شناسه رسمی جایگزین الزامی است."}
                 )
             duplicate = Patient.objects.filter(alternate_identifier=alternate_id)
             if self.instance is not None:
                 duplicate = duplicate.exclude(pk=self.instance.pk)
             if duplicate.exists():
                 raise serializers.ValidationError(
-                    {"alternate_identifier": "This alternate identifier is already in use."}
+                    {"alternate_identifier": "این شناسه جایگزین قبلاً ثبت شده است."}
                 )
 
         attrs["national_id"] = national_id
@@ -171,7 +174,7 @@ class PatientWriteSerializer(StrictModelSerializer):
             if field in attrs:
                 attrs[field] = attrs[field].strip()
                 if not attrs[field]:
-                    errors: dict[str, str] = {field: "This field may not be blank."}
+                    errors: dict[str, str] = {field: "این فیلد نمی‌تواند خالی باشد."}
                     raise serializers.ValidationError(errors)
 
         for field in ("mobile", "landline"):
@@ -182,18 +185,60 @@ class PatientWriteSerializer(StrictModelSerializer):
             or re.fullmatch(r"\+[1-9]\d{7,14}", attrs["mobile"])
         ):
             raise serializers.ValidationError(
-                {"mobile": "Enter an Iranian mobile number or an international E.164 number."}
+                {"mobile": "شماره همراه ایرانی باید ۱۱ رقم و با ۰۹ شروع شود یا شماره بین‌المللی با پیش‌شماره کشور باشد."}
             )
         if attrs.get("landline") and not (
             re.fullmatch(r"0\d{9,10}", attrs["landline"])
             or re.fullmatch(r"\+[1-9]\d{7,14}", attrs["landline"])
         ):
             raise serializers.ValidationError(
-                {"landline": "Enter a valid Iranian landline or international E.164 number."}
+                {"landline": "تلفن ثابت را با کد شهر یا در قالب بین‌المللی معتبر وارد کنید."}
             )
 
         if "birth_date_jalali" in attrs:
             attrs["birth_date"] = self._birth_date
+
+        required_fields = {
+            "first_name": "نام",
+            "last_name": "نام خانوادگی",
+            "birth_date_jalali": "تاریخ تولد",
+            "mobile": "تلفن همراه",
+            "landline": "تلفن ثابت",
+            "marital_status": "وضعیت تأهل",
+            "address": "نشانی",
+        }
+        demographic_fields = set(required_fields) | {
+            "gender", "father_name", "occupation", "education", "referral_source",
+            "national_id", "alternate_identifier",
+        }
+        # Preserve unrelated assignment-only PATCH requests. A demographic
+        # create/edit must leave the required demographic fields complete.
+        submitted = set(self.initial_data) if hasattr(self, "initial_data") else set(attrs)
+        errors: dict[str, str] = {}
+        if self.instance is None or submitted.intersection(demographic_fields):
+            for field, label in required_fields.items():
+                value = attrs.get(field, getattr(self.instance, field, ""))
+                if not str(value or "").strip():
+                    errors[field] = f"وارد کردن {label} الزامی است."
+            gender = attrs.get("gender", getattr(self.instance, "gender", ""))
+            if gender not in (Patient.Gender.MALE, Patient.Gender.FEMALE):
+                errors["gender"] = "جنسیت بیمار را انتخاب کنید."
+
+        # Keep historical option values unchanged, even after deactivation.
+        for category in PatientOption.Category.values:
+            if category not in submitted:
+                continue
+            value = attrs.get(category, "")
+            previous = getattr(self.instance, category, None)
+            if value and (self.instance is None or value != previous):
+                if not PatientOption.objects.filter(
+                    category=category, value=value, is_active=True
+                ).exists():
+                    errors[category] = (
+                        "این گزینه در فهرست فعال مطب وجود ندارد؛ گزینه معتبر انتخاب کنید."
+                    )
+        if errors:
+            raise serializers.ValidationError(errors)
         return attrs
 
 
@@ -249,12 +294,20 @@ class PatientOptionSerializer(StrictModelSerializer):
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         category = attrs.get("category", getattr(self.instance, "category", ""))
         value = attrs.get("value", getattr(self.instance, "value", ""))
+        if self.instance is not None and (
+            category != self.instance.category or value != self.instance.value
+        ):
+            raise serializers.ValidationError({
+                "value": "شناسه و دسته گزینه پس از ثبت قابل تغییر نیست؛ عنوان را ویرایش کنید."
+            })
+        if category == PatientOption.Category.MARITAL_STATUS and len(value) > 32:
+            raise serializers.ValidationError({"value": "شناسه وضعیت تأهل حداکثر ۳۲ نویسه است."})
         duplicates = PatientOption.objects.filter(category=category, value=value)
         if self.instance is not None:
             duplicates = duplicates.exclude(pk=self.instance.pk)
         if duplicates.exists():
             raise serializers.ValidationError(
-                {"value": "This option already exists in the selected category."}
+                {"value": "این گزینه قبلاً در همین فهرست ثبت شده است."}
             )
         return attrs
 

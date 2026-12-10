@@ -115,3 +115,26 @@ export const patientsApi = {
     });
   },
 };
+
+
+export type PatientOptionCategory = 'occupation' | 'education' | 'marital_status' | 'referral_source';
+export type PatientOption = {
+  id: number; category: PatientOptionCategory; value: string; label: string;
+  is_active: boolean; sort_order: number;
+};
+export const patientOptionsApi = {
+  list(includeInactive = false): Promise<PatientOption[]> {
+    return apiRequest('api/v1/patients/options/' + (includeInactive ? '?include_inactive=true' : ''));
+  },
+  create(input: Pick<PatientOption,'category'|'value'|'label'>): Promise<PatientOption> {
+    return apiRequest('api/v1/patients/options/', {method:'POST', body:JSON.stringify(input)});
+  },
+  update(id: number, input: Partial<Pick<PatientOption,'label'|'is_active'|'sort_order'>>): Promise<PatientOption> {
+    return apiRequest('api/v1/patients/options/' + id + '/', {method:'PATCH', body:JSON.stringify(input)});
+  },
+};
+
+export type PatientOrganization = { id: number; name: string; is_active: boolean };
+export async function listPatientOrganizations(page: number): Promise<ApiPage<PatientOrganization>> {
+  return apiRequest('api/v1/organizations/?page_size=50&page=' + page);
+}

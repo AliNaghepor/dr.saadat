@@ -338,11 +338,18 @@ class PatientOptionListCreateView(APIView):
 
     @extend_schema(operation_id="patient_options_list")
     def get(self, request: Request) -> Response:
-        allowed = {"category"}
+        allowed = {"category", "include_inactive"}
         unknown = set(request.query_params) - allowed
         if unknown:
             raise ValidationError({"query": "Unsupported option query parameter."})
-        queryset = PatientOption.objects.filter(is_active=True)
+        include_inactive = request.query_params.get("include_inactive", "false")
+        if include_inactive not in {"true", "false"}:
+            raise ValidationError({"include_inactive": "مقدار این فیلتر باید true یا false باشد."})
+        if include_inactive == "true" and not request.user.has_perm("settings.manage"):
+            raise PermissionDenied("مدیریت گزینه‌های غیرفعال فقط برای کاربران مجاز است.")
+        queryset = PatientOption.objects.all()
+        if include_inactive != "true":
+            queryset = queryset.filter(is_active=True)
         category = request.query_params.get("category")
         if category:
             if category not in PatientOption.Category.values:

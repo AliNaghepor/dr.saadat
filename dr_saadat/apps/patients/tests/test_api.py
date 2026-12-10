@@ -10,10 +10,20 @@ from rest_framework.test import APIClient
 
 from dr_saadat.apps.identity.models import IdentityProfile, PermissionCode, Role
 from dr_saadat.apps.patients.application.patient_numbers import create_patient
-from dr_saadat.apps.patients.models import Patient, PatientAllergy, PatientNumberSequence
+from dr_saadat.apps.patients.models import Patient, PatientAllergy, PatientNumberSequence, PatientOption
 from dr_saadat.apps.workforce.models import Doctor
 
 User = get_user_model()
+
+
+def _complete_profile() -> dict[str, str]:
+    PatientOption.objects.get_or_create(
+        category="marital_status", value="single", defaults={"label": "مجرد"}
+    )
+    return {
+        "gender": "male", "birth_date_jalali": "1375/01/15", "mobile": "09120000000",
+        "landline": "02100000000", "address": "نشانی آزمایشی", "marital_status": "single",
+    }
 
 
 def _client_with_permissions(*codes: str) -> APIClient:
@@ -42,6 +52,7 @@ def test_patient_create_generates_separate_uuid_and_file_number() -> None:
     response = client.post(
         "/api/v1/patients/",
         {
+            **_complete_profile(),
             "national_id": "۰۰۱۲۳۴۵۶۷۹",
             "first_name": "علی",
             "last_name": "رضایی",
@@ -68,6 +79,7 @@ def test_patient_create_generates_separate_uuid_and_file_number() -> None:
     second = client.post(
         "/api/v1/patients/",
         {
+            **_complete_profile(),
             "alternate_identifier": "ALT-0002",
             "first_name": "سارا",
             "last_name": "احمدی",
@@ -129,6 +141,7 @@ def test_patient_without_national_id_can_use_unique_alternate_identifier() -> No
     response = client.post(
         "/api/v1/patients/",
         {
+            **_complete_profile(),
             "alternate_identifier": "FOREIGN-123",
             "first_name": "Sara",
             "last_name": "Smith",
@@ -153,6 +166,7 @@ def test_duplicate_alternate_identifier_is_rejected() -> None:
     )
     client.force_authenticate(user=user)
     payload = {
+        **_complete_profile(),
         "alternate_identifier": "PASSPORT-FOREIGN-123",
         "first_name": "Sara",
         "last_name": "Smith",
@@ -178,6 +192,7 @@ def test_duplicate_national_id_is_rejected() -> None:
     )
     client.force_authenticate(user=user)
     payload = {
+        **_complete_profile(),
         "national_id": "0012345679",
         "first_name": "Ali",
         "last_name": "Rezaei",
@@ -586,6 +601,7 @@ def test_patient_create_cannot_assign_primary_doctor_without_assignment_permissi
     response = client.post(
         "/api/v1/patients/",
         {
+            **_complete_profile(),
             "alternate_identifier": "DOCTOR-ASSIGN-CREATE-1",
             "first_name": "Test",
             "last_name": "Patient",
@@ -650,3 +666,29 @@ def test_patient_number_sequence_is_recreated_when_missing() -> None:
     )
 
     assert patient.file_number == "00000001"
+
+
+@pytest.mark.django_db
+def test_patient_demographics_required_and_option_catalog_enforced() -> None:
+    admin = User.objects.create_superuser(
+        username="complete-profile-admin", password="Strong-test-password-123"
+    )
+    client = APIClient()
+    client.force_authenticate(user=admin)
+    base = {"alternate_identifier": "TEST-REQUIRED-01", "first_name": "Test", "last_name": "Patient"}
+    rejected = client.post("/api/v1/patients/", base, format="json")
+    assert rejected.status_code == 400
+    fields = {item["field"] for item in rejected.data["error"]["details"]}
+    assert {"gender", "birth_date_jalali", "mobile", "landline", "address", "marital_status"} <= fields
+    complete = {**base, **_complete_profile()}
+    invalid = client.post(
+        "/api/v1/patients/", {**complete, "marital_status": "not-configured"}, format="json"
+    )
+    assert invalid.status_code == 400
+    assert "marital_status" in {item["field"] for item in invalid.data["error"]["details"]}
+    created = client.post("/api/v1/patients/", complete, format="json")
+    assert created.status_code == 201
+    patient_id = created.data["id"]
+    rejected = client.patch(f"/api/v1/patients/{patient_id}/", {"address": ""}, format="json")
+    assert rejected.status_code == 400
+    assert Patient.objects.get(pk=patient_id).address == complete["address"]
