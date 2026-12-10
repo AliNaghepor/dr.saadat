@@ -6,6 +6,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Any
 from uuid import UUID
 
+from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
 from django.db.models import Sum
 from django.utils import timezone
@@ -152,6 +153,7 @@ def _item_snapshot(item: TreatmentItem) -> dict[str, Any]:
         "insurance_letter_id": str(item.insurance_letter_id) if item.insurance_letter_id else None,
         "insurance_letter_snapshot": item.insurance_letter_snapshot,
         "insurance_only": item.insurance_only,
+        "hidden_from_reception": item.hidden_from_reception,
         "insurance_only_waiver_amount": format(item.insurance_only_waiver_amount, ".2f"),
         "doctor_id": str(item.doctor_id),
         "assistant_user_id": item.assistant_user_id,
@@ -318,6 +320,8 @@ def update_treatment_session(
 def create_treatment_item(
     session_id: UUID, *, values: dict[str, Any], actor: Any
 ) -> TreatmentItem | None:
+    if "hidden_from_reception" in values and not actor.has_perm("treatments.hidden.manage"):
+        raise PermissionDenied("Treatment visibility management is not permitted.")
     session_snapshot = (
         TreatmentSession.objects.filter(pk=session_id).only("patient_id", "session_date").first()
     )
@@ -633,6 +637,8 @@ def create_treatment_item(
 def update_treatment_item(
     item_id: UUID, *, values: dict[str, Any], actor: Any
 ) -> TreatmentItem | None:
+    if "hidden_from_reception" in values and not actor.has_perm("treatments.hidden.manage"):
+        raise PermissionDenied("Treatment visibility management is not permitted.")
     snapshot = (
         TreatmentItem.objects.select_related("session")
         .filter(pk=item_id)
