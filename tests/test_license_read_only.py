@@ -9,14 +9,14 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from django.contrib.auth import get_user_model
 from django.test import Client, override_settings
 from django.utils import timezone
+from scripts.vendor.license_issuer import issue_artifact
+from scripts.vendor.revocation_issuer import issue_snapshot
 
 from dr_saadat.apps.clinic.license_anchor import LicenseAnchor
 from dr_saadat.apps.clinic.license_host import check_host_license
 from dr_saadat.apps.clinic.models import Installation
 from dr_saadat.apps.identity.models import IdentityProfile, PermissionCode, Role
 from dr_saadat.config.settings import MIDDLEWARE
-from scripts.vendor.license_issuer import issue_artifact
-from scripts.vendor.revocation_issuer import issue_snapshot
 
 
 @pytest.mark.django_db(transaction=True)
@@ -67,6 +67,16 @@ def test_expired_authorization_preserves_read_permissions_not_writes(tmp_path, m
         assert client.get("/api/v1/patients/").status_code == 401
         client.force_login(user)
         assert client.get("/api/v1/patients/").status_code == 200
+        for path, method, data in (
+            ("/api/v1/auth/preferences/", client.patch, {"theme": "dark"}),
+            ("/api/v1/treatments/preferences/dental-notation/", client.put, {"notation": "palmer"}),
+        ):
+            assert client.get(path).status_code == 200
+            refusal = method(path, data, content_type="application/json")
+            assert refusal.status_code == 403
+            assert refusal.json()["error"]["code"] == "LICENSE_READ_ONLY"
+        profile.refresh_from_db()
+        assert profile.theme == "royal-navy"
         denied = client.post("/api/v1/patients/", {}, content_type="application/json")
         assert denied.status_code == 403
         assert denied.json()["error"]["code"] == "LICENSE_READ_ONLY"

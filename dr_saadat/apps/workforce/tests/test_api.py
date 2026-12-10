@@ -9,6 +9,7 @@ from rest_framework.test import APIClient
 
 from dr_saadat.apps.identity.models import IdentityProfile, PermissionCode, Role
 from dr_saadat.apps.patients.models import Patient, PatientDoctorHistory
+from dr_saadat.apps.patients.tests.profiles import complete_profile
 from dr_saadat.apps.workforce.models import Doctor
 
 User = get_user_model()
@@ -97,6 +98,7 @@ def test_primary_doctor_assignment_preserves_effective_dated_history() -> None:
     patient_response = client.post(
         "/api/v1/patients/",
         {
+            **complete_profile(),
             "alternate_identifier": "DOCTOR-PAT-1",
             "first_name": "Patient",
             "last_name": "One",
@@ -133,9 +135,11 @@ def test_primary_doctor_assignment_preserves_effective_dated_history() -> None:
     cleared = client.patch(
         f"/api/v1/patients/{patient.pk}/", {"primary_doctor_id": None}, format="json"
     )
-    assert cleared.status_code == 200
-    assert cleared.data["primary_doctor_id"] is None
-    assert PatientDoctorHistory.objects.filter(patient=patient, ended_at__isnull=True).count() == 0
+    # The current demographic contract rejects clearing an assigned doctor.
+    assert cleared.status_code == 400
+    patient.refresh_from_db()
+    assert patient.primary_doctor_id == UUID(second.data["id"])
+    assert PatientDoctorHistory.objects.filter(patient=patient, ended_at__isnull=True).count() == 1
 
 
 @pytest.mark.django_db
@@ -153,7 +157,7 @@ def test_inactive_or_unknown_doctor_cannot_be_assigned() -> None:
     doctor.save(update_fields=["is_active"])
     patient = client.post(
         "/api/v1/patients/",
-        {"alternate_identifier": "DOCTOR-PAT-2", "first_name": "P", "last_name": "Two"},
+        {**complete_profile(), "alternate_identifier": "DOCTOR-PAT-2", "first_name": "P", "last_name": "Two"},
         format="json",
     )
     patient_id = patient.data["id"]
@@ -248,6 +252,7 @@ def test_patient_creation_rolls_back_if_doctor_deactivates_before_assignment_com
         response = client.post(
             "/api/v1/patients/",
             {
+                **complete_profile(),
                 "alternate_identifier": "DOCTOR-RACE-PAT",
                 "first_name": "Race",
                 "last_name": "Patient",
@@ -273,6 +278,7 @@ def test_patient_creation_with_primary_doctor_requires_assignment_permission() -
     response = client.post(
         "/api/v1/patients/",
         {
+            **complete_profile(),
             "alternate_identifier": "NO-ASSIGN-CREATE",
             "first_name": "Patient",
             "last_name": "NoPermission",

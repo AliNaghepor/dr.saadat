@@ -14,7 +14,7 @@ migrate_numbers = import_module(
 
 
 @pytest.mark.django_db
-def test_existing_numbers_are_normalized_without_changing_patient_ids_or_reusing_numbers():
+def test_existing_numbers_are_normalized_without_changing_patient_ids_or_reusing_numbers() -> None:
     user = get_user_model().objects.create_user(username="migration-user")
     patient = Patient.objects.create(
         file_number="00000012", alternate_identifier="TEST-12",
@@ -35,7 +35,7 @@ def test_existing_numbers_are_normalized_without_changing_patient_ids_or_reusing
 
 
 @pytest.mark.django_db
-def test_numeric_collision_fails_without_modifying_patients():
+def test_numeric_collision_fails_without_modifying_patients() -> None:
     user = get_user_model().objects.create_user(username="collision-user")
     PatientNumberSequence.objects.get_or_create(pk=1)
     for number in ("00000001", "1"):

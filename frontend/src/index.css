@@ -295,10 +295,10 @@
 /* Midnight Lavender — premium clinic appearance */
 :root[data-theme='royal-navy'] {
   color-scheme: light;
-  --app-bg: #E9E8F7;
-  --sidebar-bg: #171D3B;
-  --topbar-bg: #24264B;
-  --surface-1: #FCFBFF;
+  --app-bg: #F0EFF8;
+  --sidebar-bg: #17213F;
+  --topbar-bg: #202C4D;
+  --surface-1: #FFFFFF;
   --surface-2: #F3F1FC;
   --surface-3: #EAE7F8;
   --border: #DCD9F0;
@@ -307,7 +307,7 @@
   --text-secondary: #5E6689;
   --text-muted: #5C6687;
   --primary-text: #5845B8;
-  --primary: #6D54D9;
+  --primary: #6546C9;
   --primary-hover: #7158D5;
   --primary-pressed: #513DB2;
   --primary-soft: #E7E1FF;
@@ -366,7 +366,7 @@
 
 /* Light content cards have a soft glass-like finish without sacrificing contrast. */
 :root[data-theme='royal-navy'] main.app-content [class~="bg-[#242631]"] {
-  background: linear-gradient(145deg, #FFFFFF 0%, #FCFBFF 58%, #F7F5FF 100%) !important;
+  background: linear-gradient(145deg, #FFFFFF 0%, #FFFFFF 58%, #F7F5FF 100%) !important;
   border-color: #E0DDF2 !important;
   box-shadow: 0 9px 26px rgba(47, 42, 102, .075), inset 0 1px 0 rgba(255, 255, 255, .96) !important;
 }
@@ -439,7 +439,7 @@
 :root[data-theme='royal-navy'] .app-header {
   background:
     radial-gradient(ellipse at 88% 0%, rgba(120, 93, 218, .25), transparent 36%),
-    linear-gradient(108deg, #171D3B 0%, #22264D 62%, #2B2659 100%) !important;
+    linear-gradient(108deg, #17213F 0%, #22264D 62%, #2B2659 100%) !important;
   border-color: #3D4654 !important;
   box-shadow: 0 5px 20px rgba(20, 27, 38, .16);
   color: #F7F6FF !important;
@@ -475,7 +475,7 @@
 :root[data-theme='royal-navy'] .app-window-frame {
   background:
     radial-gradient(ellipse at 88% 0%, rgba(120, 93, 218, .22), transparent 38%),
-    linear-gradient(108deg, #171D3B 0%, #22264D 62%, #2B2659 100%) !important;
+    linear-gradient(108deg, #17213F 0%, #22264D 62%, #2B2659 100%) !important;
   border-color: #393963 !important;
   color: #B9BFDE !important;
 }

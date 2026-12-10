@@ -3,12 +3,37 @@ import assert from 'node:assert/strict';
 import {cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react';
 
 let grants:string[]=[];
+let policyWrites=0;
+let withCalendar=false;
+mock.module('../api/client',{namedExports:{
+  formatApiError:(_:unknown,message:string)=>message,
+  apiRequest:async(path:string,opts?:{method:string;body:string})=>{
+    if(path.endsWith('/backup-status/'))return {available:true,count:2,latest_modified:null};
+    if(path.includes('/calendar/month/'))return withCalendar?{
+      package:{package_version:'v1'},days:[{jalali_date:'1405-01-01',is_official_holiday:true,events:[{title:'نوروز'}]}],
+    }:{package:null,days:[]};
+    if(path.endsWith('/scheduling-policy/')){
+      if(opts?.method==='PATCH'){policyWrites++;return JSON.parse(opts.body);}
+      return {default_duration_minutes:15,allow_outside_working_hours:false,allow_on_non_working_days:false};
+    }
+    throw new Error('unexpected request');
+  },
+}});
+let theme='royal-navy';
+let notation='fdi';
+mock.module('../api/preferences',{namedExports:{preferencesApi:{
+  get:async()=>({theme}),dental:async()=>({notation}),
+  theme:async(value:string)=>({theme:theme=value}),
+  notation:async(value:string)=>({notation:notation=value}),
+}}});
+mock.module('../api/doctors',{namedExports:{doctorsApi:{list:async()=>({results:[],count:0})}}});
+
 let readOnly=false;
 let optionRows:Array<{id:number;category:string;value:string;label:string;is_active:boolean;sort_order:number}>=[];
 let listCalls=0;
 let writes=0;
 const profile={name:'مطب تست',responsible_doctor_name:'پزشک تست',address:'',phone_number:'',timezone:'Asia/Tehran'};
-mock.module('../context/ClinicContext',{namedExports:{useClinic:()=>({currentUser:{apiPermissionCodes:grants}})}});
+mock.module('../context/ClinicContext',{namedExports:{useClinic:()=>({currentUser:{apiPermissionCodes:grants,authorizationSource:'api'}})}});
 mock.module('../context/ClinicNavigationContext',{namedExports:{useClinicNavigation:()=>({setActiveModule:()=>{}})}});
 mock.module('../components/auth/ApiLicenseActivation',{namedExports:{useApiLicenseStatus:()=>({read_only:readOnly})}});
 mock.module('../api/settings',{namedExports:{
@@ -34,9 +59,10 @@ mock.module('../api/identityAdmin',{namedExports:{
 }});
 const {ApiSettingsPage}=await import('./ApiSettingsPage');
 afterEach(()=>{cleanup();grants=[];readOnly=false;optionRows=[];listCalls=0;writes=0;userReads=0;userWrites=0;});
-test('settings does not access catalogs without permission',()=>{
+test('settings does not access catalogs without permission',async()=>{
   render(<ApiSettingsPage/>);
-  assert.match(screen.getByRole('alert').textContent||'',/مجوز ورود/);
+  assert.ok(await screen.findByText('تم فعلی'));
+  assert.equal(screen.queryByText('مشخصات مطب'),null);
   assert.equal(listCalls,0);
 });
 test('manager can add and deactivate a persistent patient catalog option',async()=>{
@@ -105,4 +131,79 @@ test('read-only settings never shows account mutation buttons',async()=>{
   assert.equal(screen.queryByRole('button',{name:'ایجاد کاربر'}),null);
   assert.equal(screen.queryByRole('button',{name:'بازنشانی رمز'}),null);
   assert.equal(userWrites,0);
+});
+
+test('personal settings reload Host choices without administrative permissions',async()=>{
+  const page=render(<ApiSettingsPage/>);
+  await screen.findByText('تم فعلی');
+  fireEvent.click(screen.getByRole('button',{name:'ذغالی'}));
+  await waitFor(()=>assert.equal(screen.getByRole('button',{name:/ذغالی/}).getAttribute('aria-pressed'),'true'));
+  fireEvent.click(screen.getByRole('button',{name:'Palmer'}));
+  await waitFor(()=>assert.equal(notation,'palmer'));
+  page.unmount();
+  render(<ApiSettingsPage/>);
+  await screen.findByText('تم فعلی');
+  assert.equal(screen.getByRole('button',{name:/ذغالی/}).getAttribute('aria-pressed'),'true');
+  assert.equal(screen.getByRole('button',{name:'Palmer'}).getAttribute('aria-pressed'),'true');
+});
+test('doctor-only manager edits inside settings without a modal',async()=>{
+  grants=['workforce.manage'];
+  render(<ApiSettingsPage/>);
+  fireEvent.click(await screen.findByRole('button',{name:'افزودن پزشک'}));
+  assert.ok(screen.getByText('تعریف پزشک جدید'));
+  assert.equal(screen.queryByRole('dialog'),null);
+});
+test('catalog search and order edit keep stable option values',async()=>{
+  grants=['settings.manage'];
+  optionRows=[{id:5,category:'marital_status',value:'single',label:'مجرد',is_active:true,sort_order:3}];
+  render(<ApiSettingsPage/>);
+  fireEvent.click(screen.getByRole('button',{name:'فهرست‌های پایه'}));
+  await screen.findByText('مجرد');
+  const search=screen.getByLabelText('جستجو در فهرست');
+  fireEvent.change(search,{target:{value:'متأهل'}});
+  assert.equal(screen.queryByText('مجرد'),null);
+  fireEvent.change(search,{target:{value:''}});
+  fireEvent.click(screen.getByRole('button',{name:'ویرایش'}));
+  fireEvent.change(screen.getByLabelText('ترتیب نمایش'),{target:{value:'12'}});
+  fireEvent.click(screen.getByRole('button',{name:'ذخیره عنوان'}));
+  await screen.findByText('گزینه ذخیره شد.');
+  assert.equal(optionRows[0].sort_order,12);
+  assert.equal(optionRows[0].value,'single');
+});
+
+test('holiday events and policy validation respect confirmation',async()=>{
+  grants=['appointments.calendar.read','appointments.schedule.read','appointments.schedule.manage'];
+  withCalendar=true;
+  render(<ApiSettingsPage/>);
+  await screen.findByText(/نوروز/);
+  const duration=await screen.findByLabelText('مدت پیش‌فرض نوبت به دقیقه');
+  const save=screen.getByRole('button',{name:'ذخیره سیاست'}) as HTMLButtonElement;
+  const consent=screen.getByLabelText(/اعمال این سیاست/);
+  assert.ok(save.disabled);
+  fireEvent.change(duration,{target:{value:'481'}});
+  fireEvent.click(consent);
+  fireEvent.click(save);
+  assert.match(screen.getByRole('alert').textContent||'',/۴۸۰/);
+  assert.equal(policyWrites,0);
+  fireEvent.change(duration,{target:{value:'20'}});
+  assert.ok(save.disabled);
+  fireEvent.click(consent);
+  fireEvent.click(save);
+  await screen.findByText('سیاست ساعات کاری ذخیره شد.');
+  assert.equal(policyWrites,1);
+});
+test('read-only calendar distinguishes missing package from no holidays',async()=>{
+  grants=['appointments.calendar.read','appointments.calendar.manage','appointments.schedule.read','appointments.schedule.manage'];
+  withCalendar=false;readOnly=true;
+  render(<ApiSettingsPage/>);
+  await screen.findByText(/تعطیلات نامشخص/);
+  assert.equal(document.querySelector('input[type=file]'),null);
+  assert.equal(screen.queryByRole('button',{name:'ذخیره سیاست'}),null);
+});
+test('backup inventory never advertises operational restore',async()=>{
+  grants=['settings.manage'];
+  render(<ApiSettingsPage/>);
+  fireEvent.click(screen.getByRole('button',{name:'پشتیبان‌گیری'}));
+  await screen.findByText(/تعداد فایل‌های پشتیبان موجود/);
+  assert.equal(screen.queryByRole('button',{name:/بازیابی/}),null);
 });

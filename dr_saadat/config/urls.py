@@ -4,12 +4,14 @@ from django.urls import include, path
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 from rest_framework.permissions import AllowAny
 
+from dr_saadat.apps.backup.status import BackupStatusView
 from dr_saadat.apps.clinic.license_views import activate_license, license_status
 from dr_saadat.apps.clinic.profile_views import ClinicProfileView
 from dr_saadat.apps.clinic.setup_views import InitialSetupView, SetupStatusView
 from dr_saadat.apps.core.api.health import LiveHealthView, ReadyHealthView
 
 urlpatterns = [
+    path("api/v1/clinic/backup-status/", BackupStatusView.as_view(), name="backup-status"),
     path("api/v1/clinic/profile/", ClinicProfileView.as_view(), name="clinic-profile"),
     path("api/v1/setup/status/", SetupStatusView.as_view(), name="setup-status"),
     path("api/v1/setup/initialize/", InitialSetupView.as_view(), name="setup-initialize"),

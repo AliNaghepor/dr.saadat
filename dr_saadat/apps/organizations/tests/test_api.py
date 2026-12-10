@@ -4,6 +4,7 @@ from rest_framework.test import APIClient
 
 from dr_saadat.apps.organizations.models import Organization, PatientOrganizationHistory
 from dr_saadat.apps.patients.models import Patient
+from dr_saadat.apps.patients.tests.profiles import complete_profile
 
 User = get_user_model()
 
@@ -34,6 +35,7 @@ def test_organization_create_search_and_patient_assignment_history() -> None:
     patient_response = client.post(
         "/api/v1/patients/",
         {
+            **complete_profile(),
             "alternate_identifier": "ORG-PAT-001",
             "first_name": "آرمان",
             "last_name": "احمدی",
@@ -119,6 +121,7 @@ def test_inactive_organization_cannot_be_assigned_to_new_patient() -> None:
     response = client.post(
         "/api/v1/patients/",
         {
+            **complete_profile(),
             "alternate_identifier": "ORG-PAT-002",
             "first_name": "Test",
             "last_name": "Patient",

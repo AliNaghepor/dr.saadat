@@ -1,6 +1,6 @@
 """Session-based authentication endpoints for clinic users."""
 
-from typing import Any, cast
+from typing import Any
 
 from django.contrib.auth import (
     authenticate,
@@ -175,17 +175,19 @@ class PasswordChangeView(APIView):
     def post(self, request: Request) -> Response:
         serializer = PasswordChangeRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        user = cast(User, request.user)
+        if request.user.pk is None:
+            raise AuthenticationFailed()
+        user = User.objects.select_for_update().get(pk=request.user.pk)
         current_password = serializer.validated_data["current_password"]
         new_password = serializer.validated_data["new_password"]
 
         if not user.check_password(current_password):
             raise serializers.ValidationError(
-                {"current_password": ["The current password is incorrect."]}
+                {"current_password": ["رمز فعلی صحیح نیست."]}
             )
         if user.check_password(new_password):
             raise serializers.ValidationError(
-                {"new_password": ["The new password must be different from the current password."]}
+                {"new_password": ["رمز جدید باید با رمز فعلی متفاوت باشد."]}
             )
 
         try:

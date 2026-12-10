@@ -174,8 +174,8 @@ class PatientWriteSerializer(StrictModelSerializer):
             if field in attrs:
                 attrs[field] = attrs[field].strip()
                 if not attrs[field]:
-                    errors: dict[str, str] = {field: "این فیلد نمی‌تواند خالی باشد."}
-                    raise serializers.ValidationError(errors)
+                    blank_field: dict[str, str] = {field: "این فیلد نمی‌تواند خالی باشد."}
+                    raise serializers.ValidationError(blank_field)
 
         for field in ("mobile", "landline"):
             if field in attrs:
@@ -310,6 +310,12 @@ class PatientOptionSerializer(StrictModelSerializer):
             })
         if category == PatientOption.Category.MARITAL_STATUS and len(value) > 32:
             raise serializers.ValidationError({"value": "شناسه وضعیت تأهل حداکثر ۳۲ نویسه است."})
+        label = attrs.get("label", getattr(self.instance, "label", ""))
+        labels = PatientOption.objects.filter(category=category, label=label)
+        if self.instance is not None:
+            labels = labels.exclude(pk=self.instance.pk)
+        if "label" in attrs and labels.exists():
+            raise serializers.ValidationError({"label": "عنوان تکراری در این فهرست مجاز نیست."})
         duplicates = PatientOption.objects.filter(category=category, value=value)
         if self.instance is not None:
             duplicates = duplicates.exclude(pk=self.instance.pk)

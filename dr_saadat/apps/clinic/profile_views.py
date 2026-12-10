@@ -26,6 +26,7 @@ class ClinicProfileSerializer(StrictModelSerializer):
 
 
 class ClinicProfileView(APIView):
+    serializer_class = ClinicProfileSerializer
     permission_classes = [IsAuthenticated]
 
     def get(self, request: Request) -> Response:
@@ -48,6 +49,7 @@ class ClinicProfileView(APIView):
             record_event(
                 actor=request.user, action="clinic.profile.updated", module="clinic",
                 object_type="clinic_profile", object_id=str(profile.pk),
-                before_data=dict(before), after_data=dict(after), request=request._request,
+                after_data={"changed_fields": sorted(k for k in after if before[k] != after[k])},
+                request=request._request,
             )
         return Response(after)

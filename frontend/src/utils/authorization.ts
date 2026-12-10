@@ -134,6 +134,8 @@ export function canAccessClinicModule(user: PermissionSubject, module: string): 
   if (user?.role === 'manager') return true;
   if (module === 'documents') return canAccessDocumentsModule(user);
   if (module === 'settings') {
+    // Every authenticated Host account has a private preferences panel.
+    if (user?.authorizationSource === 'api') return true;
     return hasPermission(user, 'access_settings_page') ||
       hasPermission(user, 'manage_features');
   }

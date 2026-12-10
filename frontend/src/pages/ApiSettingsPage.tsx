@@ -1,7 +1,9 @@
 import React,{useEffect,useState} from 'react';
 import {Settings,Building2,ListChecks,Palette,Stethoscope,Plus,Pencil,RefreshCw,Save} from 'lucide-react';
 import {useClinic} from '../context/ClinicContext';
-import {useClinicNavigation} from '../context/ClinicNavigationContext';
+import {preferencesApi,type Notation} from '../api/preferences';
+import {ApiStaffDirectoryPage} from './ApiStaffDirectoryPage';
+import {CalendarPanel,BackupPanel} from './SettingsOperations';
 import {useApiLicenseStatus} from '../components/auth/ApiLicenseActivation';
 import {patientOptionsApi,type PatientOption,type PatientOptionCategory} from '../api/patients';
 import {clinicProfileApi,organizationsApi,CLINIC_PROFILE_CHANGED,type ClinicProfile,type Organization,type OrganizationInput} from '../api/settings';
@@ -18,33 +20,40 @@ function Feedback({error,notice}:{error:string;notice?:string}){
 }
 function ProfilePanel({readOnly}:{readOnly:boolean}){
   const [data,setData]=useState<ClinicProfile|null>(null);
+  const [submitted,setSubmitted]=useState(false);
   const [busy,setBusy]=useState(false);const [error,setError]=useState('');const [notice,setNotice]=useState('');
   const [revision,setRevision]=useState(0);
   useEffect(()=>{let active=true;setError('');void clinicProfileApi.get().then(value=>{if(active)setData(value);}).catch(cause=>{if(active)setError(formatApiError(cause,'دریافت مشخصات مطب ناموفق بود.'));});return()=>{active=false;};},[revision]);
   async function save(e:React.FormEvent){e.preventDefault();if(!data||busy||readOnly)return;setError('');setNotice('');
     const {name,responsible_doctor_name,address,phone_number}=data;
+    setSubmitted(true);
     const invalid=[!name.trim()?'نام مطب الزامی است.':'',!responsible_doctor_name.trim()?'نام پزشک مسئول الزامی است.':''].filter(Boolean);
-    if(invalid.length){setError(invalid.join('\n'));return;}
+    if(invalid.length)return;
     setBusy(true);try{const updated=await clinicProfileApi.update({name:name.trim(),responsible_doctor_name:responsible_doctor_name.trim(),address,phone_number});setData(updated);setNotice('مشخصات مطب ذخیره شد.');window.dispatchEvent(new Event(CLINIC_PROFILE_CHANGED));}catch(cause){setError(formatApiError(cause,'ذخیره مشخصات مطب ناموفق بود.'));}finally{setBusy(false);}
   }
-  return <section className={panel}><h3 className="text-lg font-bold">مشخصات مطب</h3><Feedback error={error} notice={notice}/>{!data?<button className={secondary} onClick={()=>setRevision(v=>v+1)}>دریافت مجدد مشخصات</button>:<form className="space-y-4" onSubmit={save} noValidate><fieldset disabled={busy||readOnly} className="grid gap-4 sm:grid-cols-2">{([['name','نام مطب *',200],['responsible_doctor_name','نام پزشک مسئول *',200],['phone_number','شماره تماس',32]] as const).map(([key,label,max])=><label key={key} className="text-sm">{label}<input className={field} maxLength={max} value={data[key]} onChange={event=>setData(old=>old?{...old,[key]:event.target.value}:old)}/></label>)}<label className="text-sm">منطقه زمانی<input readOnly value={data.timezone} className={field}/></label><label className="sm:col-span-2 text-sm">نشانی<textarea className={field} rows={3} maxLength={2000} value={data.address} onChange={event=>setData(old=>old?{...old,address:event.target.value}:old)}/></label></fieldset><button type="submit" className={primary} disabled={busy||readOnly}><Save size={16}/> ذخیره مشخصات</button></form>}</section>;
+  return <section className={panel}><h3 className="text-lg font-bold">مشخصات مطب</h3><Feedback error={error} notice={notice}/>{!data?<button className={secondary} onClick={()=>setRevision(v=>v+1)}>دریافت مجدد مشخصات</button>:<form className="space-y-4" onSubmit={save} noValidate><fieldset disabled={busy||readOnly} className="grid gap-4 sm:grid-cols-2">{([['name','نام مطب *',200],['responsible_doctor_name','نام پزشک مسئول *',200],['phone_number','شماره تماس',32]] as const).map(([key,label,max])=><label key={key} className="text-sm">{label}<input className={field} maxLength={max} aria-invalid={submitted&&key!=="phone_number"&&!data[key].trim()} value={data[key]} onChange={event=>setData(old=>old?{...old,[key]:event.target.value}:old)}/>{submitted&&key!=="phone_number"&&!data[key].trim()&&<span role="alert" className="settings-error block">{key==="name"?"نام مطب را وارد کنید.":"نام پزشک مسئول را وارد کنید."}</span>}</label>)}<label className="text-sm">منطقه زمانی<input readOnly value={data.timezone} className={field}/></label><label className="sm:col-span-2 text-sm">نشانی<textarea className={field} rows={3} maxLength={2000} value={data.address} onChange={event=>setData(old=>old?{...old,address:event.target.value}:old)}/></label></fieldset><button type="submit" className={primary} disabled={busy||readOnly}><Save size={16}/> ذخیره مشخصات</button></form>}</section>;
 }
 function OptionsPanel({readOnly}:{readOnly:boolean}){
   const [rows,setRows]=useState<PatientOption[]>([]);const [category,setCategory]=useState<PatientOptionCategory>('marital_status');
   const [draft,setDraft]=useState('');const [editing,setEditing]=useState<PatientOption|null>(null);const [busy,setBusy]=useState(false);const [loading,setLoading]=useState(true);const [error,setError]=useState('');const [notice,setNotice]=useState('');
   const load=async()=>{setLoading(true);setError('');try{setRows(await patientOptionsApi.list(true));}catch(cause){setError(formatApiError(cause,'دریافت فهرست گزینه‌ها ناموفق بود.'));}finally{setLoading(false);}};
   useEffect(()=>{void load();},[]);
-  const reset=()=>{setEditing(null);setDraft('');};
+  const [search,setSearch]=useState('');
+  const [order,setOrder]=useState('0');
+  const reset=()=>{setEditing(null);setDraft('');setOrder('0');};
   async function save(e:React.FormEvent){e.preventDefault();if(busy||readOnly)return;setError('');setNotice('');const label=draft.trim();const max=editing?150:category==='marital_status'?32:100;
+    const sort_order=Number(order);
+    if(!order.trim()||!Number.isInteger(sort_order)||sort_order<0||sort_order>32767){setError('ترتیب نمایش باید عدد صحیح بین ۰ و ۳۲۷۶۷ باشد.');return;}
     if(!label||label.length>max){setError('عنوان گزینه الزامی است و باید حداکثر '+max+' نویسه داشته باشد.');return;}
     if(rows.some(row=>row.category===category&&row.label.trim()===label&&row.id!==editing?.id)){setError('این عنوان قبلاً در همین فهرست ثبت شده است.');return;}
-    setBusy(true);try{if(editing)await patientOptionsApi.update(editing.id,{label});else await patientOptionsApi.create({category,value:label,label});reset();await load();setNotice('گزینه ذخیره شد.');}catch(cause){setError(formatApiError(cause,'ذخیره گزینه ناموفق بود.'));}finally{setBusy(false);}
+    setBusy(true);try{if(editing)await patientOptionsApi.update(editing.id,{label,sort_order});else await patientOptionsApi.create({category,value:label,label,sort_order});reset();setSearch("");await load();setNotice('گزینه ذخیره شد.');}catch(cause){setError(formatApiError(cause,'ذخیره گزینه ناموفق بود.'));}finally{setBusy(false);}
   }
   async function toggle(row:PatientOption){if(busy||readOnly)return;setBusy(true);setError('');setNotice('');try{await patientOptionsApi.update(row.id,{is_active:!row.is_active});await load();setNotice('وضعیت گزینه تغییر کرد.');}catch(cause){setError(formatApiError(cause,'تغییر وضعیت گزینه ناموفق بود.'));}finally{setBusy(false);}}
-  const filtered=rows.filter(row=>row.category===category);
-  return <section className={panel}><div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="text-lg font-bold">فهرست‌های پایه پرونده بیمار</h3><p className="mt-1 text-sm text-[#B9B8C8]">تغییر عنوان و غیرفعال‌کردن گزینه، سوابق قبلی بیمار را حذف نمی‌کند.</p></div><button className={secondary} disabled={busy||loading} onClick={()=>void load()}><RefreshCw size={16}/> تازه‌سازی</button></div><div className="flex flex-wrap gap-2">{Object.entries(categories).map(([id,label])=><button key={id} disabled={busy} className={category===id?primary:secondary} onClick={()=>{setCategory(id as PatientOptionCategory);reset();setError('');setNotice('');}}>{label}</button>)}</div>
-    {!readOnly&&<form onSubmit={save} noValidate className="flex flex-wrap items-end gap-3"><label className="min-w-[220px] flex-1 text-sm">{editing?'ویرایش عنوان':'عنوان گزینه جدید'}<input value={draft} className={field} onChange={event=>setDraft(event.target.value)} disabled={busy}/></label><button className={primary} disabled={busy||loading}><Plus size={16}/>{editing?'ذخیره عنوان':'افزودن گزینه'}</button>{editing&&<button type="button" className={secondary} onClick={reset}>انصراف</button>}</form>}
-    <Feedback error={error} notice={notice}/>{loading?<p role="status">در حال دریافت فهرست…</p>:!filtered.length?<p className="rounded-xl border border-[#3D4050] p-5 text-[#B9B8C8]">گزینه‌ای تعریف نشده است. برای استفاده در پرونده بیمار، گزینه‌های این فهرست را اضافه کنید.</p>:<div className="divide-y divide-[#3D4050] rounded-xl border border-[#3D4050]">{filtered.map(row=><div key={row.id} className="flex flex-wrap items-center justify-between gap-3 p-3"><div><strong>{row.label}</strong><span className="mr-3 text-xs">{row.is_active?'فعال':'غیرفعال'}</span></div>{!readOnly&&<div className="flex gap-2"><button className={secondary} disabled={busy} onClick={()=>{setEditing(row);setDraft(row.label);}}><Pencil size={14}/> ویرایش</button><button className={secondary} disabled={busy} onClick={()=>void toggle(row)}>{row.is_active?'غیرفعال کردن':'فعال کردن'}</button></div>}</div>)}</div>}
+  const filtered=rows.filter(row=>row.category===category&&row.label.includes(search.trim()));
+  return <section className={panel}><div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="text-lg font-bold">فهرست‌های پایه پرونده بیمار</h3><p className="mt-1 text-sm text-[#B9B8C8]">تغییر عنوان و غیرفعال‌کردن گزینه، سوابق قبلی بیمار را حذف نمی‌کند.</p></div><button className={secondary} disabled={busy||loading} onClick={()=>void load()}><RefreshCw size={16}/> تازه‌سازی</button></div><div className="flex flex-wrap gap-2">{Object.entries(categories).map(([id,label])=><button key={id} disabled={busy} className={category===id?primary:secondary} onClick={()=>{setCategory(id as PatientOptionCategory);reset();setSearch("");setError('');setNotice('');}}>{label}</button>)}</div>
+    <label className="block">جستجو در فهرست<input className={field} type="search" value={search} onChange={e=>setSearch(e.target.value)}/></label>
+    {!readOnly&&<form onSubmit={save} noValidate className="flex flex-wrap items-end gap-3"><label className="min-w-[220px] flex-1 text-sm">{editing?'ویرایش عنوان':'عنوان گزینه جدید'}<input value={draft} className={field} onChange={event=>setDraft(event.target.value)} disabled={busy}/></label><label>ترتیب نمایش<input className={field} type="number" min="0" max="32767" value={order} onChange={e=>setOrder(e.target.value)} disabled={busy}/></label><button className={primary} disabled={busy||loading}><Plus size={16}/>{editing?'ذخیره عنوان':'افزودن گزینه'}</button>{editing&&<button type="button" className={secondary} onClick={reset}>انصراف</button>}</form>}
+    <Feedback error={error} notice={notice}/>{loading?<p role="status">در حال دریافت فهرست…</p>:!filtered.length?<p className="rounded-xl border border-[#3D4050] p-5 text-[#B9B8C8]">{search.trim()?'گزینه‌ای با این عنوان پیدا نشد.':'گزینه‌ای تعریف نشده است.'}</p>:<div className="divide-y divide-[#3D4050] rounded-xl border border-[#3D4050]">{filtered.map(row=><div key={row.id} className="flex flex-wrap items-center justify-between gap-3 p-3"><div><strong>{row.label}</strong> · ترتیب {row.sort_order.toLocaleString("fa-IR")}<span className="mr-3 text-xs">{row.is_active?'فعال':'غیرفعال'}</span></div>{!readOnly&&<div className="flex gap-2"><button className={secondary} disabled={busy} onClick={()=>{setEditing(row);setDraft(row.label);setOrder(String(row.sort_order));}}><Pencil size={14}/> ویرایش</button><button className={secondary} disabled={busy} onClick={()=>void toggle(row)}>{row.is_active?'غیرفعال کردن':'فعال کردن'}</button></div>}</div>)}</div>}
   </section>;
 }
 const emptyOrganization=():OrganizationInput=>({name:'',code:'',phone:'',address:'',contact_person:'',notes:'',is_active:true});
@@ -61,25 +70,78 @@ function OrganizationsPanel({readOnly}:{readOnly:boolean}){
   </section>;
 }
 const themes=[['royal-navy','سرمه‌ای سلطنتی روشن','#17213F','#F0EFF8','#6546C9'],['arctic-silver','آبی یخی','#2F6894','#EEF3F7','#2F6894'],['dark','ذغالی','#171821','#242631','#7449C8'],['graphite','گرافیتی','#45596E','#ECEFF2','#45596E']];
-function AppearancePanel(){const [theme,setTheme]=useState(()=>document.documentElement.dataset.theme||'royal-navy');return <section className={panel}><h3 className="text-lg font-bold">ظاهر برنامه</h3><p className="text-sm text-[#B9B8C8]">این انتخاب فقط برای ظاهر همین دستگاه ذخیره می‌شود و داده‌های مطب را تغییر نمی‌دهد.</p><div className="grid gap-3 sm:grid-cols-2">{themes.map(([id,label,nav,bg,accent])=><button key={id} className={secondary+' flex-col items-stretch text-right '+(theme===id?'ring-2 ring-violet-500':'')} aria-pressed={theme===id} onClick={()=>{localStorage.setItem('saadat_ui_theme',id);document.documentElement.dataset.theme=id;setTheme(id);window.dispatchEvent(new Event('saadat-theme-change'));}}><div className="flex h-20 rounded-lg overflow-hidden" style={{background:bg}}><div className="w-1/4 p-2" style={{background:nav}}><div className="rounded h-3" style={{background:accent}}/></div><div className="flex-1 p-3 grid grid-cols-2 gap-2"><div className="rounded bg-white/80"/><div className="rounded bg-white/80"/></div></div><strong>{label}</strong>{theme===id&&<span className="text-xs">تم فعلی</span>}</button>)}</div></section>;}
-type Tab='profile'|'options'|'organizations'|'appearance'|'doctors'|'users'|'roles'|'audit';
+function AppearancePanel({readOnly}:{readOnly:boolean}){
+  const [theme,setTheme]=useState('');
+  const [notation,setNotation]=useState<Notation>();
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState('');
+  const [notice,setNotice]=useState('');
+  useEffect(()=>{
+    let active=true;
+    void Promise.all([preferencesApi.get(),preferencesApi.dental()]).then(([appearance,dental])=>{
+      if(active){setTheme(appearance.theme);setNotation(dental.notation);}
+    }).catch(()=>{if(active)setError('دریافت تنظیمات شخصی ناموفق بود. صفحه را دوباره باز کنید.');});
+    return ()=>{active=false;};
+  },[]);
+  async function save(id:string,kind:'theme'|'notation'){
+    if(readOnly||busy||!theme)return;
+    setBusy(true);setError('');setNotice('');
+    const owner=document.documentElement;
+    try{
+      if(kind==='theme'){
+        const value=await preferencesApi.theme(id);
+        setTheme(value.theme);
+        if(owner.dataset.account===account){
+          owner.dataset.theme=value.theme;
+          window.dispatchEvent(new Event('clinic-theme-saved'));
+        }
+      }else setNotation((await preferencesApi.notation(id as Notation)).notation);
+      setNotice('تنظیمات شخصی ذخیره شد.');
+    }catch{setError('ذخیره انجام نشد. اتصال به سرور مطب و وضعیت مجوز را بررسی کنید.');}
+    finally{setBusy(false);}
+  }
+  const account=document.documentElement.dataset.account;
+  return <section className={panel}>
+    <h3 className="text-lg font-bold">تنظیمات شخصی</h3>
+    <p>این انتخاب‌ها پس از ورود با همین حساب روی دستگاه دیگر هم اعمال می‌شوند.</p>
+    <Feedback error={error} notice={notice}/>
+    <fieldset disabled={readOnly||busy||!theme} className="grid gap-3 sm:grid-cols-2">
+      <legend className="mb-3 font-bold">ظاهر برنامه</legend>
+      {themes.map(([id,label,nav,bg,accent])=><button key={id} className={secondary+' flex-col items-stretch text-right '+(theme===id?'ring-2 ring-violet-500':'')} aria-pressed={theme===id} onClick={()=>void save(id,'theme')}>
+        <span className="flex h-16 rounded-lg overflow-hidden" style={{background:bg}}>
+          <span className="w-1/4 p-2" style={{background:nav}}><span className="block rounded h-3" style={{background:accent}}/></span>
+        </span><strong>{label}</strong>{theme===id&&<span>تم فعلی</span>}
+      </button>)}
+    </fieldset>
+    <fieldset disabled={readOnly||busy||!notation} className="flex gap-3">
+      <legend className="mb-3 font-bold">شماره‌گذاری دندان در چارت بیمار</legend>
+      {(['fdi','palmer'] as const).map(id=><button key={id} aria-pressed={notation===id} className={notation===id?primary:secondary} onClick={()=>void save(id,'notation')}>{id==='fdi'?'FDI':'Palmer'}</button>)}
+    </fieldset>
+  </section>;
+}
+type Tab='profile'|'options'|'organizations'|'appearance'|'doctors'|'users'|'roles'|'audit'|'calendar'|'backup';
 export function ApiSettingsPage(){
-  const {currentUser}=useClinic();const {setActiveModule}=useClinicNavigation();const license=useApiLicenseStatus();
+  const {currentUser}=useClinic();const license=useApiLicenseStatus();
   const grants=currentUser?.apiPermissionCodes||[];const manage=grants.includes('settings.manage');const org=grants.includes('organizations.manage');const workforce=grants.includes('workforce.manage');
   const readOnly=license?.read_only===true;
   const users=grants.includes('users.manage'),roles=grants.includes('roles.manage'),audit=grants.includes('audit.read');
-  const tabs:Array<{id:Tab;label:string;icon:React.ReactNode;allowed:boolean}>=[{id:'profile',label:'مشخصات مطب',icon:<Building2 size={18}/>,allowed:manage},{id:'options',label:'فهرست‌های پایه',icon:<ListChecks size={18}/>,allowed:manage},{id:'organizations',label:'سازمان‌ها',icon:<Building2 size={18}/>,allowed:org},{id:'doctors',label:'پزشکان',icon:<Stethoscope size={18}/>,allowed:workforce},{id:'appearance',label:'ظاهر برنامه',icon:<Palette size={18}/>,allowed:manage},{id:'users',label:'کاربران',icon:<Settings size={18}/>,allowed:users},{id:'roles',label:'نقش‌ها و مجوزها',icon:<ListChecks size={18}/>,allowed:roles},{id:'audit',label:'تاریخچه تغییرات',icon:<ListChecks size={18}/>,allowed:audit}];
+  const tabs:Array<{id:Tab;label:string;icon:React.ReactNode;allowed:boolean}>=[{id:'profile',label:'مشخصات مطب',icon:<Building2 size={18}/>,allowed:manage},{id:'options',label:'فهرست‌های پایه',icon:<ListChecks size={18}/>,allowed:manage},{id:'organizations',label:'سازمان‌ها',icon:<Building2 size={18}/>,allowed:org},{id:'doctors',label:'پزشکان',icon:<Stethoscope size={18}/>,allowed:workforce},{id:'users',label:'کاربران',icon:<Settings size={18}/>,allowed:users},{id:'roles',label:'نقش‌ها و مجوزها',icon:<ListChecks size={18}/>,allowed:roles},{id:'audit',label:'تاریخچه تغییرات',icon:<ListChecks size={18}/>,allowed:audit},
+    {id:'calendar',label:'تقویم و ساعات کاری',icon:<ListChecks size={18}/>,allowed:grants.some(g=>['appointments.calendar.read','appointments.calendar.manage','appointments.schedule.read'].includes(g))},
+    {id:'backup',label:'پشتیبان‌گیری',icon:<Save size={18}/>,allowed:manage},
+    {id:'appearance',label:'تنظیمات شخصی',icon:<Palette size={18}/>,allowed:currentUser?.authorizationSource==='api'||manage}];
   const [tab,setTab]=useState<Tab>('profile');const active=tabs.some(t=>t.id===tab&&t.allowed)?tab:tabs.find(t=>t.allowed)?.id;
-  if(!manage&&!org&&!users&&!roles&&!audit)return <p role="alert">مجوز ورود به تنظیمات را ندارید.</p>;
-  return <section dir="rtl" className="space-y-5"><header className={panel}><h2 className="flex items-center gap-2 text-xl font-bold"><Settings size={22}/> تنظیمات مطب</h2><p className="text-sm text-[#B9B8C8]">اطلاعات پایه مشترک بین کاربران از Host دریافت و ذخیره می‌شود.</p><nav className="flex flex-wrap gap-2" aria-label="بخش‌های تنظیمات">{tabs.filter(t=>t.allowed).map(t=><button className={active===t.id?primary:secondary} key={t.id} onClick={()=>setTab(t.id)}>{t.icon}{t.label}</button>)}</nav></header>
-    {readOnly&&<p role="status" className="settings-error">اعتبار آفلاین پایان یافته است؛ تغییر تنظیمات Host امکان‌پذیر نیست.</p>}
+  if(!active)return <p role="alert">مجوز ورود به تنظیمات را ندارید.</p>;
+  return <section dir="rtl" className="space-y-5"><header className={panel}><h2 className="flex items-center gap-2 text-xl font-bold"><Settings size={22}/> تنظیمات مطب</h2><p className="text-sm text-[#B9B8C8]">اطلاعات مشترک مطب روی سرور ذخیره می‌شود.</p><nav className="flex flex-wrap gap-2" aria-label="بخش‌های تنظیمات">{tabs.filter(t=>t.allowed).map(t=><button className={active===t.id?primary:secondary} key={t.id} onClick={()=>setTab(t.id)}>{t.icon}{t.label}</button>)}</nav></header>
+
     {active==='profile'&&<ProfilePanel readOnly={readOnly}/>}
     {active==='options'&&<OptionsPanel readOnly={readOnly}/>}
     {active==='organizations'&&<OrganizationsPanel readOnly={readOnly}/>}
-    {active==='appearance'&&<AppearancePanel/>}
+    {active==='appearance'&&<AppearancePanel readOnly={readOnly}/>}
     {active==='users'&&<UsersPanel readOnly={readOnly} canAssign={roles} username={currentUser?.username||''} grants={grants}/>}
     {active==='roles'&&<RolesPanel readOnly={readOnly} grants={grants}/>}
     {active==='audit'&&<AuditPanel/>}
-    {active==='doctors'&&<section className={panel}><h3 className="text-lg font-bold">مدیریت پزشکان</h3><p>پزشکان فعال از بخش مدیریت پرسنل تعریف می‌شوند و در فهرست پزشک معالج بیمار در دسترس خواهند بود.</p><button className={primary} onClick={()=>setActiveModule('staff')}>ورود به مدیریت پرسنل و پزشکان</button></section>}
+    {active==='doctors'&&<ApiStaffDirectoryPage doctorsOnly readOnly={readOnly}/>}
+    {active==='calendar'&&<CalendarPanel readOnly={readOnly} grants={grants}/>}
+    {active==='backup'&&<BackupPanel/>}
   </section>;
 }

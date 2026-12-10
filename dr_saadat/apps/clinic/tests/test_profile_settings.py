@@ -31,6 +31,8 @@ def test_clinic_profile_read_and_permission_checked_audited_update() -> None:
     assert response.status_code == 200
     assert response.data["name"] == "Updated clinic"
     assert ClinicProfile.objects.get(installation=installation).name == "Updated clinic"
-    assert AuditEvent.objects.filter(action="clinic.profile.updated", actor_id=user.pk).exists()
+    event = AuditEvent.objects.get(action="clinic.profile.updated", actor_id=user.pk)
+    assert event.after_data == {"changed_fields": ["name", "responsible_doctor_name"]}
+    assert "Updated clinic" not in str(event.before_data)
     assert client.patch(path, {"name": ""}, format="json").status_code == 400
     assert ClinicProfile.objects.get(installation=installation).name == "Updated clinic"

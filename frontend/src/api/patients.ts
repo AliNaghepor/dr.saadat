@@ -127,7 +127,7 @@ export const patientOptionsApi = {
   list(includeInactive = false): Promise<PatientOption[]> {
     return apiRequest('api/v1/patients/options/' + (includeInactive ? '?include_inactive=true' : ''));
   },
-  create(input: Pick<PatientOption,'category'|'value'|'label'>): Promise<PatientOption> {
+  create(input: Pick<PatientOption,'category'|'value'|'label'> & {sort_order?:number}): Promise<PatientOption> {
     return apiRequest('api/v1/patients/options/', {method:'POST', body:JSON.stringify(input)});
   },
   update(id: number, input: Partial<Pick<PatientOption,'label'|'is_active'|'sort_order'>>): Promise<PatientOption> {

@@ -21,6 +21,7 @@ import { WorkDayModal } from './components/workday/WorkDayModal';
 import { ApiWorkdayModal } from './components/workday/ApiWorkdayModal';
 import { ApiModuleUnavailable } from './components/common/ApiModuleUnavailable';
 import { canAccessClinicModule } from './utils/authorization';
+import { preferencesApi } from './api/preferences';
 import { isApiMode } from './api/config';
 
 // Load module pages on demand so the initial application bundle stays smaller.
@@ -50,6 +51,22 @@ const AppContent: React.FC = () => {
   const licenseStatus = useApiLicenseStatus();
   const { currentUser, hasExistingUsers, authBootstrapStatus, authBootstrapMessage, setActivePatient, storageWarning, storageOperationError, dismissStorageWarning, isFeatureLocked, clinicIdentity } = useClinic();
   const { activeModule, setActiveModule } = useClinicNavigation();
+  const accountId=currentUser?.id;
+  const passwordRequired=currentUser?.mustChangePassword;
+  useLayoutEffect(() => {
+    if (!isApiMode) return;
+    let active = true;
+    document.documentElement.dataset.account = crypto.randomUUID();
+    document.documentElement.dataset.theme = 'royal-navy';
+    if (accountId && !passwordRequired) {
+      void preferencesApi.get().then(({theme}) => {
+        if (active) document.documentElement.dataset.theme = theme;
+      }).catch(() => { /* Safe default while Host preferences are unavailable. */ });
+    }
+    const saved = () => { active = false; };
+    window.addEventListener('clinic-theme-saved', saved);
+    return () => { active = false; window.removeEventListener('clinic-theme-saved', saved); };
+  }, [accountId, passwordRequired]);
   const storageSectionLabels: Record<string, string> = {
     users: 'حساب‌های کاربری',
     identity: 'اطلاعات مطب',
@@ -330,6 +347,7 @@ const AppContent: React.FC = () => {
 
 export default function App() {
   useLayoutEffect(() => {
+    if (isApiMode) return;
     const applyTheme = () => {
       const saved = localStorage.getItem('saadat_ui_theme');
       const migratedTheme = saved === 'soft-slate' || saved === 'midnight-lavender' ? 'royal-navy' : saved;

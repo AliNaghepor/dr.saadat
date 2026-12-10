@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any, cast
 from uuid import UUID
 
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, connection, transaction
 from django.db.models import QuerySet
 from django.db.models.functions import Length
 from django.http import Http404
@@ -343,7 +343,7 @@ class PatientOptionListCreateView(APIView):
         self.required_permissions: tuple[str, ...] = (
             ("patients.read",)
             if self.request.method in {"GET", "HEAD"}
-            and not self.request.user.has_perm("settings.manage")
+            and not (self.request.user and self.request.user.has_perm("settings.manage"))
             else ("settings.manage",)
         )
         return super().get_permissions()
@@ -372,6 +372,9 @@ class PatientOptionListCreateView(APIView):
     @extend_schema(operation_id="patient_options_create", request=PatientOptionSerializer)
     @transaction.atomic
     def post(self, request: Request) -> Response:
+        # Serialize validation and persistence across category/label edits.
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT pg_advisory_xact_lock(1935764836, 2)")
         serializer = PatientOptionSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         option = serializer.save()
@@ -395,6 +398,9 @@ class PatientOptionDetailView(APIView):
     @extend_schema(operation_id="patient_options_update", request=PatientOptionSerializer)
     @transaction.atomic
     def patch(self, request: Request, option_id: int) -> Response:
+        # Serialize validation and persistence across category/label edits.
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT pg_advisory_xact_lock(1935764836, 2)")
         option = PatientOption.objects.select_for_update().filter(pk=option_id).first()
         if option is None:
             raise Http404

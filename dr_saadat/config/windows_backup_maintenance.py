@@ -59,24 +59,37 @@ def main() -> None:
     import django
 
     django.setup()
-    from dr_saadat.apps.backup.services import BackupOperationError, create_backup, verify_backup
     from django.test.utils import override_settings
+
     from dr_saadat.apps.backup.recovery_key import (
-        RecoveryKeyError, create_capsule, decode_backup_key, open_capsule, read_capsule, write_capsule,
+        RecoveryKeyError,
+        create_capsule,
+        decode_backup_key,
+        open_capsule,
+        read_capsule,
+        write_capsule,
     )
-    from dr_saadat.apps.clinic.models import Installation
+    from dr_saadat.apps.backup.services import BackupOperationError, create_backup, verify_backup
     from dr_saadat.apps.clinic.license_artifact import LicenseArtifactError
     from dr_saadat.apps.clinic.license_host import check_host_license
+    from dr_saadat.apps.clinic.models import Installation
 
     try:
         transfer_inputs = None
         if args.transfer_authorization is not None:
             from django.contrib.auth import get_user_model
             from django.utils import timezone
+
             from dr_saadat.apps.backup.restore_transfer import RestoreTransferInputs
-            from dr_saadat.apps.clinic.license_host import configured_anchor, configured_license_policy
-            from dr_saadat.apps.clinic.license_state import _open, _observe, _previous_revocation
-            from dr_saadat.apps.clinic.revocation_artifact import MAX_SNAPSHOT_BYTES, verify_revocation_snapshot
+            from dr_saadat.apps.clinic.license_host import (
+                configured_anchor,
+                configured_license_policy,
+            )
+            from dr_saadat.apps.clinic.license_state import _observe, _open, _previous_revocation
+            from dr_saadat.apps.clinic.revocation_artifact import (
+                MAX_SNAPSHOT_BYTES,
+                verify_revocation_snapshot,
+            )
 
             installation = Installation.objects.get()
             if installation.setup_state != "pending" or installation.license_ever_activated or get_user_model().objects.exists():
@@ -94,6 +107,8 @@ def main() -> None:
             )
             with args.transfer_authorization.open("rb") as stream:
                 authorization = stream.read(16385)
+            if args.destination_license is None:
+                parser.error("Destination license required.")
             with args.destination_license.open("rb") as stream:
                 destination_license = stream.read(65537)
             transfer_inputs = RestoreTransferInputs(
@@ -135,6 +150,8 @@ def main() -> None:
                 if args.rehearse is not None:
                     from dr_saadat.apps.backup.restore_rehearsal import rehearse_restore
 
+                    if args.target_port is None or args.target_role is None:
+                        parser.error("Missing isolated cluster parameters.")
                     result = rehearse_restore(
                         args.rehearse,
                         pg_restore=args.pg_dump.with_name("pg_restore.exe"),
@@ -158,6 +175,8 @@ def main() -> None:
         if args.rehearse is not None:
             from dr_saadat.apps.backup.restore_rehearsal import rehearse_restore
 
+            if args.target_port is None or args.target_role is None:
+                parser.error("Missing isolated cluster parameters.")
             result = rehearse_restore(
                 args.rehearse,
                 pg_restore=args.pg_dump.with_name("pg_restore.exe"),
@@ -177,9 +196,9 @@ def main() -> None:
             print("ENCRYPTED_BACKUP_VERIFIED")
             return
         check_host_license(allow_expired_for_read_only=True)
-        result = create_backup(apply_retention=False)
-        verify_backup(result.path)
-        print(f"ENCRYPTED_BACKUP_VERIFIED {result.path.name} | {result.size_bytes} bytes | SHA-256 {result.sha256}")
+        backup = create_backup(apply_retention=False)
+        verify_backup(backup.path)
+        print(f"ENCRYPTED_BACKUP_VERIFIED {backup.path.name} | {backup.size_bytes} bytes | SHA-256 {backup.sha256}")
     except (BackupOperationError, LicenseArtifactError, RecoveryKeyError) as exc:
         # These exception classes expose stable safe reason codes.
         raise SystemExit(f"Backup maintenance refused: {exc}") from None

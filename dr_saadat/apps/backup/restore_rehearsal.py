@@ -13,7 +13,7 @@ import tempfile
 import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, TypedDict
 from uuid import UUID, uuid4
 
 import psycopg
@@ -177,6 +177,17 @@ def _reconcile(cursor: Any, manifest: dict[str, Any]) -> RehearsalResult:
     return RehearsalResult(patients, count, users, len(archived))
 
 
+class _ConnectionOptions(TypedDict):
+    host: str
+    hostaddr: str
+    port: int
+    user: str
+    password: str
+    connect_timeout: int
+    sslmode: str
+    options: str
+
+
 def rehearse_restore(
     backup: Path,
     *,
@@ -202,7 +213,7 @@ def rehearse_restore(
         raise BackupOperationError("rehearsal_backup_invalid")
     name = "dr_rehearsal_" + uuid4().hex
     # libpq receives only a loopback endpoint and a dedicated target identity.
-    options = {
+    options: _ConnectionOptions = {
         "host": "127.0.0.1", "hostaddr": "127.0.0.1", "port": port,
         "user": role, "password": password, "connect_timeout": 5,
         "sslmode": "disable", "options": "",
@@ -276,7 +287,10 @@ def rehearse_restore(
                                     "SELECT license_state, license_ever_activated "
                                     "FROM public.clinic_installation"
                                 )
-                                state, activated = cursor.fetchone()
+                                row = cursor.fetchone()
+                                if row is None:
+                                    raise BackupIntegrityError("restore_source_license_state_invalid")
+                                state, activated = row
                                 if activated is not True:
                                     raise BackupIntegrityError("restore_source_license_state_invalid")
                                 transfer = verify_restored_transfer(

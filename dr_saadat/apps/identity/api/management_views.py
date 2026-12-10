@@ -4,7 +4,7 @@ from typing import Any
 
 from django.contrib.auth import get_user_model, password_validation
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.db import transaction
+from django.db import connection, transaction
 from django.http import Http404
 from drf_spectacular.utils import extend_schema
 from rest_framework import serializers
@@ -40,6 +40,30 @@ class HasClinicPermission(BasePermission):
     def has_permission(self, request: Request, view: APIView) -> bool:
         code = getattr(view, "required_permission", None)
         return bool(code and request.user.has_perm(code))
+
+
+def _lock_administration(request: Request, view: APIView) -> None:
+    # Serialize changes to the role graph, including cross-account lock/reset races.
+    # Re-authorize after waiting, without the session's cached profile/permissions.
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT pg_advisory_xact_lock(1935764836, 1)")
+    if request.user.pk is None:
+        raise PermissionDenied()
+    actor = User.objects.select_related("identity_profile").get(pk=request.user.pk)
+    profile = getattr(actor, "identity_profile", None)
+    if (not actor.is_active or actor.password != request.user.password
+            or (profile and (profile.is_locked or profile.must_change_password))
+            or not actor.has_perm(getattr(view, "required_permission", ""))):
+        raise PermissionDenied("دسترسی شما تغییر کرده است. دوباره وارد شوید.")
+    request.user = actor
+
+
+def _protect_manager(user: Any) -> None:
+    managers = IdentityProfile.objects.filter(
+        user__is_active=True, is_locked=False, roles__code="manager", roles__is_active=True,
+    )
+    if managers.filter(user=user).exists() and not managers.exclude(user=user).exists():
+        raise PermissionDenied("حداقل یک مدیر فعال باید باقی بماند.", code="last_manager")
 
 
 def _user_payload(user: Any) -> dict[str, Any]:
@@ -144,6 +168,7 @@ class UserListCreateView(APIView):
     )
     @transaction.atomic
     def post(self, request: Request) -> Response:
+        _lock_administration(request, self)
         serializer = UserCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         values = dict(serializer.validated_data)
@@ -183,6 +208,7 @@ class UserDetailView(APIView):
     )
     @transaction.atomic
     def patch(self, request: Request, user_id: int) -> Response:
+        _lock_administration(request, self)
         user = _get_managed_user(user_id)
         _ensure_manageable_target(request.user, user)
         before_data = {"first_name": user.first_name, "last_name": user.last_name}
@@ -217,12 +243,13 @@ class UserRoleAssignmentView(APIView):
     )
     @transaction.atomic
     def put(self, request: Request, user_id: int) -> Response:
+        _lock_administration(request, self)
         user = _get_managed_user(user_id)
         _ensure_manageable_target(request.user, user)
         if user.pk == request.user.pk and not request.user.is_superuser:
             raise PermissionDenied("تغییر نقش حساب خودتان مجاز نیست.", code="own_roles")
         if user.is_superuser:
-            raise serializers.ValidationError("Superuser permissions are managed by Django.")
+            raise serializers.ValidationError("مجوزهای حساب سیستمی از این بخش قابل تغییر نیست.")
         serializer = RoleAssignmentSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         profile, _ = IdentityProfile.objects.select_for_update().get_or_create(user=user)
@@ -238,6 +265,8 @@ class UserRoleAssignmentView(APIView):
         )
         _ensure_permission_delegation(request.user, requested_codes)
         before_roles = list(profile.roles.order_by("code").values_list("code", flat=True))
+        if not roles.filter(code="manager").exists():
+            _protect_manager(user)
         profile.roles.set(roles)
         record_event(
             actor=request.user,
@@ -265,6 +294,7 @@ class UserPasswordResetView(APIView):
     )
     @transaction.atomic
     def post(self, request: Request, user_id: int) -> Response:
+        _lock_administration(request, self)
         user = _get_managed_user(user_id)
         _ensure_manageable_target(request.user, user)
         if user.pk == request.user.pk:
@@ -299,16 +329,19 @@ class UserStatusView(APIView):
     )
     @transaction.atomic
     def post(self, request: Request, user_id: int, action: str) -> Response:
+        _lock_administration(request, self)
         user = _get_managed_user(user_id)
         _ensure_manageable_target(request.user, user)
         if user.pk == request.user.pk:
-            raise serializers.ValidationError("You cannot change your own account status.")
+            raise serializers.ValidationError("تغییر وضعیت حساب خودتان مجاز نیست.")
         if user.is_superuser:
-            raise serializers.ValidationError("A superuser account cannot be changed here.")
+            raise serializers.ValidationError("تغییر حساب سیستمی مجاز نیست.")
         try:
             profile = IdentityProfile.objects.select_for_update().get(user=user)
         except IdentityProfile.DoesNotExist as exc:
-            raise serializers.ValidationError("The user has no clinic identity profile.") from exc
+            raise serializers.ValidationError("پروفایل کاربر در مطب یافت نشد.") from exc
+        if action in {"lock", "deactivate"}:
+            _protect_manager(user)
         before_status = profile.account_status
 
         if action == "lock":
@@ -374,6 +407,7 @@ class RoleListCreateView(APIView):
     )
     @transaction.atomic
     def post(self, request: Request) -> Response:
+        _lock_administration(request, self)
         serializer = RoleCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         values = dict(serializer.validated_data)
@@ -440,15 +474,16 @@ class RoleDetailView(APIView):
     )
     @transaction.atomic
     def patch(self, request: Request, role_id: int) -> Response:
+        _lock_administration(request, self)
         role = self._get_role(role_id)
+        if role.code == "manager":
+            raise PermissionDenied("نقش پایه مدیر مطب قابل تغییر نیست.", code="protected_manager_role")
         if not request.user.is_superuser:
             existing_codes = set(
                 role.permissions.filter(is_active=True).values_list("code", flat=True)
             )
             _ensure_permission_delegation(request.user, existing_codes)
-            if role.code == "manager":
-                raise PermissionDenied("نقش پایه مدیر مطب از این مسیر قابل تغییر نیست.", code="protected_manager_role")
-            if role.profiles.filter(user=request.user).exists():
+            if request.user.pk is not None and role.profiles.filter(user_id=request.user.pk).exists():
                 if "permission_ids" in request.data or "is_active" in request.data:
                     raise PermissionDenied("تغییر دسترسی نقش متصل به حساب خودتان مجاز نیست.", code="own_role_policy")
         before_data = {
@@ -461,7 +496,7 @@ class RoleDetailView(APIView):
         values = dict(serializer.validated_data)
         permission_ids = values.pop("permission_ids", None)
         will_be_active = values.get("is_active", role.is_active)
-        if will_be_active and (not role.is_active or permission_ids is not None):
+        if permission_ids is not None or (will_be_active and not role.is_active):
             effective_permission_ids = (
                 permission_ids
                 if permission_ids is not None

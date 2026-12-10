@@ -96,7 +96,7 @@ export function toClinicUser(user: AuthenticatedUser): User {
     username: user.username,
     fullName: user.username,
     role,
-    roleTitle: user.roles.length ? user.roles.join('، ') : 'کاربر مطب',
+    roleTitle: user.roles.length ? user.roles.map(code=>code==='manager'?'مدیر مطب':code).join('، ') : 'کاربر مطب',
     permissions,
     isActive: user.account_status === 'active',
     mustChangePassword: user.must_change_password === true,

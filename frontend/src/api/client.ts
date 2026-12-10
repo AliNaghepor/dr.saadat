@@ -6,6 +6,9 @@ export type ApiErrorPayload = {
 
 
 const FIELD_LABELS: Record<string, string> = {
+  label:'عنوان گزینه', value:'شناسه گزینه', sort_order:'ترتیب نمایش',
+  role_ids:'نقش‌ها', permission_ids:'مجوزها', phone:'تلفن', contact_person:'مسئول تماس',
+  license_number:'شماره نظام پزشکی', specialty:'تخصص', notation:'شماره‌گذاری دندان',
   clinic_name: 'نام مطب', responsible_doctor_name: 'نام پزشک مسئول',
   first_name: 'نام', last_name: 'نام خانوادگی', username: 'نام کاربری',
   password: 'رمز عبور', new_password: 'رمز عبور جدید', old_password: 'رمز عبور فعلی',
@@ -112,6 +115,8 @@ function validationMessage(details: unknown): string | undefined {
     if (Object.hasOwn(VALIDATION_TRANSLATIONS, message)) message = VALIDATION_TRANSLATIONS[message];
     const lengthRule = /^Ensure this field has (at least|no more than) (\d+) characters\.?$/.exec(message);
     if (lengthRule) message = 'تعداد نویسه‌ها باید ' + (lengthRule[1] === 'at least' ? 'حداقل ' : 'حداکثر ') + lengthRule[2] + ' باشد.';
+    if (item.code === 'password_too_similar') message = 'رمز عبور به مشخصات حساب شباهت زیادی دارد.';
+    if (item.code === 'password_too_short') message = 'رمز عبور کوتاه است. حداقل ۸ نویسه وارد کنید.';
     if (item.code === 'required') message = 'تکمیل این فیلد الزامی است.';
     if (item.code === 'blank') message = 'این فیلد نمی‌تواند خالی باشد.';
     if (item.code === 'null') message = 'این فیلد نمی‌تواند بدون مقدار باشد.';
@@ -130,7 +135,7 @@ function safeApiMessage(status: number, payload: ApiErrorPayload, fallback: stri
   }
   if (status >= 500) return payload.code && Object.hasOwn(CODE_MESSAGES, payload.code) ? CODE_MESSAGES[payload.code] : CODE_MESSAGES.INTERNAL_ERROR;
   if (status === 403 && payload.code === 'PERMISSION_DENIED' && Array.isArray(payload.details)) {
-    const allowed = new Set(['delegation_scope','system_account','target_scope','own_roles','own_password_reset','protected_manager_role','own_role_policy']);
+    const allowed = new Set(['delegation_scope','system_account','target_scope','own_roles','own_password_reset','protected_manager_role','own_role_policy','last_manager']);
     const details = validationMessage(payload.details.filter(item=>item && typeof item === 'object' && typeof item.code === 'string' && allowed.has(item.code)));
     if (details) return details;
   }

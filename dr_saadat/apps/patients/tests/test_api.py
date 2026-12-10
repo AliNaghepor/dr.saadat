@@ -10,20 +10,16 @@ from rest_framework.test import APIClient
 
 from dr_saadat.apps.identity.models import IdentityProfile, PermissionCode, Role
 from dr_saadat.apps.patients.application.patient_numbers import create_patient
-from dr_saadat.apps.patients.models import Patient, PatientAllergy, PatientNumberSequence, PatientOption
+from dr_saadat.apps.patients.models import (
+    Patient,
+    PatientAllergy,
+    PatientNumberSequence,
+    PatientOption,
+)
+from dr_saadat.apps.patients.tests.profiles import complete_profile as _complete_profile
 from dr_saadat.apps.workforce.models import Doctor
 
 User = get_user_model()
-
-
-def _complete_profile() -> dict[str, str]:
-    PatientOption.objects.get_or_create(
-        category="marital_status", value="single", defaults={"label": "مجرد"}
-    )
-    return {
-        "gender": "male", "birth_date_jalali": "1375/01/15", "mobile": "09120000000",
-        "landline": "02100000000", "address": "نشانی آزمایشی", "marital_status": "single",
-    }
 
 
 def _client_with_permissions(*codes: str) -> APIClient:
@@ -548,6 +544,8 @@ def test_patient_records_are_not_hidden_by_archive_state(
         "organizations.read",
     )
 
+    if method == "patch" and payload:
+        payload = {**_complete_profile(), **payload}
     url = f"/api/v1/patients/{patient.pk}/{suffix}"
     if method == "get":
         response = client.get(url)
@@ -665,7 +663,7 @@ def test_patient_number_sequence_is_recreated_when_missing() -> None:
         },
     )
 
-    assert patient.file_number == "00000001"
+    assert patient.file_number == "1"
 
 
 @pytest.mark.django_db

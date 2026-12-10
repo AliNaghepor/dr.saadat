@@ -28,7 +28,7 @@ const patientsApi = {
     if (listError) throw listError;
     return listResult;
   },
-  get: async (id:string) => ({...listResult.results[0],id,birth_date_jalali:'1375/01/15',address:'آدرس تست'}),
+  get: async (id:string) => ({...listResult.results[0],id,primary_doctor_id:'old',primary_doctor:{full_name:'پزشک قبلی'},organization_id:2,organization_name:'سازمان قبلی',marital_status:'former',birth_date_jalali:'1375/01/15',address:'آدرس تست'}),
   create: async (payload: Record<string, unknown>) => {
     createCalls.push(payload);
     return {id: 'patient-new', file_number: 124};
@@ -39,10 +39,14 @@ const patientsApi = {
 mock.module('../api/patients', {
   namedExports: {
     patientsApi,
-    patientOptionsApi: {list: async () => [{id:1,category:'marital_status',value:'single',label:'مجرد',is_active:true,sort_order:0}]},
-    listPatientOrganizations: async () => ({results:[],next:null}),
+    patientOptionsApi: {list: async () => [{id:1,category:'marital_status',value:'single',label:'مجرد',is_active:true,sort_order:0},{id:2,category:'marital_status',value:'former',label:'گزینه قدیم',is_active:false,sort_order:1}]},
+    listPatientOrganizations: async () => ({results:[{id:1,name:'سازمان فعال',is_active:true},{id:2,name:'سازمان قبلی',is_active:false}],next:null}),
   },
 });
+mock.module('../api/doctors',{namedExports:{doctorsApi:{
+  list:async()=>({results:[{id:'new',first_name:'پزشک',last_name:'فعال',is_active:true},
+    {id:'old',first_name:'پزشک',last_name:'قبلی',is_active:false}],next:null}),
+}}});
 mock.module('../context/ClinicContext', {
   namedExports: {
     useClinic: () => ({
@@ -187,4 +191,22 @@ test('opens a patient record in the workspace and preserves search when returnin
   assert.equal(screen.queryByRole('button',{name:'سوابق پزشکی'}),null);
   fireEvent.click(screen.getByRole('button',{name:'بازگشت به فهرست بیماران'}));
   assert.ok(await screen.findByRole('button',{name:'آزمایشی بیمار'}));
+});
+
+test('new patients see only active choices and edits retain disabled historical assignments', async()=>{
+  permissions=['patients.read','patients.create','patients.update','patients.assign_primary_doctor','doctors.read'];
+  render(<ApiPatientsPage/>);
+  fireEvent.click(screen.getByRole('button',{name:'نمایش همه بیماران'}));
+  await screen.findByText('آزمایشی بیمار');
+  fireEvent.click(screen.getByRole('button',{name:'ایجاد پرونده بیمار'}));
+  await screen.findByRole('option',{name:'پزشک فعال'});
+  assert.ok(screen.getByRole('option',{name:'سازمان فعال'}));
+  for(const name of ['پزشک قبلی','سازمان قبلی','گزینه قدیم'])assert.equal(screen.queryByRole('option',{name}),null);
+  fireEvent.click(screen.getByRole('button',{name:'بازگشت به فهرست بیماران'}));
+  fireEvent.click(screen.getByRole('button',{name:'ویرایش'}));
+  await screen.findByRole('form',{name:'ویرایش پرونده بیمار'});
+  for(const name of [/پزشک قبلی/,/سازمان قبلی/,/گزینه قدیم/]){
+    const item=await screen.findByRole('option',{name}) as HTMLOptionElement;
+    assert.ok(item.disabled && item.selected);
+  }
 });

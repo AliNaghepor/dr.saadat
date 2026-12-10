@@ -473,12 +473,18 @@ class DentalNotationPreferenceView(APIView):
     def get(self, request: Request) -> Response:
         return Response({"notation": _notation_for(request.user)})
 
+    @transaction.atomic
     def put(self, request: Request) -> Response:
         serializer = DentalNotationPreferenceSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         preference, _ = DentalNotationPreference.objects.update_or_create(
             user=cast(Any, request.user),
             defaults={"notation": serializer.validated_data["notation"]},
+        )
+        record_event(
+            actor=request.user, action="identity.dental_notation.updated", module="identity",
+            object_type="user", object_id=str(request.user.pk),
+            after_data={"notation": preference.notation}, request=request._request,
         )
         return Response({"notation": preference.notation})
 
