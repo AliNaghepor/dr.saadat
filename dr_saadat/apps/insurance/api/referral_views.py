@@ -183,6 +183,8 @@ class InsuranceReferralDetailView(APIView):
     def post(self, request: Request, referral_id: UUID) -> Response:
         if not request.user.has_perm("patients.read"):
             raise PermissionDenied("You do not have permission to access patient-linked records.")
+        if request.resolver_match.url_name not in {"insurance-referral-submit", "insurance-referral-revert"}:
+            raise Http404
         serializer = InsuranceReferralSendSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         action = request.path.rstrip("/").rsplit("/", 1)[-1]
