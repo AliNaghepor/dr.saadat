@@ -3,7 +3,7 @@
 from typing import Any
 from uuid import UUID
 
-from django.db.models import OuterRef, Prefetch, Subquery, Sum
+from django.db.models import Exists, OuterRef, Prefetch, Subquery, Sum
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -23,7 +23,11 @@ from dr_saadat.apps.finance.application.cashbox import CashboxDuplicateSource, C
 from dr_saadat.apps.finance.application.installment_operations import open_patient_installment_plan, pay_patient_installment_plan
 from dr_saadat.apps.finance.application.installments import InstallmentDuplicateSource, InstallmentInputInvalid, InstallmentReferenceUnavailable
 from dr_saadat.apps.finance.application.ledger import LedgerDuplicateSource, LedgerInputInvalid, LedgerReferenceUnavailable
-from dr_saadat.apps.finance.models import PatientInstallment, PatientInstallmentPlanRevision
+from dr_saadat.apps.finance.application.patient_summary import patient_summary
+from dr_saadat.apps.finance.models import (
+    PatientInstallment, PatientInstallmentPlan, PatientInstallmentPlanRevision,
+    PatientLedgerAllocation, PatientLedgerEntry,
+)
 from dr_saadat.apps.patients.api.permissions import HasPatientPermissions
 from dr_saadat.apps.patients.models import Patient
 from dr_saadat.apps.workdays.application.commands import WorkdayStateConflict
@@ -185,3 +189,46 @@ class PatientInstallmentPlanPaymentView(APIView):
                 WorkdayStateConflict) as exc:
             raise Conflict(str(exc)) from exc
         return Response(result, status=status.HTTP_201_CREATED)
+
+
+class InstallmentEligibleObligationSerializer(serializers.Serializer):
+    id = serializers.UUIDField()
+    amount_rial = serializers.IntegerField()
+    created_at = serializers.DateTimeField()
+
+
+class InstallmentEligibleObligationPageSerializer(serializers.Serializer):
+    count = serializers.IntegerField()
+    next = serializers.CharField(allow_null=True)
+    previous = serializers.CharField(allow_null=True)
+    results = InstallmentEligibleObligationSerializer(many=True)
+
+
+class PatientInstallmentEligibleObligationsView(APIView):
+    permission_classes = [IsAuthenticated, HasPatientPermissions]
+    required_permissions = ("patients.read", "finance.create_installment_plan")
+
+    @extend_schema(
+        operation_id="patient_installment_eligible_obligations",
+        responses={200: InstallmentEligibleObligationPageSerializer},
+    )
+    def get(self, request: Request, patient_id: UUID) -> Response:
+        unknown = set(request.query_params) - {"page", "page_size"}
+        if unknown:
+            raise ValidationError({"query": "Unsupported filters."})
+        patient = get_object_or_404(Patient, pk=patient_id)
+        summary = patient_summary(patient.pk)
+        capacity = max(0, summary["balance_rial"] - summary["installment_remaining_rial"])
+        obligations = PatientLedgerEntry.objects.filter(
+            account__patient_id=patient.pk,
+            entry_type=PatientLedgerEntry.EntryType.OBLIGATION,
+            amount_rial__lte=capacity,
+        ).filter(
+            ~Exists(PatientLedgerAllocation.objects.filter(obligation_entry_id=OuterRef("pk"))),
+            ~Exists(PatientInstallmentPlan.objects.filter(obligation_entry_id=OuterRef("pk"))),
+        ).order_by("created_at", "pk")
+        paginator = BoundedPageNumberPagination()
+        page = paginator.paginate_queryset(obligations, request, view=self)
+        return paginator.get_paginated_response(
+            InstallmentEligibleObligationSerializer(page, many=True).data
+        )
