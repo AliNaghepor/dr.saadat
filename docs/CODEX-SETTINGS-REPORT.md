@@ -124,3 +124,12 @@ Operator PowerShell transcript confirms the isolated Windows runner completed on
 - Combined frontend and backend passed-test count: 952 (686 backend + 229 unit + 13 component + 24 page). This is automated test evidence, not visual or production acceptance.
 
 Next gate: build a test-only Windows installer from the tested application revision, using the existing lab public license policy and offline prerequisites without replacing the installed license or live database. Review the build output and obtain an authenticated backup before any upgrade. No installer build, upgrade or visual inspection was performed as part of this test. Role-template acceptance, real multi-client settings/printing checks and production recovery remain outstanding.
+
+## Local desktop security and test-installer build — 428b8ed1
+
+Operator build transcript confirms the clean tracked source revision 428b8ed1, with the existing lab public license policy hash matching the previous lab bundle. Desktop npm ci succeeded; 11 Electron origin/security tests passed, zero failed or skipped. Combined successful automated test count is 963. Branding generation, fresh backend wheel, offline prerequisite verification (4 prerequisites and 24 Python wheels), API frontend rebuild, and x64 NSIS packaging succeeded.
+
+- Installer: `artifacts/desktop/مدیریت مطب دکتر سعادت Setup 0.1.0.exe`, 579855388 bytes.
+- Backend wheel SHA-256: `b9af4f3f82670023b532d962edc7e2f98754cdfc08c2e7170f223fe5725eaea3`.
+- No code-signing certificate configured; installer is unsigned. npm emitted deprecated dependency warnings; this is not a dependency-security audit.
+- Installer hash itself was not reported. Build success does not establish successful installed upgrade, live migration, visual behavior, role acceptance or multi-client behavior. Obtain and authenticate a new encrypted backup before upgrading; do not uninstall or reset the installed Host.
