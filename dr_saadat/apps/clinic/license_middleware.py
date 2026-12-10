@@ -37,7 +37,7 @@ _READ_ONLY_ROUTES = frozenset({
     "calendar-month", "appointment-scheduling-policy", "doctor-weekly-schedule",
     "doctor-schedule-exceptions", "treatment-session-list-create",
     "treatment-session-detail", "treatment-session-items", "treatment-session-history",
-    "treatment-item-detail", "tooth-catalog", "patient-tooth-chart",
+    "treatment-item-detail", "laboratory-orders", "laboratory-order-detail", "tooth-catalog", "patient-tooth-chart",
     "patient-tooth-status", "patient-tooth-status-history",
     "insurance-claim-batch-list-create", "insurance-claim-batch-detail",
     "insurance-receipt-list-create", "insurance-insurer-tariff-version-list-create",
