@@ -27,7 +27,9 @@ _READ_ONLY_AUTH = frozenset({
 # Explicit existing route names. New endpoints default to denied.
 # workday-current is excluded: its GET handler may create a workday.
 _READ_ONLY_ROUTES = frozenset({
-    "clinic-profile", "patient-list-create", "patient-detail", "patient-medical", "patient-options",
+    "clinic-profile", "identity-admin-users", "identity-admin-user-detail",
+    "identity-admin-roles", "identity-admin-role-detail", "identity-admin-permissions",
+    "audit-events", "patient-list-create", "patient-detail", "patient-medical", "patient-options",
     "patient-option-detail", "patient-primary-doctor-history",
     "patient-organization-history", "appointment-list-create", "appointment-detail",
     "appointment-history", "patient-upcoming-appointments", "calendar-convert",

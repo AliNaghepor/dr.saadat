@@ -6,6 +6,7 @@ import {useApiLicenseStatus} from '../components/auth/ApiLicenseActivation';
 import {patientOptionsApi,type PatientOption,type PatientOptionCategory} from '../api/patients';
 import {clinicProfileApi,organizationsApi,CLINIC_PROFILE_CHANGED,type ClinicProfile,type Organization,type OrganizationInput} from '../api/settings';
 import {formatApiError} from '../api/client';
+import {UsersPanel, RolesPanel, AuditPanel} from './SettingsIdentityPanels';
 
 const panel='rounded-2xl border border-[#3D4050] bg-[#242631] p-5 space-y-4';
 const field='mt-2 w-full min-w-0 rounded-xl border border-[#3D4050] bg-[#171821] p-3 text-sm text-[#F4F3F8] outline-none focus:border-[#8B5CF6] disabled:opacity-60';
@@ -61,20 +62,24 @@ function OrganizationsPanel({readOnly}:{readOnly:boolean}){
 }
 const themes=[['royal-navy','سرمه‌ای سلطنتی روشن','#17213F','#F0EFF8','#6546C9'],['arctic-silver','آبی یخی','#2F6894','#EEF3F7','#2F6894'],['dark','ذغالی','#171821','#242631','#7449C8'],['graphite','گرافیتی','#45596E','#ECEFF2','#45596E']];
 function AppearancePanel(){const [theme,setTheme]=useState(()=>document.documentElement.dataset.theme||'royal-navy');return <section className={panel}><h3 className="text-lg font-bold">ظاهر برنامه</h3><p className="text-sm text-[#B9B8C8]">این انتخاب فقط برای ظاهر همین دستگاه ذخیره می‌شود و داده‌های مطب را تغییر نمی‌دهد.</p><div className="grid gap-3 sm:grid-cols-2">{themes.map(([id,label,nav,bg,accent])=><button key={id} className={secondary+' flex-col items-stretch text-right '+(theme===id?'ring-2 ring-violet-500':'')} aria-pressed={theme===id} onClick={()=>{localStorage.setItem('saadat_ui_theme',id);document.documentElement.dataset.theme=id;setTheme(id);window.dispatchEvent(new Event('saadat-theme-change'));}}><div className="flex h-20 rounded-lg overflow-hidden" style={{background:bg}}><div className="w-1/4 p-2" style={{background:nav}}><div className="rounded h-3" style={{background:accent}}/></div><div className="flex-1 p-3 grid grid-cols-2 gap-2"><div className="rounded bg-white/80"/><div className="rounded bg-white/80"/></div></div><strong>{label}</strong>{theme===id&&<span className="text-xs">تم فعلی</span>}</button>)}</div></section>;}
-type Tab='profile'|'options'|'organizations'|'appearance'|'doctors';
+type Tab='profile'|'options'|'organizations'|'appearance'|'doctors'|'users'|'roles'|'audit';
 export function ApiSettingsPage(){
   const {currentUser}=useClinic();const {setActiveModule}=useClinicNavigation();const license=useApiLicenseStatus();
   const grants=currentUser?.apiPermissionCodes||[];const manage=grants.includes('settings.manage');const org=grants.includes('organizations.manage');const workforce=grants.includes('workforce.manage');
   const readOnly=license?.read_only===true;
-  const tabs:Array<{id:Tab;label:string;icon:React.ReactNode;allowed:boolean}>=[{id:'profile',label:'مشخصات مطب',icon:<Building2 size={18}/>,allowed:manage},{id:'options',label:'فهرست‌های پایه',icon:<ListChecks size={18}/>,allowed:manage},{id:'organizations',label:'سازمان‌ها',icon:<Building2 size={18}/>,allowed:org},{id:'doctors',label:'پزشکان',icon:<Stethoscope size={18}/>,allowed:workforce},{id:'appearance',label:'ظاهر برنامه',icon:<Palette size={18}/>,allowed:manage}];
+  const users=grants.includes('users.manage'),roles=grants.includes('roles.manage'),audit=grants.includes('audit.read');
+  const tabs:Array<{id:Tab;label:string;icon:React.ReactNode;allowed:boolean}>=[{id:'profile',label:'مشخصات مطب',icon:<Building2 size={18}/>,allowed:manage},{id:'options',label:'فهرست‌های پایه',icon:<ListChecks size={18}/>,allowed:manage},{id:'organizations',label:'سازمان‌ها',icon:<Building2 size={18}/>,allowed:org},{id:'doctors',label:'پزشکان',icon:<Stethoscope size={18}/>,allowed:workforce},{id:'appearance',label:'ظاهر برنامه',icon:<Palette size={18}/>,allowed:manage},{id:'users',label:'کاربران',icon:<Settings size={18}/>,allowed:users},{id:'roles',label:'نقش‌ها و مجوزها',icon:<ListChecks size={18}/>,allowed:roles},{id:'audit',label:'تاریخچه تغییرات',icon:<ListChecks size={18}/>,allowed:audit}];
   const [tab,setTab]=useState<Tab>('profile');const active=tabs.some(t=>t.id===tab&&t.allowed)?tab:tabs.find(t=>t.allowed)?.id;
-  if(!manage&&!org)return <p role="alert">مجوز ورود به تنظیمات را ندارید.</p>;
+  if(!manage&&!org&&!users&&!roles&&!audit)return <p role="alert">مجوز ورود به تنظیمات را ندارید.</p>;
   return <section dir="rtl" className="space-y-5"><header className={panel}><h2 className="flex items-center gap-2 text-xl font-bold"><Settings size={22}/> تنظیمات مطب</h2><p className="text-sm text-[#B9B8C8]">اطلاعات پایه مشترک بین کاربران از Host دریافت و ذخیره می‌شود.</p><nav className="flex flex-wrap gap-2" aria-label="بخش‌های تنظیمات">{tabs.filter(t=>t.allowed).map(t=><button className={active===t.id?primary:secondary} key={t.id} onClick={()=>setTab(t.id)}>{t.icon}{t.label}</button>)}</nav></header>
     {readOnly&&<p role="status" className="settings-error">اعتبار آفلاین پایان یافته است؛ تغییر تنظیمات Host امکان‌پذیر نیست.</p>}
     {active==='profile'&&<ProfilePanel readOnly={readOnly}/>}
     {active==='options'&&<OptionsPanel readOnly={readOnly}/>}
     {active==='organizations'&&<OrganizationsPanel readOnly={readOnly}/>}
     {active==='appearance'&&<AppearancePanel/>}
+    {active==='users'&&<UsersPanel readOnly={readOnly} canAssign={roles} username={currentUser?.username||''} grants={grants}/>}
+    {active==='roles'&&<RolesPanel readOnly={readOnly} grants={grants}/>}
+    {active==='audit'&&<AuditPanel/>}
     {active==='doctors'&&<section className={panel}><h3 className="text-lg font-bold">مدیریت پزشکان</h3><p>پزشکان فعال از بخش مدیریت پرسنل تعریف می‌شوند و در فهرست پزشک معالج بیمار در دسترس خواهند بود.</p><button className={primary} onClick={()=>setActiveModule('staff')}>ورود به مدیریت پرسنل و پزشکان</button></section>}
   </section>;
 }
