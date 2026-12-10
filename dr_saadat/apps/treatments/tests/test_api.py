@@ -1647,10 +1647,15 @@ def test_mode_d_insurance_only_zeroes_patient_share_and_tracks_waiver_separately
     )
     assert discount_update_rejected.status_code == 400
 
+    # A subsequent referral terms edit affects future services only.
+    referral.franchise_percent = Decimal("90.00")
+    referral.save(update_fields=["franchise_percent", "updated_at"])
     note_update = client.patch(item_url, {"note": "Still insurance-only"}, format="json")
     assert note_update.status_code == 200, note_update.data
     assert note_update.data["patient_share"] == "0.00"
     assert note_update.data["insurance_only_waiver_amount"] == "300.00"
+    assert note_update.data["insurance_share"] == "700.00"
+    assert note_update.data["insurance_letter_snapshot"] == created.data["insurance_letter_snapshot"]
 
     unconfirmed_mode_change = client.patch(item_url, {"insurance_only": False}, format="json")
     assert unconfirmed_mode_change.status_code == 409
@@ -1938,3 +1943,23 @@ def test_reception_global_treatment_items_are_bounded_and_flags_redacted():
     assert len(scoped.data["results"][0]["items"]) == 12
     assert reader.patch(path + session["id"] + "/", {"note": "Denied"}, format="json").status_code == 403
     assert reader.get(path + session["id"] + "/history/").status_code == 403
+
+
+@pytest.mark.django_db
+def test_referral_franchise_change_applies_only_to_new_service():
+    actor, client = _admin()
+    patient = _patient(actor)
+    doctor = _doctor(actor)
+    session = _create_session(client, patient, session_date=date(2026, 12, 1))
+    referral, tariff = _mode_d_references(actor, patient)
+    old = _post_mode_d_item(client, session["id"], doctor, referral, tariff)
+    assert old["insurance_share"] == "800.00"
+    referral.franchise_percent = Decimal("50.00")
+    referral.save(update_fields=["franchise_percent", "updated_at"])
+    new = _post_mode_d_item(client, session["id"], doctor, referral, tariff)
+    assert new["insurance_share"] == "500.00"
+    unchanged = client.patch(f"/api/v1/treatments/items/{old['id']}/",
+                             {"note": "Historical note"}, format="json")
+    assert unchanged.status_code == 200, unchanged.data
+    assert unchanged.data["insurance_share"] == "800.00"
+    assert unchanged.data["insurance_letter_snapshot"] == old["insurance_letter_snapshot"]

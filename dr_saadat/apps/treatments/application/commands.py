@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from typing import Any
 from uuid import UUID
 
@@ -736,7 +736,20 @@ def update_treatment_item(
         raise TreatmentStateConflict("This treatment item status transition is not allowed.")
 
     before = _item_snapshot(item)
-    if referral is not None:
+    recalculate_allocation = bool(
+        {"discount_amount", "insurance_share", "patient_share"} & values.keys()
+        or requested_insurance_only is not None
+    )
+    if insurance_only and values.get("discount_reason", item.discount_reason).strip():
+        raise TreatmentReferenceUnavailable("Insurance-only treatment cannot include a patient discount.")
+    # Note, doctor and status changes never recalculate previously recorded financial facts.
+    if referral is not None and recalculate_allocation:
+        try:
+            saved_franchise = Decimal(str(item.insurance_letter_snapshot["franchise_percent"]))
+        except (KeyError, TypeError, InvalidOperation) as exc:
+            raise TreatmentStateConflict("The original referral franchise snapshot is unavailable; use a financial correction.") from exc
+        if not saved_franchise.is_finite() or not 0 <= saved_franchise <= 100:
+            raise TreatmentStateConflict("The original referral franchise snapshot is invalid.")
         discount = values.get("discount_amount", item.discount_amount)
         price = item.treatment_price_snapshot
         if price != price.to_integral_value() or discount != discount.to_integral_value():
@@ -754,7 +767,7 @@ def update_treatment_item(
         gross_amount = round_rial_up(price)
         insurance_base_amount = round_rial_up(insurance_base)
         franchise_amount = calculate_franchise_amount(
-            insurance_base_amount, referral.franchise_percent
+            insurance_base_amount, saved_franchise
         )
         theoretical_insurance_share = insurance_base_amount - franchise_amount
         used = TreatmentItem.objects.filter(insurance_referral=referral).exclude(
@@ -800,9 +813,9 @@ def update_treatment_item(
             "insurer_id": str(referral.insurer_id),
             "insurer_name": referral.insurer.name,
             "contract_id": str(referral.contract_id) if referral.contract_id else None,
-            "issue_date": (referral.issued_on or referral.created_at.date()).isoformat(),
-            "expiry_date": referral.expires_at.isoformat() if referral.expires_at else None,
-            "franchise_percent": str(referral.franchise_percent),
+            "issue_date": item.insurance_letter_snapshot.get("issue_date"),
+            "expiry_date": item.insurance_letter_snapshot.get("expiry_date"),
+            "franchise_percent": str(saved_franchise),
             "total_cap_rial": referral.cap_amount_rial,
             "remaining_cap_before_rial": int(remaining),
             "gross_service_amount_rial": int(gross_amount),
