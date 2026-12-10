@@ -87,3 +87,28 @@ No production data or secrets were needed for the reconstruction. Existing produ
 ## Local verification gate
 
 Preserve the interrupted worktree before switching to the verified remote revision. Use the same known local repository and fetch the branch directly from the actual GitHub URL; its local origin may be stale. Never run reset --hard or clean. Use a separate isolated PostgreSQL cluster/database for pytest, never the installed clinic database. Verify frontend typecheck, unit/component/page tests, lint, API-mode build, backend tests and migration checks. Only after passing these gates and reviewing the installer upgrade path should a new test installer be built; take a verified backup before any upgrade. The clinic operator must approve the actual settings pages before moving on to the next module.
+
+## Local frontend verification — d93ef03
+
+The operator supplied the complete PowerShell execution transcript for commit `d93ef03dfb7323275e70cea5dd9fa3015c187f83`. The original worktree changes were stashed and the checkout was clean at this exact revision before testing.
+
+| Check | Result |
+|---|---|
+| TypeScript typecheck | Passed |
+| Unit tests | 229 passed, 0 failed, 0 skipped |
+| Component tests | 13 passed, 0 failed, 0 skipped |
+| Page tests | 24 passed, 0 failed, 0 skipped |
+| ESLint | 0 errors, 132 warnings |
+| API-mode production build | Passed (1750 modules transformed) |
+
+Total: 266 frontend tests passed. The two added weekly-schedule tests passed. Warnings are retained, not treated as a warning-free lint result. The transcript does not constitute a real Host/API, PostgreSQL, visual, or installed Windows acceptance test. Backend execution remains pending. The separate local Windows test runner below creates an isolated loopback PostgreSQL cluster; it never uses the installed clinic database or registers a service.
+
+### Backend verification command
+
+Run in ordinary (non-elevated) PowerShell from the reviewed checkout:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\test-backend-local-windows.ps1
+```
+
+The runner requires Python 3.14 and the project's installed development dependencies. It reads PostgreSQL executables from an existing runtime or the optional `-PostgresBin` directory, creates fresh temporary data and storage directories, uses random test-only credentials, checks migration consistency and runs the full pytest suite. It stops only the temporary instance on exit and restores process environment variables. Any failure or skipped test must be reviewed before building the installer.
