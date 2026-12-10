@@ -307,3 +307,36 @@ def test_zero_receipt_and_discount_permissions_are_independent() -> None:
     assert client.get(base + "zero-receipts/").status_code == 200
     assert client.post(base + "zero-receipts/", {}, format="json").status_code == 403
     assert client.post(base + "discounts/", {}, format="json").status_code == 403
+
+
+@pytest.mark.django_db
+def test_regular_receipt_cannot_consume_scheduled_debt() -> None:
+    from dr_saadat.apps.finance.application.patient_summary import patient_summary
+
+    actor = _actor()
+    account = _account(actor, debt_rial=6000)
+    obligation = account.entries.get(entry_type=PatientLedgerEntry.EntryType.OBLIGATION)
+    create_installment_plan(
+        obligation_entry_id=obligation.pk, installment_count=2,
+        due_dates=[date(2027, 1, 1), date(2027, 2, 1)], actor=actor,
+    )
+    post_patient_entry(
+        patient_id=account.patient_id, entry_type=PatientLedgerEntry.EntryType.OBLIGATION,
+        amount_rial=2000, actor=actor, source_key="receipt:reserved:extra",
+    )
+    assert patient_summary(account.patient_id) == {
+        "balance_rial": 8000, "installment_remaining_rial": 6000,
+        "non_installment_debt_rial": 2000, "credit_rial": 0,
+        "installment_reconciliation_gap_rial": 0,
+    }
+    client = APIClient()
+    client.force_authenticate(user=actor)
+    path = "/api/v1/finance/patient-payments/"
+    body = {
+        "patient_id": str(account.patient_id), "cash_amount_rial": 2000,
+        "card_amount_rial": 0, "source_key": "receipt:reserved:payment",
+    }
+    assert client.post(path, {**body, "cash_amount_rial": 2001}, format="json").status_code == 400
+    assert client.post(path, body, format="json").status_code == 201
+    assert patient_summary(account.patient_id)["non_installment_debt_rial"] == 0
+    assert patient_summary(account.patient_id)["installment_remaining_rial"] == 6000
