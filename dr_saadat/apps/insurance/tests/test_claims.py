@@ -342,3 +342,66 @@ def test_claim_and_receipt_api_serialization_and_workflow() -> None:
     assert receipt.data["allocated_amount_rial"] == 300
     assert receipt.data["unallocated_amount_rial"] == 0
     assert receipt.data["allocations"][0]["claim_batch_number"] == created.data["batch_number"]
+
+
+@pytest.mark.django_db
+def test_claim_uses_saved_replacement_service_without_changing_actual_treatment() -> None:
+    actor = _actor()
+    insurer, referral, patient = _referral(actor)
+    item = _completed_item(actor, referral, patient)
+    TreatmentItem.objects.filter(pk=item.pk).update(
+        treatment_price_snapshot=Decimal("10000.00"),
+        insurance_share=Decimal("7200.00"),
+        patient_share=Decimal("2800.00"),
+        insurance_alternative_tariff_snapshot={
+            "code": "INS-EQUIV-08",
+            "description": "Equivalent insured service",
+            "price_rial": 8000,
+        },
+    )
+    batch = create_claim_batch(
+        values={"insurer_id": insurer.pk, "referral_ids": [referral.pk]},
+        actor=actor,
+    )
+    line = batch.lines.get()
+    assert line.service_snapshot["treatment_code"] == "REST-01"
+    assert line.service_snapshot["claim_service_code"] == "INS-EQUIV-08"
+    assert line.service_snapshot["claim_service_name"] == "Equivalent insured service"
+    assert line.service_snapshot["claim_service_price_rial"] == "8000"
+    assert line.claimed_amount_rial == 7200
+    item.refresh_from_db()
+    assert item.treatment_code_snapshot == "REST-01"
+    assert item.patient_share == Decimal("2800.00")
+
+
+@pytest.mark.django_db
+def test_reception_cannot_read_insurer_claims_even_with_second_role() -> None:
+    from dr_saadat.apps.identity.models import PermissionCode, Role
+
+    actor = _actor()
+    insurer, referral, patient = _referral(actor)
+    _completed_item(actor, referral, patient)
+    batch = create_claim_batch(
+        values={"insurer_id": insurer.pk, "referral_ids": [referral.pk]},
+        actor=actor,
+    )
+    user = User.objects.create_user(username="reception-claim-test", password="Strong-test-password-123")
+    profile = IdentityProfile.objects.create(user=user)
+    reception, _ = Role.objects.get_or_create(code="receptionist", defaults={"name": "Reception"})
+    extra = Role.objects.create(code="claim_extra", name="Additional claim permissions")
+    extra.permissions.add(*PermissionCode.objects.filter(code__in=(
+        "patients.read", "insurance.claims.read", "insurance.claims.create",
+        "insurance.claims.review", "insurance.receipts.read", "insurance.receipts.create",
+        "insurance.referrals.submit", "insurance.referrals.revert",
+    )))
+    profile.roles.add(reception, extra)
+    client = APIClient()
+    client.force_authenticate(user=user)
+    base = "/api/v1/insurance/"
+    assert client.get(base + "claims/batches/").status_code == 403
+    assert client.get(base + f"claims/batches/{batch.pk}/").status_code == 403
+    assert client.post(base + "claims/batches/", {}, format="json").status_code == 403
+    assert client.post(base + f"claims/batches/{batch.pk}/review/", {}, format="json").status_code == 403
+    assert client.get(base + "receipts/").status_code == 403
+    assert client.post(base + "receipts/", {}, format="json").status_code == 403
+    assert client.post(base + f"referrals/{referral.pk}/revert/", {}, format="json").status_code == 403
