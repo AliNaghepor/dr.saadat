@@ -10,7 +10,7 @@
     "test:security": "node --test ./request-origin.test.cjs ./build-path-security.test.cjs"
   },
   "devDependencies": {
-    "electron": "45.2.3",
+    "electron": "45.7.0",
     "electron-builder": "26.18.1"
   },
   "build": {
