@@ -35,6 +35,8 @@ class ClinicModelBackend(ModelBackend):
     ) -> bool:
         if not self.user_can_authenticate(user_obj):
             return False
+        if perm in RECEPTION_DENIED and is_reception(user_obj):
+            return False
         return super().has_perm(user_obj, perm, obj=obj)
 
     def get_group_permissions(

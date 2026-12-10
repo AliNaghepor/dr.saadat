@@ -20,6 +20,7 @@ from rest_framework.views import APIView
 from dr_saadat.apps.audit.application.record import record_event
 from dr_saadat.apps.core.api.exceptions import Conflict
 from dr_saadat.apps.core.api.pagination import BoundedPageNumberPagination
+from dr_saadat.apps.identity.application_reception import is_reception
 from dr_saadat.apps.patients.application.references import is_visible_patient
 from dr_saadat.apps.treatments.api.serializers import (
     DentalNotationPreferenceSerializer,
@@ -84,7 +85,8 @@ def _can_view_insurance_only(request: Request) -> bool:
 
 
 def _visible_sessions(
-    *, include_insurance_only: bool = True, include_item_history: bool = False
+    *, include_insurance_only: bool = True, include_item_history: bool = False,
+    recent_item_ids: Any = None,
 ) -> Any:
     """Return sessions with item prefetching scoped to the caller's data permissions."""
     from django.db.models import OuterRef, Subquery, Value
@@ -101,9 +103,12 @@ def _visible_sessions(
         items = items.prefetch_related("history__changed_by")
     if not include_insurance_only:
         items = items.filter(insurance_only=False)
-    return TreatmentSession.objects.select_related("created_by", "updated_by").prefetch_related(
-        Prefetch("items", queryset=items)
-    )
+    sessions = TreatmentSession.objects.select_related("created_by", "updated_by")
+    if recent_item_ids is not None:
+        items = items.filter(pk__in=recent_item_ids)
+        sessions = sessions.filter(pk__in=TreatmentItem.objects.filter(
+            pk__in=recent_item_ids).values("session_id"))
+    return sessions.prefetch_related(Prefetch("items", queryset=items))
 
 
 def _get_session(
@@ -164,8 +169,13 @@ class TreatmentSessionListCreateView(APIView):
                 {"query": f"Unsupported parameters: {', '.join(sorted(unknown))}."}
             )
 
-        sessions = _visible_sessions(include_insurance_only=_can_view_insurance_only(request))
         patient_value = request.query_params.get("patient_id")
+        recent_item_ids = None
+        if is_reception(request.user) and not patient_value:
+            recent_item_ids = TreatmentItem.objects.filter(insurance_only=False).order_by(
+                "-created_at", "-pk").values("pk")[:10]
+        sessions = _visible_sessions(include_insurance_only=_can_view_insurance_only(request),
+                                     recent_item_ids=recent_item_ids)
         if patient_value:
             try:
                 patient_id = UUID(patient_value)

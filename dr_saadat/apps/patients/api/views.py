@@ -190,7 +190,7 @@ class PatientDetailView(APIView):
     @extend_schema(operation_id="patients_retrieve", responses=PatientReadSerializer)
     def get(self, request: Request, patient_id: UUID) -> Response:
         data = PatientReadSerializer(_get_patient(patient_id)).data
-        if request.user.has_perm("finance.reports"):
+        if request.user.has_perm("finance.patient_summary.read") or request.user.has_perm("finance.reports"):
             from dr_saadat.apps.finance.application.patient_summary import patient_summary
 
             data["financial_summary"] = patient_summary(patient_id)
@@ -306,10 +306,10 @@ class PatientMedicalView(APIView):
         if patient is None:
             raise Http404
         version = request.headers.get("X-DR-Patient-Version")
-        if version is not None and version != patient.updated_at.isoformat():
-            raise Conflict("سوابق بیمار تغییر کرده است. پرونده را دوباره باز کنید.")
         serializer = PatientMedicalUpdateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        if version != patient.updated_at.isoformat():
+            raise Conflict("سوابق بیمار تغییر کرده است یا نسخه پرونده ارسال نشده است. پرونده را دوباره باز کنید.")
         values = cast(dict[str, Any], serializer.validated_data)
         actor = cast(Any, request.user)
         counts: dict[str, int] = {}

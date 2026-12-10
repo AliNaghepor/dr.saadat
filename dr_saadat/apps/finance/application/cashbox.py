@@ -6,10 +6,10 @@ from datetime import date, datetime
 from typing import Any
 from uuid import UUID
 
-from django.utils import timezone
 from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
 from django.db.models import Q, QuerySet, Sum
+from django.utils import timezone
 
 from dr_saadat.apps.audit.application.record import record_event
 from dr_saadat.apps.finance.application.ledger import (
@@ -24,6 +24,7 @@ from dr_saadat.apps.finance.models import (
     PatientPaymentTender,
     PaymentChannel,
 )
+from dr_saadat.apps.identity.application_reception import is_reception
 from dr_saadat.apps.identity.models import IdentityProfile
 from dr_saadat.apps.workdays.application.commands import assert_workday_open
 
@@ -398,8 +399,13 @@ def list_patient_payment_tenders(
         "bank_account",
         "created_by",
     )
-    if not actor.has_perm("finance.patient_payment.history"):
+    reception = is_reception(actor)
+    if reception or not actor.has_perm("finance.patient_payment.history"):
         queryset = queryset.filter(created_at__date=timezone.localdate())
+    if reception and patient_id is None:
+        # Freeze the visible universe before filtering or pagination.
+        recent = queryset.order_by("-created_at", "-pk").values("pk")[:10]
+        queryset = queryset.filter(pk__in=recent)
     if patient_id is not None:
         _require_permission(actor, "patients.read")
         queryset = queryset.filter(ledger_entry__account__patient_id=patient_id)

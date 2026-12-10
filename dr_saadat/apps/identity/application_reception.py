@@ -5,6 +5,14 @@ RECEPTION_DENIED = {
     "treatments.insurance_only.read",
     "finance.patient_payment.history",
     "finance.reports",
+    "treatments.update",
+    "treatments.approve",
+    "treatments.insurance_only.create",
+    "users.manage",
+    "roles.manage",
+    "settings.manage",
+    "organizations.manage",
+    "workforce.manage",
 }
 
 

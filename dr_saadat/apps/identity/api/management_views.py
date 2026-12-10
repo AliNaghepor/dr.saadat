@@ -29,6 +29,7 @@ from dr_saadat.apps.identity.api.management_serializers import (
     UserCreateSerializer,
     UserUpdateSerializer,
 )
+from dr_saadat.apps.identity.application_reception import RECEPTION_DENIED, is_reception
 from dr_saadat.apps.identity.models import IdentityProfile, PermissionCode, Role
 
 User = get_user_model()
@@ -126,7 +127,10 @@ def _effective_clinic_permissions(user: Any) -> set[str]:
 def _ensure_permission_delegation(user: Any, requested_codes: set[str]) -> None:
     if user.is_superuser:
         return
-    if not requested_codes.issubset(_effective_clinic_permissions(user)):
+    effective = _effective_clinic_permissions(user)
+    if is_reception(user):
+        effective -= RECEPTION_DENIED
+    if not requested_codes.issubset(effective):
         raise PermissionDenied("نمی‌توانید دسترسی‌ای را واگذار کنید که خودتان ندارید.", code="delegation_scope")
 
 

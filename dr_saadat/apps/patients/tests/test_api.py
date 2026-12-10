@@ -300,6 +300,7 @@ def test_medical_update_preserves_history_and_requires_confidential_permission()
             "medications": [{"name": "Drug A", "dose": "10 mg", "frequency": "Daily"}],
         },
         format="json",
+        HTTP_X_DR_PATIENT_VERSION=patient.updated_at.isoformat(),
     )
 
     assert response.status_code == 200
@@ -311,6 +312,7 @@ def test_medical_update_preserves_history_and_requires_confidential_permission()
         f"/api/v1/patients/{patient.pk}/medical/",
         {"allergies": [{"substance": "Latex", "severity": "mild"}]},
         format="json",
+        HTTP_X_DR_PATIENT_VERSION=response.data["version"],
     )
 
     assert second.status_code == 200
@@ -764,7 +766,9 @@ def test_explicit_absence_and_medical_version_are_confidential():
     result = client.put(path, {"confirmed_absent": ["allergies"]}, format="json", **headers)
     assert result.data["confirmed_absent"] == ["allergies"]
     assert client.put(path, {"allergies": []}, format="json", **headers).status_code == 409
-    result = client.put(path, {"allergies": [{"substance": "sample"}]}, format="json")
+    assert client.put(path, {"allergies": []}, format="json").status_code == 409
+    result = client.put(path, {"allergies": [{"substance": "sample"}]}, format="json",
+                        HTTP_X_DR_PATIENT_VERSION=result.data["version"])
     assert result.data["confirmed_absent"] == []
     assert "confirmed_absent" not in client.get(f"/api/v1/patients/{patient.pk}/").data
 
@@ -792,3 +796,16 @@ def test_two_editors_cannot_overwrite_the_same_version():
         assert sorted(pool.map(submit, ["First", "Second"])) == [200, 409]
     patient.refresh_from_db()
     assert patient.file_number == "67"
+
+
+@pytest.mark.django_db
+def test_patient_summary_has_independent_permission() -> None:
+    owner = User.objects.create_superuser(username="summary-owner")
+    patient = Patient.objects.create(file_number="41", alternate_identifier="SUMMARY-41",
+        first_name="Sample", last_name="Test", created_by=owner, updated_by=owner)
+    client = _client_with_permissions("patients.read", "finance.patient_summary.read")
+    response = client.get(f"/api/v1/patients/{patient.pk}/")
+    assert response.status_code == 200
+    assert response.data["financial_summary"] == {"balance_rial": 0, "installment_remaining_rial": 0}
+    assert "financial_summary" not in _client_with_permissions("patients.read").get(
+        f"/api/v1/patients/{patient.pk}/").data

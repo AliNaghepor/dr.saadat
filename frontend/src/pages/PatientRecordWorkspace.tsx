@@ -128,7 +128,7 @@ export function PatientRecordWorkspace({patient,grants,tab,onTab,onBack,onEdit,n
     {key:'payment',name:'ثبت دریافت وجه',allowed:!!payment},{key:'dental',name:'چارت دندان',allowed:!!dental},
     {key:'documents',name:'اسناد',allowed:can('documents.read')},{key:'history',name:'تاریخچه انتساب',allowed:true}];
   const active=tabs.some(x=>x.key===tab&&x.allowed)?tab:'summary';
-  const finance=can('finance.reports')?patient.financial_summary:undefined;
+  const finance=(can('finance.patient_summary.read')||can('finance.reports'))?patient.financial_summary:undefined;
   const [year,month,day]=toEnglishDigits(getCurrentJalaliDate()).split('/').map(Number);
   const [by,bm,bd]=toEnglishDigits(patient.birth_date_jalali||'').split('/').map(Number);
   const age=year-by-Number(month<bm||(month===bm&&day<bd));
