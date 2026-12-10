@@ -38,4 +38,21 @@ function hasTrustedRendererOrigin(request, localOrigin) {
   }
 }
 
-module.exports = { hasTrustedRendererOrigin, isTrustedRendererUrl };
+// The Django database-session and CSRF cookies are the only credentials
+// needed for best-effort logout of this particular desktop window.
+function desktopLogoutHeaders(cookies, localOrigin) {
+  const values = (name) => cookies.filter(cookie => cookie.name === name).map(cookie => cookie.value);
+  const session = values('sessionid');
+  const csrf = values('csrftoken');
+  if (session.length !== 1 || csrf.length !== 1 ||
+      !/^[a-z0-9]{32}$/.test(session[0]) || !/^[A-Za-z0-9]{32}$/.test(csrf[0])) {
+    return null;
+  }
+  return {
+    Origin: localOrigin,
+    Cookie: 'sessionid=' + session[0] + '; csrftoken=' + csrf[0],
+    'X-CSRFToken': csrf[0],
+  };
+}
+
+module.exports = { hasTrustedRendererOrigin, isTrustedRendererUrl, desktopLogoutHeaders };
