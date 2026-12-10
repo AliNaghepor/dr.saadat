@@ -2017,3 +2017,75 @@ def test_reception_hidden_treatment_is_independent_of_insurance_and_filtered_bef
     assert changed.data["patient_share"] == hidden["patient_share"]
     assert changed.data["insurance_share"] == hidden["insurance_share"]
     assert len(reader.get(base + session["id"] + "/items/").data) == 13
+
+
+@pytest.mark.django_db
+def test_laboratory_order_workflow_and_overdue_filter() -> None:
+    admin, client = _admin()
+    patient = _patient(admin)
+    today = timezone.localdate()
+    base = "/api/v1/treatments/laboratory-orders/"
+    body = {
+        "patient_id": str(patient.pk),
+        "laboratory_name": "Test laboratory",
+        "work_description": "Crown",
+        "sent_on": (today - timedelta(days=5)).isoformat(),
+        "expected_on": (today - timedelta(days=1)).isoformat(),
+    }
+    invalid = {**body, "expected_on": (today - timedelta(days=6)).isoformat()}
+    assert client.post(base, invalid, format="json").status_code == 400
+    created = client.post(base, body, format="json")
+    assert created.status_code == 201, created.data
+    order = created.data
+    assert order["is_overdue"] is True and order["overdue_days"] == 1
+    assert client.get(base, {"overdue": "true"}).data["count"] == 1
+    other = _patient(admin)
+    assert client.get(base, {"patient_id": str(other.pk)}).data["count"] == 0
+    detail = base + order["id"] + "/"
+    received = client.patch(detail, {
+        "updated_at": order["updated_at"], "status": "received",
+        "received_on": today.isoformat(),
+    }, format="json")
+    assert received.status_code == 200, received.data
+    assert received.data["is_overdue"] is False
+    assert client.get(base, {"overdue": "true"}).data["count"] == 0
+    assert client.patch(detail, {
+        "updated_at": order["updated_at"], "note": "Stale edit",
+    }, format="json").status_code == 409
+    assert client.patch(detail, {
+        "updated_at": received.data["updated_at"], "status": "cancelled", "reason": "Not allowed",
+    }, format="json").status_code == 409
+    assert client.delete(detail).status_code == 405
+
+
+@pytest.mark.django_db
+def test_laboratory_permissions_and_cancellation_audit() -> None:
+    admin, writer = _admin()
+    patient = _patient(admin)
+    base = "/api/v1/treatments/laboratory-orders/"
+    today = timezone.localdate()
+    body = {
+        "patient_id": str(patient.pk),
+        "laboratory_name": "Test lab",
+        "work_description": "Denture",
+        "sent_on": today.isoformat(),
+        "expected_on": (today + timedelta(days=3)).isoformat(),
+    }
+    reader = _limited_client("patients.read", "treatments.lab.read")
+    assert reader.post(base, body, format="json").status_code == 403
+    no_lab = _limited_client("patients.read")
+    assert no_lab.get(base).status_code == 403
+    order = writer.post(base, body, format="json")
+    assert order.status_code == 201, order.data
+    detail = base + order.data["id"] + "/"
+    update = {"updated_at": order.data["updated_at"], "status": "cancelled", "reason": "Order withdrawn"}
+    assert reader.patch(detail, update, format="json").status_code == 403
+    assert writer.patch(detail, {k: v for k, v in update.items() if k != "reason"},
+                        format="json").status_code == 400
+    cancelled = writer.patch(detail, update, format="json")
+    assert cancelled.status_code == 200, cancelled.data
+    assert cancelled.data["status"] == "cancelled"
+    assert AuditEvent.objects.filter(
+        action="laboratory.order.updated", object_id=order.data["id"],
+        description="Order withdrawn",
+    ).exists()
