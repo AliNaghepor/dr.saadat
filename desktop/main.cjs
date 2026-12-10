@@ -1,9 +1,10 @@
 const { app, BrowserWindow, ipcMain, session } = require('electron');
+const { randomUUID } = require('node:crypto');
 const fs = require('node:fs');
 const http = require('node:http');
 const https = require('node:https');
 const path = require('node:path');
-const { hasTrustedRendererOrigin, isTrustedRendererUrl } = require('./request-origin.cjs');
+const { hasTrustedRendererOrigin, isTrustedRendererUrl, desktopLogoutHeaders } = require('./request-origin.cjs');
 
 let mainWindow = null;
 let localServer = null;
@@ -269,7 +270,22 @@ async function startLocalServer() {
   });
 }
 
+async function logoutDesktopSession(desktopSession, origin, signal) {
+  const url = origin + '/api/v1/auth/logout/';
+  const cookies = await desktopSession.cookies.get({ url });
+  if (signal.aborted) return;
+  const headers = desktopLogoutHeaders(cookies, origin);
+  if (!headers) return;
+  // Only the local trusted proxy is contacted; do not follow redirects or
+  // log any credentials. The backend invalidates just this session.
+  const response = await fetch(url, { method: 'POST', headers, redirect: 'error', signal });
+  if (response.body) await response.body.cancel();
+}
+
 async function createWindow() {
+  // A fresh in-memory partition cannot inherit the old persistent cookie jar.
+  const desktopSession = session.fromPartition('clinic-window-' + randomUUID());
+  desktopSession.setPermissionRequestHandler((_webContents, _permission, callback) => callback(false));
   const preloadPath = path.join(__dirname, 'preload.cjs');
   mainWindow = new BrowserWindow({
     width: 1440,
@@ -282,6 +298,7 @@ async function createWindow() {
     backgroundColor: '#171821',
     webPreferences: {
       preload: preloadPath,
+      session: desktopSession,
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -294,7 +311,31 @@ async function createWindow() {
   mainWindow.webContents.on('will-navigate', (event, url) => {
     if (!isTrustedRendererUrl(url, localOrigin)) event.preventDefault();
   });
-  mainWindow.once('ready-to-show', () => mainWindow?.show());
+  const window = mainWindow;
+  let closing = false;
+  let closeAllowed = false;
+  window.on('close', (event) => {
+    if (closeAllowed) return;
+    event.preventDefault();
+    if (closing) return;
+    closing = true;
+    window.hide();
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 2000);
+    const deadline = new Promise(resolve => controller.signal.addEventListener('abort', resolve, { once: true }));
+    // Local relaunch is protected even if logout fails, the Host is offline,
+    // or the process crashes. Remote revocation is best effort on clean exit.
+    void Promise.race([
+      logoutDesktopSession(desktopSession, localOrigin, controller.signal).catch(() => undefined),
+      deadline,
+    ]).finally(() => {
+      clearTimeout(timeout);
+      controller.abort();
+      closeAllowed = true;
+      if (!window.isDestroyed()) window.close();
+    });
+  });
+  mainWindow.once('ready-to-show', () => { if (!closing) window.show(); });
   mainWindow.on('closed', () => { mainWindow = null; });
   await mainWindow.loadURL(localOrigin + '/');
 }
@@ -311,6 +352,6 @@ app.whenReady().then(async () => {
   app.quit();
 });
 
-app.on('before-quit', () => {
+app.on('will-quit', () => {
   if (localServer) localServer.close();
 });
