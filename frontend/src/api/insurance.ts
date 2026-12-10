@@ -104,6 +104,9 @@ export type ApiInsuranceClaimLine = {
   service_snapshot: {
     treatment_name?: string;
     treatment_code?: string;
+    claim_service_code?: string;
+    claim_service_name?: string;
+    claim_service_price_rial?: string;
     treatment_price_rial?: string;
     insurance_share_rial?: string;
     insurance_only?: boolean;
