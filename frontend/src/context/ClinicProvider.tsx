@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import permissionRegistry from '../../shared/permission-registry.json';
 import { bootstrapSession, changeServerPassword, loginWithPassword, logoutFromServer, toClinicUser } from '../api/auth';
 import { isApiMode } from '../api/config';
@@ -89,7 +89,7 @@ interface StorageOperationIssue {
   message: string;
 }
 
-interface ClinicContextType {
+export interface ClinicContextType {
   securityStatus: DeviceSecurityStatus | null;
   authBootstrapStatus: AuthBootstrapStatus;
   authBootstrapMessage: string | null;
@@ -230,7 +230,7 @@ interface ClinicContextType {
   restoreBackup: (backupJson: string, password?: string, manager?: { username: string; password: string }) => Promise<boolean>;
 }
 
-const ClinicContext = createContext<ClinicContextType | undefined>(undefined);
+import { ClinicContext } from './ClinicContextState';
 
 let initialStorageReadError: string | null = null;
 let initialStorageReadMessage: string | null = null;
@@ -4121,15 +4121,4 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       {children}
     </ClinicContext.Provider>
   );
-};
-
-// Optional context access is required by shell UI shown before ClinicProvider (e.g. license activation).
-export const useClinicOptional = () => useContext(ClinicContext);
-
-export const useClinic = () => {
-  const context = useContext(ClinicContext);
-  if (!context) {
-    throw new Error('useClinic must be used within a ClinicProvider');
-  }
-  return context;
 };

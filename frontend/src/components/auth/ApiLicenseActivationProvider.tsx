@@ -1,21 +1,8 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { apiRequest, formatApiError, LICENSE_ACCESS_DENIED_EVENT } from '../../api/client';
 import { WindowFrame } from '../layout/WindowFrame';
 
-type LicenseStatus = {
-  licensed: boolean;
-  read_only?: boolean;
-  reason: string;
-  installation_id?: string;
-  authorization_valid_until?: string;
-  days_remaining?: number;
-};
-
-const LicenseStatusContext = createContext<(LicenseStatus & { requestRenewal: () => void }) | null>(null);
-
-export function useApiLicenseStatus() {
-  return useContext(LicenseStatusContext);
-}
+import { LicenseStatusContext, type LicenseStatus } from './ApiLicenseStatusContext';
 
 const messages: Record<string, string> = {
   activation_required: 'هنوز مجوزی برای این نصب ثبت نشده است.',

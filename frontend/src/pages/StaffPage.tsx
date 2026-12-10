@@ -68,7 +68,6 @@ const MockStaffPage: React.FC = () => {
   const {
     staffList,
     payments,
-    getOptionsFor,
     addStaff,
     updateStaff,
     addPayrollAdjustment,
