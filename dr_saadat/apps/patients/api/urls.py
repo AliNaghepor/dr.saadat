@@ -1,5 +1,6 @@
 from django.urls import include, path
 
+from dr_saadat.apps.finance.api.installment_views import PatientInstallmentScheduleListView
 from dr_saadat.apps.patients.api.printing import PatientPrintView
 from dr_saadat.apps.patients.api.views import (
     PatientDetailView,
@@ -12,6 +13,11 @@ from dr_saadat.apps.patients.api.views import (
 )
 
 urlpatterns = [
+    path(
+        "<uuid:patient_id>/installments/",
+        PatientInstallmentScheduleListView.as_view(),
+        name="patient-installment-schedules",
+    ),
     path("<uuid:patient_id>/print/", PatientPrintView.as_view(), name="patient-print"),
     path("", PatientListCreateView.as_view(), name="patient-list-create"),
     path("options/", PatientOptionListCreateView.as_view(), name="patient-options"),
