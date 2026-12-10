@@ -60,6 +60,7 @@ class TreatmentItemCreateSerializer(StrictSerializer):
     insurance_referral_id = serializers.UUIDField(required=False, allow_null=True)
     confirm_referral_cap_overflow = serializers.BooleanField(required=False, default=False)
     insurance_only = serializers.BooleanField(required=False, default=False)
+    hidden_from_reception = serializers.BooleanField(required=False)
     insurance_letter_snapshot = serializers.JSONField(required=False)
     doctor_id = serializers.UUIDField()
     assistant_user_id = serializers.IntegerField(required=False, allow_null=True, min_value=1)
@@ -224,6 +225,7 @@ class TreatmentItemUpdateSerializer(StrictSerializer):
     )
     confirm_referral_cap_overflow = serializers.BooleanField(required=False, default=False)
     insurance_only = serializers.BooleanField(required=False)
+    hidden_from_reception = serializers.BooleanField(required=False)
     note = serializers.CharField(required=False, allow_blank=True, max_length=4000)
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
@@ -334,6 +336,7 @@ class TreatmentItemReadSerializer(serializers.ModelSerializer):
         data = super().to_representation(instance)
         request = self.context.get("request")
         if request is not None and is_reception(request.user):
+            data.pop("hidden_from_reception", None)
             data.pop("insurance_only", None)
             data.pop("insurance_only_waiver_amount", None)
             snapshot = data.get("insurance_letter_snapshot")
@@ -364,6 +367,7 @@ class TreatmentItemReadSerializer(serializers.ModelSerializer):
             "insurance_referral_id",
             "insurance_letter_snapshot",
             "insurance_only",
+            "hidden_from_reception",
             "insurance_only_waiver_amount",
             "doctor_name",
             "doctor_id",
