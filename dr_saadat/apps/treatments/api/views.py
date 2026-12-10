@@ -86,7 +86,7 @@ def _can_view_insurance_only(request: Request) -> bool:
 
 def _visible_sessions(
     *, include_insurance_only: bool = True, include_item_history: bool = False,
-    recent_item_ids: Any = None,
+    recent_item_ids: Any = None, include_hidden: bool = True,
 ) -> Any:
     """Return sessions with item prefetching scoped to the caller's data permissions."""
     from django.db.models import OuterRef, Subquery, Value
@@ -103,6 +103,8 @@ def _visible_sessions(
         items = items.prefetch_related("history__changed_by")
     if not include_insurance_only:
         items = items.filter(insurance_only=False)
+    if not include_hidden:
+        items = items.filter(hidden_from_reception=False)
     sessions = TreatmentSession.objects.select_related("created_by", "updated_by")
     if recent_item_ids is not None:
         items = items.filter(pk__in=recent_item_ids)
@@ -116,11 +118,13 @@ def _get_session(
     *,
     include_insurance_only: bool = True,
     include_item_history: bool = False,
+    include_hidden: bool = True,
 ) -> TreatmentSession:
     session = (
         _visible_sessions(
             include_insurance_only=include_insurance_only,
             include_item_history=include_item_history,
+            include_hidden=include_hidden,
         )
         .filter(pk=session_id)
         .first()
@@ -172,10 +176,11 @@ class TreatmentSessionListCreateView(APIView):
         patient_value = request.query_params.get("patient_id")
         recent_item_ids = None
         if is_reception(request.user) and not patient_value:
-            recent_item_ids = TreatmentItem.objects.filter(insurance_only=False).order_by(
+            recent_item_ids = TreatmentItem.objects.filter(insurance_only=False, hidden_from_reception=False).order_by(
                 "-created_at", "-pk").values("pk")[:10]
         sessions = _visible_sessions(include_insurance_only=_can_view_insurance_only(request),
-                                     recent_item_ids=recent_item_ids)
+                                     recent_item_ids=recent_item_ids,
+                                     include_hidden=not is_reception(request.user))
         if patient_value:
             try:
                 patient_id = UUID(patient_value)
@@ -263,7 +268,7 @@ class TreatmentSessionDetailView(APIView):
     )
     def get(self, request: Request, session_id: UUID) -> Response:
         _require_patient_read(request)
-        session = _get_session(session_id, include_insurance_only=_can_view_insurance_only(request))
+        session = _get_session(session_id, include_insurance_only=_can_view_insurance_only(request), include_hidden=not is_reception(request.user))
         return Response(TreatmentSessionReadSerializer(session, context={"request": request}).data)
 
     @extend_schema(
@@ -274,7 +279,7 @@ class TreatmentSessionDetailView(APIView):
     @transaction.atomic
     def patch(self, request: Request, session_id: UUID) -> Response:
         _require_patient_read(request)
-        session = _get_session(session_id, include_insurance_only=_can_view_insurance_only(request))
+        session = _get_session(session_id, include_insurance_only=_can_view_insurance_only(request), include_hidden=not is_reception(request.user))
         serializer = TreatmentSessionUpdateSerializer(data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         if serializer.validated_data.get(
@@ -303,7 +308,8 @@ class TreatmentSessionDetailView(APIView):
             request=request._request,
         )
         updated_session = _get_session(
-            updated.pk, include_insurance_only=_can_view_insurance_only(request)
+            updated.pk, include_insurance_only=_can_view_insurance_only(request),
+            include_hidden=not is_reception(request.user),
         )
         return Response(TreatmentSessionReadSerializer(updated_session, context={"request": request}).data)
 
@@ -325,10 +331,12 @@ class TreatmentItemListCreateView(APIView):
     )
     def get(self, request: Request, session_id: UUID) -> Response:
         _require_patient_read(request)
-        session = _get_session(session_id, include_insurance_only=_can_view_insurance_only(request))
+        session = _get_session(session_id, include_insurance_only=_can_view_insurance_only(request), include_hidden=not is_reception(request.user))
         items = session.items.select_related("session").prefetch_related("tooth_links__tooth")
         if not _can_view_insurance_only(request):
             items = items.filter(insurance_only=False)
+        if is_reception(request.user):
+            items = items.filter(hidden_from_reception=False)
         return Response(TreatmentItemReadSerializer(items, many=True, context={"request": request}).data)
 
     @extend_schema(
@@ -393,10 +401,12 @@ class TreatmentItemDetailView(APIView):
         )
         if not _can_view_insurance_only(request):
             items = items.filter(insurance_only=False)
+        if is_reception(request.user):
+            items = items.filter(hidden_from_reception=False)
         item = items.filter(pk=item_id).first()
         if item is None:
             raise Http404
-        _get_session(item.session_id, include_insurance_only=_can_view_insurance_only(request))
+        _get_session(item.session_id, include_insurance_only=_can_view_insurance_only(request), include_hidden=not is_reception(request.user))
         serializer = TreatmentItemUpdateSerializer(instance=item, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         if serializer.validated_data.get("insurance_only") is True:
@@ -452,6 +462,7 @@ class TreatmentSessionHistoryView(APIView):
             session_id,
             include_insurance_only=can_view_insurance_only,
             include_item_history=True,
+            include_hidden=not is_reception(request.user),
         )
         session_history = TreatmentSessionHistorySerializer(
             session.history.select_related("changed_by"), many=True
