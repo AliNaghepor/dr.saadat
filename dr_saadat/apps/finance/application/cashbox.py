@@ -16,10 +16,12 @@ from dr_saadat.apps.finance.application.ledger import (
     LedgerDuplicateSource,
     post_patient_entry,
 )
+from dr_saadat.apps.finance.application.patient_summary import patient_summary
 from dr_saadat.apps.finance.models import (
     CashboxMovement,
     ClinicExpense,
     ClinicExpenseReversal,
+    PatientAccount,
     PatientLedgerEntry,
     PatientPaymentTender,
     PaymentChannel,
@@ -242,6 +244,7 @@ def record_patient_payment(
     payment_reference: str = "",
     description: str = "Patient payment",
     request: Any = None,
+    installment_payment: bool = False,
 ) -> tuple[PatientLedgerEntry, PatientPaymentTender, CashboxMovement | None]:
     """Post one patient receipt and its tender/cashbox facts in the same transaction."""
     _require_permission(actor, "finance.patient_payment.record")
@@ -303,6 +306,14 @@ def record_patient_payment(
 
     if PatientLedgerEntry.objects.filter(source_key=normalized_source).exists():
         raise LedgerDuplicateSource("This patient payment source has already been posted.")
+
+    # Ordinary receipts must not silently settle debt reserved for installments.
+    # The installment command posts and maps its receipt in one outer transaction.
+    account = PatientAccount.objects.select_for_update().filter(patient_id=patient_id).first()
+    if account is not None and not installment_payment:
+        reserved = patient_summary(patient_id)["installment_remaining_rial"]
+        if reserved and total_amount > max(0, account.balance_rial - reserved):
+            raise CashboxInputInvalid("Use the installment payment workflow for scheduled debt.")
 
     entry = post_patient_entry(
         patient_id=patient_id,
