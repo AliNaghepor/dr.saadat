@@ -232,6 +232,7 @@ class TreatmentItem(models.Model):
     )
     insurance_letter_snapshot = models.JSONField(default=dict, blank=True)
     insurance_only = models.BooleanField(default=False)
+    hidden_from_reception = models.BooleanField(default=False)
     insurance_only_waiver_amount = models.DecimalField(max_digits=14, decimal_places=2, default=0)
     doctor_id = models.UUIDField(db_index=True)
     assistant_user_id = models.PositiveBigIntegerField(null=True, blank=True, db_index=True)
