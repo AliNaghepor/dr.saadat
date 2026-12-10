@@ -100,7 +100,7 @@ def pay_patient_installment_plan(
     if account.balance_rial < patient_summary(patient_id)["installment_remaining_rial"]:
         raise InstallmentInputInvalid("Existing payments or discounts require reconciliation first.")
     entry, _, _ = record_patient_payment(
-        patient_id=patient_id, actor=actor, request=request, **payment,
+        patient_id=patient_id, actor=actor, request=request, installment_payment=True, **payment,
     )
     allocation = allocate_patient_credit(
         credit_entry_id=entry.pk, obligation_entry_id=plan.obligation_entry_id,
