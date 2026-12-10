@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { PatientPrint } from './PatientPrint';
 import { ArrowRight, UserRound, Pencil, FileText } from 'lucide-react';
 import { patientsApi, patientOptionsApi, type ApiPatient, type ApiPatientMedical, type PatientMedicalWriteInput, type PatientOption } from '../api/patients';
@@ -33,8 +33,7 @@ function RecordList<T>({load,renderRow,columns}:{columns?:string[];load:(page:nu
     let active=true;setBusy(true);setError('');setRows([]);
     void load(page).then(result=>{if(active){setRows(result.rows);setMore(result.more);}}).catch(cause=>{if(active)setError(formatApiError(cause,'دریافت اطلاعات پرونده ناموفق بود.'));}).finally(()=>{if(active)setBusy(false);});
     return ()=>{active=false;};
-    // Parent keys this component by patient and tab. Avoid reloading on local render.
-  },[page,revision]);
+  },[load,page,revision]);
   return <section className={card}>
     {busy?<p role="status">در حال دریافت اطلاعات…</p>:error?<div role="alert" className="text-rose-500">{error} <button type="button" onClick={()=>setRevision(v=>v+1)} className="underline">تلاش مجدد</button></div>:columns?<div className="overflow-x-auto"><table className="w-full text-sm text-right whitespace-nowrap"><thead><tr>{columns.map(c=><th key={c}>{c}</th>)}</tr></thead>
       <tbody>{rows.length?rows.map(renderRow):<tr><td colSpan={columns.length}>موردی ثبت نشده است.</td></tr>}</tbody></table></div>:rows.length?rows.map(renderRow):<p className="text-sm text-[#B9B8C8]">موردی برای نمایش وجود ندارد.</p>}
@@ -107,17 +106,22 @@ function DocumentsPanel({id,canCreate}:{id:string;canCreate:boolean}){
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
   const [notice,setNotice]=useState('');
+  const loadDocuments=useCallback(async (page:number)=>{const r=await apiRequest<{results:DocumentRow[];next:string|null}>('api/v1/patients/'+encodeURIComponent(id)+'/documents/?page_size=20&page='+page);return {rows:r.results,more:Boolean(r.next)};},[id]);
   async function upload(){if(!canCreate||!file||busy)return;setBusy(true);setError('');setNotice('');
     try{const body=new FormData();body.set('file',file);body.set('category',category);body.set('source_type','patient');await apiRequest('api/v1/patients/'+encodeURIComponent(id)+'/documents/',{method:'POST',body});setFile(null);setNotice('سند ثبت شد.');setRevision(v=>v+1);}
     catch(cause){setError(formatApiError(cause,'ثبت سند ناموفق بود.'));}
     finally{setBusy(false);}
   }
   return <div className="space-y-4">{canCreate&&<section className={card}><h3 className="font-bold">افزودن سند به پرونده</h3><select aria-label="نوع سند" value={category} onChange={event=>setCategory(event.target.value)} disabled={busy} className={field}><option value="other">سایر</option><option value="radiograph">رادیوگرافی</option><option value="clinical_photo">تصویر بالینی</option><option value="consent">رضایت‌نامه</option></select><input key={revision} aria-label="فایل سند" type="file" disabled={busy} onChange={event=>setFile(event.target.files?.[0]||null)}/><button disabled={!file||busy} onClick={()=>void upload()} className={button}>ثبت سند</button>{error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}</section>}
-  <RecordList<DocumentRow> key={revision} load={async page=>{const r=await apiRequest<{results:DocumentRow[];next:string|null}>('api/v1/patients/'+encodeURIComponent(id)+'/documents/?page_size=20&page='+page);return {rows:r.results,more:Boolean(r.next)};}} renderRow={row=><div key={row.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-[#3D4050] pb-3"><span><FileText size={15} className="inline ml-2"/>{row.original_filename}</span><span className="text-xs">{dateLabel(row.uploaded_at)} · {toPersianDigits(row.size_bytes)} بایت · {row.scan_status==='clean'?'اسکن پاک':'اسکن نشده'}</span></div>}/></div>;
+  <RecordList<DocumentRow> key={revision} load={loadDocuments} renderRow={row=><div key={row.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-[#3D4050] pb-3"><span><FileText size={15} className="inline ml-2"/>{row.original_filename}</span><span className="text-xs">{dateLabel(row.uploaded_at)} · {toPersianDigits(row.size_bytes)} بایت · {row.scan_status==='clean'?'اسکن پاک':'اسکن نشده'}</span></div>}/></div>;
 }
 export function PatientRecordWorkspace({patient,grants,tab,onTab,onBack,onEdit,notice,error,dental,treatments,payment}:Props) {
   const can=(permission:string)=>grants.includes(permission);
   const id=patient.id;
+  const loadAppointments=useCallback(async (page:number)=>{const r=await appointmentsApi.list({patient_id:id,page,page_size:20});return {rows:r.results,more:!!r.next};},[id]);
+  const loadPayments=useCallback(async (page:number)=>{const r=await financeOperationsApi.listPatientPayments({patient_id:id,offset:(page-1)*20,limit:20});return {rows:r.results,more:r.next_offset!==null};},[id]);
+  const loadOrganizationHistory=useCallback(async()=>({rows:await apiRequest<HistoryRow[]>('api/v1/patients/'+encodeURIComponent(id)+'/organization-history/'),more:false}),[id]);
+  const loadDoctorHistory=useCallback(async()=>({rows:await apiRequest<HistoryRow[]>('api/v1/patients/'+encodeURIComponent(id)+'/primary-doctor-history/'),more:false}),[id]);
   const [options,setOptions]=useState<PatientOption[]>([]);
   useEffect(()=>{let active=true;void patientOptionsApi.list(false).then(data=>{if(active)setOptions(data);}).catch(()=>{});return()=>{active=false;};},[id]);
   const option=(category:string,value:string)=>options.find(x=>x.category===category&&x.value===value)?.label||value||'—';
@@ -151,18 +155,18 @@ export function PatientRecordWorkspace({patient,grants,tab,onTab,onBack,onEdit,n
     {active==='dental'&&dental}
     {active==='treatments'&&treatments}
     {active==='payment'&&payment}
-    {active==='appointments'&&<RecordList<ApiAppointment> columns={['تاریخ','ساعت','پزشک','علت مراجعه','پیگیری','وضعیت',...(can('appointments.print')?['چاپ']:[])]} key={id+'appointments'} load={async page=>{const r=await appointmentsApi.list({patient_id:id,page,page_size:20});return {rows:r.results,more:!!r.next};}} renderRow={row=>
+    {active==='appointments'&&<RecordList<ApiAppointment> columns={['تاریخ','ساعت','پزشک','علت مراجعه','پیگیری','وضعیت',...(can('appointments.print')?['چاپ']:[])]} key={id+'appointments'} load={loadAppointments} renderRow={row=>
       <tr key={row.id}><td>{dateLabel(row.appointment_date)}</td><td>{toPersianDigits(row.start_time.slice(0,5))}</td>
       <td>{row.doctor?.full_name||'—'}</td><td>{row.reason||'—'}</td>
       <td>{{not_contacted:'تماس گرفته نشده',contacted:'تماس گرفته شد',no_answer:'بی‌پاسخ',waiting_patient:'در انتظار بیمار',confirmed:'تأیید شده',needs_follow_up:'نیاز به پیگیری'}[row.followup_status]}</td>
       <td>{{scheduled:'ثبت شده',confirmed:'تأیید شده',attended:'مراجعه کرده',no_show:'عدم مراجعه',cancelled:'لغو شده',rescheduled:'جابجا شده'}[row.status]}</td>{can('appointments.print')&&<td><PatientPrint patientId={id} kind="appointment" id={row.id}/></td>}</tr>}/>}
-    {active==='payments'&&<RecordList<ApiPatientPaymentListEntry> columns={['شناسه رسید','تاریخ و ساعت','مبلغ (ریال)','روش پرداخت','پیگیری','ثبت‌کننده',...(can('finance.patient_payment.print')?['چاپ']:[])]} key={id+'payments'} load={async page=>{const r=await financeOperationsApi.listPatientPayments({patient_id:id,offset:(page-1)*20,limit:20});return {rows:r.results,more:r.next_offset!==null};}} renderRow={row=>
+    {active==='payments'&&<RecordList<ApiPatientPaymentListEntry> columns={['شناسه رسید','تاریخ و ساعت','مبلغ (ریال)','روش پرداخت','پیگیری','ثبت‌کننده',...(can('finance.patient_payment.print')?['چاپ']:[])]} key={id+'payments'} load={loadPayments} renderRow={row=>
       <tr key={row.ledger_entry_id}><td dir="ltr">{row.ledger_entry_id}</td>
       <td>{new Intl.DateTimeFormat('fa-IR',{dateStyle:'short',timeStyle:'short',timeZone:'Asia/Tehran'}).format(new Date(row.created_at))}</td>
       <td>{formatRial(row.amount_rial)}</td><td>{[row.cash_amount_rial&&'نقد',row.card_amount_rial&&'کارت',row.transfer_amount_rial&&'انتقال'].filter(Boolean).join(' + ')}</td>
       <td>{row.tracking_number||row.payment_reference||'—'}</td><td>{row.created_by}</td>{can('finance.patient_payment.print')&&<td><PatientPrint patientId={id} kind="payment" id={row.ledger_entry_id}/></td>}</tr>}/>}
     {active==='documents'&&<DocumentsPanel id={id} canCreate={can('documents.create')}/>}
-    {active==='history'&&<div className="space-y-4"><h3 className="font-bold">تاریخچه سازمان</h3><RecordList<HistoryRow> key={id+'organization'} load={async()=>({rows:await apiRequest<HistoryRow[]>('api/v1/patients/'+encodeURIComponent(id)+'/organization-history/'),more:false})} renderRow={(row,index)=><p key={index}>{row.organization_name} · {dateLabel(row.assigned_at)} تا {row.ended_at?dateLabel(row.ended_at):'اکنون'}</p>}/>{can('doctors.read')&&<><h3 className="font-bold">تاریخچه پزشک معالج</h3><RecordList<HistoryRow> key={id+'doctor'} load={async()=>({rows:await apiRequest<HistoryRow[]>('api/v1/patients/'+encodeURIComponent(id)+'/primary-doctor-history/'),more:false})} renderRow={(row,index)=><p key={index}>{row.doctor_name} · {dateLabel(row.assigned_at)} تا {row.ended_at?dateLabel(row.ended_at):'اکنون'}</p>}/></>}</div>}
+    {active==='history'&&<div className="space-y-4"><h3 className="font-bold">تاریخچه سازمان</h3><RecordList<HistoryRow> key={id+'organization'} load={loadOrganizationHistory} renderRow={(row,index)=><p key={index}>{row.organization_name} · {dateLabel(row.assigned_at)} تا {row.ended_at?dateLabel(row.ended_at):'اکنون'}</p>}/>{can('doctors.read')&&<><h3 className="font-bold">تاریخچه پزشک معالج</h3><RecordList<HistoryRow> key={id+'doctor'} load={loadDoctorHistory} renderRow={(row,index)=><p key={index}>{row.doctor_name} · {dateLabel(row.assigned_at)} تا {row.ended_at?dateLabel(row.ended_at):'اکنون'}</p>}/></>}</div>}
   </section>;
 }
 
@@ -224,6 +228,7 @@ function Referrals({id,canCreate,canUpdate,canPrint}:{id:string;canCreate:boolea
     }catch(cause){setError(cause instanceof RangeError?'تاریخ شمسی را بررسی کنید.':formatApiError(cause,'ثبت معرفی‌نامه ناموفق بود. تاریخ‌ها و مبالغ را بررسی کنید.'));}
     finally{setBusy(false);}
   }
+  const loadReferrals=useCallback(async()=>({rows:await insuranceApi.listPatientReferrals(id),more:false}),[id]);
   const today=isoDate(getCurrentJalaliDate());
   return <section className="referrals space-y-3">
     <header className="flex items-center justify-between"><h3 className="font-bold">معرفی‌نامه‌های بیمه</h3>
@@ -243,7 +248,7 @@ function Referrals({id,canCreate,canUpdate,canPrint}:{id:string;canCreate:boolea
     </fieldset><button className={button} disabled={busy||!insurers.length}>{busy?'در حال ثبت…':'ثبت معرفی‌نامه'}</button></form>}
     {error&&<p role="alert">{error}</p>}
     <RecordList<ApiInsuranceReferral> key={revision} columns={['شرکت','شماره','صدور','انقضا','فرانشیز','سقف (ریال)','مانده (ریال)','وضعیت',...(canPrint||canUpdate?['عملیات']:[])]}
-      load={async()=>({rows:await insuranceApi.listPatientReferrals(id),more:false})}
+      load={loadReferrals}
       renderRow={r=>{
         const days=r.expiry_date?(Date.parse(r.expiry_date)-Date.parse(today))/86400000:Infinity;
         return <tr key={r.id}><td>{r.insurer_name}</td><td>{r.referral_number}</td><td>{dateLabel(r.issued_on)}</td><td>{dateLabel(r.expiry_date)}</td>

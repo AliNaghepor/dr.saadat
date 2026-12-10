@@ -24,13 +24,19 @@ export const Header: React.FC<HeaderProps> = ({ onOpenWorkDayModal, systemNotice
   const [showNotifications, setShowNotifications] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [serverProfile,setServerProfile] = useState<ClinicProfile|null>(null);
+  const currentUserId = currentUser?.id;
   useEffect(()=>{
-    if(!isApiMode || !currentUser) {setServerProfile(null); return;}
+    setServerProfile(null);
+    if(!isApiMode || !currentUserId) return;
     let active=true;
-    const refresh=()=>{void clinicProfileApi.get().then(profile=>{if(active)setServerProfile(profile);}).catch(()=>{if(active)setServerProfile(null);});};
+    let requestId=0;
+    const refresh=()=>{
+      const id=++requestId;
+      void clinicProfileApi.get().then(profile=>{if(active&&id===requestId)setServerProfile(profile);}).catch(()=>{if(active&&id===requestId)setServerProfile(null);});
+    };
     refresh();window.addEventListener("focus",refresh);window.addEventListener(CLINIC_PROFILE_CHANGED,refresh);
     return()=>{active=false;window.removeEventListener("focus",refresh);window.removeEventListener(CLINIC_PROFILE_CHANGED,refresh);};
-  },[currentUser?.id]);
+  },[currentUserId]);
 
   const logo = isApiMode ? serverProfile?.logo : clinicIdentity.logoDataUrl;
   // Real-time clock formatted nicely in Persian

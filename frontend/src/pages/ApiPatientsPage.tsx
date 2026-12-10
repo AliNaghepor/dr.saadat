@@ -196,7 +196,8 @@ export const ApiPatientsPage: React.FC = () => {
     }
   }, [appliedQuery, canRead, page, genderFilter, ordering, listing]);
 
-  useEffect(() => { void load(); return ()=>{++listRequest.current;}; }, [load]);
+  const invalidateList = useCallback(() => { ++listRequest.current; }, []);
+  useEffect(() => { void load(); return invalidateList; }, [load, invalidateList]);
 
   const openCreate = () => {
     if (!canCreate || saving) return;

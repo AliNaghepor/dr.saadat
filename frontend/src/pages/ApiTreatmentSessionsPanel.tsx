@@ -99,6 +99,8 @@ export const ApiTreatmentSessionsPanel: React.FC<Props> = ({
   const [selectedInsurerTariffItemId, setSelectedInsurerTariffItemId] = useState('');
   const [insurerTariffError, setInsurerTariffError] = useState('');
   const selectedReferral = referrals.find(referral => referral.id === selectedReferralId);
+  const selectedSessionDate = selected?.session_date;
+  const selectedInsurerId = selectedReferral?.insurer_id;
 
   const load = useCallback(async () => {
     if (!canRead) return;
@@ -121,7 +123,7 @@ export const ApiTreatmentSessionsPanel: React.FC<Props> = ({
   useEffect(() => { void load(); }, [load]);
 
   useEffect(() => {
-    if (!itemCreateOpen || itemMode !== 'tariff' || !selectedTariffId || !selected) {
+    if (!itemCreateOpen || itemMode !== 'tariff' || !selectedTariffId || !selectedSessionDate) {
       setResolvedTariff(null);
       setTariffVersionLoading(false);
       return;
@@ -129,7 +131,7 @@ export const ApiTreatmentSessionsPanel: React.FC<Props> = ({
     let active = true;
     setTariffVersionLoading(true);
     setTariffError('');
-    insuranceApi.resolveTariffVersion(selectedTariffId, selected.session_date)
+    insuranceApi.resolveTariffVersion(selectedTariffId, selectedSessionDate)
       .then(version => { if (active) setResolvedTariff(version); })
       .catch(reason => {
         if (active) {
@@ -139,10 +141,10 @@ export const ApiTreatmentSessionsPanel: React.FC<Props> = ({
       })
       .finally(() => { if (active) setTariffVersionLoading(false); });
     return () => { active = false; };
-  }, [itemCreateOpen, itemMode, selectedTariffId, selected?.session_date]);
+  }, [itemCreateOpen, itemMode, selectedTariffId, selectedSessionDate]);
 
   useEffect(() => {
-    if (!itemCreateOpen || itemMode !== 'tariff' || !selectedReferralId || !canUseInsurerTariffItems || !selectedReferral) {
+    if (!itemCreateOpen || itemMode !== 'tariff' || !selectedReferralId || !canUseInsurerTariffItems || !selectedInsurerId) {
       setInsurerTariffItems([]);
       setSelectedInsurerTariffItemId('');
       setInsurerTariffLoading(false);
@@ -151,7 +153,7 @@ export const ApiTreatmentSessionsPanel: React.FC<Props> = ({
     let active = true;
     setInsurerTariffLoading(true);
     setInsurerTariffError('');
-    insuranceApi.listInsurerTariffVersions(selectedReferral.insurer_id)
+    insuranceApi.listInsurerTariffVersions(selectedInsurerId)
       .then(result => {
         if (active) {
           const activeVersion = result.results.find(version => version.is_active);
@@ -167,7 +169,7 @@ export const ApiTreatmentSessionsPanel: React.FC<Props> = ({
       })
       .finally(() => { if (active) setInsurerTariffLoading(false); });
     return () => { active = false; };
-  }, [itemCreateOpen, itemMode, selectedReferralId, canUseInsurerTariffItems, selectedReferral?.insurer_id]);
+  }, [itemCreateOpen, itemMode, selectedReferralId, canUseInsurerTariffItems, selectedInsurerId]);
 
   const create = async (event: React.FormEvent) => {
     event.preventDefault();

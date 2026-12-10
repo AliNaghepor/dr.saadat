@@ -161,8 +161,11 @@ export const ApiAppointmentsPage: React.FC = () => {
     return () => { active = false; };
   }, [canReadDoctors]);
 
+  const patientSource = draft?.patient_source;
   useEffect(() => {
-    if (!draft || draft.patient_source !== 'existing' || !canReadPatients) {
+    setPatientSearchLoading(false);
+    setPatientResults([]);
+    if (patientSource !== 'existing' || !canReadPatients) {
       setPatientResults([]);
       setPatientSearchError('');
       return;
@@ -189,7 +192,7 @@ export const ApiAppointmentsPage: React.FC = () => {
       }
     }, 250);
     return () => { active = false; window.clearTimeout(timer); };
-  }, [draft?.patient_source, patientQuery, canReadPatients]);
+  }, [patientSource, patientQuery, canReadPatients]);
 
   const jalaliDate = useMemo(() => jalaliDateFromGregorian(selectedDate), [selectedDate]);
   const canOpenCreate = canCreate && canReadDoctors && doctors.length > 0;
