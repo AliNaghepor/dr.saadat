@@ -129,6 +129,11 @@ function safeApiMessage(status: number, payload: ApiErrorPayload, fallback: stri
     if (typeof reason === 'string' && Object.hasOwn(LICENSE_REASONS, reason)) return LICENSE_REASONS[reason];
   }
   if (status >= 500) return payload.code && Object.hasOwn(CODE_MESSAGES, payload.code) ? CODE_MESSAGES[payload.code] : CODE_MESSAGES.INTERNAL_ERROR;
+  if (status === 403 && payload.code === 'PERMISSION_DENIED' && Array.isArray(payload.details)) {
+    const allowed = new Set(['delegation_scope','system_account','target_scope','own_roles','own_password_reset','protected_manager_role','own_role_policy']);
+    const details = validationMessage(payload.details.filter(item=>item && typeof item === 'object' && typeof item.code === 'string' && allowed.has(item.code)));
+    if (details) return details;
+  }
   if (status === 400 || status === 422) {
     const details = validationMessage(payload.details);
     if (details) return details;

@@ -37,6 +37,19 @@ _ERROR_MESSAGES = {
 }
 
 
+# Explicitly reviewed domain denials. Never disclose arbitrary exception
+# detail, permission values, account existence or submitted credentials.
+_PUBLIC_PERMISSION_REASONS = {
+    "delegation_scope": "نمی‌توانید دسترسی‌ای را واگذار کنید که خودتان ندارید.",
+    "system_account": "مدیریت حساب سیستمی از داخل مطب مجاز نیست.",
+    "target_scope": "مدیریت این حساب در محدوده مجوزهای شما نیست.",
+    "own_roles": "تغییر نقش حساب خودتان مجاز نیست.",
+    "own_password_reset": "برای حساب خود از تغییر رمز عبور استفاده کنید.",
+    "protected_manager_role": "نقش پایه مدیر مطب از این مسیر قابل تغییر نیست.",
+    "own_role_policy": "تغییر دسترسی نقش متصل به حساب خودتان مجاز نیست.",
+}
+
+
 class Conflict(exceptions.APIException):
     """Raise when a command conflicts with the current resource state."""
 
@@ -147,6 +160,11 @@ def api_exception_handler(exc: Exception, context: dict[str, Any]) -> Response:
         if response is not None and isinstance(normalized_exc, exceptions.ValidationError)
         else []
     )
+
+    if isinstance(normalized_exc, exceptions.PermissionDenied):
+        reason = getattr(normalized_exc.detail, "code", None)
+        if isinstance(reason, str) and reason in _PUBLIC_PERMISSION_REASONS:
+            details = [{"field": None, "code": reason, "message": _PUBLIC_PERMISSION_REASONS[reason]}]
 
     payload = {
         "error": {

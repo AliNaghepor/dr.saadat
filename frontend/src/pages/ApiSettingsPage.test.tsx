@@ -21,8 +21,19 @@ mock.module('../api/patients',{namedExports:{patientOptionsApi:{
   create:async(input:{category:string;value:string;label:string})=>{writes++;const row={...input,id:writes,is_active:true,sort_order:0};optionRows=[...optionRows,row];return row;},
   update:async(id:number,input:Partial<{label:string;is_active:boolean}>)=>{writes++;optionRows=optionRows.map(row=>row.id===id?{...row,...input}:row);return optionRows.find(row=>row.id===id);},
 }}});
+let userWrites=0;
+let userReads=0;
+const existingUser={id:1,username:'operator',first_name:'کاربر',last_name:'آزمایشی',account_status:'active',is_active:true,is_locked:false,must_change_password:false,roles:[],last_login:null};
+mock.module('../api/identityAdmin',{namedExports:{
+  identityAdminApi:{
+    users:async()=>{userReads++;return {count:1,next:null,previous:null,results:[existingUser]};},
+    createUser:async(input:{username:string;first_name:string;last_name:string;password:string})=>{userWrites++;return {...existingUser,...input};},
+    resetPassword:async()=>{userWrites++;},
+  },
+  allAdminRoles:async()=>[],
+}});
 const {ApiSettingsPage}=await import('./ApiSettingsPage');
-afterEach(()=>{cleanup();grants=[];readOnly=false;optionRows=[];listCalls=0;writes=0;});
+afterEach(()=>{cleanup();grants=[];readOnly=false;optionRows=[];listCalls=0;writes=0;userReads=0;userWrites=0;});
 test('settings does not access catalogs without permission',()=>{
   render(<ApiSettingsPage/>);
   assert.match(screen.getByRole('alert').textContent||'',/مجوز ورود/);
@@ -50,4 +61,48 @@ test('read-only license permits reading options without exposing writes',async()
   await screen.findByText(/گزینه‌ای تعریف نشده است/);
   assert.equal(screen.queryByRole('button',{name:'افزودن گزینه'}),null);
   assert.equal(writes,0);
+});
+
+test('users panel is available with only users.manage permission',async()=>{
+  grants=['users.manage'];
+  render(<ApiSettingsPage/>);
+  await screen.findByText('operator');
+  assert.equal(userReads,1);
+  assert.equal(screen.queryByRole('button',{name:'نقش‌ها و مجوزها'}),null);
+  fireEvent.click(screen.getByRole('button',{name:'ایجاد کاربر'}));
+  fireEvent.change(screen.getByLabelText('نام کاربری'),{target:{value:'new_operator'}});
+  fireEvent.change(screen.getByLabelText('نام',{exact:true}),{target:{value:'کاربر'}});
+  fireEvent.change(screen.getByLabelText('نام خانوادگی',{exact:true}),{target:{value:'جدید'}});
+  fireEvent.change(screen.getByLabelText('رمز اولیه'),{target:{value:'weak'}});
+  fireEvent.click(screen.getByRole('button',{name:'ذخیره'}));
+  assert.match(screen.getByRole('alert').textContent||'',/حداقل ۸/);
+  assert.equal(userWrites,0);
+  fireEvent.change(screen.getByLabelText('رمز اولیه'),{target:{value:'Some-test-pass-128'}});
+  fireEvent.change(screen.getByLabelText('تکرار رمز'),{target:{value:'Some-test-pass-128'}});
+  fireEvent.click(screen.getByRole('button',{name:'ذخیره'}));
+  await screen.findByText(/حساب ایجاد شد/);
+  assert.equal(userWrites,1);
+});
+test('password reset requires explicit confirmation',async()=>{
+  grants=['users.manage'];
+  render(<ApiSettingsPage/>);
+  await screen.findByText('operator');
+  fireEvent.click(screen.getByRole('button',{name:'بازنشانی رمز'}));
+  fireEvent.change(screen.getByLabelText('رمز اولیه'),{target:{value:'Some-test-pass-128'}});
+  fireEvent.change(screen.getByLabelText('تکرار رمز'),{target:{value:'Some-test-pass-128'}});
+  fireEvent.click(screen.getByRole('button',{name:'ذخیره'}));
+  assert.match(screen.getByRole('alert').textContent||'',/تأیید/);
+  assert.equal(userWrites,0);
+  fireEvent.click(screen.getByRole('checkbox'));
+  fireEvent.click(screen.getByRole('button',{name:'ذخیره'}));
+  await screen.findByText('تغییر حساب ذخیره شد.');
+  assert.equal(userWrites,1);
+});
+test('read-only settings never shows account mutation buttons',async()=>{
+  grants=['users.manage'];readOnly=true;
+  render(<ApiSettingsPage/>);
+  await screen.findByText('operator');
+  assert.equal(screen.queryByRole('button',{name:'ایجاد کاربر'}),null);
+  assert.equal(screen.queryByRole('button',{name:'بازنشانی رمز'}),null);
+  assert.equal(userWrites,0);
 });
