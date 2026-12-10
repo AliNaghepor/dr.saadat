@@ -692,3 +692,38 @@ def test_patient_demographics_required_and_option_catalog_enforced() -> None:
     rejected = client.patch(f"/api/v1/patients/{patient_id}/", {"address": ""}, format="json")
     assert rejected.status_code == 400
     assert Patient.objects.get(pk=patient_id).address == complete["address"]
+
+
+@pytest.mark.django_db
+def test_inactive_patient_options_are_manager_only_and_existing_values_preserved() -> None:
+    admin = User.objects.create_superuser(
+        username="option-history-admin", password="Strong-test-password-123"
+    )
+    client = APIClient()
+    client.force_authenticate(user=admin)
+    profile = _complete_profile()
+    created = client.post(
+        "/api/v1/patients/",
+        {**profile, "alternate_identifier": "OPTION-HISTORY-1",
+         "first_name": "Test", "last_name": "Patient"},
+        format="json",
+    )
+    assert created.status_code == 201
+    option = PatientOption.objects.get(category="marital_status", value="single")
+    option.is_active = False
+    option.save(update_fields=["is_active"])
+    reader = _client_with_permissions("patients.read")
+    assert reader.get("/api/v1/patients/options/?include_inactive=true").status_code == 403
+    assert client.get("/api/v1/patients/options/?include_inactive=true").status_code == 200
+    updated = client.patch(
+        f"/api/v1/patients/{created.data['id']}/",
+        {"address": "New address", "marital_status": "single"}, format="json",
+    )
+    assert updated.status_code == 200
+    rejected = client.post(
+        "/api/v1/patients/",
+        {**profile, "alternate_identifier": "OPTION-HISTORY-2",
+         "first_name": "New", "last_name": "Patient"},
+        format="json",
+    )
+    assert rejected.status_code == 400

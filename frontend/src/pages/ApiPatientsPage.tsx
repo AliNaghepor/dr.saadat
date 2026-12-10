@@ -2,11 +2,11 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowRight, ChevronLeft, ChevronRight, Pencil, Plus, RefreshCw, Search, UserRound, X, Save, IdCard, Phone, MapPin } from 'lucide-react';
 import { patientsApi, patientOptionsApi, listPatientOrganizations, type PatientOption, type PatientOptionCategory, type PatientOrganization, type ApiPatient, type PatientWriteInput } from '../api/patients';
 import { doctorsApi, type ApiDoctor } from '../api/doctors';
-import { formatApiError } from '../api/client';
+import { ApiError, formatApiError } from '../api/client';
 import { toApiRequestFailure, type ApiRequestFailure } from '../api/requestState';
 import { ApiRequestState } from '../components/common/ApiRequestState';
 import { useClinic } from '../context/ClinicContext';
-import { toPersianDigits, toEnglishDigits, isValidIranianNationalId, jalaliToGregorian, getCurrentJalaliDate } from '../utils/jalali';
+import { toPersianDigits, toEnglishDigits, isValidIranianNationalId, jalaliToGregorian, getCurrentJalaliDate, getDaysInJalaliMonth, JALALI_MONTH_NAMES } from '../utils/jalali';
 import { ApiDentalChartPanel } from './ApiDentalChartPanel';
 import { ApiTreatmentSessionsPanel } from './ApiTreatmentSessionsPanel';
 import { ApiPatientPaymentPanel } from './ApiPatientPaymentPanel';
@@ -221,7 +221,19 @@ export const ApiPatientsPage: React.FC = () => {
     setFieldErrors(previous => ({ ...previous, [key]: undefined }));
   };
   const fieldHint = (key: keyof PatientDraft) => fieldErrors[key] ?
-    <span className="mt-1 block text-xs text-[#EF5B6B]">{fieldErrors[key]}</span> : null;
+    <span id={'patient-error-'+key} className="mt-1 block text-xs text-[#EF5B6B]">{fieldErrors[key]}</span> : null;
+  const [birthYear='', birthMonth='', birthDay=''] = toEnglishDigits(draft.birth_date_jalali).split('/');
+  const currentYear = Number(toEnglishDigits(getCurrentJalaliDate()).split('/')[0]);
+  const availableYears = Array.from({length:Math.max(0,currentYear-1200+1)},(_,index)=>String(currentYear-index));
+  const monthDays = birthYear && birthMonth && Number(birthMonth)>=1 && Number(birthMonth)<=12
+    ? getDaysInJalaliMonth(Number(birthYear),Number(birthMonth)) : 31;
+  const changeBirthPart = (index:number,value:string) => {
+    const parts=[birthYear,birthMonth,birthDay];
+    parts[index]=value;
+    if(index!==2 && parts[0] && parts[1] && parts[2] &&
+      Number(parts[2])>getDaysInJalaliMonth(Number(parts[0]),Number(parts[1]))) parts[2]='';
+    change('birth_date_jalali',parts.some(Boolean)?parts.join('/'):'');
+  };
   const optionSelect = (category: PatientOptionCategory, required = false) => {
     const current = draft[category];
     const active = options.filter(option => option.category === category && option.is_active);
@@ -323,6 +335,17 @@ export const ApiPatientsPage: React.FC = () => {
       setPage(1);
       await load();
     } catch (reason) {
+      if (reason instanceof ApiError && [400,422].includes(reason.status) && Array.isArray(reason.details)) {
+        const perField: Partial<Record<keyof PatientDraft,string>> = {};
+        for (const detail of reason.details) {
+          if (!detail || typeof detail !== 'object' || typeof detail.field !== 'string' ||
+              !Object.hasOwn(draft,detail.field) || typeof detail.message !== 'string') continue;
+          const key = detail.field as keyof PatientDraft;
+          const message = new ApiError(reason.status,{code:reason.code,details:[detail]},'مقدار نامعتبر است.').message;
+          perField[key] = perField[key] ? perField[key]+'؛ '+message : message;
+        }
+        setFieldErrors(perField);
+      }
       setSaveError(toApiRequestFailure(reason, 'ذخیره اطلاعات بیمار ناموفق بود.'));
     } finally {
       setSaving(false);
@@ -350,7 +373,7 @@ export const ApiPatientsPage: React.FC = () => {
             <div>
               <p className="text-xs text-[#85869A]">پرونده بیماران / {editingId ? 'ویرایش' : 'پرونده جدید'}</p>
               <h2 ref={editorHeading} tabIndex={-1} className="mt-1 text-xl font-bold text-[#F4F3F8] outline-none">{editingId ? 'ویرایش اطلاعات پرونده' : 'ایجاد پرونده بیمار'}</h2>
-              <p className="mt-1 text-xs text-[#B9B8C8]">مشخصات بیمار را تکمیل کنید. فیلدهای ستاره‌دار الزامی هستند.</p>
+              <p className="mt-1 text-xs text-[#B9B8C8]">{editingId && original ? 'شماره پرونده: '+toPersianDigits(original.file_number)+' — ' : ''}مشخصات بیمار را تکمیل کنید. فیلدهای ستاره‌دار الزامی هستند.</p>
             </div>
           </div>
           <button type="button" disabled={saving} onClick={closeEditor} className="inline-flex h-10 items-center gap-2 rounded-xl border border-[#3D4050] bg-[#242631] px-4 text-sm text-[#F4F3F8]"><ArrowRight size={16}/> بازگشت به فهرست بیماران</button>
@@ -381,16 +404,25 @@ export const ApiPatientsPage: React.FC = () => {
               {!editingId && <div className="mb-5 rounded-xl border border-[#30323E] bg-[#2B2D39] p-4">
                 <p className="mb-3 text-xs leading-6 text-[#B9B8C8]">برای تشکیل پرونده، کد ملی معتبر یا در صورت نداشتن کد ملی، شناسه جایگزین وارد کنید. شماره پرونده پس از ثبت اختصاص داده می‌شود.</p>
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <label className={labelClass}>کد ملی<input value={draft.national_id} onChange={event => change('national_id', event.target.value)} className={inputClass} inputMode="numeric" dir="ltr" placeholder="کد ملی ۱۰ رقمی"/>{fieldHint("national_id")}</label>
-                  <label className={labelClass}>شناسه جایگزین<input value={draft.alternate_identifier} onChange={event => change('alternate_identifier', event.target.value)} className={inputClass} placeholder="شناسه رسمی اتباع"/>{fieldHint("alternate_identifier")}</label>
+                  <label className={labelClass}>کد ملی<input aria-label="کد ملی" aria-invalid={Boolean(fieldErrors.national_id)} maxLength={10} value={draft.national_id} onChange={event => change('national_id', event.target.value)} className={inputClass} inputMode="numeric" dir="ltr" placeholder="کد ملی ۱۰ رقمی"/>{fieldHint("national_id")}</label>
+                  <label className={labelClass}>شناسه جایگزین<input aria-label="شناسه جایگزین" aria-invalid={Boolean(fieldErrors.alternate_identifier)} maxLength={64} value={draft.alternate_identifier} onChange={event => change('alternate_identifier', event.target.value)} className={inputClass} placeholder="شناسه رسمی اتباع"/>{fieldHint("alternate_identifier")}</label>
                 </div>
               </div>}
               <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                <label className={labelClass}>نام *<input aria-label="نام" aria-invalid={Boolean(fieldErrors.first_name)} required value={draft.first_name} onChange={event => change('first_name', event.target.value)} className={inputClass}/>{fieldHint("first_name")}</label>
-                <label className={labelClass}>نام خانوادگی *<input aria-label="نام خانوادگی" aria-invalid={Boolean(fieldErrors.last_name)} required value={draft.last_name} onChange={event => change('last_name', event.target.value)} className={inputClass}/>{fieldHint("last_name")}</label>
-                <label className={labelClass}>نام پدر<input value={draft.father_name} onChange={event => change('father_name', event.target.value)} className={inputClass}/></label>
+                <label className={labelClass}>نام *<input aria-label="نام" aria-invalid={Boolean(fieldErrors.first_name)} required maxLength={100} value={draft.first_name} onChange={event => change('first_name', event.target.value)} className={inputClass}/>{fieldHint("first_name")}</label>
+                <label className={labelClass}>نام خانوادگی *<input aria-label="نام خانوادگی" aria-invalid={Boolean(fieldErrors.last_name)} required maxLength={100} value={draft.last_name} onChange={event => change('last_name', event.target.value)} className={inputClass}/>{fieldHint("last_name")}</label>
+                <label className={labelClass}>نام پدر<input maxLength={100} value={draft.father_name} onChange={event => change('father_name', event.target.value)} className={inputClass}/></label>
                 <label className={labelClass}>جنسیت *<select aria-label="جنسیت" required aria-invalid={Boolean(fieldErrors.gender)} value={draft.gender} onChange={event => change('gender', event.target.value)} className={inputClass}><option value="">انتخاب جنسیت</option><option value="male">مرد</option><option value="female">زن</option></select>{fieldHint("gender")}</label>
-                <label className={labelClass}>تاریخ تولد شمسی *<input aria-label="تاریخ تولد شمسی" required aria-invalid={Boolean(fieldErrors.birth_date_jalali)} value={draft.birth_date_jalali} onChange={event => change('birth_date_jalali', event.target.value)} placeholder="۱۳۷۵/۰۱/۱۵" className={inputClass}/>{fieldHint("birth_date_jalali")}</label>
+                <div className={labelClass}>
+                  <label htmlFor="patient-birth-date">تاریخ تولد شمسی *</label>
+                  <input id="patient-birth-date" aria-label="تاریخ تولد شمسی" aria-describedby={fieldErrors.birth_date_jalali?'patient-error-birth_date_jalali':undefined} required aria-invalid={Boolean(fieldErrors.birth_date_jalali)} value={draft.birth_date_jalali} onChange={event => change('birth_date_jalali', event.target.value)} placeholder="۱۳۷۵/۰۱/۱۵" maxLength={10} className={inputClass}/>
+                  <div className="mt-2 grid grid-cols-3 gap-1">
+                    <select aria-label="سال تولد" value={birthYear} onChange={event=>changeBirthPart(0,event.target.value)} className={inputClass}><option value="">سال</option>{availableYears.map(year=><option key={year} value={year}>{toPersianDigits(year)}</option>)}</select>
+                    <select aria-label="ماه تولد" value={birthMonth} onChange={event=>changeBirthPart(1,event.target.value)} className={inputClass}><option value="">ماه</option>{JALALI_MONTH_NAMES.map((month,index)=><option key={month} value={String(index+1).padStart(2,'0')}>{month}</option>)}</select>
+                    <select aria-label="روز تولد" value={birthDay} onChange={event=>changeBirthPart(2,event.target.value)} className={inputClass}><option value="">روز</option>{Array.from({length:monthDays},(_,index)=>String(index+1).padStart(2,'0')).map(day=><option key={day} value={day}>{toPersianDigits(day)}</option>)}</select>
+                  </div>
+                  {fieldHint("birth_date_jalali")}
+                </div>
                 {optionSelect("marital_status",true)}
               </div>
             </section>
@@ -398,8 +430,8 @@ export const ApiPatientsPage: React.FC = () => {
             <section aria-labelledby="patient-contact-title" className="rounded-2xl border border-[#3D4050] bg-[#242631] p-5 lg:p-6">
               <div className="mb-5 flex items-center gap-2 border-b border-[#30323E] pb-4"><Phone size={18} className="text-[#8B5CF6]"/><h3 id="patient-contact-title" className="text-base font-bold text-[#F4F3F8]">اطلاعات تماس و نشانی</h3></div>
               <div className="grid gap-4 sm:grid-cols-2">
-                <label className={labelClass}>تلفن همراه *<input aria-label="تلفن همراه" required aria-invalid={Boolean(fieldErrors.mobile)} value={draft.mobile} onChange={event => change('mobile', event.target.value)} inputMode="tel" dir="ltr" className={inputClass}/>{fieldHint("mobile")}</label>
-                <label className={labelClass}>تلفن ثابت *<input aria-label="تلفن ثابت" required aria-invalid={Boolean(fieldErrors.landline)} value={draft.landline} onChange={event => change('landline', event.target.value)} inputMode="tel" dir="ltr" className={inputClass}/>{fieldHint("landline")}</label>
+                <label className={labelClass}>تلفن همراه *<input aria-label="تلفن همراه" required aria-invalid={Boolean(fieldErrors.mobile)} maxLength={24} value={draft.mobile} onChange={event => change('mobile', event.target.value)} inputMode="tel" dir="ltr" className={inputClass}/>{fieldHint("mobile")}</label>
+                <label className={labelClass}>تلفن ثابت *<input aria-label="تلفن ثابت" required aria-invalid={Boolean(fieldErrors.landline)} maxLength={24} value={draft.landline} onChange={event => change('landline', event.target.value)} inputMode="tel" dir="ltr" className={inputClass}/>{fieldHint("landline")}</label>
                 <label className={labelClass + ' sm:col-span-2'}>نشانی *<textarea aria-label="نشانی" required aria-invalid={Boolean(fieldErrors.address)} value={draft.address} onChange={event => change('address', event.target.value)} rows={2} className="mt-2 w-full resize-y rounded-xl border border-[#3D4050] bg-[#171821] p-3 text-sm text-[#F4F3F8]"/>{fieldHint("address")}</label>
               </div>
             </section>
@@ -415,8 +447,8 @@ export const ApiPatientsPage: React.FC = () => {
             <section className="rounded-2xl border border-[#3D4050] bg-[#242631] p-5 space-y-4">
               <h3 className="font-bold text-[#F4F3F8]">سازمان و پزشک معالج</h3>
               <div className="grid gap-4 sm:grid-cols-2">
-                <label className={labelClass}>سازمان بالادستی<select value={draft.organization_id} onChange={event=>change('organization_id',event.target.value)} disabled={catalogLoading} className={inputClass}><option value="">بدون سازمان</option>{original?.organization_id!=null && !organizations.some(item=>String(item.id)===String(original.organization_id)) && <option value={String(original.organization_id)}>{original.organization_name || 'سازمان قبلی'}</option>}{organizations.filter(item=>item.is_active).map(item=><option key={item.id} value={String(item.id)}>{item.name}</option>)}</select></label>
-                {canAssignDoctor ? <label className={labelClass}>پزشک معالج اصلی<select value={draft.primary_doctor_id} onChange={event=>change('primary_doctor_id',event.target.value)} disabled={catalogLoading} className={inputClass}><option value="">انتخاب پزشک معالج</option>{original?.primary_doctor_id && !doctors.some(item=>item.id===original.primary_doctor_id) && <option value={original.primary_doctor_id}>{original.primary_doctor?.full_name || 'پزشک قبلی'}</option>}{doctors.filter(item=>item.is_active).map(item=><option key={item.id} value={item.id}>{item.first_name} {item.last_name}</option>)}</select></label> : <p className="text-sm text-[#B9B8C8]">پزشک معالج: {original?.primary_doctor?.full_name || 'تعیین پزشک نیازمند مجوز مربوطه است.'}</p>}
+                <label className={labelClass}>سازمان بالادستی<select aria-invalid={Boolean(fieldErrors.organization_id)} value={draft.organization_id} onChange={event=>change('organization_id',event.target.value)} disabled={catalogLoading} className={inputClass}><option value="">بدون سازمان</option>{original?.organization_id!=null && !organizations.some(item=>String(item.id)===String(original.organization_id)) && <option value={String(original.organization_id)}>{original.organization_name || 'سازمان قبلی'}</option>}{organizations.filter(item=>item.is_active).map(item=><option key={item.id} value={String(item.id)}>{item.name}</option>)}</select>{fieldHint("organization_id")}</label>
+                {canAssignDoctor ? <label className={labelClass}>پزشک معالج اصلی<select aria-invalid={Boolean(fieldErrors.primary_doctor_id)} value={draft.primary_doctor_id} onChange={event=>change('primary_doctor_id',event.target.value)} disabled={catalogLoading} className={inputClass}><option value="">انتخاب پزشک معالج</option>{original?.primary_doctor_id && !doctors.some(item=>item.id===original.primary_doctor_id) && <option value={original.primary_doctor_id}>{original.primary_doctor?.full_name || 'پزشک قبلی'}</option>}{doctors.filter(item=>item.is_active).map(item=><option key={item.id} value={item.id}>{item.first_name} {item.last_name}</option>)}</select>{fieldHint("primary_doctor_id")}</label> : <p className="text-sm text-[#B9B8C8]">پزشک معالج: {original?.primary_doctor?.full_name || 'تعیین پزشک نیازمند مجوز مربوطه است.'}</p>}
               </div>
             </section>
           </fieldset>

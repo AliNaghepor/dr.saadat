@@ -185,14 +185,19 @@ class PatientWriteSerializer(StrictModelSerializer):
             or re.fullmatch(r"\+[1-9]\d{7,14}", attrs["mobile"])
         ):
             raise serializers.ValidationError(
-                {"mobile": "شماره همراه ایرانی باید ۱۱ رقم و با ۰۹ شروع شود یا شماره بین‌المللی با پیش‌شماره کشور باشد."}
+                {"mobile": (
+                    "شماره همراه ایرانی باید ۱۱ رقم و با ۰۹ شروع شود "
+                    "یا شماره بین‌المللی با پیش‌شماره کشور باشد."
+                )}
             )
         if attrs.get("landline") and not (
             re.fullmatch(r"0\d{9,10}", attrs["landline"])
             or re.fullmatch(r"\+[1-9]\d{7,14}", attrs["landline"])
         ):
             raise serializers.ValidationError(
-                {"landline": "تلفن ثابت را با کد شهر یا در قالب بین‌المللی معتبر وارد کنید."}
+                {"landline": (
+                    "تلفن ثابت را با کد شهر یا در قالب بین‌المللی معتبر وارد کنید."
+                )}
             )
 
         if "birth_date_jalali" in attrs:
