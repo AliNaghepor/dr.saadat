@@ -119,9 +119,8 @@ class PatientListCreateView(APIView):
             page_items, many=True, context={"doctor_summaries": doctor_summaries}
         )
         rows = serializer.data
-        from dr_saadat.apps.identity.application_reception import is_reception
-
-        if request.user.has_perm("appointments.read") and not is_reception(request.user):
+        # Last visit is a demographic directory summary, not appointment history.
+        if request.user.has_perm("appointments.read"):
             from dr_saadat.apps.appointments.models import Appointment
             from django.db.models import Max
 

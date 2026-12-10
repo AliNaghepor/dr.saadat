@@ -809,3 +809,26 @@ def test_patient_summary_has_independent_permission() -> None:
     assert response.data["financial_summary"] == {"balance_rial": 0, "installment_remaining_rial": 0}
     assert "financial_summary" not in _client_with_permissions("patients.read").get(
         f"/api/v1/patients/{patient.pk}/").data
+
+
+@pytest.mark.django_db
+def test_reception_directory_last_visit_does_not_grant_past_appointments():
+    from datetime import time, timedelta
+    from django.utils import timezone
+    from dr_saadat.apps.appointments.models import Appointment
+
+    owner = User.objects.create_superuser(username="last-visit-owner")
+    patient = Patient.objects.create(file_number="42", alternate_identifier="VISIT-42",
+        first_name="Sample", last_name="Patient", created_by=owner, updated_by=owner)
+    doctor = Doctor.objects.create(first_name="Test", last_name="Doctor", created_by=owner, updated_by=owner)
+    yesterday = timezone.localdate() - timedelta(days=1)
+    visit = Appointment.objects.create(appointment_number="0000000001", patient_id=patient.pk,
+        doctor_id=doctor.pk, appointment_date=yesterday, start_time=time(10), duration_minutes=1,
+        status=Appointment.Status.ATTENDED, created_by=owner, updated_by=owner)
+    client = _client_with_permissions("patients.read", "appointments.read")
+    actor = User.objects.order_by("-pk").first()
+    role, _ = Role.objects.get_or_create(code="receptionist", defaults={"name": "Reception"})
+    actor.identity_profile.roles.add(role)
+    row = client.get("/api/v1/patients/").data["results"][0]
+    assert row["last_visit"] == yesterday.isoformat()
+    assert client.get(f"/api/v1/appointments/{visit.pk}/").status_code == 404
