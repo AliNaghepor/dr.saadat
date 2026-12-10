@@ -51,6 +51,8 @@ const DJANGO_PERMISSION_MAP: Record<string, Permission[]> = {
   // The financial report grant opens the reports module; its API screen checks
   // this raw grant again before issuing the read-only request.
   'finance.reports': ['access_reports_page'],
+  'settings.manage': ['access_settings_page'],
+  'organizations.manage': ['access_settings_page'],
   // Finance module entry is derived only from a relevant finance capability.
   // Every data request and write remains gated by its raw Django permission.
   'finance.patient_payment.view': ['access_payments_page'],

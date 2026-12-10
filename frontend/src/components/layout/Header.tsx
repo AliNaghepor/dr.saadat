@@ -7,6 +7,8 @@ import React, { useState, useEffect } from 'react';
 import { Calendar, Clock, Bell, User as UserIcon, LogOut, ShieldCheck, ChevronDown, CheckCircle2, AlertTriangle, KeyRound } from 'lucide-react';
 import { useClinic } from '../../context/ClinicContext';
 import { useClinicNavigation } from '../../context/ClinicNavigationContext';
+import { isApiMode } from '../../api/config';
+import { clinicProfileApi, CLINIC_PROFILE_CHANGED, type ClinicProfile } from '../../api/settings';
 import { toPersianDigits, toEnglishDigits, getCurrentJalaliDate, formatRial } from '../../utils/jalali';
 
 interface HeaderProps {
@@ -18,6 +20,14 @@ export const Header: React.FC<HeaderProps> = ({ onOpenWorkDayModal }) => {
   const { setActiveModule } = useClinicNavigation();
   const [showNotifications, setShowNotifications] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
+  const [serverProfile,setServerProfile] = useState<ClinicProfile|null>(null);
+  useEffect(()=>{
+    if(!isApiMode || !currentUser) {setServerProfile(null); return;}
+    let active=true;
+    const refresh=()=>{void clinicProfileApi.get().then(profile=>{if(active)setServerProfile(profile);}).catch(()=>{if(active)setServerProfile(null);});};
+    refresh();window.addEventListener(CLINIC_PROFILE_CHANGED,refresh);
+    return()=>{active=false;window.removeEventListener(CLINIC_PROFILE_CHANGED,refresh);};
+  },[currentUser?.id]);
 
   // Real-time clock formatted nicely in Persian
   const [currentTime, setCurrentTime] = useState('');
@@ -65,8 +75,8 @@ export const Header: React.FC<HeaderProps> = ({ onOpenWorkDayModal }) => {
           )}
         </div>
         <div>
-          <h1 className="text-lg font-bold text-[#F4F3F8] tracking-tight">{clinicIdentity.name}</h1>
-          <p className="text-xs text-[#B9B8C8]">{clinicIdentity.subtitle}</p>
+          <h1 className="text-lg font-bold text-[#F4F3F8] tracking-tight">{isApiMode ? serverProfile?.name || 'مدیریت مطب' : clinicIdentity.name}</h1>
+          <p className="text-xs text-[#B9B8C8]">{isApiMode ? serverProfile?.responsible_doctor_name || '' : clinicIdentity.subtitle}</p>
         </div>
       </div>
 

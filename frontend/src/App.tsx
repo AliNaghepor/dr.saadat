@@ -40,6 +40,7 @@ const StaffPage = lazy(() => import('./pages/StaffPage').then((module) => ({ def
 const InventoryPage = lazy(() => import('./pages/InventoryPage').then((module) => ({ default: module.InventoryPage })));
 const ReportsPage = lazy(() => import('./pages/ReportsPage').then((module) => ({ default: module.ReportsPage })));
 const DocumentsPage = lazy(() => import('./pages/DocumentsPage').then((module) => ({ default: module.DocumentsPage })));
+const ApiSettingsPage = lazy(() => import('./pages/ApiSettingsPage').then(module => ({default: module.ApiSettingsPage})));
 const SettingsPage = lazy(() => import('./pages/SettingsPage').then((module) => ({ default: module.SettingsPage })));
 import { ClinicSetupWizard } from './components/auth/ClinicSetupWizard';
 
@@ -266,7 +267,7 @@ const AppContent: React.FC = () => {
       case 'documents':
         return isApiMode ? <ApiModuleUnavailable moduleName="اسناد" /> : <DocumentsPage />;
       case 'settings':
-        return isApiMode ? <ApiModuleUnavailable moduleName="تنظیمات" /> : <SettingsPage />;
+        return isApiMode ? <ApiSettingsPage /> : <SettingsPage />;
       default:
         return isApiMode ? <ApiModuleUnavailable moduleName="این بخش" /> : <DashboardPage />;
     }

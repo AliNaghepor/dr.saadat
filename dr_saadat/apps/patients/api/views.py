@@ -341,7 +341,10 @@ class PatientOptionListCreateView(APIView):
 
     def get_permissions(self) -> Any:
         self.required_permissions: tuple[str, ...] = (
-            ("patients.read",) if self.request.method in {"GET", "HEAD"} else ("settings.manage",)
+            ("patients.read",)
+            if self.request.method in {"GET", "HEAD"}
+            and not self.request.user.has_perm("settings.manage")
+            else ("settings.manage",)
         )
         return super().get_permissions()
 
