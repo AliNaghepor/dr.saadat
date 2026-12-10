@@ -112,3 +112,15 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\test-backend-l
 ```
 
 The runner requires Python 3.14 and the project's installed development dependencies. It reads PostgreSQL executables from an existing runtime or the optional `-PostgresBin` directory, creates fresh temporary data and storage directories, uses random test-only credentials, checks migration consistency and runs the full pytest suite. It stops only the temporary instance on exit and restores process environment variables. Any failure or skipped test must be reviewed before building the installer.
+
+## Local backend verification — 428b8ed1
+
+Operator PowerShell transcript confirms the isolated Windows runner completed on source revision `428b8ed1f02681ad6307c75b3c7706c2e288dfa5`. Application source is unchanged from the frontend-tested revision d93ef03; 428b8ed1 added documentation and the test runner only.
+
+- The first two attempts stopped before pytest: missing waitress, then access denied to the protected installed PostgreSQL executable directory. Resolved without modifying the installed runtime ACLs, using waitress 3.0.2 from the existing offline wheelhouse in a separate Python dependency directory and PostgreSQL 18.7 executables extracted into a user-owned temporary directory.
+- Fresh isolated PostgreSQL cluster initialized, started on loopback with a separate port, and test-runner database created. Migration consistency: no changes detected.
+- Full pytest: **686 passed, 2 skipped, 0 failed, 1 warning in 118.88 seconds**. Skips are non-Windows guard tests in tests/test_windows_service.py. The warning concerns the pytest cache directory, not application behavior.
+- The isolated PostgreSQL process stopped successfully; temporary diagnostic files retained. No production service, database, license, or installed runtime permissions were modified by this run.
+- Combined frontend and backend passed-test count: 952 (686 backend + 229 unit + 13 component + 24 page). This is automated test evidence, not visual or production acceptance.
+
+Next gate: build a test-only Windows installer from the tested application revision, using the existing lab public license policy and offline prerequisites without replacing the installed license or live database. Review the build output and obtain an authenticated backup before any upgrade. No installer build, upgrade or visual inspection was performed as part of this test. Role-template acceptance, real multi-client settings/printing checks and production recovery remain outstanding.
