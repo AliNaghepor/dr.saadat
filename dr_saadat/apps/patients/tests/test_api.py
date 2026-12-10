@@ -64,7 +64,7 @@ def test_patient_create_generates_separate_uuid_and_file_number() -> None:
 
     assert response.status_code == 201
     patient = Patient.objects.get(pk=response.data["id"])
-    assert patient.file_number == "00000001"
+    assert patient.file_number == "1"
     assert str(patient.pk) != patient.file_number
     assert patient.national_id == "0012345679"
     assert patient.mobile == "09120000000"
@@ -87,7 +87,7 @@ def test_patient_create_generates_separate_uuid_and_file_number() -> None:
         format="json",
     )
     assert second.status_code == 201
-    assert second.data["file_number"] == "00000002"
+    assert second.data["file_number"] == "2"
 
 
 @pytest.mark.django_db
@@ -437,7 +437,7 @@ def test_concurrent_patient_creation_allocates_unique_file_numbers() -> None:
     with ThreadPoolExecutor(max_workers=2) as executor:
         file_numbers = list(executor.map(create_one, (1, 2)))
 
-    assert sorted(file_numbers) == ["00000001", "00000002"]
+    assert sorted(file_numbers) == ["1", "2"]
     assert Patient.objects.filter(file_number__in=file_numbers).count() == 2
 
 

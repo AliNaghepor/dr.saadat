@@ -7,6 +7,7 @@ from uuid import UUID
 
 from django.db import IntegrityError, transaction
 from django.db.models import QuerySet
+from django.db.models.functions import Length
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -99,10 +100,12 @@ class PatientListCreateView(APIView):
         allowed_ordering = {"file_number", "first_name", "last_name", "created_at"}
         if ordering_field not in allowed_ordering:
             raise ValidationError({"ordering": "Unsupported patient ordering field."})
-        ordering_terms = [ordering]
-        if ordering_field != "file_number":
-            ordering_terms.append("pk")
-        queryset = queryset.order_by(*ordering_terms)
+        if ordering_field == "file_number":
+            queryset = queryset.annotate(file_number_length=Length("file_number"))
+            prefix = "-" if ordering.startswith("-") else ""
+            queryset = queryset.order_by(prefix + "file_number_length", ordering, "pk")
+        else:
+            queryset = queryset.order_by(ordering, "pk")
 
         paginator = BoundedPageNumberPagination()
         page = paginator.paginate_queryset(queryset, request, view=self)
