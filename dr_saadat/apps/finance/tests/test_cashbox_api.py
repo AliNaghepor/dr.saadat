@@ -594,7 +594,8 @@ def test_reception_global_payment_register_is_bounded_before_filters():
     receipts = []
     for index in range(12):
         result = writer.post(path, {"patient_id": str(patient.pk),
-            "cash_amount_rial": 1000, "source_key": f"reception-cap:{index}"}, format="json")
+            "cash_amount_rial": 1000, "card_amount_rial": 0,
+            "source_key": f"reception-cap:{index}"}, format="json")
         assert result.status_code == 201, result.data
         receipts.append(result.data["ledger_entry_id"])
     reader, actor = _client_with_permissions("patients.read", "finance.patient_payment.view",

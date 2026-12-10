@@ -552,9 +552,15 @@ def test_patient_records_are_not_hidden_by_archive_state(
     if method == "get":
         response = client.get(url)
     else:
-        response = getattr(client, method)(url, payload, format="json")
+        # Obtain the current version using the same read contract as the UI.
+        current = client.get(url)
+        assert current.status_code == 200, current.data
+        version = current.data["version" if suffix == "medical/" else "updated_at"]
+        response = getattr(client, method)(
+            url, payload, format="json", HTTP_X_DR_PATIENT_VERSION=version,
+        )
 
-    assert response.status_code == 200
+    assert response.status_code == 200, response.data
 
 
 @pytest.mark.django_db
