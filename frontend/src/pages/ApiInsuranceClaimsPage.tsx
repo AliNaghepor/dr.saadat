@@ -8,7 +8,6 @@ import { useClinic } from '../context/ClinicContext';
 
 type Section = 'claims' | 'receipts';
 type AllocationLine = ApiInsuranceClaimLine & { batch_number: string; insurer_name: string };
-const money = (value: number) => `${formatRial(value)} ریال`;
 const todayIso = () => { const now = new Date(); return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`; };
 const dateLabel = (value: string) => {
   const date = new Date(value);

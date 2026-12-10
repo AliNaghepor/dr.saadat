@@ -768,7 +768,7 @@ export const SettingsPage: React.FC = () => {
             ].map((cat) => (
               <button
                 key={cat.key}
-                onClick={() => setSelectedOptionCategory(cat.key as any)}
+                onClick={() => setSelectedOptionCategory(cat.key as ConfigurableOption['categoryKey'])}
                 className={`px-3 py-1.5 rounded-xl transition-colors ${
                   selectedOptionCategory === cat.key
                     ? 'bg-[#59A7F5] text-white font-bold'

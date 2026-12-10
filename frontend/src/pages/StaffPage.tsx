@@ -675,7 +675,7 @@ const MockStaffPage: React.FC = () => {
                       {canEditShifts ? (
                         <select
                           value={sh.presence}
-                          onChange={(e) => updateShiftPresence(sh.id, e.target.value as any)}
+                          onChange={(e) => updateShiftPresence(sh.id, e.target.value as typeof sh.presence)}
                           className="h-8 bg-[#343644] border border-[#3D4050] rounded-lg px-2 text-[11px] text-[#F4F3F8] cursor-pointer"
                         >
                           <option value="present">حاضر در مطب</option>

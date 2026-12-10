@@ -618,7 +618,6 @@ export const AccountingPage: React.FC = () => {
               const historicalSettings=[...(doctor.doctorCommissionRateHistory||[])].filter((entry)=>entry.effectiveFrom<=commissionMonth).sort((left,right)=>left.effectiveFrom.localeCompare(right.effectiveFrom)).at(-1);
               const baseRates=historicalSettings?.rates||currentRates;
               const settings=doctorSettingsDrafts[doctor.id]||{free:String(baseRates.free),franchise:String(baseRates.franchise),insurance:String(baseRates.insurance),basis:historicalSettings?.insuranceBasis||doctor.insuranceCommissionBasis||'receipts',freeSchedule:historicalSettings?.schedules.free||doctor.doctorCommissionSchedules?.free||'monthly',franchiseSchedule:historicalSettings?.schedules.franchise||doctor.doctorCommissionSchedules?.franchise||'monthly',insuranceSchedule:historicalSettings?.schedules.insurance||doctor.doctorCommissionSchedules?.insurance||'quarterly'};
-              const [year,mon]=commissionMonth.split('/').map(Number);const quarter=year+'-Q'+Math.ceil(mon/3);
               const monthRows=treatments.filter((t)=>t.doctorId===doctor.id&&t.serviceRole!=='insurance_claim'&&isJalaliMonth(t.dateJalali,commissionMonth));
               const freeRows=monthRows.filter((t)=>!t.insurerId&&!t.franchiseAmount&&!t.insuranceShare);
               const franchiseRows=monthRows.filter((t)=>(t.franchiseAmount||0)>0);

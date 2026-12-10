@@ -420,7 +420,8 @@ export function canManageClinicBackup(user: PermissionSubject): boolean {
 
 /** Remove credentials and patient fields outside the caller's permissions before exposing context data. */
 export function sanitizeUserForClient(user: User, includePermissions = true): Omit<User, 'passwordHash'> {
-  const { passwordHash: _passwordHash, ...safeUser } = user;
+  const safeUser = { ...user };
+  delete safeUser.passwordHash;
   return includePermissions ? safeUser : { ...safeUser, permissions: [] };
 }
 
@@ -444,7 +445,9 @@ export function redactPatientForPermission(user: PermissionSubject, patient: Pat
   const canViewAppointments = hasPermission(user, 'view_appointments') || hasPermission(user, 'create_appointments') || hasPermission(user, 'edit_appointments') ||
     hasPermission(user, 'cancel_appointments') || hasPermission(user, 'delete_appointments') || hasPermission(user, 'approve_appointments');
   const canViewPatientPaymentBalance = hasPermission(user, 'view_patient_payment_balance');
-  const { insuranceNumber: _insuranceNumber, referralLetters: _referralLetters, ...patientRecord } = patient;
+  const patientRecord = { ...patient };
+  delete patientRecord.insuranceNumber;
+  delete patientRecord.referralLetters;
 
   return {
     ...patientRecord,

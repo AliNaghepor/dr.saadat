@@ -38,7 +38,6 @@ const MockReportsPage: React.FC = () => {
     claims,
     organizationInstallmentDues,
     insuranceReceipts,
-    doctorCommissionPayments,
     clinicIdentity,
     currentUser,
   } = useClinic();
@@ -92,7 +91,6 @@ const MockReportsPage: React.FC = () => {
   // Daily expenses
   const dailyExpenses = expenses.filter((e) => normalizeDate(e.dateJalali) === reportDateKey);
   const dailyInsuranceReceipts = insuranceReceipts.filter((receipt) => normalizeDate(receipt.dateJalali) === reportDateKey);
-  const dailyCommissionPayouts = doctorCommissionPayments.filter((payment) => normalizeDate(payment.paidAtJalali.split(' - ')[0]) === reportDateKey);
 
   const rangeStartKey = normalizeDate(rangeStart);
   const rangeEndKey = normalizeDate(rangeEnd);

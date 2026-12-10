@@ -81,7 +81,7 @@ export const PaymentsPage: React.FC = () => {
   const [installmentSortOrder, setInstallmentSortOrder] = useState<'due_asc' | 'due_desc' | 'status'>('due_asc');
 
   // Printable Receipt Modal State
-  const [printedReceipt, setPrintedReceipt] = useState<any | null>(null);
+  const [printedReceipt, setPrintedReceipt] = useState<PaymentRecord | null>(null);
 
   const paymentMethodOptions = getOptionsFor('paymentMethod');
   const paymentChannelOptions = paymentMethodOptions.filter((option) => !/نقد|cash/i.test(option.label));

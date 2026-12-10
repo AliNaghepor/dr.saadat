@@ -215,15 +215,6 @@ export const InsurancePage: React.FC = () => {
     setActiveModule('documents');
   };
 
-  // Toggle claim selection for batch submission
-  const handleToggleClaimSelect = (id: string) => {
-    if (selectedClaimIds.includes(id)) {
-      setSelectedClaimIds(selectedClaimIds.filter((cid) => cid !== id));
-    } else {
-      setSelectedClaimIds([...selectedClaimIds, id]);
-    }
-  };
-
   const handleSelectAllUnsubmitted = () => {
     const unsubmittedIds = displayedPatientClaims.flatMap((row) => row.pendingClaims.map((claim) => claim.id));
     setSelectedClaimIds(unsubmittedIds);
@@ -593,7 +584,7 @@ export const InsurancePage: React.FC = () => {
               ].map((f) => (
                 <button
                   key={f.key}
-                  onClick={() => setClaimsSubFilter(f.key as any)}
+                  onClick={() => setClaimsSubFilter(f.key as typeof claimsSubFilter)}
                   className={`px-3 py-1.5 rounded-xl font-medium transition-colors cursor-pointer ${
                     claimsSubFilter === f.key
                       ? f.key === 'overdue_20'

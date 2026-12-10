@@ -1632,7 +1632,7 @@ export const PatientsPage: React.FC = () => {
                 <label className="block text-[#B9B8C8] mb-1 font-medium">جنسیت *</label>
                 <select
                   value={formData.gender}
-                  onChange={(e) => setFormData({ ...formData, gender: e.target.value as any })}
+                  onChange={(e) => setFormData({ ...formData, gender: e.target.value as typeof formData.gender })}
                   className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
                   required
                 >
