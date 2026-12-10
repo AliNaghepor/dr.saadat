@@ -11,8 +11,6 @@ import {
   Search,
   UserPlus,
   User,
-  Phone,
-  Calendar,
   Shield,
   AlertTriangle,
   FileText,
@@ -20,9 +18,6 @@ import {
   RotateCcw,
   Pencil,
   Trash2,
-  Check,
-  ChevronDown,
-  Lock,
   Printer,
 } from 'lucide-react';
 import { useClinic } from '../context/ClinicContext';

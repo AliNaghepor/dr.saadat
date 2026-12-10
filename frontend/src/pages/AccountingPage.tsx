@@ -6,25 +6,16 @@
 import React, { useState } from 'react';
 import { printElement } from '../utils/printing';
 import {
-  Calculator,
-  TrendingUp,
-  TrendingDown,
-  DollarSign,
-  Wallet,
-  Users,
-  ShieldCheck,
   Plus,
-  Search,
   RotateCcw,
   Printer,
   Download,
-  Calendar,
 } from 'lucide-react';
 import { useClinic } from '../context/ClinicContext';
 import { ToothNumberDisplay } from '../components/dental/ToothNumberDisplay';
 import { formatRial, toPersianDigits, toEnglishDigits, getCurrentJalaliDate, parseRialInput, formatCurrencyWithCommas } from '../utils/jalali';
 import { normalizeJalaliDateKey } from '../utils/financialValidation';
-import { DEFAULT_DOCTOR_COMMISSION_RATE, getClaimInsuranceOutstanding, isJalaliMonth, isJalaliQuarter } from '../utils/financialCalculations';
+import { DEFAULT_DOCTOR_COMMISSION_RATE, getClaimInsuranceOutstanding, isJalaliMonth } from '../utils/financialCalculations';
 import { canViewAllInstallments, canViewInsuranceWorklist, hasPermission } from '../utils/authorization';
 
 export const AccountingPage: React.FC = () => {

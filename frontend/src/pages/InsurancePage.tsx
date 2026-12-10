@@ -9,15 +9,12 @@ import {
   ShieldCheck,
   FileText,
   Plus,
-  CheckCircle2,
   AlertTriangle,
   X,
   Edit2,
   Printer,
   Clock,
   Send,
-  Camera,
-  Image,
 } from 'lucide-react';
 import { useClinic } from '../context/ClinicContext';
 import { formatRial, toPersianDigits, formatCurrencyWithCommas, parseRialInput, getCurrentJalaliDate, jalaliToGregorian } from '../utils/jalali';

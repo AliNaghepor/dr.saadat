@@ -4,7 +4,7 @@
  */
 
 import React, { useState } from 'react';
-import { Eye, EyeOff, Lock, User as UserIcon, ShieldAlert, ArrowLeft } from 'lucide-react';
+import { Eye, EyeOff, User as UserIcon, ShieldAlert, ArrowLeft } from 'lucide-react';
 import { useClinic } from '../../context/ClinicContext';
 
 export const LoginScreen: React.FC = () => {

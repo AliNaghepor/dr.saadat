@@ -8,7 +8,6 @@ import {
   LayoutDashboard,
   Users,
   Calendar,
-  Sparkles,
   CreditCard,
   ShieldCheck,
   Calculator,
