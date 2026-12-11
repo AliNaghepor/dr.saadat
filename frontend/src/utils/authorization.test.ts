@@ -1387,3 +1387,15 @@ test('live dashboard entry requires report permission and excludes all reception
   assert.equal(canAccessClinicModule(manager, 'dashboard'), true);
   assert.equal(canAccessClinicModule(manager, 'reports'), true);
 });
+
+
+test('live documents entry requires both patient access and a complete document grant', () => {
+  const subject = (permissions: string[]) => toClinicUser({
+    username: 'test', is_superuser: false, account_status: 'active',
+    roles: ['receptionist'], permissions,
+  });
+  assert.equal(canAccessClinicModule(subject(['patients.print']), 'documents'), false);
+  assert.equal(canAccessClinicModule(subject(['patients.read', 'finance.patient_payment.print']), 'documents'), false);
+  assert.equal(canAccessClinicModule(subject(['patients.read', 'finance.patient_payment.view', 'finance.patient_payment.print']), 'documents'), true);
+  assert.equal(canAccessClinicModule(subject(['patients.read', 'appointments.read', 'appointments.print']), 'documents'), true);
+});
