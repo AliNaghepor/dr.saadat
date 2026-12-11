@@ -16,6 +16,7 @@ from dr_saadat.apps.clinic.license_anchor import LicenseAnchor
 from dr_saadat.apps.clinic.license_host import check_host_license
 from dr_saadat.apps.clinic.models import Installation
 from dr_saadat.apps.identity.models import IdentityProfile, PermissionCode, Role
+from dr_saadat.apps.patients.models import Patient
 from dr_saadat.config.settings import MIDDLEWARE
 
 
@@ -29,7 +30,16 @@ def test_expired_authorization_preserves_read_permissions_not_writes(tmp_path, m
         code="patients.read", defaults={"description": "Read patients"}
     )
     role.permissions.add(permission)
+    role.permissions.add(*PermissionCode.objects.filter(code__in=(
+        "finance.view_installment_plan", "finance.create_installment_plan",
+        "finance.view_zero_receipt", "finance.create_zero_receipt",
+        "treatments.lab.read", "treatments.lab.create",
+    )))
     profile.roles.add(role)
+    patient = Patient.objects.create(
+        file_number="00000001", alternate_identifier="LICENSE-READ-ONLY",
+        first_name="Test", last_name="Patient", created_by=user, updated_by=user,
+    )
 
     now = datetime(2026, 12, 9, tzinfo=UTC)
     monkeypatch.setattr(timezone, "now", lambda: now)
@@ -67,6 +77,22 @@ def test_expired_authorization_preserves_read_permissions_not_writes(tmp_path, m
         assert client.get("/api/v1/patients/").status_code == 401
         client.force_login(user)
         assert client.get("/api/v1/patients/").status_code == 200
+        patient_base = f"/api/v1/patients/{patient.pk}/"
+        for path in (
+            patient_base + "installments/",
+            patient_base + "zero-receipts/",
+            "/api/v1/treatments/laboratory-orders/",
+        ):
+            assert client.get(path).status_code == 200
+        for path in (
+            patient_base + "installments/create/",
+            patient_base + "zero-receipts/",
+            patient_base + "discounts/",
+            "/api/v1/treatments/laboratory-orders/",
+        ):
+            response = client.post(path, {}, content_type="application/json")
+            assert response.status_code == 403
+            assert response.json()["error"]["code"] == "LICENSE_READ_ONLY"
         for path, method, data in (
             ("/api/v1/auth/preferences/", client.patch, {"theme": "dark"}),
             ("/api/v1/treatments/preferences/dental-notation/", client.put, {"notation": "palmer"}),
