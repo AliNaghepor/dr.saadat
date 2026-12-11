@@ -31,6 +31,8 @@ class PatientPrintView(APIView):
     }
 
     def get(self, request: Request, patient_id: UUID) -> Response:
+        if set(request.query_params) - {"kind", "id"}:
+            raise ValidationError({"query": "Unsupported print parameters."})
         kind = request.query_params.get("kind", "patient")
         if kind not in self.permissions or not request.user.has_perms(
             ("patients.read", *self.permissions[kind])
@@ -79,7 +81,11 @@ class PatientPrintView(APIView):
             local = timezone.localtime(receipt.created_at)
             rows.update({"شناسه سند": str(target), "تاریخ": str(JalaliDate(local.date())),
                          "ساعت": local.strftime("%H:%M"), "مبلغ پرداختی (ریال)": f"{receipt.ledger_entry.amount_rial:,}",
-                         "پیگیری": receipt.tracking_number or receipt.payment_reference})
+                         "نقدی (ریال)": f"{receipt.cash_amount_rial:,}",
+                         "کارت (ریال)": f"{receipt.card_amount_rial:,}",
+                         "واریز بانکی (ریال)": f"{receipt.transfer_amount_rial:,}",
+                         "پیگیری کارت": receipt.tracking_number,
+                         "پیگیری واریز": receipt.payment_reference})
         profile = get_object_or_404(ClinicProfile, installation__singleton_key=1)
-        return Response({"clinic": ClinicProfileSerializer(profile).data, "rows": rows},
+        return Response({"clinic": ClinicProfileSerializer(profile).data, "rows": {key: str(value) if value is not None else "" for key, value in rows.items()}},
                         headers={"Cache-Control": "private, no-store"})
