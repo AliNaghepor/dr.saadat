@@ -48,6 +48,12 @@ const CODE_MESSAGES: Record<string, string> = {
   LICENSE_REQUIRED: 'مجوز نرم‌افزار معتبر نیست؛ وضعیت فعال‌سازی را بررسی کنید.',
   LICENSE_UNAVAILABLE: 'اعتبارسنجی مجوز در دسترس نیست؛ با پشتیبانی تماس بگیرید.',
   UNTRUSTED_RENDERER_ORIGIN: 'مبدأ درخواست معتبر نیست؛ برنامه را ببندید و دوباره باز کنید.',
+  API_NOT_CONFIGURED: 'آدرس میزبان هنوز تنظیم نشده است.',
+  API_CONFIGURATION_INVALID: 'تنظیمات اتصال معتبر نیست؛ با مسئول نصب تماس بگیرید.',
+  API_RESTART_REQUIRED: 'آدرس Host تغییر کرده است؛ برنامه را ببندید و دوباره وارد شوید.',
+  API_TLS_INVALID: 'گواهی HTTPS میزبان معتبر نیست؛ مسئول شبکه باید آن را بررسی کند.',
+  API_REDIRECT_REFUSED: 'تغییر مقصد سرویس مطب مجاز نیست.',
+  API_UNAVAILABLE: 'ارتباط با Host برقرار نشد؛ وضعیت شبکه و سرویس را بررسی کنید.',
   NETWORK_UNAVAILABLE: 'ارتباط با Host برقرار نشد. اتصال شبکه و سرویس مطب را بررسی کنید.',
   INVALID_RESPONSE: 'پاسخ سرویس معتبر نیست؛ برنامه را به‌روز کنید یا با پشتیبانی تماس بگیرید.',
 };
@@ -184,6 +190,10 @@ export function formatApiError(error: unknown, fallback: string): string {
 
 // Backend denial, not renderer state, determines whether licensed access ends.
 export const LICENSE_ACCESS_DENIED_EVENT = 'clinic:license-access-denied';
+const CONNECTION_ERRORS = new Set(['NETWORK_UNAVAILABLE','API_UNAVAILABLE','API_NOT_CONFIGURED','API_CONFIGURATION_INVALID','API_RESTART_REQUIRED','API_TLS_INVALID','API_REDIRECT_REFUSED']);
+function signalConnectionFailure(code: string) {
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('clinic:host-unavailable', { detail: code }));
+}
 
 export class ApiError extends Error {
   readonly status: number;
@@ -259,12 +269,19 @@ async function send<T>(path: string, options: RequestOptions): Promise<T> {
       method,
       headers,
       credentials: 'include',
+      redirect: 'error',
     });
   } catch (cause) {
     if (cause instanceof Error && cause.name === 'AbortError') throw cause;
+    signalConnectionFailure('NETWORK_UNAVAILABLE');
     throw new ApiError(0, { code: 'NETWORK_UNAVAILABLE' }, 'ارتباط با Host برقرار نشد.');
   }
-  return parseResponse<T>(response);
+  try {
+    return await parseResponse<T>(response);
+  } catch (cause) {
+    if (cause instanceof ApiError && CONNECTION_ERRORS.has(cause.code)) signalConnectionFailure(cause.code);
+    throw cause;
+  }
 }
 
 export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
