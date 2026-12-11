@@ -16,7 +16,7 @@ from django.utils import timezone
 
 from dr_saadat.apps.audit.application.record import record_event
 from dr_saadat.apps.clinic.license_artifact import LicenseArtifactError
-from dr_saadat.apps.clinic.license_host import _decode_key, check_host_license
+from dr_saadat.apps.clinic.license_host import _decode_key, check_host_license, configured_anchor
 from dr_saadat.apps.clinic.license_state import _open, _stored_time
 from dr_saadat.apps.clinic.models import Installation, ManagerRecoveryReceipt
 from dr_saadat.apps.clinic.recovery_artifact import verify_manager_recovery
@@ -49,11 +49,12 @@ def recover_existing_manager(
         installation = Installation.objects.select_for_update().first()
         if installation is None or installation.installation_id != license.installation_id:
             raise LicenseArtifactError("binding_mismatch")
+        configured_anchor().assert_matches(installation.installation_id, installation.license_state)
         record = _open(installation, state_key)
         if record is None or record["digest"] != license.payload_digest:
             raise LicenseArtifactError("license_state_changed")
         effective = max(timezone.now(), _stored_time(record["observed"]))
-        if effective >= min(license.expires_at, license.offline_valid_until):
+        if license.access_valid_until is None or effective >= license.access_valid_until:
             raise LicenseArtifactError("license_expired")
         recovery = verify_manager_recovery(
             artifact,
