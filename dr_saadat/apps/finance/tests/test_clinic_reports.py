@@ -283,3 +283,20 @@ def test_finance_report_reconciles_append_only_ledger_to_account_projection() ->
     ledger_report = inconsistent["sections"]["finance"]["ledger_reconciliation"]
     assert ledger_report["difference_rial"] == -1
     assert ledger_report["is_reconciled"] is False
+
+
+@pytest.mark.django_db
+def test_reception_cannot_query_clinic_report_even_with_source_permissions() -> None:
+    actor = _report_user("patients.read", "appointments.read", "treatments.read")
+    role, _ = Role.objects.get_or_create(
+        code="receptionist", defaults={"name": "Receptionist"}
+    )
+    actor.identity_profile.roles.add(role)
+    client = APIClient()
+    client.force_authenticate(user=actor)
+    for output_format in ("json", "csv"):
+        response = client.get(
+            "/api/v1/finance/reports/clinic/",
+            {"sections": "treatments", "export_format": output_format},
+        )
+        assert response.status_code == 403
