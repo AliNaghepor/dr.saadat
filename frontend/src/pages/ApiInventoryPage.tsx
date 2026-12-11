@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { inventoryApi, type InventoryBalance, type InventoryItem, type InventoryMovement, type InventoryUnit, type InventoryWarehouse } from '../api/inventory';
 import { formatApiError } from '../api/client';
 import { useClinic } from '../context/ClinicContext';
+import { useApiLicenseStatus } from '../components/auth/ApiLicenseActivation';
+import { ApiInventoryCommandsPanel } from './ApiInventoryCommandsPanel';
 import { toPersianDigits } from '../utils/jalali';
 
 type Tab = 'items' | 'balances' | 'movements' | 'units' | 'warehouses';
@@ -13,6 +15,7 @@ const labels: Record<string, string> = { inbound: 'ورود', outbound: 'خرو�
 export function ApiInventoryPage() {
   const { currentUser } = useClinic();
   const grants = currentUser?.apiPermissionCodes ?? [];
+  const readOnly = useApiLicenseStatus()?.read_only === true;
   const allowed: Array<{ key: Tab; title: string; permission: string }> = [
     { key: 'items', title: 'کالاها', permission: 'inventory.catalog.view' },
     { key: 'balances', title: 'موجودی', permission: 'inventory.stock.view' },
@@ -88,6 +91,7 @@ export function ApiInventoryPage() {
   return <section dir="rtl" className="space-y-4">
     <header className="flex items-center justify-between gap-3"><h2 className="text-lg font-bold">انبارداری</h2>
       <button className={button} type="button" disabled={loading} onClick={() => setRevision(value => value + 1)}>تازه‌سازی</button></header>
+    {!readOnly && <ApiInventoryCommandsPanel grants={grants} onRecorded={() => {setPage(1);setRevision(value => value + 1);}}/>}
     <nav className="flex flex-wrap gap-2" aria-label="بخش‌های انبار">
       {allowed.map(entry => <button key={entry.key} type="button" aria-current={tab === entry.key ? 'page' : undefined}
         className={tab === entry.key ? button : 'rounded-lg border px-4 py-2 text-sm'}
