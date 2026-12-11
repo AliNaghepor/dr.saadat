@@ -519,7 +519,8 @@ class RoleDetailView(APIView):
                     "ابتدا انتساب نقش منشی را به‌صورت صریح تغییر دهید.",
                     code="reception_role_assigned",
                 )
-            if will_be_active and role.profiles.filter(
+            if will_be_active and IdentityProfile.objects.filter(
+                pk__in=role.profiles.values("pk"),
                 roles__code="manager", roles__is_active=True,
             ).exists():
                 raise PermissionDenied(
