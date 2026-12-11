@@ -98,6 +98,18 @@ export function toClinicUser(user: AuthenticatedUser): User {
     user.permissions.flatMap((code) => DJANGO_PERMISSION_MAP[code] || []),
   )].filter(permission => !reception || (permission !== 'access_dashboard_page' && permission !== 'access_reports_page'));
 
+  const raw = new Set(user.permissions);
+  const printRequirements = [
+    ['patients.print'],
+    ['finance.patient_payment.view', 'finance.patient_payment.print'],
+    ['finance.view_zero_receipt', 'finance.patient_payment.print'],
+    ['appointments.read', 'appointments.print'],
+    ['insurance.referrals.read', 'insurance.referrals.print'],
+  ];
+  if (raw.has('patients.read') && printRequirements.some(codes => codes.every(code => raw.has(code)))) {
+    permissions.push('access_documents_page');
+  }
+
   return {
     id: user.username,
     username: user.username,
