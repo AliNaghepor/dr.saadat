@@ -8,6 +8,7 @@ import { Calendar, Clock, Bell, User as UserIcon, LogOut, ShieldCheck, ChevronDo
 import { useClinic } from '../../context/ClinicContext';
 import { useClinicNavigation } from '../../context/ClinicNavigationContext';
 import { isApiMode } from '../../api/config';
+import { laboratoryApi, LABORATORY_CHANGED } from '../../api/laboratory';
 import { clinicProfileApi, CLINIC_PROFILE_CHANGED, type ClinicProfile } from '../../api/settings';
 import { toPersianDigits, toEnglishDigits, getCurrentJalaliDate, formatRial } from '../../utils/jalali';
 
@@ -25,6 +26,30 @@ export const Header: React.FC<HeaderProps> = ({ onOpenWorkDayModal, systemNotice
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [serverProfile,setServerProfile] = useState<ClinicProfile|null>(null);
   const currentUserId = currentUser?.id;
+  const canReadLab = isApiMode && Boolean(currentUserId) && ['patients.read','treatments.lab.read'].every(code=>currentUser?.apiPermissionCodes?.includes(code));
+  const [labAlert,setLabAlert]=useState<{owner:typeof currentUserId;count:number|null;failed:boolean}|null>(null);
+  useEffect(()=>{
+    if(!canReadLab){setLabAlert(null);return;}
+    let active=true;
+    let version=0;
+    setLabAlert({owner:currentUserId,count:null,failed:false});
+    const refresh=()=>{
+      const id=++version;
+      void laboratoryApi.list({overdue:true,page:1,page_size:1}).then(result=>{
+        if(active&&id===version)setLabAlert({owner:currentUserId,count:result.count,failed:false});
+      }).catch(()=>{
+        if(active&&id===version)setLabAlert({owner:currentUserId,count:null,failed:true});
+      });
+    };
+    refresh();
+    const timer=window.setInterval(refresh,60000);
+    window.addEventListener('focus',refresh);
+    window.addEventListener(LABORATORY_CHANGED,refresh);
+    return()=>{active=false;window.clearInterval(timer);window.removeEventListener('focus',refresh);window.removeEventListener(LABORATORY_CHANGED,refresh);};
+  },[canReadLab,currentUserId]);
+  const currentLab=canReadLab&&labAlert?.owner===currentUserId?labAlert:null;
+  const labCount=currentLab?.count??0;
+  const labUnverified=canReadLab&&currentLab?.count==null;
   useEffect(()=>{
     setServerProfile(null);
     if(!isApiMode || !currentUserId) return;
@@ -68,7 +93,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenWorkDayModal, systemNotice
     ? plan.installments.filter((item) => item.status !== 'paid' && item.amount > item.paidAmount && toEnglishDigits(item.dueDateJalali) < todayKey)
       .map((item) => ({ id: item.id, patientName: plan.patientName, fileNumber: plan.fileNumber, dueDate: item.dueDateJalali, remaining: item.amount - item.paidAmount }))
     : []);
-  const alertCount = (isApiMode ? 0 : lowStockItems.length + todaysAppointments.length + overdueInstallments.length) + systemNotices.length;
+  const alertCount = (isApiMode ? 0 : lowStockItems.length + todaysAppointments.length + overdueInstallments.length) + systemNotices.length + (labCount>0?1:0) + (currentLab?.failed?1:0);
   const isReadOnly = systemNotices.some(notice=>notice.critical);
 
   return (
@@ -135,6 +160,8 @@ export const Header: React.FC<HeaderProps> = ({ onOpenWorkDayModal, systemNotice
               </div>
               <div className="space-y-3 max-h-[min(70vh,30rem)] overflow-y-auto pr-0.5">
                 {systemNotices.map(notice=><article key={notice.id} className="system-notice"><h4 className="font-bold text-sm"><AlertTriangle size={16} className="inline ml-2"/>{notice.title}</h4><p className="mt-2 text-sm leading-6">{notice.message}</p>{notice.action&&<button type="button" className="mt-2 underline font-semibold text-sm" onClick={()=>{setShowNotifications(false);notice.action?.();}}>{notice.actionLabel||"مشاهده"}</button>}</article>)}
+                {labCount>0&&<article className="system-notice"><h4 className="font-bold text-sm"><AlertTriangle size={16} className="inline ml-2"/>تأخیر لابراتوار</h4><p className="mt-2 text-sm">{toPersianDigits(labCount)} سفارش هنوز دریافت نشده و از تاریخ تحویل گذشته است.</p><button type="button" className="mt-2 underline text-sm" onClick={()=>{setShowNotifications(false);setActiveModule('treatments');}}>مشاهده درمان‌ها و پیگیری لابراتوار</button></article>}
+                {labUnverified&&<p className="text-sm text-[#B9B8C8]" role="status">{currentLab?.failed?'دریافت وضعیت لابراتوار ناموفق بود؛ تعداد موارد معوق نامشخص است.':'در حال بررسی وضعیت لابراتوار…'}</p>}
                 {!isApiMode && lowStockItems.length > 0 && <section className="space-y-2">
                   <h4 className="text-[11px] font-bold text-[#F5B544]">انبار · نیازمند رسیدگی ({toPersianDigits(lowStockItems.length)})</h4>
                   {lowStockItems.map((item) => (
@@ -162,7 +189,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenWorkDayModal, systemNotice
                     </button>
                   ))}
                 </section>}
-                {alertCount === 0 && <div className="rounded-xl border border-[#3D4050] bg-[#2B2D39] p-5 text-center"><CheckCircle2 size={22} className="mx-auto mb-2 text-[#2EC4A6]" /><p className="text-xs font-semibold text-[#F4F3F8]">اعلان فعالی وجود ندارد</p><p className="mt-1 text-[11px] text-[#85869A]">{isApiMode ? "اعلان سیستمی فعالی در این بخش وجود ندارد." : "موجودی، نوبت‌های امروز و سررسید اقساط بررسی شدند."}</p></div>}
+                {alertCount === 0 && !labUnverified && <div className="rounded-xl border border-[#3D4050] bg-[#2B2D39] p-5 text-center"><CheckCircle2 size={22} className="mx-auto mb-2 text-[#2EC4A6]" /><p className="text-xs font-semibold text-[#F4F3F8]">اعلان فعالی وجود ندارد</p><p className="mt-1 text-[11px] text-[#85869A]">{isApiMode ? "اعلان سیستمی فعالی در این بخش وجود ندارد." : "موجودی، نوبت‌های امروز و سررسید اقساط بررسی شدند."}</p></div>}
               </div>
             </div>
           )}
