@@ -6,6 +6,7 @@ const calls: Record<string, unknown>[] = [];
 const searches: Array<{ q?: string; page?: number }> = [];
 const session = { id: 'session-a', session_number: 'SESSION-A', session_date: '2026-12-01', status: 'open', note: '', items: [] };
 mock.module('../context/ClinicContext', { exports: { useClinic: () => ({ currentUser: null }) } });
+mock.module('../components/auth/ApiLicenseActivation', { exports: { useApiLicenseStatus: () => ({ read_only: false }) } });
 mock.module('../api/doctors', { exports: { doctorsApi: {
   list: async () => ({ results: [{ id: 'doctor-a', first_name: 'پزشک', last_name: 'آزمایشی', is_active: true }] }),
 } } });
