@@ -15,6 +15,7 @@ from rest_framework.views import APIView
 
 from dr_saadat.apps.core.api.exceptions import Conflict
 from dr_saadat.apps.core.api.pagination import BoundedPageNumberPagination
+from dr_saadat.apps.identity.application_reception import is_reception
 from dr_saadat.apps.inventory.api.serializers import (
     InventoryAdjustmentCreateSerializer,
     InventoryBalanceSerializer,
@@ -336,6 +337,11 @@ class InventoryMovementListCreateView(APIView):
             warehouse_id=_int_filter(request, "warehouse_id"),
             kind=kind,
         )
+        if is_reception(request.user):
+            queryset = queryset.exclude(
+                Q(treatment_item__hidden_from_reception=True)
+                | Q(treatment_item__insurance_only=True)
+            )
         paginator = BoundedPageNumberPagination()
         page = paginator.paginate_queryset(queryset, request, view=self)
         return paginator.get_paginated_response(
