@@ -9,7 +9,7 @@ const button='rounded-xl bg-[#8B5CF6] px-4 py-2.5 text-sm font-bold text-white d
 const root='api/v1/appointments/';
 type Policy={allow_outside_working_hours:boolean;allow_on_non_working_days:boolean;default_duration_minutes:number};
 type Month={package:null|{package_version:string};days:{jalali_date:string;is_official_holiday:boolean;events:{title:string}[]}[]};
-type Backup={available:boolean;count:number|null;latest_modified:string|null};
+type Backup={available:boolean;count:number|null;latest_modified:string|null;freshness?:'unknown'|'missing'|'recent'|'stale'|'clock_mismatch';age_seconds?:number|null};
 
 export function BackupPanel(){
   const [result,setResult]=useState<Backup>();
@@ -25,10 +25,14 @@ export function BackupPanel(){
   return <section className={panel}>
     <h3 className="font-bold">پشتیبان‌های سرور مطب</h3>
     {!result?<p role="status">در حال بررسی…</p>:!result.available?<p role="alert" className="settings-error">{error||"اطلاعات پوشه پشتیبان در دسترس نیست."}</p>:<>
+      {(result.freshness==='missing'||result.count===0)&&<p role="alert" className="settings-error">هنوز فایل پشتیبان در سرور موجود نیست.</p>}
+      {result.freshness==='stale'&&<p role="alert" className="settings-error">بیش از ۲۴ ساعت از آخرین تغییر فایل پشتیبان گذشته است.</p>}
+      {result.freshness==='clock_mismatch'&&<p role="alert" className="settings-error">زمان فایل پشتیبان با ساعت سرور سازگار نیست.</p>}
       <p>تعداد فایل‌های پشتیبان موجود — {result.count?.toLocaleString('fa-IR')}</p>
       {result.latest_modified&&<p>آخرین تغییر فایل — {new Date(result.latest_modified).toLocaleString('fa-IR',{timeZone:'Asia/Tehran'})}</p>}
     </>}
     <p>این شمارش سلامت فایل یا موفقیت بازیابی را تأیید نمی‌کند. ایجاد و بررسی پشتیبان رمزگذاری‌شده روی سرور انجام می‌شود.</p>
+    <p className="text-sm">مسئول Host باید نسخه رمزگذاری‌شده را در حافظه‌ای جدا از دیسک سرور نگهداری کند و کپسول بازیابی کلید را جداگانه حفظ کند. بازگردانی عملیاتی فقط پس از آزمون بازیابی ایزوله و تأیید مسئول انجام می‌شود.</p>
     <button className={button} disabled={!result} onClick={()=>reload(v=>v+1)}>بررسی مجدد</button>
   </section>;
 }
