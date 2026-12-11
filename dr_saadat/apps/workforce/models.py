@@ -431,6 +431,10 @@ class PayrollPayment(models.Model):
 
 class StaffAdvance(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    expense = models.OneToOneField(
+        "finance.ClinicExpense", on_delete=models.PROTECT,
+        null=True, blank=True, related_name="staff_advance",
+    )
     staff = models.ForeignKey(StaffMember, on_delete=models.PROTECT, related_name="advances")
     amount_rial = models.PositiveBigIntegerField()
     reason = models.CharField(max_length=500)
