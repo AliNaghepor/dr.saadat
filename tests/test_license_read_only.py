@@ -136,3 +136,63 @@ def test_expired_authorization_preserves_read_permissions_not_writes(tmp_path, m
         assert status["reason"] == "license_revoked"
         assert not status.get("read_only", False)
         assert client.get("/api/v1/patients/").status_code == 403
+
+
+@pytest.mark.django_db(transaction=True)
+def test_annual_renewal_after_expiry_preserves_installation_and_patient_data(tmp_path, monkeypatch):
+    from django.core.management import call_command
+    from scripts.vendor.annual_license_issuer import annual_pair
+
+    installation = Installation.objects.create(setup_state="complete")
+    owner = get_user_model().objects.create_superuser(username="annual-renewal-owner")
+    patient = Patient.objects.create(
+        file_number="00000001", alternate_identifier="ANNUAL-RENEWAL",
+        first_name="Existing", last_name="Patient", created_by=owner, updated_by=owner,
+    )
+    start = datetime(2026, 12, 9, tzinfo=UTC)
+    monkeypatch.setattr(timezone, "now", lambda: start)
+    key = Ed25519PrivateKey.generate()
+    anchor_path = tmp_path / "state.json"
+    state_key = b"a" * 32
+    LicenseAnchor(anchor_path, state_key).initialize(installation.installation_id)
+    monkeypatch.setenv("DR_LICENSE_ANCHOR_PATH", str(anchor_path))
+    monkeypatch.setenv("DR_LICENSE_STATE_KEY", base64.b64encode(state_key).decode())
+    monkeypatch.setenv("DR_LICENSE_PUBLIC_KEYS", json.dumps({
+        "test": base64.b64encode(key.public_key().public_bytes_raw()).decode()
+    }))
+    monkeypatch.setenv("DR_LICENSE_CLOCK_TOLERANCE_SECONDS", "0")
+    monkeypatch.setenv("DR_LICENSE_REVOCATION_MAX_SECONDS", "31536000")
+    common = dict(key_id="test", installation_id=installation.installation_id,
+                  reference="existing-sale", features=["patients"])
+    license_bytes, snapshot = annual_pair(
+        key, **common, now=start, previous=None, additional_revoked_ids=[],
+    )
+    source = tmp_path / "vendor-snapshot.json"
+    source.write_bytes(snapshot)
+    call_command("import_revocation_snapshot", file=source)
+    check_host_license(license_bytes)
+    deadline = start + timedelta(days=365)
+    monkeypatch.setattr(timezone, "now", lambda: deadline)
+    assert check_host_license(allow_expired_for_read_only=True).read_only
+    with override_settings(MIDDLEWARE=MIDDLEWARE):
+        client = Client()
+        status = client.get("/api/v1/license/status/").json()
+        assert status["license_offline_valid_until"] == status["revocation_valid_until"]
+        assert status["days_remaining"] == 0
+        client.force_login(owner)
+        assert client.get("/api/v1/patients/").status_code == 200
+        assert client.post("/api/v1/patients/", {}, content_type="application/json").json()["error"]["code"] == "LICENSE_READ_ONLY"
+        renewal, next_snapshot = annual_pair(
+            key, **common, now=deadline, previous=snapshot, additional_revoked_ids=[],
+        )
+        source.write_bytes(next_snapshot)
+        call_command("import_revocation_snapshot", file=source)
+        assert check_host_license(allow_expired_for_read_only=True).read_only
+        check_host_license(renewal)
+        status = client.get("/api/v1/license/status/").json()
+        assert status["licensed"] is True and status["read_only"] is False
+        assert status["days_remaining"] == 365
+        response = client.post("/api/v1/patients/", {}, content_type="application/json")
+        assert response.status_code == 400  # Validation reached, no license denial.
+        assert Patient.objects.filter(pk=patient.pk).exists()
+        assert Installation.objects.get().installation_id == installation.installation_id
