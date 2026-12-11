@@ -304,4 +304,23 @@ function New-ClinicWinSwConfig {
     [IO.File]::WriteAllText($Path, $xml, [Text.UTF8Encoding]::new($false))
 }
 
-Export-ModuleMember -Function Read-ClinicRuntimeConfig, Get-ClinicProgramFilesRoot, Test-ClinicPythonRuntimeVersion, Assert-ClinicWindowsHost, Assert-ClinicInstallPaths, ConvertTo-ClinicApiOrigin, New-ClinicRandomSecret, Protect-ClinicMachineSecret, Unprotect-ClinicMachineSecret, Set-ClinicRestrictedAcl, Write-ClinicProtectedEnvironment, Set-ClinicSecretReadAcl, Invoke-ClinicNativeCommand, Wait-ClinicHttpReady, Wait-ClinicTcpPort, Get-ClinicAvailableLoopbackPort, Test-ClinicLoopbackPortAvailable, New-ClinicWinSwConfig
+function Read-ClinicDeviceCertificate {
+    param([Parameter(Mandatory)][string]$Path,[switch]$RequireCurrent)
+    $entry=Get-Item -LiteralPath $Path -Force
+    if ($entry.PSIsContainer -or ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $entry.Length -gt 65536) { throw 'Invalid public device certificate file.' }
+    $pem=[IO.File]::ReadAllText($entry.FullName)
+    if ($pem -notmatch '\A\s*-----BEGIN CERTIFICATE-----\s+(?<body>[A-Za-z0-9+/=\r\n]+)\s*-----END CERTIFICATE-----\s*\z') { throw 'Exactly one public leaf certificate is required.' }
+    $cert=[Security.Cryptography.X509Certificates.X509Certificate2]::new([Convert]::FromBase64String($Matches.body))
+    try {
+        $eku=@($cert.Extensions | Where-Object {$_.Oid.Value -eq '2.5.29.37'})
+        $bc=@($cert.Extensions | Where-Object {$_.Oid.Value -eq '2.5.29.19'})
+        if ($bc.Count -ne 1 -or ([Security.Cryptography.X509Certificates.X509BasicConstraintsExtension]$bc[0]).CertificateAuthority) { throw 'CA certificates cannot be enrolled as devices.' }
+        if ($eku.Count -ne 1 -or '1.3.6.1.5.5.7.3.2' -notin @(([Security.Cryptography.X509Certificates.X509EnhancedKeyUsageExtension]$eku[0]).EnhancedKeyUsages | ForEach-Object Value)) { throw 'Device certificate requires Client Authentication EKU.' }
+        if ($RequireCurrent -and ($cert.NotBefore -gt [DateTime]::Now -or $cert.NotAfter -le [DateTime]::Now)) { throw 'Device certificate is not currently valid.' }
+        $sha=[Security.Cryptography.SHA256]::Create()
+        try { $hash=[BitConverter]::ToString($sha.ComputeHash($cert.RawData)).Replace('-','').ToLowerInvariant() } finally { $sha.Dispose() }
+        return [pscustomobject]@{Fingerprint=$hash;Pem=$pem;NotAfter=$cert.NotAfter.ToUniversalTime()}
+    } finally { $cert.Dispose() }
+}
+
+Export-ModuleMember -Function Read-ClinicDeviceCertificate, Read-ClinicRuntimeConfig, Get-ClinicProgramFilesRoot, Test-ClinicPythonRuntimeVersion, Assert-ClinicWindowsHost, Assert-ClinicInstallPaths, ConvertTo-ClinicApiOrigin, New-ClinicRandomSecret, Protect-ClinicMachineSecret, Unprotect-ClinicMachineSecret, Set-ClinicRestrictedAcl, Write-ClinicProtectedEnvironment, Set-ClinicSecretReadAcl, Invoke-ClinicNativeCommand, Wait-ClinicHttpReady, Wait-ClinicTcpPort, Get-ClinicAvailableLoopbackPort, Test-ClinicLoopbackPortAvailable, New-ClinicWinSwConfig
