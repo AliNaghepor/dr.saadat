@@ -100,6 +100,7 @@ class ShiftVoidSerializer(StrictInputSerializer):
 
 
 class AdjustmentInputSerializer(StrictInputSerializer):
+    request_id = serializers.UUIDField(required=False)
     staff_id = serializers.UUIDField()
     period_key = serializers.RegexField(r"^\d{4}-(0[1-9]|1[0-2])$")
     direction = serializers.ChoiceField(choices=PayrollAdjustment.Direction.choices)
@@ -115,6 +116,7 @@ class PeriodInputSerializer(StrictInputSerializer):
 
 
 class PaymentInputSerializer(StrictInputSerializer):
+    request_id = serializers.UUIDField(required=False)
     amount_rial = serializers.IntegerField(min_value=1)
     payment_method = serializers.ChoiceField(choices=PayrollPayment.Method.choices)
     payment_date = serializers.DateField()
