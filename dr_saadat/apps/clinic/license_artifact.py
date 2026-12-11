@@ -51,6 +51,7 @@ class VerifiedLicense:
     # Runtime observations are not part of the signed payload or its equality.
     access_valid_until: datetime | None = field(default=None, compare=False)
     observed_at: datetime | None = field(default=None, compare=False)
+    revocation_valid_until: datetime | None = field(default=None, compare=False)
     read_only: bool = field(default=False, compare=False)
 
 
