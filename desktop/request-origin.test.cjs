@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { hasTrustedRendererOrigin, isTrustedRendererUrl, desktopLogoutHeaders } = require('./request-origin.cjs');
+const { hasTrustedRendererOrigin, isTrustedRendererUrl, desktopLogoutHeaders, sameRuntimeOrigin, localApiRedirect, trustedProxyHeaders } = require('./request-origin.cjs');
 
 const localOrigin = 'http://127.0.0.1:43127';
 
@@ -98,4 +98,32 @@ test('desktop close forwards only the current valid Django cookies for logout', 
   assert.equal(desktopLogoutHeaders(cookies.slice(0, 1), localOrigin), null);
   assert.equal(desktopLogoutHeaders([...cookies, cookies[0]], localOrigin), null);
   assert.equal(desktopLogoutHeaders([{ name: 'sessionid', value: 'bad;cookie' }, cookies[1]], localOrigin), null);
+});
+
+
+test('only the configured origin may receive the live desktop session', () => {
+  const initial = {mode:'client',apiBaseUrl:'https://clinic.example'};
+  assert.equal(sameRuntimeOrigin(initial,{...initial}),true);
+  assert.equal(sameRuntimeOrigin(initial,{mode:'client',apiBaseUrl:'https://other.example'}),false);
+  assert.equal(sameRuntimeOrigin(initial,{mode:'host',apiBaseUrl:initial.apiBaseUrl}),false);
+  assert.equal(sameRuntimeOrigin(null,initial),false);
+});
+
+test('API redirects cannot escape the configured upstream and local API route', () => {
+  const upstream = new URL('https://clinic.example');
+  assert.equal(localApiRedirect('/api/v1/patients/',upstream,localOrigin),localOrigin+'/api/v1/patients/');
+  for (const location of ['https://other.example/api/', '//other.example/api/', '/login/', 'https://name:password@clinic.example/api/']) {
+    assert.equal(localApiRedirect(location,upstream,localOrigin),null);
+  }
+});
+
+test('proxy discards untrusted forwarding and hop-by-hop headers', () => {
+  const upstream = new URL('https://clinic.example');
+  const headers = trustedProxyHeaders({
+    host:'wrong.example',origin:'http://127.0.0.1:123',referer:'wrong',
+    'x-forwarded-host':'wrong.example','x-forwarded-for':'192.0.2.1','x-forwarded-proto':'http',
+    forwarded:'for=192.0.2.1','x-real-ip':'192.0.2.1',connection:'x-untrusted',
+    'x-untrusted':'discard',cookie:'sessionid=synthetic',
+  },upstream);
+  assert.deepEqual(headers,{origin:upstream.origin,referer:upstream.origin+'/',cookie:'sessionid=synthetic',host:upstream.host,'x-forwarded-proto':'https'});
 });
