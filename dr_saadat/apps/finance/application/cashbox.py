@@ -700,6 +700,7 @@ def reverse_clinic_expense(
     actor: Any,
     source_key: str,
     request: Any = None,
+    commission_reversal: bool = False,
 ) -> tuple[ClinicExpenseReversal, CashboxMovement | None]:
     """Record a permission-controlled partial/full reversal without mutating the expense."""
     _require_manager(actor)
@@ -714,6 +715,10 @@ def reverse_clinic_expense(
     expense = ClinicExpense.objects.select_for_update().filter(pk=expense_id).first()
     if expense is None:
         raise CashboxReferenceUnavailable("The clinic expense does not exist.")
+    if expense.source_key.startswith(("staff-advance:", "staff-payroll-payment:")):
+        raise CashboxInputInvalid("Workforce-linked expenses require their own correction workflow.")
+    if expense.source_key.startswith("doctor-commission-payment:") and not commission_reversal:
+        raise CashboxInputInvalid("Use the doctor commission reversal workflow.")
     if normalized_date < expense.expense_date:
         raise CashboxInputInvalid("An expense reversal date cannot precede the original expense.")
 
