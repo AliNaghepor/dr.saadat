@@ -29,6 +29,21 @@ export type CommissionPayment = {
   reverses_payment_id: string | null; reversal_reason: string;
   allocations: Array<{ id: string; bucket: CommissionBucket; amount_rial: number }>;
 };
+export type CommissionRateInput = Omit<CommissionRate, 'id' | 'doctor_name'>;
+export type CommissionGenerationResult = {
+  period_key: string; inserted_count: number; already_generated_count: number;
+  missing_rate_count: number; totals_rial: Record<CommissionBucket, number>;
+};
+export type CommissionPaymentInput = {
+  request_id: string; doctor_id: string; period_key: string; payment_date: string;
+  amount_rial: number; payment_method: 'cash' | 'card' | 'transfer' | 'other';
+  tracking_reference: string; payment_channel_id: string | null;
+  allocation_items: Array<{ accrual_id: string; amount_rial: number }>;
+};
+export type CommissionReversalInput = {
+  request_id: string; reversal_date: string; amount_rial: number; reason: string;
+  allocation_items: Array<{ allocation_id: string; amount_rial: number }>;
+};
 type HistoryQuery = { doctor_id: string; period_key?: string; page: number; page_size: number };
 const base = 'api/v1/staff/payroll/doctor-commission/';
 function query(values: Record<string, string | number | undefined>): string {
@@ -37,6 +52,18 @@ function query(values: Record<string, string | number | undefined>): string {
   return '?' + params.toString();
 }
 export const doctorReportsApi = {
+  createRate(input: CommissionRateInput): Promise<{id:string; doctor_id:string}> {
+    return apiRequest(base + 'rates/', {method:'POST', body:JSON.stringify(input)});
+  },
+  generate(input: {doctor_id:string; period_key:string}): Promise<CommissionGenerationResult> {
+    return apiRequest(base + 'accruals/', {method:'POST', body:JSON.stringify(input)});
+  },
+  recordPayment(input: CommissionPaymentInput): Promise<{id:string; expense_id:string; amount_rial:number; outstanding_amount_rial:number}> {
+    return apiRequest(base + 'payments/', {method:'POST', body:JSON.stringify(input)});
+  },
+  reversePayment(id:string,input:CommissionReversalInput): Promise<{id:string; reverses_payment_id:string; amount_rial:number}> {
+    return apiRequest(base + 'payments/' + encodeURIComponent(id) + '/reversals/', {method:'POST', body:JSON.stringify(input)});
+  },
   performance(input: { doctor_id: string; date_from: string; date_to: string }): Promise<DoctorPerformance> {
     return apiRequest('api/v1/finance/reports/doctor-performance/' + query(input));
   },
