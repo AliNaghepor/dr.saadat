@@ -284,8 +284,49 @@ function queryString(query: PaymentBreakdownQuery): string {
   return value ? `?${value}` : '';
 }
 
+export type ClinicReportSection = 'patients' | 'appointments' | 'treatments' | 'finance';
+export type ClinicReport = {
+  date_from: string | null;
+  date_to: string | null;
+  sections: {
+    patients?: { created_count: number };
+    appointments?: { total_count: number; by_status: Record<string, number> };
+    treatments?: {
+      session_count: number; item_count: number; completed_item_count: number;
+      items_by_status: Record<string, number>;
+      completed_treatment_price_snapshot_rial: number;
+      completed_discount_snapshot_rial: number;
+      completed_patient_share_snapshot_rial: number;
+      completed_insurance_share_snapshot_rial: number;
+      completed_insurance_only_waiver_snapshot_rial: number;
+      snapshot_allocation_difference_rial: number;
+      is_snapshot_reconciled: boolean;
+      mode_d_included: boolean;
+    };
+    finance?: {
+      payment_breakdown: PaymentBreakdownReport;
+      ledger_reconciliation: {
+        scope: 'all_time_current_projection';
+        ledger_balance_delta_rial: number;
+        account_projection_balance_rial: number;
+        difference_rial: number;
+        ledger_account_count: number;
+        projection_account_count: number;
+        unledgered_nonzero_account_count: number;
+        is_reconciled: boolean;
+      };
+    };
+  };
+};
+
 /** Read-only, permission-protected server financial report. Amounts are Rial. */
 export const financeReportsApi = {
+  clinic(query: PaymentBreakdownQuery & { sections: ClinicReportSection[] }): Promise<ClinicReport> {
+    const params = new URLSearchParams({ sections: query.sections.join(',') });
+    if (query.date_from) params.set('date_from', query.date_from);
+    if (query.date_to) params.set('date_to', query.date_to);
+    return apiRequest('api/v1/finance/reports/clinic/?' + params.toString());
+  },
   paymentBreakdown(query: PaymentBreakdownQuery = {}): Promise<PaymentBreakdownReport> {
     return apiRequest(`api/v1/finance/reports/payment-breakdown/${queryString(query)}`);
   },
