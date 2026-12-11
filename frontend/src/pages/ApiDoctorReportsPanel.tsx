@@ -3,6 +3,8 @@ import { doctorsApi, type ApiDoctor } from '../api/doctors';
 import { doctorReportsApi, type DoctorPerformance, type CommissionRate, type CommissionAccrual, type CommissionPayment } from '../api/doctorReports';
 import { formatApiError } from '../api/client';
 import { useClinic } from '../context/ClinicContext';
+import { useApiLicenseStatus } from '../components/auth/ApiLicenseActivation';
+import { ApiDoctorCommissionCommands } from './ApiDoctorCommissionCommands';
 import { getCurrentJalaliDate, getDaysInJalaliMonth, jalaliToGregorian, toEnglishDigits, toPersianDigits, formatRial } from '../utils/jalali';
 
 type Tab = 'performance' | 'rates' | 'accruals' | 'payments';
@@ -24,6 +26,7 @@ function isoDate(input: string): string {
 }
 export function ApiDoctorReportsPanel() {
   const { currentUser } = useClinic();
+  const readOnly = useApiLicenseStatus()?.read_only === true;
   const grants = currentUser?.apiPermissionCodes ?? [];
   const canDoctors = grants.includes('doctors.read') || grants.includes('workforce.manage');
   const canPerformance = canDoctors && grants.includes('finance.reports') && grants.includes('patients.read') && grants.includes('treatments.read');
@@ -123,10 +126,14 @@ export function ApiDoctorReportsPanel() {
       <label>تا تاریخ شمسی<input required dir="ltr" className={field} value={to} onChange={event=>setTo(event.target.value)}/></label>
       <button className={button} disabled={!doctorId||loading}>دریافت عملکرد</button>
     </form>:<div className={card+' space-y-3'}>
-      <p className="text-amber-400 text-sm">سوابق موجود فقط‌خواندنی هستند. دوره‌های جدید شمسی و دوره‌های قدیمی میلادی هستند؛ تسویه جدید تا تأیید تست‌های محاسبه فعال نیست.</p>
+      <p className="text-amber-400 text-sm">دوره‌های جدید شمسی و دوره‌های قدیمی میلادی هستند. سوابق قدیمی بدون بررسی مالی قابل تسویه با روش جدید نیستند.</p>
       {tab!=='rates'&&<label>فیلتر دوره (اختیاری؛ J برای شمسی)<input className={field} dir="ltr" placeholder="J1405-09" value={period} onChange={event=>{setPeriod(event.target.value);setPage(1);}}/></label>}
       <button type="button" className={button} disabled={!doctorId||loading} onClick={()=>setRevision(value=>value+1)}>تازه‌سازی</button>
     </div>}
+    {!readOnly && canCommission && doctorId && tab !== 'performance' && <ApiDoctorCommissionCommands key={doctorId+':'+tab} doctorId={doctorId} grants={grants} mode={tab}
+      accruals={history.filter((row):row is CommissionAccrual=>'calculated_amount_rial' in row)}
+      payments={history.filter((row):row is CommissionPayment=>'payment_date' in row)}
+      onRecorded={key=>{if(key)setPeriod(key);setPage(1);setRevision(value=>value+1);}}/>}
     {error&&<p role="alert" className="text-rose-500">{error}</p>}
     {loading&&<p role="status">در حال دریافت اطلاعات…</p>}
     {tab==='performance'&&performance&&<><p>{performance.doctor_name} · {dateLabel(performance.date_from)} تا {dateLabel(performance.date_to)}</p><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{metrics.map(([label,value])=><div key={label} className={card}><p className="text-xs">{label}</p><strong className="mt-2 block">{value}</strong></div>)}</div><p className="text-xs">ارزش و سهم خدمات تکمیل‌شده، نه مبلغ وصول‌شده یا کمیسیون قابل پرداخت.</p></>}
