@@ -25,6 +25,7 @@ import { preferencesApi } from './api/preferences';
 import { isApiMode } from './api/config';
 
 // Load module pages on demand so the initial application bundle stays smaller.
+const ApiDashboardPage = lazy(() => import('./pages/ApiDashboardPage').then(module => ({ default: module.ApiDashboardPage })));
 const DashboardPage = lazy(() => import('./pages/DashboardPage').then((module) => ({ default: module.DashboardPage })));
 const PatientsPage = lazy(() => import('./pages/PatientsPage').then((module) => ({ default: module.PatientsPage })));
 const ApiPatientsPage = lazy(() => import('./pages/ApiPatientsPage').then((module) => ({ default: module.ApiPatientsPage })));
@@ -265,7 +266,7 @@ const AppContent: React.FC = () => {
       case 'change-password':
         return <PasswordChangeScreen onCancel={() => setActiveModule('dashboard')} />;
       case 'dashboard':
-        return isApiMode ? <ApiModuleUnavailable moduleName="داشبورد" /> : <DashboardPage />;
+        return isApiMode ? <ApiDashboardPage /> : <DashboardPage />;
       case 'patients':
         return isApiMode ? <ApiPatientsPage /> : <PatientsPage />;
       case 'appointments':
