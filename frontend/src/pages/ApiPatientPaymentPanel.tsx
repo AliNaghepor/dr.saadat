@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, CheckCircle2, Loader2, X } from 'lucide-react';
 import { financeApi, patientFinanceApi, type ApiPaymentChannel, type PatientPaymentCreateInput, type PatientPaymentReceipt } from '../api/finance';
+import { ApiError, formatApiError } from '../api/client';
+import { PatientPrint } from './PatientPrint';
 import { createRecordId } from '../utils/ids';
 import { toEnglishDigits, toPersianDigits } from '../utils/jalali';
 
@@ -19,12 +21,13 @@ type Props = {
   onClose: () => void;
   embedded?: boolean;
   installment?: InstallmentPaymentTarget;
+  canPrint?: boolean;
 };
 
 const rial = (value: number) => toPersianDigits(new Intl.NumberFormat('fa-IR').format(value));
 const parseAmount = (value: string) => value.trim() === '' ? 0 : Number(toEnglishDigits(value));
 
-export const ApiPatientPaymentPanel: React.FC<Props> = ({ patientId, patientName, canReadChannels, onClose, onRecorded, embedded = false, installment }) => {
+export const ApiPatientPaymentPanel: React.FC<Props> = ({ patientId, patientName, canReadChannels, onClose, onRecorded, embedded = false, installment, canPrint = false }) => {
   const [channels, setChannels] = useState<ApiPaymentChannel[]>([]);
   const [channelsLoading, setChannelsLoading] = useState(false);
   const [channelsError, setChannelsError] = useState('');
@@ -138,7 +141,9 @@ export const ApiPatientPaymentPanel: React.FC<Props> = ({ patientId, patientName
       }
       onRecorded?.();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'ثبت دریافت وجه ناموفق بود. برای جلوگیری از ثبت تکراری، در صورت خطای شبکه با همین فرم دوباره تلاش کنید.');
+      // Only an explicit validation rejection on the first attempt is safe to edit.
+      if (!attempted && reason instanceof ApiError && reason.status === 400 && reason.code === 'VALIDATION_ERROR') setAttempted(false);
+      setError(formatApiError(reason, 'ثبت دریافت وجه ناموفق بود. برای جلوگیری از ثبت تکراری، در صورت خطای شبکه با همین فرم دوباره تلاش کنید.'));
     } finally {
       pending.current = false;
       setSaving(false);
@@ -159,6 +164,7 @@ export const ApiPatientPaymentPanel: React.FC<Props> = ({ patientId, patientName
           <div className="flex items-center gap-2 text-emerald-200"><CheckCircle2 size={18}/><strong className="text-sm">دریافت وجه با موفقیت در سرور ثبت شد.</strong></div>
           <div className="grid grid-cols-2 gap-3 text-xs text-[#D4D3DF]"><span>مبلغ کل: {rial(receipt.amount_rial)} ریال</span><span>نقدی: {rial(receipt.cash_amount_rial)} ریال</span><span>کارت: {rial(receipt.card_amount_rial)} ریال</span><span>واریز: {rial(receipt.transfer_amount_rial)} ریال</span></div>
           <p className="break-all text-[10px] text-[#A6A7B8]">شناسه سند: {receipt.ledger_entry_id}</p>
+          {canPrint && <PatientPrint patientId={patientId} kind="payment" id={receipt.ledger_entry_id}/>}
           <div className="flex justify-end"><button type="button" onClick={onClose} className="rounded-lg bg-[#59A7F5] px-4 py-2 text-xs font-bold text-white">بستن</button></div>
         </div> : <form onSubmit={submit} className="space-y-4">
           {installment && <p className="text-sm font-bold">مانده انتخاب‌شده: {rial(installment.amountRial)} ریال</p>}
