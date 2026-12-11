@@ -48,7 +48,7 @@ _READ_ONLY_ROUTES = frozenset({
     "insurer-detail", "insurance-contract-list-create", "insurance-contract-detail",
     "tariff-category-list-create", "tariff-category-detail", "tariff-list-create",
     "tariff-detail", "tariff-version-list-create", "tariff-version-resolve",
-    "clinic-report-summary", "finance-payment-breakdown-report",
+    "clinic-report-summary", "finance-payment-breakdown-report", "doctor-performance-report",
     "finance-payment-channel-list-create", "finance-patient-payment-list-create",
     "finance-cashbox-summary", "finance-cashbox-movement-list", "finance-expense-list-create",
     "inventory-unit-list-create", "inventory-warehouse-list-create",
@@ -56,7 +56,7 @@ _READ_ONLY_ROUTES = frozenset({
     "inventory-movement-list-create", "workday-detail", "organization-list-create",
     "organization-detail", "doctor-list-create", "doctor-detail", "staff-list-create",
     "staff-detail", "staff-compensation-term-list-create", "staff-shift-list-create",
-    "payroll-period-list-create", "payroll-statement-list", "doctor-commission-rates",
+    "payroll-period-list-create", "payroll-statement-list", "doctor-commission-rates", "doctor-commission-accruals", "doctor-commission-payment-create",
     "staff-advance-list-create",
 })
 
