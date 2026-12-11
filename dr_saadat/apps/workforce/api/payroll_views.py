@@ -1040,6 +1040,7 @@ class DoctorCommissionAccrualGenerateView(APIView):
 
 
 class DoctorCommissionPaymentInputSerializer(StrictInputSerializer):
+    request_id = serializers.UUIDField()
     doctor_id = serializers.UUIDField()
     period_key = serializers.RegexField(r"^J\d{4}-(0[1-9]|1[0-2])$")
     payment_date = serializers.DateField()
@@ -1179,12 +1180,14 @@ class DoctorCommissionPaymentCreateView(APIView):
                 "id": str(payment.pk),
                 "expense_id": str(payment.expense_id),
                 "amount_rial": payment.amount_rial,
+                "outstanding_amount_rial": outstanding,
             },
             status=status.HTTP_201_CREATED,
         )
 
 
 class DoctorCommissionReversalInputSerializer(StrictInputSerializer):
+    request_id = serializers.UUIDField()
     reversal_date = serializers.DateField()
     amount_rial = serializers.IntegerField(min_value=1)
     reason = serializers.CharField(min_length=3, max_length=500)
