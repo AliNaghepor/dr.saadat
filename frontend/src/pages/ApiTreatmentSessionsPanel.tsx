@@ -133,7 +133,7 @@ export const ApiTreatmentSessionsPanel: React.FC<Props> = ({
   useEffect(() => { void load(); }, [load]);
 
   useEffect(() => {
-    if (!itemCreateOpen || itemMode !== 'tariff' || !canUseTariffs) return;
+    if (!itemCreateOpen || itemMode !== 'tariff' || !canUseTariffs) { setTariffsLoading(false); return; }
     let active = true;
     setTariffsLoading(true);
     setTariffs([]);
@@ -199,7 +199,7 @@ export const ApiTreatmentSessionsPanel: React.FC<Props> = ({
 
   const create = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!canCreate || !sessionDate) return;
+    if (!canCreate || !sessionDate || saving) return;
     setSaving(true);
     setError('');
     setSuccess('');
@@ -222,7 +222,7 @@ export const ApiTreatmentSessionsPanel: React.FC<Props> = ({
   };
 
   const update = async (input: ApiTreatmentSessionUpdateInput) => {
-    if (!selected || !canUpdate) return;
+    if (!selected || !canUpdate || saving) return;
     setSaving(true);
     setError('');
     setSuccess('');
