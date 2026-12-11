@@ -135,3 +135,11 @@ test('a different private CA pin requires a fresh desktop process', () => {
   assert.equal(sameRuntimeOrigin(initial,{...initial,caSha256:'b'.repeat(64)}),false);
   assert.equal(sameRuntimeOrigin(initial,{mode:initial.mode,apiBaseUrl:initial.apiBaseUrl}),false);
 });
+
+
+test('device credential change or disappearance cannot carry the prior session to a new device identity', () => {
+  const initial = {mode:'client',apiBaseUrl:'https://clinic.example',caSha256:'a'.repeat(64),deviceFingerprint:'b'.repeat(64)};
+  assert.equal(sameRuntimeOrigin(initial,{...initial}),true);
+  assert.equal(sameRuntimeOrigin(initial,{...initial,deviceFingerprint:'c'.repeat(64)}),false);
+  assert.equal(sameRuntimeOrigin(initial,{...initial,deviceFingerprint:null}),false);
+});
