@@ -56,7 +56,7 @@ _READ_ONLY_ROUTES = frozenset({
     "inventory-movement-list-create", "workday-detail", "organization-list-create",
     "organization-detail", "doctor-list-create", "doctor-detail", "staff-list-create",
     "staff-detail", "staff-compensation-term-list-create", "staff-shift-list-create",
-    "payroll-period-list-create", "payroll-statement-list", "payroll-adjustment-create", "doctor-commission-rates", "doctor-commission-accruals", "doctor-commission-payment-create",
+    "payroll-period-list-create", "payroll-statement-list", "payroll-statement-print", "doctor-commission-print", "payroll-adjustment-create", "doctor-commission-rates", "doctor-commission-accruals", "doctor-commission-payment-create",
     "staff-advance-list-create",
 })
 
