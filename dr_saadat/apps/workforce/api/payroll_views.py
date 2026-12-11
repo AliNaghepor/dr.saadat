@@ -1128,6 +1128,11 @@ class DoctorCommissionPaymentCreateView(APIView):
                             else None,
                             "bucket": allocation.bucket,
                             "amount_rial": allocation.amount_rial,
+                            "remaining_reversible_amount_rial": (
+                                allocation.amount_rial - (
+                                    allocation.reversal_allocations.aggregate(total=Sum("amount_rial"))["total"] or 0
+                                ) if allocation.reverses_allocation_id is None else 0
+                            ),
                             "reverses_allocation_id": str(allocation.reverses_allocation_id)
                             if allocation.reverses_allocation_id
                             else None,
