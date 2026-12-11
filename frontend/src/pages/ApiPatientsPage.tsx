@@ -66,7 +66,7 @@ const labelClass = 'block text-sm font-medium text-[#B9B8C8]';
 export const ApiPatientsPage: React.FC = () => {
   const { currentUser } = useClinic();
   const readOnly=useApiLicenseStatus()?.read_only===true;
-  const grants = (currentUser?.apiPermissionCodes ?? []).filter(code=>!readOnly||code.endsWith('.read')||code==='finance.patient_payment.view'||code==='finance.reports');
+  const grants = (currentUser?.apiPermissionCodes ?? []).filter(code=>!readOnly||code.endsWith('.read')||code==='finance.patient_payment.view'||code==='finance.reports'||code==='finance.view_zero_receipt'||code==='finance.view_installment_plan');
   const canRead = grants.includes('patients.read');
   const canCreate = grants.includes('patients.create');
   const canUpdate = grants.includes('patients.update') && canRead;
@@ -500,16 +500,17 @@ export const ApiPatientsPage: React.FC = () => {
 
   if (record && canRead) {
     const name=record.first_name+' '+record.last_name;
+    const refreshFinancialSummary=()=>{
+      setRecord(old=>old?.id===record.id?{...old,financial_summary:undefined}:old);
+      void patientsApi.get(record.id).then(next=>setRecord(old=>old?.id===next.id?next:old)).catch(()=>setRecordError('مانده حساب را دوباره دریافت کنید.'));
+    };
     return <PatientRecordWorkspace key={record.id} patient={record} grants={grants} tab={recordTab} onTab={setRecordTab}
       onBack={()=>{setRecord(null);setSuccess('');setRecordError('');}}
       onEdit={canUpdate?()=>void openEdit(record):undefined}
-      notice={success} error={recordError}
+      notice={success} error={recordError} onFinancialChange={refreshFinancialSummary}
       dental={canReadToothChart ? <ApiDentalChartPanel embedded patientId={record.id} patientName={name} canManage={canManageToothChart} canReadHistory={canReadTreatmentHistory} onClose={()=>setRecordTab('summary')}/> : undefined}
       treatments={canReadTreatmentSessions ? <ApiTreatmentSessionsPanel patientId={record.id} patientName={name} canRead={canReadTreatmentSessions} canCreate={canCreateTreatmentSessions} canUpdate={canUpdateTreatmentSessions} canApprove={canApproveTreatments} canReadHistory={canReadTreatmentHistory} canCreateItem={canCreateTreatmentItems} canUseTariffs={canUseTreatmentTariffs} canUseReferrals={canUseTreatmentReferrals} canUseInsurerTariffItems={canUseInsurerTariffItems}/> : undefined}
-      payment={canRecordPatientPayment ? <ApiPatientPaymentPanel embedded patientId={record.id} patientName={name} canReadChannels={canReadPaymentChannels} onRecorded={()=>{
-        setRecord(old=>old?{...old,financial_summary:undefined}:old);
-        void patientsApi.get(record.id).then(next=>setRecord(old=>old?.id===next.id?next:old)).catch(()=>setRecordError("مانده حساب را دوباره دریافت کنید."));
-      }} onClose={()=>setRecordTab('summary')}/> : undefined}
+      payment={canRecordPatientPayment ? <ApiPatientPaymentPanel embedded patientId={record.id} patientName={name} canReadChannels={canReadPaymentChannels} onRecorded={refreshFinancialSummary} onClose={()=>setRecordTab('summary')}/> : undefined}
     />;
   }
 
