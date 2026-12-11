@@ -279,13 +279,25 @@ def test_advance_repayment_creates_period_deduction_and_preserves_outstanding_ba
     payroll_context: tuple[Any, StaffMember],
 ) -> None:
     user, staff = payroll_context
+    from uuid import uuid4
+
+    advance_request_id = uuid4()
+    deduction_request_id = uuid4()
     advance = issue_advance(
         actor=user,
         staff_id=staff.pk,
         amount_rial=50_000,
         reason="Emergency staff advance",
         issued_date=date(2026, 7, 2),
+        request_id=advance_request_id,
     )
+    assert advance.pk == advance_request_id
+    assert advance.expense.amount_rial == 50_000
+    assert advance.expense.category_label == "Staff advance"
+    assert CashboxMovement.objects.filter(expense=advance.expense, direction="out", amount_rial=50_000).count() == 1
+    with pytest.raises(Conflict, match="already recorded"):
+        issue_advance(actor=user, staff_id=staff.pk, amount_rial=50_000, reason="Emergency staff advance", issued_date=date(2026, 7, 2), request_id=advance_request_id)
+    assert ClinicExpense.objects.filter(source_key=f"staff-advance:{advance.pk}").count() == 1
     period = create_period(
         actor=user,
         period_key="2026-07",
@@ -299,8 +311,11 @@ def test_advance_repayment_creates_period_deduction_and_preserves_outstanding_ba
         amount_rial=20_000,
         period_key=period.period_key,
         repayment_date=date(2026, 7, 20),
+        request_id=deduction_request_id,
     )
 
+    with pytest.raises(Conflict, match="already recorded"):
+        repay_advance(actor=user, advance_id=advance.pk, amount_rial=20_000, period_key=period.period_key, repayment_date=date(2026, 7, 20), request_id=deduction_request_id)
     assert remaining == 30_000
     assert first.period_key == period.period_key
     assert StaffAdvanceRepayment.objects.filter(advance=advance).count() == 1
