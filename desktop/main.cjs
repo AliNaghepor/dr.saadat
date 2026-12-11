@@ -1,5 +1,5 @@
 const { app, BrowserWindow, ipcMain, session } = require('electron');
-const { randomUUID, createHash, X509Certificate } = require('node:crypto');
+const { randomUUID, createHash, X509Certificate, createPrivateKey } = require('node:crypto');
 const fs = require('node:fs');
 const http = require('node:http');
 const https = require('node:https');
@@ -77,7 +77,26 @@ function readRuntimeConfig() {
     if (createHash('sha256').update(ca).digest('hex') !== raw.caSha256 || !new X509Certificate(ca).ca) throw new Error('Clinic CA verification failed.');
     caSha256 = raw.caSha256;
   }
-  return { mode: raw.mode, apiBaseUrl: parsed.origin, caSha256, ca };
+  let cert, key, deviceFingerprint = null;
+  if (raw.mode === 'client') {
+    const deviceRoot = path.join(process.env.LOCALAPPDATA || app.getPath('userData'), 'SaadatClinic', 'device-credentials');
+    const deviceConfig = JSON.parse(fs.readFileSync(path.join(deviceRoot, 'device.json'), 'utf8'));
+    if (deviceConfig.origin !== parsed.origin || !/^[a-f0-9]{64}$/.test(deviceConfig.fingerprint)) throw new Error('Invalid device enrollment.');
+    const credential = path.join(deviceRoot, deviceConfig.fingerprint);
+    const readCredential = name => {
+      const file = path.join(credential, name);
+      const info = fs.lstatSync(file);
+      if (!info.isFile() || info.isSymbolicLink() || info.size > 65536) throw new Error('Invalid device credential file.');
+      return fs.readFileSync(file);
+    };
+    cert = readCredential('client.pem');
+    key = readCredential('client-key.pem');
+    const leaf = new X509Certificate(cert);
+    deviceFingerprint = createHash('sha256').update(leaf.raw).digest('hex');
+    if (leaf.ca || deviceFingerprint !== deviceConfig.fingerprint || !leaf.checkPrivateKey(createPrivateKey(key)) ||
+        Date.now() < Date.parse(leaf.validFrom) || Date.now() >= Date.parse(leaf.validTo)) throw new Error('Invalid or expired device credential.');
+  }
+  return { mode: raw.mode, apiBaseUrl: parsed.origin, caSha256, ca, cert, key, deviceFingerprint };
 }
 
 function sendJson(response, statusCode, payload) {
@@ -101,7 +120,7 @@ function proxyApiRequest(request, response) {
   try {
     config = readRuntimeConfig();
   } catch (error) {
-    sendJson(response, 503, { error: { code: 'API_CONFIGURATION_INVALID', message: error.message } });
+    sendJson(response, 503, { error: { code: 'API_CONFIGURATION_INVALID', message: 'تنظیمات اتصال یا گواهی دستگاه معتبر نیست؛ با مسئول نصب تماس بگیرید.' } });
     return;
   }
 
@@ -146,7 +165,7 @@ function proxyApiRequest(request, response) {
     // Re-resolve the configured hostname on each connection. HTTPS keeps
     // normal CA and hostname verification; never trust a different origin.
     agent: false,
-    ...(upstream.protocol === 'https:' ? { rejectUnauthorized: true, ...(config.ca ? { ca: config.ca } : {}) } : {}),
+    ...(upstream.protocol === 'https:' ? { rejectUnauthorized: true, ...(config.ca ? { ca: config.ca } : {}), ...(config.cert ? { cert: config.cert, key: config.key } : {}) } : {}),
   }, (proxyResponse) => {
     const responseHeaders = { ...proxyResponse.headers };
     if (typeof responseHeaders.location === 'string') {
