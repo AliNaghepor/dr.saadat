@@ -27,6 +27,9 @@ const required = [
   'scripts/installer/Prepare-LegacyLicenseMigration.ps1',
   'scripts/installer/Import-ClinicRevocations.ps1',
   'scripts/installer/Invoke-ClinicBackup.ps1',
+  'scripts/installer/Enable-ClinicLan.ps1',
+  'scripts/installer/Disable-ClinicLan.ps1',
+  'scripts/installer/Set-ClinicClientTrust.ps1',
   'desktop/installer.nsh',
 ];
 
