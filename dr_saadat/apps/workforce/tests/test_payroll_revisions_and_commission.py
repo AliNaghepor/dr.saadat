@@ -569,3 +569,50 @@ def test_commission_rejects_older_period_after_later_payment(
         )
     assert _accrual_paid(earlier) == 0
     assert _accrual_paid(later) == 500
+
+
+@pytest.mark.django_db
+def test_commission_command_ids_prevent_duplicate_partial_payments_and_reversals(
+    payroll_owner: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("django.utils.timezone.localdate", lambda: date(2027, 7, 5))
+    payroll_owner.is_superuser = True
+    payroll_owner.is_staff = True
+    payroll_owner.save(update_fields=["is_superuser", "is_staff"])
+    doctor = Doctor.objects.create(
+        first_name="Retry", last_name="Doctor",
+        created_by=payroll_owner, updated_by=payroll_owner,
+    )
+    accrual = DoctorCommissionAccrual.objects.create(
+        doctor=doctor, bucket="free", period_key="J1406-01",
+        treatment_item_id=uuid4(), source_version="commission-v2:retry",
+        basis_amount_rial=10000, applied_rate=Decimal("10"),
+        calculated_amount_rial=1000, payout_cadence="monthly",
+    )
+    request_id = uuid4()
+    args = {
+        "actor": payroll_owner, "doctor_id": doctor.pk, "period_key": accrual.period_key,
+        "payment_date": date(2027, 7, 1), "amount_rial": 300, "payment_method": "cash",
+        "allocation_items": [{"accrual_id": str(accrual.pk), "amount_rial": 300}],
+        "request_id": request_id,
+    }
+    payment, remaining = record_doctor_commission_payment(**args)
+    assert payment.pk == request_id
+    assert remaining == 700
+    with pytest.raises(Conflict, match="already recorded"):
+        record_doctor_commission_payment(**args)
+    assert _accrual_paid(accrual) == 300
+    reversal_id = uuid4()
+    reversal_args = {
+        "actor": payroll_owner, "payment_id": payment.pk,
+        "reversal_date": date(2027, 7, 2), "amount_rial": 100,
+        "reason": "Partial correction",
+        "allocation_items": [{"allocation_id": str(payment.allocations.get().pk), "amount_rial": 100}],
+        "request_id": reversal_id,
+    }
+    reversal = reverse_doctor_commission_payment(**reversal_args)
+    assert reversal.pk == reversal_id
+    with pytest.raises(Conflict, match="already recorded"):
+        reverse_doctor_commission_payment(**reversal_args)
+    assert _accrual_paid(accrual) == 200
+    assert DoctorCommissionPayment.objects.filter(doctor=doctor).count() == 2
