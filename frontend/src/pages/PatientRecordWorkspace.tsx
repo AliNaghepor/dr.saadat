@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { PatientPrint } from './PatientPrint';
+import { ApiPatientAdjustmentsPanel } from './ApiPatientAdjustmentsPanel';
 import { ArrowRight, UserRound, Pencil, FileText } from 'lucide-react';
 import { patientsApi, patientOptionsApi, type ApiPatient, type ApiPatientMedical, type PatientMedicalWriteInput, type PatientOption } from '../api/patients';
 import { appointmentsApi, type ApiAppointment } from '../api/appointments';
@@ -9,8 +10,8 @@ import { apiRequest, formatApiError } from '../api/client';
 import { formatPatientPhones } from '../utils/patientDisplay';
 import { formatRial, getCurrentJalaliDate, toEnglishDigits, jalaliToGregorian, gregorianToJalali, toPersianDigits } from '../utils/jalali';
 
-export type PatientRecordTab='summary'|'medical'|'appointments'|'dental'|'treatments'|'payments'|'payment'|'insurance'|'documents'|'history';
-type Props={patient:ApiPatient;grants:string[];tab:PatientRecordTab;onTab:(tab:PatientRecordTab)=>void;onBack:()=>void;onEdit?:()=>void;notice?:string;error?:string;dental?:React.ReactNode;treatments?:React.ReactNode;payment?:React.ReactNode};
+export type PatientRecordTab='summary'|'medical'|'appointments'|'dental'|'treatments'|'payments'|'payment'|'insurance'|'documents'|'history'|'adjustments';
+type Props={patient:ApiPatient;grants:string[];tab:PatientRecordTab;onTab:(tab:PatientRecordTab)=>void;onBack:()=>void;onEdit?:()=>void;notice?:string;error?:string;dental?:React.ReactNode;treatments?:React.ReactNode;payment?:React.ReactNode;onFinancialChange?:()=>void};
 const card='rounded-2xl border border-[#3D4050] bg-[#242631] p-4 space-y-3';
 const field='w-full border-b border-[#3D4050] pb-2 text-sm text-[#F4F3F8]';
 const button='rounded-xl bg-[#8B5CF6] px-4 py-2 text-sm font-bold text-white disabled:opacity-40';
@@ -115,7 +116,7 @@ function DocumentsPanel({id,canCreate}:{id:string;canCreate:boolean}){
   return <div className="space-y-4">{canCreate&&<section className={card}><h3 className="font-bold">افزودن سند به پرونده</h3><select aria-label="نوع سند" value={category} onChange={event=>setCategory(event.target.value)} disabled={busy} className={field}><option value="other">سایر</option><option value="radiograph">رادیوگرافی</option><option value="clinical_photo">تصویر بالینی</option><option value="consent">رضایت‌نامه</option></select><input key={revision} aria-label="فایل سند" type="file" disabled={busy} onChange={event=>setFile(event.target.files?.[0]||null)}/><button disabled={!file||busy} onClick={()=>void upload()} className={button}>ثبت سند</button>{error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}</section>}
   <RecordList<DocumentRow> key={revision} load={loadDocuments} renderRow={row=><div key={row.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-[#3D4050] pb-3"><span><FileText size={15} className="inline ml-2"/>{row.original_filename}</span><span className="text-xs">{dateLabel(row.uploaded_at)} · {toPersianDigits(row.size_bytes)} بایت · {row.scan_status==='clean'?'اسکن پاک':'اسکن نشده'}</span></div>}/></div>;
 }
-export function PatientRecordWorkspace({patient,grants,tab,onTab,onBack,onEdit,notice,error,dental,treatments,payment}:Props) {
+export function PatientRecordWorkspace({patient,grants,tab,onTab,onBack,onEdit,notice,error,dental,treatments,payment,onFinancialChange}:Props) {
   const can=(permission:string)=>grants.includes(permission);
   const id=patient.id;
   const loadAppointments=useCallback(async (page:number)=>{const r=await appointmentsApi.list({patient_id:id,page,page_size:20});return {rows:r.results,more:!!r.next};},[id]);
@@ -129,6 +130,7 @@ export function PatientRecordWorkspace({patient,grants,tab,onTab,onBack,onEdit,n
     {key:'summary',name:'خلاصه و وضعیت سلامت',allowed:true},
     {key:'appointments',name:'نوبت‌ها',allowed:can('appointments.read')},
     {key:'treatments',name:'درمان‌ها',allowed:!!treatments},{key:'payments',name:'پرداخت‌ها',allowed:can('finance.patient_payment.view')},
+    {key:'adjustments',name:'تخفیف و رسید صفر',allowed:can('finance.view_zero_receipt')||can('finance.create_zero_receipt')||can('finance.apply_patient_discount')},
     {key:'payment',name:'ثبت دریافت وجه',allowed:!!payment},{key:'dental',name:'چارت دندان',allowed:!!dental},
     {key:'documents',name:'اسناد',allowed:can('documents.read')},{key:'history',name:'تاریخچه انتساب',allowed:true}];
   const active=tabs.some(x=>x.key===tab&&x.allowed)?tab:'summary';
@@ -158,6 +160,7 @@ export function PatientRecordWorkspace({patient,grants,tab,onTab,onBack,onEdit,n
     {active==='dental'&&dental}
     {active==='treatments'&&treatments}
     {active==='payment'&&payment}
+    {active==='adjustments'&&<ApiPatientAdjustmentsPanel key={id} patientId={id} grants={grants} summary={finance} onRecorded={onFinancialChange}/>}
     {active==='appointments'&&<RecordList<ApiAppointment> columns={['تاریخ','ساعت','پزشک','علت مراجعه','پیگیری','وضعیت',...(can('appointments.print')?['چاپ']:[])]} key={id+'appointments'} load={loadAppointments} renderRow={row=>
       <tr key={row.id}><td>{dateLabel(row.appointment_date)}</td><td>{toPersianDigits(row.start_time.slice(0,5))}</td>
       <td>{row.doctor?.full_name||'—'}</td><td>{row.reason||'—'}</td>
