@@ -28,6 +28,8 @@ def register_license(
     previous_installation: UUID | None = None,
     review_reference: str | None = None,
     early_retirement_snapshot: bytes | None = None,
+    annual_snapshot: bytes | None = None,
+    annual_previous_snapshot: bytes | None = None,
 ) -> bytes:
     """Atomic issuance, idempotent retry, one current Host per purchased entitlement.
 
@@ -54,6 +56,23 @@ def register_license(
         expected_installation_id=installation_id, effective_time=now,
     )
     payload = json.loads(candidate)["payload"]
+    annual = None
+    if annual_snapshot is not None:
+        if mode not in {"purchase", "renew"}:
+            raise TransferLedgerError("annual_bundle_mode_invalid")
+        annual = verify_revocation_snapshot(
+            annual_snapshot, public_keys=public_keys, effective_time=now,
+            maximum_lifetime=timedelta(days=365),
+        )
+        deadline = verified.issued_at + timedelta(days=365)
+        if not (
+            verified.not_before == verified.issued_at == annual.issued_at
+            and verified.expires_at == verified.offline_valid_until == annual.valid_until == deadline
+        ):
+            raise TransferLedgerError("annual_bundle_window_mismatch")
+        annual.require_unrevoked(verified.license_id)
+    elif annual_previous_snapshot is not None:
+        raise TransferLedgerError("unexpected_annual_predecessor")
     if payload.get("customer_reference") != reference:
         raise TransferLedgerError("entitlement_reference_mismatch")
     host = str(installation_id)
@@ -61,6 +80,11 @@ def register_license(
     db = _connect(path)
     try:
         db.execute("BEGIN IMMEDIATE")
+        db.execute("""CREATE TABLE IF NOT EXISTS annual_license_bundle (
+            request_id TEXT PRIMARY KEY NOT NULL REFERENCES issued_license(request_id),
+            snapshot_version INTEGER NOT NULL UNIQUE,
+            snapshot BLOB NOT NULL
+        )""")
         stored = db.execute(
             "SELECT reference, installation_id, mode, previous_installation, review_reference, "
             "artifact_sha256, artifact FROM issued_license WHERE request_id=?",
@@ -70,6 +94,11 @@ def register_license(
             "SELECT current_installation FROM entitlement WHERE reference=?", (reference,),
         ).fetchone()
         if stored is not None:
+            registered_snapshot = db.execute(
+                "SELECT snapshot FROM annual_license_bundle WHERE request_id=?", (str(request_id),),
+            ).fetchone()
+            if registered_snapshot != ((annual_snapshot,) if annual_snapshot is not None else None):
+                raise TransferLedgerError("issuance_request_conflict")
             if stored[:5] != (reference, host, mode, previous, review_reference) or current != (host,):
                 raise TransferLedgerError("issuance_request_conflict")
             evidence = db.execute(
@@ -95,6 +124,38 @@ def register_license(
                 raise TransferLedgerError("issuance_request_conflict")
             db.commit()
             return old
+        if annual is not None:
+            previous = None
+            if annual_previous_snapshot is not None:
+                previous_payload = json.loads(annual_previous_snapshot)["payload"]
+                previous = verify_revocation_snapshot(
+                    annual_previous_snapshot, public_keys=public_keys,
+                    effective_time=_timestamp(previous_payload["issued_at"]),
+                    maximum_lifetime=timedelta(days=365),
+                )
+            latest_snapshot = db.execute(
+                "SELECT snapshot FROM annual_license_bundle ORDER BY snapshot_version DESC LIMIT 1"
+            ).fetchone()
+            if latest_snapshot is not None:
+                stored_payload = json.loads(latest_snapshot[0])["payload"]
+                last = verify_revocation_snapshot(
+                    latest_snapshot[0], public_keys=public_keys,
+                    effective_time=_timestamp(stored_payload["issued_at"]),
+                    maximum_lifetime=timedelta(days=365),
+                )
+                if previous is None or previous.version < last.version:
+                    raise TransferLedgerError("annual_predecessor_stale")
+                verify_revocation_snapshot(
+                    annual_previous_snapshot, public_keys=public_keys,
+                    effective_time=previous.issued_at, maximum_lifetime=timedelta(days=365),
+                    previous=last,
+                )
+            if annual.version != (previous.version + 1 if previous else 1):
+                raise TransferLedgerError("annual_snapshot_version_invalid")
+            verify_revocation_snapshot(
+                annual_snapshot, public_keys=public_keys, effective_time=now,
+                maximum_lifetime=timedelta(days=365), previous=previous,
+            )
         timestamp = payload["issued_at"]
         if mode == "purchase":
             if current is not None:
@@ -158,6 +219,11 @@ def register_license(
                 candidate, previous, review_reference,
             ),
         )
+        if annual is not None:
+            db.execute(
+                "INSERT INTO annual_license_bundle VALUES (?,?,?)",
+                (str(request_id), annual.version, annual_snapshot),
+            )
         db.commit()
         return candidate
     except sqlite3.IntegrityError as exc:
