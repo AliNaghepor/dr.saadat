@@ -770,6 +770,9 @@ $apiXml = Join-Path $serviceRoot "SaadatClinicApi.xml"
 $postgresPasswordFile = Join-Path $secretsRoot ("postgresql-superuser-" + [Guid]::NewGuid().ToString("N") + ".tmp")
 $databaseProvisioningFile = Join-Path $adminSecretsRoot "database-provisioning.sql"
 $serviceNames = @("SaadatClinicPostgreSQL", "SaadatClinicApi")
+if ((Get-Service SaadatClinicLan -ErrorAction SilentlyContinue) -or (Get-NetFirewallRule -Name SaadatClinicLanHttps -ErrorAction SilentlyContinue) -or (Test-Path -LiteralPath (Join-Path $installRootFull "lan-gateway"))) {
+    throw "Disable the lab LAN gateway using approved maintenance before Host upgrade or repair."
+}
 if (Test-Path -LiteralPath $postgresData -PathType Leaf) {
     throw "PostgreSQL data path exists as a file; refusing to overwrite it."
 }
