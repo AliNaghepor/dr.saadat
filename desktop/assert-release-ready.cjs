@@ -30,6 +30,8 @@ const required = [
   'scripts/installer/Enable-ClinicLan.ps1',
   'scripts/installer/Disable-ClinicLan.ps1',
   'scripts/installer/Set-ClinicClientTrust.ps1',
+  'scripts/installer/Set-ClinicLanDevice.ps1',
+  'scripts/installer/Set-ClinicClientDevice.ps1',
   'desktop/installer.nsh',
 ];
 
