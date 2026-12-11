@@ -12,6 +12,7 @@ const field = 'mt-1 w-full rounded-lg border border-[#3D4050] bg-[#171821] p-2 t
 const card = 'rounded-xl border border-[#3D4050] bg-[#242631] p-4';
 const bucket = { free: 'آزاد', franchise: 'فرانشیز', insurance: 'سهم بیمه' };
 const cadence = { monthly: 'ماهانه', quarterly: 'سه‌ماهه', manual: 'دستی' };
+const periodLabel = (key: string) => toPersianDigits(key.startsWith('J') ? key.slice(1) : key) + (key.startsWith('J') ? ' شمسی' : ' میلادی (قدیمی)');
 const dateLabel = (iso: string | null) => iso ? new Intl.DateTimeFormat('fa-IR', { calendar: 'persian', timeZone: 'UTC', dateStyle: 'short' }).format(new Date(iso + 'T12:00:00Z')) : 'بدون پایان';
 function isoDate(input: string): string {
   const match = /^(\d{4})\/(\d{1,2})\/(\d{1,2})$/.exec(toEnglishDigits(input.trim()));
@@ -69,8 +70,8 @@ export function ApiDoctorReportsPanel() {
     const id=++request.current;
     setHistory([]);setMore(false);setPerformance(null);setError('');setLoading(false);
     if(!canView||!doctorId||!tab||tab==='performance')return;
-    if(period && tab!=='rates' && !/^\d{4}-(0[1-9]|1[0-2])$/.test(toEnglishDigits(period))) {
-      setError('دوره میلادی باید به صورت YYYY-MM باشد.');return;
+    if(period && tab!=='rates' && !/^J?\d{4}-(0[1-9]|1[0-2])$/.test(toEnglishDigits(period))) {
+      setError('دوره شمسی را به صورت JYYYY-MM و دوره قدیمی را به صورت YYYY-MM وارد کنید.');return;
     }
     setLoading(true);
     const input={doctor_id:doctorId,page,page_size:20};
@@ -120,8 +121,8 @@ export function ApiDoctorReportsPanel() {
       <label>تا تاریخ شمسی<input required dir="ltr" className={field} value={to} onChange={event=>setTo(event.target.value)}/></label>
       <button className={button} disabled={!doctorId||loading}>دریافت عملکرد</button>
     </form>:<div className={card+' space-y-3'}>
-      <p className="text-amber-400 text-sm">سوابق موجود فقط‌خواندنی هستند. دوره‌های کمیسیون فعلی در سرور میلادی‌اند؛ مبالغ این سوابق تا تأیید قواعد محاسبه، مبنای تسویه جدید نیستند.</p>
-      {tab!=='rates'&&<label>فیلتر دوره میلادی (اختیاری)<input className={field} dir="ltr" placeholder="2026-12" value={period} onChange={event=>{setPeriod(event.target.value);setPage(1);}}/></label>}
+      <p className="text-amber-400 text-sm">سوابق موجود فقط‌خواندنی هستند. دوره‌های جدید شمسی و دوره‌های قدیمی میلادی هستند؛ تسویه جدید تا تأیید تست‌های محاسبه فعال نیست.</p>
+      {tab!=='rates'&&<label>فیلتر دوره (اختیاری؛ J برای شمسی)<input className={field} dir="ltr" placeholder="J1405-09" value={period} onChange={event=>{setPeriod(event.target.value);setPage(1);}}/></label>}
       <button type="button" className={button} disabled={!doctorId||loading} onClick={()=>setRevision(value=>value+1)}>تازه‌سازی</button>
     </div>}
     {error&&<p role="alert" className="text-rose-500">{error}</p>}
@@ -131,8 +132,8 @@ export function ApiDoctorReportsPanel() {
       {!history.length&&<p>سابقه‌ای برای نمایش وجود ندارد.</p>}
       {history.map(row=><article className={card+' space-y-2'} key={row.id}>
         {'effective_from' in row ? <><strong>{dateLabel(row.effective_from)} تا {dateLabel(row.effective_to)}</strong><p>آزاد: {toPersianDigits(row.free_rate)}٪ ({cadence[row.free_payout_cadence]}) · فرانشیز: {toPersianDigits(row.franchise_rate)}٪ ({cadence[row.franchise_payout_cadence]}) · بیمه: {toPersianDigits(row.insurance_rate)}٪ ({cadence[row.insurance_payout_cadence]})</p><p>مبنا: {row.insurance_basis==='insurer_received'?'وصول‌شده از بیمه':'ارزش سهم بیمه خدمات'}</p></>
-        :'calculated_amount_rial' in row?<><strong>{toPersianDigits(row.period_key)} میلادی · {bucket[row.bucket]} · {cadence[row.payout_cadence]}</strong><p>{row.source_snapshot.treatment_name??'—'}</p><p>مبنا: {formatRial(row.basis_amount_rial)} ریال · نرخ: {toPersianDigits(row.applied_rate)}٪</p><p>محاسبه‌شده: {formatRial(row.calculated_amount_rial)} · پرداخت‌شده: {formatRial(row.paid_amount_rial)} · مانده: {formatRial(row.outstanding_amount_rial)} ریال</p></>
-        :<><strong>{dateLabel(row.payment_date)} · {row.reverses_payment_id?'برگشت تسویه':'پرداخت'} · {formatRial(row.amount_rial)} ریال</strong><p>دوره {toPersianDigits(row.period_key)} میلادی · {row.tracking_reference||'بدون شماره پیگیری'}</p>{row.reversal_reason&&<p>{row.reversal_reason}</p>}</>}
+        :'calculated_amount_rial' in row?<><strong>{periodLabel(row.period_key)} · {bucket[row.bucket]} · {cadence[row.payout_cadence]}</strong><p>{row.source_snapshot.treatment_name??'—'}</p><p>مبنا: {formatRial(row.basis_amount_rial)} ریال · نرخ: {toPersianDigits(row.applied_rate)}٪</p><p>محاسبه‌شده: {formatRial(row.calculated_amount_rial)} · پرداخت‌شده: {formatRial(row.paid_amount_rial)} · مانده: {formatRial(row.outstanding_amount_rial)} ریال</p></>
+        :<><strong>{dateLabel(row.payment_date)} · {row.reverses_payment_id?'برگشت تسویه':'پرداخت'} · {formatRial(row.amount_rial)} ریال</strong><p>دوره {periodLabel(row.period_key)} · {row.tracking_reference||'بدون شماره پیگیری'}</p>{row.reversal_reason&&<p>{row.reversal_reason}</p>}</>}
       </article>)}
       <footer className="flex gap-3 text-sm"><button type="button" disabled={page===1} onClick={()=>setPage(value=>value-1)}>قبلی</button><span>صفحه {toPersianDigits(page)}</span><button type="button" disabled={!more} onClick={()=>setPage(value=>value+1)}>بعدی</button></footer>
     </div>}
