@@ -37,7 +37,13 @@
         "from": "../artifacts/offline",
         "to": "offline",
         "filter": [
-          "**/*"
+          "license-policy.json",
+          "offline-prerequisites.manifest.json",
+          "python-3.14.10-amd64.exe",
+          "postgresql-18.7-1-windows-x64-binaries.zip",
+          "WinSW-x64.exe",
+          "vc_redist.x64.exe",
+          "wheelhouse/*.whl"
         ]
       },
       {
