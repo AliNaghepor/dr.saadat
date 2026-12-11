@@ -329,6 +329,7 @@ def record_doctor_commission_payment(
     allocation_items: list[dict[str, Any]],
     tracking_reference: str = "",
     payment_channel_id: UUID | None = None,
+    request_id: UUID | None = None,
 ) -> tuple[DoctorCommissionPayment, int]:
     key = _period(period_key)
     amount = _rial(amount_rial)
@@ -345,6 +346,9 @@ def record_doctor_commission_payment(
     if doctor is None:
         raise ValueError("An active doctor profile is required.")
     _require_reconciled_history([doctor.pk])
+    payment_id = request_id or uuid4()
+    if DoctorCommissionPayment.objects.filter(pk=payment_id).exists():
+        raise Conflict("Commission request already recorded; refresh payment history.")
     normalized: list[tuple[DoctorCommissionAccrual, int]] = []
     seen: set[UUID] = set()
     total = 0
@@ -400,7 +404,6 @@ def record_doctor_commission_payment(
         allocations__bucket=next(iter(buckets)),
     ).exists():
         raise Conflict("An earlier commission period cannot be paid after a later period.")
-    payment_id = uuid4()
     try:
         expense, _movement = record_staff_payroll_expense(
             expense_date=payment_date,
@@ -452,6 +455,7 @@ def reverse_doctor_commission_payment(
     amount_rial: Any,
     reason: str,
     allocation_items: list[dict[str, Any]],
+    request_id: UUID | None = None,
 ) -> DoctorCommissionPayment:
     amount = _rial(amount_rial)
     reason = reason.strip()
@@ -465,6 +469,9 @@ def reverse_doctor_commission_payment(
     )
     if original is None:
         raise ValueError("Original commission payment not found.")
+    reversal_id = request_id or uuid4()
+    if DoctorCommissionPayment.objects.filter(pk=reversal_id).exists():
+        raise Conflict("Commission request already recorded; refresh payment history.")
     if reversal_date < original.payment_date:
         raise ValueError("A reversal date cannot precede the original payment.")
     if original.expense_id is None:
@@ -510,9 +517,10 @@ def reverse_doctor_commission_payment(
         amount_rial=amount,
         reason=reason,
         actor=actor,
-        source_key=f"doctor-commission-reversal:{uuid4()}",
+        source_key=f"doctor-commission-reversal:{reversal_id}",
     )
     reversal = DoctorCommissionPayment.objects.create(
+        pk=reversal_id,
         doctor=original.doctor,
         doctor_name_snapshot=original.doctor_name_snapshot,
         period_key=original.period_key,
