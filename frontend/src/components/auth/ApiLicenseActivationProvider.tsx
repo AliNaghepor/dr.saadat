@@ -22,6 +22,14 @@ const messages: Record<string, string> = {
   installation_missing: 'هویت نصب هنوز ایجاد نشده است.',
 };
 
+function formatDeadline(value?: string): string | null {
+  if (!value) return null;
+  const parsed = new Date(value);
+  return Number.isFinite(parsed.getTime())
+    ? new Intl.DateTimeFormat('fa-IR', { dateStyle: 'long', timeStyle: 'short', timeZone: 'Asia/Tehran' }).format(parsed)
+    : null;
+}
+
 export function ApiLicenseActivation({ children }: { children: React.ReactNode }) {
   const [status, setStatus] = useState<LicenseStatus | null>(null);
   const [revision, setRevision] = useState(0);
@@ -29,6 +37,7 @@ export function ApiLicenseActivation({ children }: { children: React.ReactNode }
   const [artifact, setArtifact] = useState('');
   const [authorization, setAuthorization] = useState('');
   const [busy, setBusy] = useState(false);
+  const [reading, setReading] = useState(false);
   const [showRenewal, setShowRenewal] = useState(false);
 
   useEffect(() => {
@@ -85,6 +94,7 @@ export function ApiLicenseActivation({ children }: { children: React.ReactNode }
 
   async function activate(event: React.FormEvent) {
     event.preventDefault();
+    if (busy || reading) return;
     setBusy(true);
     setError('');
     try {
@@ -110,12 +120,31 @@ export function ApiLicenseActivation({ children }: { children: React.ReactNode }
     }
   }
 
+  async function loadArtifact(file: File | undefined) {
+    if (!file || busy || reading) return;
+    setError('');
+    if (file.size === 0 || file.size > 65536) {
+      setError('حجم فایل مجوز باید بین ۱ بایت و ۶۴ کیلوبایت باشد.');
+      return;
+    }
+    setReading(true);
+    try {
+      // Preserve the signed envelope; do not parse or reserialize JSON.
+      const bytes = await file.arrayBuffer();
+      setArtifact(new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes));
+    } catch {
+      setArtifact('');
+      setError('خواندن فایل UTF-8 مجوز ناموفق بود.');
+    } finally {
+      setReading(false);
+    }
+  }
+
   const mayEnter = status?.licensed === true || status?.read_only === true;
   const renewing = mayEnter && showRenewal;
-  const deadline = status?.authorization_valid_until ? new Date(status.authorization_valid_until) : null;
-  const deadlineLabel = deadline && Number.isFinite(deadline.getTime())
-    ? new Intl.DateTimeFormat('fa-IR', { dateStyle: 'long', timeStyle: 'short', timeZone: 'Asia/Tehran' }).format(deadline)
-    : null;
+  const deadlineLabel = formatDeadline(status?.authorization_valid_until);
+  const licenseDeadline = formatDeadline(status?.license_offline_valid_until);
+  const revocationDeadline = formatDeadline(status?.revocation_valid_until);
   if (mayEnter && !showRenewal && status) return (
     <LicenseStatusContext.Provider value={{ ...status, requestRenewal: () => setShowRenewal(true) }}>
       {children}
@@ -133,21 +162,32 @@ export function ApiLicenseActivation({ children }: { children: React.ReactNode }
           </p>
           {renewing && <p className="text-sm leading-7">تمدید اعتبارسنجی آفلاین نیاز به خرید دوباره نرم‌افزار ندارد. فایل مجوز تمدید امضاشده را از صادرکننده دریافت کنید.</p>}
           {deadlineLabel && <p className="text-sm leading-7">{status?.read_only ? 'پایان اعتبار قبلی:' : 'پایان اعتبار فعلی:'} <span className="font-bold">{deadlineLabel}</span> (وقت ایران)</p>}
+          {(licenseDeadline || revocationDeadline) && <dl className="space-y-2 rounded-xl border border-white/10 p-3 text-sm">
+            {licenseDeadline && <div><dt>اعتبار خود لایسنس</dt><dd className="font-bold">{licenseDeadline}</dd></div>}
+            {revocationDeadline && <div><dt>اعتبار فهرست امضاشده ابطال</dt><dd className="font-bold">{revocationDeadline}</dd></div>}
+            <p className="text-[#B8BAC8]">زودترین تاریخ اعتبار، پایان امکان ثبت و تغییر اطلاعات است.</p>
+          </dl>}
+          {status?.read_only && <p className="text-sm leading-7">اطلاعات مطب حذف نمی‌شوند؛ دسترسی مشاهده مطابق مجوز حساب حفظ می‌شود. ثبت و تغییر عملیات تا تمدید متوقف است.</p>}
           {status?.installation_id && (
             <div className="space-y-2">
               <p className="text-sm">شناسه نصب را برای {renewing ? 'تمدید' : 'صدور'} مجوز به فروشنده ارائه کنید.</p>
               <input aria-label="شناسه نصب" readOnly dir="ltr" value={status.installation_id}
                 className="license-form-field w-full select-text rounded-xl bg-[#171821] p-3 text-sm" />
+              <p className="text-sm leading-7">برای صدور یا تمدید سالانه، دو فایل امضاشده دریافت کنید: ابتدا مسئول Host فایل revocations.json را از مسیر نگهداری مجاز ثبت می‌کند؛ سپس فایل license.json را اینجا ثبت کنید. مجوز ثبت Host را برای فروشنده ارسال نکنید.</p>
               <form onSubmit={activate} className="space-y-3">
+                <label htmlFor="api-license-file" className="block text-sm">انتخاب فایل license.json</label>
+                <input id="api-license-file" type="file" accept=".json,application/json" disabled={busy || reading}
+                  className="license-form-field w-full rounded-xl p-3 text-sm"
+                  onChange={(event) => { const file=event.target.files?.[0]; event.target.value=''; void loadArtifact(file); }}/>
                 <label htmlFor="api-license-artifact" className="block text-sm">{renewing ? 'محتوای فایل مجوز تمدید امضاشده' : 'محتوای فایل مجوز امضاشده'}</label>
                 <textarea id="api-license-artifact" required dir="ltr" rows={6} spellCheck={false}
-                  value={artifact} onChange={(event) => setArtifact(event.target.value)}
+                  value={artifact} disabled={busy || reading} onChange={(event) => setArtifact(event.target.value)}
                   className="license-form-field w-full rounded-xl bg-[#171821] p-3 text-sm" />
                 <label htmlFor="api-license-authority" className="block text-sm">مجوز ثبت Host (دریافت از مسئول نصب)</label>
                 <input id="api-license-authority" required type="password" dir="ltr" autoComplete="off"
                   value={authorization} onChange={(event) => setAuthorization(event.target.value)}
                   className="license-form-field w-full rounded-xl bg-[#171821] p-3 text-sm" />
-                <button disabled={busy || !artifact.trim() || !authorization.trim()}
+                <button disabled={busy || reading || !artifact.trim() || !authorization.trim()}
                   type="submit" className="w-full rounded-xl bg-[#7652C8] p-3 font-bold disabled:opacity-50">
                   {busy ? 'در حال اعتبارسنجی…' : renewing ? 'ثبت تمدید اعتبار' : 'فعال‌سازی'}
                 </button>
@@ -155,11 +195,11 @@ export function ApiLicenseActivation({ children }: { children: React.ReactNode }
             </div>
           )}
           {mayEnter && showRenewal && (
-            <button type="button" disabled={busy} onClick={() => { setShowRenewal(false); setArtifact(''); setAuthorization(''); setError(''); }}
+            <button type="button" disabled={busy || reading} onClick={() => { setShowRenewal(false); setArtifact(''); setAuthorization(''); setError(''); }}
               className="rounded-xl border border-white/15 px-4 py-2 text-sm">بازگشت به برنامه</button>
           )}
           {error && <p role="alert" className="text-sm text-rose-300">{error}</p>}
-          <button type="button" disabled={busy} onClick={() => setRevision((value) => value + 1)}
+          <button type="button" disabled={busy || reading} onClick={() => setRevision((value) => value + 1)}
             className="rounded-xl border border-white/15 px-4 py-2 text-sm disabled:opacity-50">
             بررسی مجدد
           </button>
