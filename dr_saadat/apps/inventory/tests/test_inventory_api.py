@@ -620,3 +620,42 @@ def test_inventory_serializers_reject_overposted_fields() -> None:
     )
     assert response.status_code == 400
     assert not InventoryUnit.objects.filter(code="piece").exists()
+
+
+@pytest.mark.django_db
+def test_reception_cannot_consume_or_list_hidden_treatment_movements() -> None:
+    actor, admin = _admin()
+    _, warehouse, item = _catalog(admin, opening="4.000")
+    treatment = _completed_treatment(actor)
+    treatment.hidden_from_reception = True
+    treatment.save(update_fields=["hidden_from_reception"])
+    payload = {
+        "treatment_item_id": str(treatment.pk),
+        "item_id": item["id"],
+        "warehouse_id": warehouse["id"],
+        "quantity": "1.000",
+        "movement_date": date.today().isoformat(),
+        "reason": "Material usage",
+        "idempotency_key": str(uuid4()),
+    }
+    created = admin.post("/api/v1/inventory/treatment-consumptions/", payload, format="json")
+    assert created.status_code == 201, created.data
+    reception = User.objects.create_user(username="inventory-hidden-reception")
+    profile = IdentityProfile.objects.create(user=reception)
+    role, _ = Role.objects.get_or_create(
+        code="receptionist", defaults={"name": "Receptionist"}
+    )
+    role.permissions.add(*PermissionCode.objects.filter(code__in=(
+        "patients.read", "treatments.read", "inventory.stock.consume_for_treatment",
+        "inventory.stock.view",
+    )))
+    profile.roles.add(role)
+    client = APIClient()
+    client.force_authenticate(user=reception)
+    payload["idempotency_key"] = str(uuid4())
+    assert client.post("/api/v1/inventory/treatment-consumptions/", payload, format="json").status_code == 404
+    listed = client.get("/api/v1/inventory/movements/")
+    assert listed.status_code == 200, listed.data
+    assert listed.data["count"] == 1
+    assert all(row["treatment_item_id"] != str(treatment.pk) for row in listed.data["results"])
+    assert InventoryBalance.objects.get(item_id=item["id"], warehouse_id=warehouse["id"]).current_quantity == Decimal("3.000")
