@@ -33,7 +33,7 @@ const ApiAppointmentsPage = lazy(() => import('./pages/ApiAppointmentsPage').the
 const ApiStaffDirectoryPage = lazy(() => import('./pages/ApiStaffDirectoryPage').then((module) => ({ default: module.ApiStaffDirectoryPage })));
 const AppointmentsPage = lazy(() => import('./pages/AppointmentsPage').then((module) => ({ default: module.AppointmentsPage })));
 const ApiTreatmentsPage = lazy(() => import('./pages/ApiTreatmentsPage').then(module => ({ default: module.ApiTreatmentsPage })));
-const ApiPaymentBreakdownReport = lazy(() => import('./pages/ApiPaymentBreakdownReport').then(module => ({ default: module.ApiPaymentBreakdownReport })));
+const ApiReportsPage = lazy(() => import('./pages/ApiReportsPage').then(module => ({ default: module.ApiReportsPage })));
 const TreatmentsPage = lazy(() => import('./pages/TreatmentsPage').then((module) => ({ default: module.TreatmentsPage })));
 const PaymentsPage = lazy(() => import('./pages/PaymentsPage').then((module) => ({ default: module.PaymentsPage })));
 const ApiFinanceOperationsPage = lazy(() => import('./pages/ApiFinanceOperationsPage').then((module) => ({ default: module.ApiFinanceOperationsPage })));
@@ -284,7 +284,7 @@ const AppContent: React.FC = () => {
       case 'inventory':
         return isApiMode ? <ApiInventoryPage /> : <InventoryPage />;
       case 'reports':
-        return isApiMode ? <ApiPaymentBreakdownReport /> : <ReportsPage />;
+        return isApiMode ? <ApiReportsPage /> : <ReportsPage />;
       case 'documents':
         return isApiMode ? <ApiModuleUnavailable moduleName="اسناد" /> : <DocumentsPage />;
       case 'settings':
