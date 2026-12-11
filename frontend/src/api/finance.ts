@@ -290,3 +290,75 @@ export const financeReportsApi = {
     return apiRequest(`api/v1/finance/reports/payment-breakdown/${queryString(query)}`);
   },
 };
+
+
+export type ApiZeroReceipt = {
+  id: string;
+  cash_amount_rial: number;
+  card_amount_rial: number;
+  net_amount_rial: number;
+  reason: string;
+  created_at: string;
+};
+
+export type ApiPatientDiscount = {
+  id: string;
+  amount_rial: number;
+  reason: string;
+  created_at: string;
+};
+
+export type ApiInstallment = {
+  id: string;
+  sequence: number;
+  due_date: string;
+  amount_rial: number;
+  paid_amount_rial: number;
+  remaining_amount_rial: number;
+  status: 'paid' | 'partial' | 'overdue' | 'unpaid';
+  is_overdue: boolean;
+};
+
+export type ApiInstallmentSchedule = {
+  id: string;
+  plan_id: string;
+  revision_number: number;
+  installment_count: number;
+  installments: ApiInstallment[];
+};
+
+export type ApiEligibleObligation = { id: string; amount_rial: number; created_at: string };
+export type InstallmentPaymentInput = Omit<PatientPaymentCreateInput, 'patient_id'> & {
+  revision_id: string;
+  installment_id?: string | null;
+};
+
+const patientFinancePath = (patientId: string) => 'api/v1/patients/' + encodeURIComponent(patientId) + '/';
+const postJson = <T>(path: string, input: unknown): Promise<T> =>
+  apiRequest(path, { method: 'POST', body: JSON.stringify(input) });
+
+export const patientFinanceApi = {
+  listZeroReceipts(patientId: string, page = 1): Promise<ApiPage<ApiZeroReceipt>> {
+    return apiRequest(patientFinancePath(patientId) + 'zero-receipts/?page_size=20&page=' + page);
+  },
+  createZeroReceipt(patientId: string, input: { reason: string; source_key: string }): Promise<ApiZeroReceipt> {
+    return postJson(patientFinancePath(patientId) + 'zero-receipts/', input);
+  },
+  createDiscount(patientId: string, input: { amount_rial: number; reason: string; source_key: string }): Promise<ApiPatientDiscount> {
+    return postJson(patientFinancePath(patientId) + 'discounts/', input);
+  },
+  listInstallments(patientId: string, page = 1): Promise<ApiPage<ApiInstallmentSchedule>> {
+    return apiRequest(patientFinancePath(patientId) + 'installments/?page_size=20&page=' + page);
+  },
+  listEligibleObligations(patientId: string, page = 1): Promise<ApiPage<ApiEligibleObligation>> {
+    return apiRequest(patientFinancePath(patientId) + 'installments/eligible-obligations/?page_size=20&page=' + page);
+  },
+  createInstallments(patientId: string, input: { obligation_entry_id: string; due_dates: string[] }): Promise<{ plan_id: string }> {
+    return postJson(patientFinancePath(patientId) + 'installments/create/', input);
+  },
+  payInstallment(patientId: string, planId: string, input: InstallmentPaymentInput): Promise<{
+    ledger_entry_id: string; amount_rial: number; mapping_ids: string[];
+  }> {
+    return postJson(patientFinancePath(patientId) + 'installments/' + encodeURIComponent(planId) + '/pay/', input);
+  },
+};
