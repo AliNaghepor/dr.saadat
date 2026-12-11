@@ -244,6 +244,7 @@ def add_adjustment(
     category_code: str,
     amount_rial: Any,
     reason: str,
+    request_id: UUID | None = None,
 ) -> PayrollAdjustment:
     key = _period_key(period_key)
     if direction not in PayrollAdjustment.Direction.values:
@@ -261,7 +262,11 @@ def add_adjustment(
     staff = StaffMember.objects.filter(pk=staff_id).first()
     if staff is None:
         raise ValueError("Staff member not found.")
+    adjustment_id = request_id or uuid4()
+    if PayrollAdjustment.objects.filter(pk=adjustment_id).exists():
+        raise Conflict("Payroll adjustment request already recorded.")
     return PayrollAdjustment.objects.create(
+        pk=adjustment_id,
         staff=staff,
         period_key=key,
         direction=direction,
@@ -454,6 +459,7 @@ def record_payment(
     payment_date: date,
     tracking_reference: str = "",
     payment_channel_id: UUID | None = None,
+    request_id: UUID | None = None,
 ) -> tuple[PayrollPayment, int]:
     assert_workday_open(payment_date)
     amount = _positive_amount(amount_rial)
@@ -477,7 +483,9 @@ def record_payment(
         raise Conflict("This payroll statement is already fully paid.")
     if amount > outstanding:
         raise Conflict("Payment exceeds the outstanding payroll balance.")
-    payment_id = uuid4()
+    payment_id = request_id or uuid4()
+    if PayrollPayment.objects.filter(pk=payment_id).exists():
+        raise Conflict("Payroll payment request already recorded.")
     try:
         expense, _movement = record_staff_payroll_expense(
             expense_date=payment_date,
