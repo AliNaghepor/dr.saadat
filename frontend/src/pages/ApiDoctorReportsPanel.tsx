@@ -1,3 +1,4 @@
+import { WorkforcePrint } from './WorkforcePrint';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { doctorsApi, type ApiDoctor } from '../api/doctors';
 import { doctorReportsApi, type DoctorPerformance, type CommissionRate, type CommissionAccrual, type CommissionPayment } from '../api/doctorReports';
@@ -142,7 +143,7 @@ export function ApiDoctorReportsPanel() {
       {history.map(row=><article className={card+' space-y-2'} key={row.id}>
         {'effective_from' in row ? <><strong>{dateLabel(row.effective_from)} تا {dateLabel(row.effective_to)}</strong><p>آزاد: {toPersianDigits(row.free_rate)}٪ ({cadence[row.free_payout_cadence]}) · فرانشیز: {toPersianDigits(row.franchise_rate)}٪ ({cadence[row.franchise_payout_cadence]}) · بیمه: {toPersianDigits(row.insurance_rate)}٪ ({cadence[row.insurance_payout_cadence]})</p><p>مبنا: {row.insurance_basis==='insurer_received'?'وصول‌شده از بیمه':'ارزش سهم بیمه خدمات'}</p></>
         :'calculated_amount_rial' in row?<><strong>{periodLabel(row.period_key)} · {bucket[row.bucket]} · {cadence[row.payout_cadence]}</strong><p>{row.source_snapshot.treatment_name??'—'}</p><p>مبنا: {formatRial(row.basis_amount_rial)} ریال · نرخ: {toPersianDigits(row.applied_rate)}٪</p><p>محاسبه‌شده: {formatRial(row.calculated_amount_rial)} · پرداخت‌شده: {formatRial(row.paid_amount_rial)} · مانده: {formatRial(row.outstanding_amount_rial)} ریال</p></>
-        :<><strong>{dateLabel(row.payment_date)} · {row.reverses_payment_id?'برگشت تسویه':'پرداخت'} · {formatRial(row.amount_rial)} ریال</strong><p>دوره {periodLabel(row.period_key)} · {row.tracking_reference||'بدون شماره پیگیری'}</p>{row.reversal_reason&&<p>{row.reversal_reason}</p>}</>}
+        :<><strong>{dateLabel(row.payment_date)} · {row.reverses_payment_id?'برگشت تسویه':'پرداخت'} · {formatRial(row.amount_rial)} ریال</strong><p>دوره {periodLabel(row.period_key)} · {row.tracking_reference||'بدون شماره پیگیری'}</p>{row.reversal_reason&&<p>{row.reversal_reason}</p>}{canCommission&&<WorkforcePrint doctorId={doctorId} period={row.period_key}/>}</>}
       </article>)}
       <footer className="flex gap-3 text-sm"><button type="button" disabled={page===1} onClick={()=>setPage(value=>value-1)}>قبلی</button><span>صفحه {toPersianDigits(page)}</span><button type="button" disabled={!more} onClick={()=>setPage(value=>value+1)}>بعدی</button></footer>
     </div>}
