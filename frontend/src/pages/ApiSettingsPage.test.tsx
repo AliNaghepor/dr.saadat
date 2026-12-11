@@ -7,7 +7,9 @@ let policyWrites=0;
 let doctorRows:Array<{id:string;first_name:string;last_name:string;is_active:boolean}>=[];
 let scheduleWrites:unknown[]=[];
 let withCalendar=false;
+const { ApiError } = await import('../api/client');
 mock.module('../api/client',{exports:{
+  ApiError,
   formatApiError:(_:unknown,message:string)=>message,
   apiRequest:async(path:string,opts?:{method:string;body:string})=>{
     if(path.endsWith('/backup-status/'))return {available:true,count:2,latest_modified:null};
