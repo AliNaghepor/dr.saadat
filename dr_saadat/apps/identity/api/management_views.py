@@ -511,6 +511,21 @@ class RoleDetailView(APIView):
         values = dict(serializer.validated_data)
         permission_ids = values.pop("permission_ids", None)
         will_be_active = values.get("is_active", role.is_active)
+        # Reception membership is a restrictive boundary, not just a grant.
+        # Disabling the role could expose permissions from other assigned roles.
+        if role.code in RECEPTION_ROLE_CODES and will_be_active != role.is_active:
+            if not will_be_active and role.profiles.exists():
+                raise PermissionDenied(
+                    "ابتدا انتساب نقش منشی را به‌صورت صریح تغییر دهید.",
+                    code="reception_role_assigned",
+                )
+            if will_be_active and role.profiles.filter(
+                roles__code="manager", roles__is_active=True,
+            ).exists():
+                raise PermissionDenied(
+                    "فعال‌سازی نقش منشی برای حساب مدیر مجاز نیست.",
+                    code="conflicting_manager_role",
+                )
         if permission_ids is not None or (will_be_active and not role.is_active):
             effective_permission_ids = (
                 permission_ids
