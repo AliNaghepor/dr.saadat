@@ -1375,3 +1375,15 @@ test('receptionist can see all payment history only for the currently opened pat
   assert.deepEqual(projectPaymentRecordsForPermission({ role: 'receptionist', permissions: ['view_payments'] }, rows, '1405/08/20', 1), []);
   assert.deepEqual(projectPaymentRecordsForPermission(receptionist, rows, '1405/08/20', 1).map(item => item.id), ['old-patient-1', 'today-patient-1']);
 });
+
+
+test('live dashboard entry requires report permission and excludes all reception aliases', () => {
+  for (const role of ['receptionist', 'reception', 'secretary']) {
+    const user = toClinicUser({ username: 'test', is_superuser: false, account_status: 'active', roles: [role], permissions: ['finance.reports', 'patients.read'] });
+    assert.equal(canAccessClinicModule(user, 'dashboard'), false);
+    assert.equal(canAccessClinicModule(user, 'reports'), false);
+  }
+  const manager = toClinicUser({ username: 'test', is_superuser: false, account_status: 'active', roles: ['manager'], permissions: ['finance.reports'] });
+  assert.equal(canAccessClinicModule(manager, 'dashboard'), true);
+  assert.equal(canAccessClinicModule(manager, 'reports'), true);
+});
