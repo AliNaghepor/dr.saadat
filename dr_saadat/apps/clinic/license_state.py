@@ -276,4 +276,5 @@ def accept_or_check_license(
     if snapshot is not None:
         deadline = min(deadline, snapshot.valid_until)
     return replace(verified, access_valid_until=deadline, observed_at=effective,
+                   revocation_valid_until=snapshot.valid_until if snapshot is not None else None,
                    read_only=allow_read_only and effective >= deadline)
