@@ -143,8 +143,11 @@ export function PatientRecordWorkspace({patient,grants,tab,onTab,onBack,onEdit,n
       <span>شناسه‌ <bdi>{patient.national_id||patient.alternate_identifier}</bdi></span>
       <bdi dir="ltr">{formatPatientPhones(patient.mobile,patient.landline)}</bdi>
       <span>پزشک معالج‌ {patient.primary_doctor?.full_name||'—'}</span>
-      {finance&&<><strong className={finance.balance_rial>0?'text-rose-500':'text-emerald-500'}>{finance.balance_rial<0?'بستانکاری':finance.balance_rial>0?'بدهی':'مانده حساب'} {formatRial(Math.abs(finance.balance_rial))} ریال</strong>
-      <span>مانده اقساط {formatRial(finance.installment_remaining_rial)} ریال</span></>}
+      {finance&&<><strong className="text-rose-500">بدهی عادی {formatRial(finance.non_installment_debt_rial ?? Math.max(0, finance.balance_rial-finance.installment_remaining_rial))} ریال</strong>
+      <span>مانده اقساط {formatRial(finance.installment_remaining_rial)} ریال</span>
+      <span>کل بدهی {formatRial(Math.max(0,finance.balance_rial))} ریال</span>
+      <strong className="text-emerald-500">بستانکاری {formatRial(finance.credit_rial ?? Math.max(0,-finance.balance_rial))} ریال</strong>
+      {(finance.installment_reconciliation_gap_rial ?? Math.max(0,finance.installment_remaining_rial-Math.max(0,finance.balance_rial)))>0&&<span role="alert" className="text-amber-500">مغایرت اقساط و حساب؛ نیازمند بررسی مدیر</span>}</>}
     </div>
     <nav aria-label="بخش‌های پرونده" className="flex flex-wrap gap-2 border-t border-[#3D4050] pt-3">{tabs.filter(x=>x.allowed).map(item=><button key={item.key} aria-current={active===item.key?'page':undefined} onClick={()=>onTab(item.key)} className={'rounded-xl px-4 py-2 text-sm '+(active===item.key?'bg-[#8B5CF6] text-white font-bold':'text-[#B9B8C8] hover:bg-[#2B2D39]')}>{item.name}</button>)}{onEdit&&<button className="px-3 text-sm" onClick={onEdit}><Pencil size={14} className="inline ml-1"/> ویرایش پرونده</button>}</nav></header>
     {notice&&<p role="status" className="text-emerald-500">{notice}</p>}
