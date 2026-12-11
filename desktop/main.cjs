@@ -1,5 +1,5 @@
 const { app, BrowserWindow, ipcMain, session } = require('electron');
-const { randomUUID } = require('node:crypto');
+const { randomUUID, createHash, X509Certificate } = require('node:crypto');
 const fs = require('node:fs');
 const http = require('node:http');
 const https = require('node:https');
@@ -66,7 +66,18 @@ function readRuntimeConfig() {
     throw new Error('Client API connections must use HTTPS.');
   }
 
-  return { mode: raw.mode, apiBaseUrl: parsed.origin };
+  let ca;
+  let caSha256 = null;
+  if (raw.caSha256 !== undefined) {
+    if (raw.mode !== 'client' || typeof raw.caSha256 !== 'string' || !/^[a-f0-9]{64}$/.test(raw.caSha256)) throw new Error('Invalid clinic CA configuration.');
+    const caPath = path.join(path.dirname(runtimeConfigPath()), 'lan-ca-' + raw.caSha256 + '.pem');
+    const info = fs.lstatSync(caPath);
+    if (!info.isFile() || info.isSymbolicLink() || info.size > 65536) throw new Error('Invalid clinic CA file.');
+    ca = fs.readFileSync(caPath);
+    if (createHash('sha256').update(ca).digest('hex') !== raw.caSha256 || !new X509Certificate(ca).ca) throw new Error('Clinic CA verification failed.');
+    caSha256 = raw.caSha256;
+  }
+  return { mode: raw.mode, apiBaseUrl: parsed.origin, caSha256, ca };
 }
 
 function sendJson(response, statusCode, payload) {
@@ -135,6 +146,7 @@ function proxyApiRequest(request, response) {
     // Re-resolve the configured hostname on each connection. HTTPS keeps
     // normal CA and hostname verification; never trust a different origin.
     agent: false,
+    ...(upstream.protocol === 'https:' ? { rejectUnauthorized: true, ...(config.ca ? { ca: config.ca } : {}) } : {}),
   }, (proxyResponse) => {
     const responseHeaders = { ...proxyResponse.headers };
     if (typeof responseHeaders.location === 'string') {
