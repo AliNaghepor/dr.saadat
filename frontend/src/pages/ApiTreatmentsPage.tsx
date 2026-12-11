@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { treatmentsApi, type ApiTreatmentSession } from '../api/treatments';
 import { patientsApi } from '../api/patients';
 import { formatApiError } from '../api/client';
