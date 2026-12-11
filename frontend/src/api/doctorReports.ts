@@ -27,7 +27,7 @@ export type CommissionPayment = {
   id: string; doctor_id: string; doctor_name: string; period_key: string; payment_date: string;
   amount_rial: number; payment_method: string; tracking_reference: string;
   reverses_payment_id: string | null; reversal_reason: string;
-  allocations: Array<{ id: string; bucket: CommissionBucket; amount_rial: number }>;
+  allocations: Array<{ id: string; bucket: CommissionBucket; amount_rial: number; remaining_reversible_amount_rial: number }>;
 };
 export type CommissionRateInput = Omit<CommissionRate, 'id' | 'doctor_name'>;
 export type CommissionGenerationResult = {
