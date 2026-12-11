@@ -52,6 +52,11 @@ const DJANGO_PERMISSION_MAP: Record<string, Permission[]> = {
   // The financial report grant opens the reports module; its API screen checks
   // this raw grant again before issuing the read-only request.
   'finance.reports': ['access_reports_page'],
+  'treatments.read': ['access_treatments_page'],
+  'inventory.catalog.view': ['access_inventory_page'],
+  'inventory.stock.view': ['access_inventory_page'],
+  'inventory.unit.view': ['access_inventory_page'],
+  'inventory.warehouse.view': ['access_inventory_page'],
   'settings.manage': ['access_settings_page'],
   'organizations.manage': ['access_settings_page'],
   'users.manage': ['access_settings_page'],
