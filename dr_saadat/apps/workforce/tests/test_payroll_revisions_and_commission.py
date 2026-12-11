@@ -223,16 +223,16 @@ def test_doctor_commission_accruals_are_idempotent_and_bucketed(
         insurance_payout_cadence="monthly",
     )
 
-    first = generate_doctor_commission_accruals(actor=payroll_owner, period_key="2027-04")
-    second = generate_doctor_commission_accruals(actor=payroll_owner, period_key="2027-04")
+    first = generate_doctor_commission_accruals(actor=payroll_owner, period_key="J1406-01")
+    second = generate_doctor_commission_accruals(actor=payroll_owner, period_key="J1406-01")
 
-    assert first["inserted_count"] == 4
+    assert first["inserted_count"] == 3
     assert second["inserted_count"] == 0
-    assert second["already_generated_count"] == 4
+    assert second["already_generated_count"] == 3
     totals = {"free": 0, "franchise": 0, "insurance": 0}
-    for row in DoctorCommissionAccrual.objects.filter(period_key="2027-04", doctor=doctor):
+    for row in DoctorCommissionAccrual.objects.filter(period_key="J1406-01", doctor=doctor):
         totals[row.bucket] += row.calculated_amount_rial
-    assert totals == {"free": 1_000, "franchise": 2_000, "insurance": 2_400}
+    assert totals == {"free": 800, "franchise": 400, "insurance": 2_400}
 
 
 @pytest.mark.django_db
@@ -273,7 +273,7 @@ def test_doctor_commission_payment_and_partial_reversal_preserve_allocation_hist
         doctor_id=doctor.pk,
         effective_from=date(2027, 1, 1),
         effective_to=None,
-        free_rate="0",
+        free_rate="10",
         franchise_rate="10",
         insurance_rate="0",
         insurance_basis="performed_value",
@@ -281,12 +281,12 @@ def test_doctor_commission_payment_and_partial_reversal_preserve_allocation_hist
         franchise_payout_cadence="monthly",
         insurance_payout_cadence="monthly",
     )
-    generate_doctor_commission_accruals(actor=payroll_owner, period_key="2027-05")
-    accrual = DoctorCommissionAccrual.objects.get(period_key="2027-05")
+    generate_doctor_commission_accruals(actor=payroll_owner, period_key="J1406-02")
+    accrual = DoctorCommissionAccrual.objects.get(period_key="J1406-02")
     payment, remaining = record_doctor_commission_payment(
         actor=payroll_owner,
         doctor_id=doctor.pk,
-        period_key="2027-05",
+        period_key="J1406-02",
         payment_date=date(2027, 6, 1),
         amount_rial=2_000,
         payment_method="cash",
@@ -324,7 +324,7 @@ def test_doctor_commission_payment_and_partial_reversal_preserve_allocation_hist
     replacement_payment, remaining_after_repayment = record_doctor_commission_payment(
         actor=payroll_owner,
         doctor_id=doctor.pk,
-        period_key="2027-05",
+        period_key="J1406-02",
         payment_date=date(2027, 6, 3),
         amount_rial=500,
         payment_method="cash",
@@ -481,8 +481,8 @@ def test_insurer_received_commission_uses_receipt_month_and_allocated_amount(
         insurance_payout_cadence="monthly",
     )
 
-    result = generate_doctor_commission_accruals(actor=payroll_owner, period_key="2027-03")
-    accrual = DoctorCommissionAccrual.objects.get(period_key="2027-03")
+    result = generate_doctor_commission_accruals(actor=payroll_owner, period_key="J1405-12")
+    accrual = DoctorCommissionAccrual.objects.get(period_key="J1405-12")
 
     assert result["inserted_count"] == 1
     assert accrual.bucket == DoctorCommissionAccrual.Bucket.INSURANCE
