@@ -6,6 +6,7 @@ import { useClinic } from '../context/ClinicContext';
 import { useApiLicenseStatus } from '../components/auth/ApiLicenseActivation';
 import { formatRial, toPersianDigits } from '../utils/jalali';
 import { ApiTreatmentSessionsPanel } from './ApiTreatmentSessionsPanel';
+import { ApiLaboratoryOrdersPanel } from './ApiLaboratoryOrdersPanel';
 
 type PatientLabel = { name: string; fileNumber: string };
 const button = 'rounded-lg bg-[#8B5CF6] px-4 py-2 text-sm text-white disabled:opacity-40';
@@ -18,6 +19,9 @@ export function ApiTreatmentsPage() {
   const grants = currentUser?.apiPermissionCodes ?? [];
   const can = (code: string) => grants.includes(code);
   const canRead = can('patients.read') && can('treatments.read');
+  const canLab = can('patients.read') && can('treatments.lab.read');
+  const [laboratory, setLaboratory] = useState(false);
+  const showLab = canLab && (laboratory || !canRead);
   const [sessions, setSessions] = useState<ApiTreatmentSession[]>([]);
   const [labels, setLabels] = useState<Record<string, PatientLabel>>({});
   const [page, setPage] = useState(1);
@@ -28,7 +32,7 @@ export function ApiTreatmentsPage() {
   const [selectedPatient, setSelectedPatient] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!canRead || selectedPatient) return;
+    if (!canRead || selectedPatient || showLab) return;
     let active = true;
     setLoading(true);
     setError('');
@@ -58,8 +62,9 @@ export function ApiTreatmentsPage() {
       } finally { if (active) setLoading(false); }
     })();
     return () => { active = false; };
-  }, [canRead, selectedPatient, page, revision]);
+  }, [canRead, selectedPatient, page, revision, showLab]);
 
+  if (showLab) return <section className="space-y-3" dir="rtl">{canRead && <button className={button} type="button" onClick={() => setLaboratory(false)}>بازگشت به درمان‌های مطب</button>}<ApiLaboratoryOrdersPanel grants={grants} readOnly={readOnly}/></section>;
   if (!canRead) return <p role="alert">مجوز مشاهده بیماران و درمان‌ها لازم است.</p>;
   if (selectedPatient) return <section className="space-y-3" dir="rtl">
     <button className={button} type="button" onClick={() => setSelectedPatient(null)}>بازگشت به درمان‌های مطب</button>
@@ -76,7 +81,7 @@ export function ApiTreatmentsPage() {
   return <section dir="rtl" className="space-y-4">
     <header className="flex flex-wrap justify-between gap-3">
       <div><h2 className="text-lg font-bold">درمان‌های مطب</h2><p className="text-sm">فهرست خدمات مجاز برای این حساب، از سرور دریافت می‌شود.</p></div>
-      <button type="button" className={button} disabled={loading} onClick={() => setRevision(value => value + 1)}>تازه‌سازی</button>
+      <div className="flex gap-2">{canLab && <button type="button" className={button} onClick={() => setLaboratory(true)}>پیگیری لابراتوار</button>}<button type="button" className={button} disabled={loading} onClick={() => setRevision(value => value + 1)}>تازه‌سازی</button></div>
     </header>
     {error && <p role="alert" className="text-rose-500">{error}</p>}
     {loading && <p role="status">در حال دریافت درمان‌ها…</p>}
