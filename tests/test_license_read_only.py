@@ -30,12 +30,26 @@ def test_expired_authorization_preserves_read_permissions_not_writes(tmp_path, m
         code="patients.read", defaults={"description": "Read patients"}
     )
     role.permissions.add(permission)
-    role.permissions.add(*PermissionCode.objects.filter(code__in=(
-        "finance.view_installment_plan", "finance.create_installment_plan",
-        "finance.view_zero_receipt", "finance.create_zero_receipt",
-        "treatments.lab.read", "treatments.lab.create",
-    )))
+    # Transactional tests can run after a database flush, which removes rows
+    # originally seeded by data migrations. Build the permission fixture explicitly.
+    codes = (
+        "finance.view_installment_plan",
+        "finance.create_installment_plan",
+        "finance.view_zero_receipt",
+        "finance.create_zero_receipt",
+        "finance.apply_patient_discount",
+        "treatments.lab.read",
+        "treatments.lab.create",
+    )
+    for code in codes:
+        permission, _ = PermissionCode.objects.update_or_create(
+            code=code,
+            defaults={"description": code, "is_active": True},
+        )
+        role.permissions.add(permission)
     profile.roles.add(role)
+    for code in codes:
+        assert user.has_perm(code), f"Missing test fixture permission: {code}"
     patient = Patient.objects.create(
         file_number="00000001", alternate_identifier="LICENSE-READ-ONLY",
         first_name="Test", last_name="Patient", created_by=user, updated_by=user,
@@ -83,7 +97,8 @@ def test_expired_authorization_preserves_read_permissions_not_writes(tmp_path, m
             patient_base + "zero-receipts/",
             "/api/v1/treatments/laboratory-orders/",
         ):
-            assert client.get(path).status_code == 200
+            response = client.get(path)
+            assert response.status_code == 200, (path, response.content)
         for path in (
             patient_base + "installments/create/",
             patient_base + "zero-receipts/",
