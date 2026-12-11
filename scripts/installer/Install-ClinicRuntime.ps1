@@ -723,6 +723,7 @@ $vcRuntimeInstaller = Join-Path $bundleFull "vc_redist.x64.exe"
 
 if ($Role -eq "Client") {
     $validatedApiOrigin = Assert-ClinicClientApiOrigin -Value $ApiBaseUrl
+    $existingClientConfig = $null
     if (Test-Path -LiteralPath $clientConfigPath -PathType Leaf) {
         $existingClientConfig = Read-ClinicRuntimeConfig -Path $clientConfigPath
         if ($existingClientConfig.mode -ne "client") {
@@ -740,6 +741,13 @@ if ($Role -eq "Client") {
     Ensure-ClinicVisualCppRuntime -InstallerPath $vcRuntimeInstaller
     $null = New-Item -ItemType Directory -Path $configRoot -Force
     $clientConfig = [ordered]@{ mode = "client"; apiBaseUrl = $validatedApiOrigin }
+    if ($existingClientConfig -and $existingClientConfig.apiBaseUrl -eq $validatedApiOrigin -and @($existingClientConfig.PSObject.Properties.Name) -contains "caSha256") {
+        $pin = [string]$existingClientConfig.caSha256
+        if ($pin -cnotmatch "^[a-f0-9]{64}$") { throw "Invalid existing Client CA pin; explicit trust maintenance required." }
+        $caPath = Join-Path $configRoot ("lan-ca-" + $pin + ".pem")
+        if (-not (Test-Path -LiteralPath $caPath -PathType Leaf) -or (Get-Item -LiteralPath $caPath -Force).Attributes -band [IO.FileAttributes]::ReparsePoint -or (Get-FileHash -LiteralPath $caPath -Algorithm SHA256).Hash -ine $pin) { throw "Existing Client CA cannot be verified." }
+        $clientConfig["caSha256"] = $pin
+    }
     [IO.File]::WriteAllText($clientConfigPath, ($clientConfig | ConvertTo-Json), [Text.UTF8Encoding]::new($false))
     & icacls.exe $configRoot /inheritance:r /grant:r "*S-1-5-18:(OI)(CI)(F)" "*S-1-5-32-544:(OI)(CI)(F)" "*S-1-5-32-545:(OI)(CI)(RX)" /C
     if ($LASTEXITCODE -ne 0) { throw "Could not apply Client configuration directory ACL." }
