@@ -4,7 +4,7 @@ import {apiRequest, formatApiError} from '../api/client';
 import type {ClinicProfile} from '../api/settings';
 import {toPersianDigits} from '../utils/jalali';
 
-const titles={patient:'مشخصات بیمار',payment:'رسید پرداخت',appointment:'برگه نوبت',referral:'معرفی‌نامه بیمه'};
+const titles={patient:'مشخصات بیمار',payment:'رسید پرداخت',zero_receipt:'رسید صفر',appointment:'برگه نوبت',referral:'معرفی‌نامه بیمه'};
 type Sheet={clinic:ClinicProfile;rows:Record<string,string>};
 
 export function PatientPrint({patientId,kind,id}:{patientId:string;kind:keyof typeof titles;id?:string}){
