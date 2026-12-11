@@ -22,6 +22,7 @@ export type LaboratoryUpdateInput = { updated_at: string } & (
   { status: 'received'; received_on: string } |
   { status: 'cancelled'; reason: string }
 );
+export const LABORATORY_CHANGED = 'clinic:laboratory-changed';
 const base = 'api/v1/treatments/laboratory-orders/';
 export const laboratoryApi = {
   list(params: { patient_id?: string; overdue?: boolean; page: number; page_size: number }): Promise<ApiPage<LaboratoryOrder>> {
