@@ -6,6 +6,8 @@ export type LicenseStatus = {
   reason: string;
   installation_id?: string;
   authorization_valid_until?: string;
+  license_offline_valid_until?: string;
+  revocation_valid_until?: string;
   days_remaining?: number;
 };
 
