@@ -84,9 +84,14 @@ try {
     $key = Join-Path $gateway 'server-key.pem'
     $ca = Join-Path $gateway 'ca.pem'
     $clientCa = Join-Path $gateway 'client-ca.pem'
-    $allowed = Join-Path $gateway 'allowed-clients'
-    $null = New-Item -ItemType Directory -Path $allowed
-    Set-ClinicSecretReadAcl -Path $allowed -Directory
+    $registry = Join-Path $root 'lan-device-registry'
+    $allowed = Join-Path $registry 'allowed-clients'
+    $retired = Join-Path $registry 'revoked-clients'
+    foreach ($directory in @($registry,$allowed,$retired)) {
+        $null = New-Item -ItemType Directory -Path $directory -Force
+        if ((Get-Item -LiteralPath $directory -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Device registry path cannot be a reparse point.' }
+        Set-ClinicSecretReadAcl -Path $directory -Directory
+    }
     Copy-Item -LiteralPath $CaddyExecutable -Destination $caddy
     Copy-Item -LiteralPath $wrapperSource -Destination $wrapper
     Copy-Item -LiteralPath $CertificatePem -Destination $certificate
@@ -95,10 +100,112 @@ try {
     Copy-Item -LiteralPath $ClientCaPem -Destination $clientCa
     # Only public device certificates belong in the allowlist. The temporary
     # probe private key is never copied into the gateway.
-    $probeHash = (Get-FileHash -LiteralPath $ProbeClientCertificatePem -Algorithm SHA256).Hash.ToLowerInvariant()
+    $device = Read-ClinicDeviceCertificate -Path $ProbeClientCertificatePem -RequireCurrent
+    $probeHash = $device.Fingerprint
+    if (Test-Path -LiteralPath (Join-Path $retired ($probeHash + '.pem'))) { throw 'Probe credential was revoked.' }
     $probeLeaf = Join-Path $allowed ($probeHash + '.pem')
-    Copy-Item -LiteralPath $ProbeClientCertificatePem -Destination $probeLeaf
-    Set-ClinicSecretReadAcl -Path $probeLeaf
+    if (-not (Test-Path -LiteralPath $probeLeaf)) {
+        $stream=[IO.File]::Open($probeLeaf,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
+        try { $bytes=[Text.Encoding]::ASCII.GetBytes($device.Pem); $stream.Write($bytes,0,$bytes.Length);$stream.Flush($true) } finally { $stream.Dispose() }
+        Set-ClinicSecretReadAcl -Path $probeLeaf
+    }
+    foreach ($entry in @(Get-ChildItem -LiteralPath $allowed -Force)) {
+        if ($entry.PSIsContainer -or $entry.Name -cnotmatch '^[a-f0-9]{64}\.pem
+    foreach ($file in @($caddy,$wrapper,$certificate,$key,$ca,$clientCa)) { Set-ClinicSecretReadAcl -Path $file }
+    if ((Get-FileHash -LiteralPath $caddy -Algorithm SHA256).Hash -ine $CaddySha256) { throw 'Staged gateway binary hash mismatch.' }
+    $origin = "https://$HostName"
+    $localOrigin = $upstream.GetLeftPart([UriPartial]::Authority)
+    $cookieReplacement = '$1; Secure'
+    $configuration = @"
+{
+    admin off
+    auto_https off
+    servers {
+        protocols h1 h2
+    }
+}
+https://$HostName {
+    tls "$($certificate.Replace('\','/'))" "$($key.Replace('\','/'))" {
+        client_auth {
+            mode require_and_verify
+            trust_pool file "$($clientCa.Replace('\','/'))"
+            verifier leaf {
+                folder "$($allowed.Replace('\','/'))"
+            }
+        }
+    }
+    route {
+        @outside not remote_ip $PrivateSubnet
+        respond @outside 403
+        @maintenance path /api/v1/setup/initialize/ /api/v1/license/activate/
+        respond @maintenance 403
+        @unsafe {
+            not method GET HEAD OPTIONS
+            not header Origin $origin
+        }
+        respond @unsafe 403
+        reverse_proxy /api/v1/* 127.0.0.1:$($upstream.Port) {
+            header_up Host 127.0.0.1:$($upstream.Port)
+            header_up Origin $localOrigin
+            header_up Referer $localOrigin/
+            header_down Set-Cookie "^(.+)$" "$cookieReplacement"
+            header_down Cache-Control "no-store"
+        }
+        respond 404
+    }
+}
+"@
+    $caddyfile = Join-Path $gateway 'Caddyfile'
+    [IO.File]::WriteAllText($caddyfile,$configuration,[Text.UTF8Encoding]::new($false))
+    Set-ClinicSecretReadAcl -Path $caddyfile
+    Invoke-ClinicNativeCommand -FilePath $caddy -ArgumentList @('validate','--config',$caddyfile,'--adapter','caddyfile') -FailureMessage 'Gateway configuration validation failed'
+    $logs = Join-Path $root 'logs\lan'
+    $null = New-Item -ItemType Directory -Path $logs -Force
+    Set-ClinicRestrictedAcl -Path $logs -Directory
+    $xml = Join-Path $gateway 'SaadatClinicLan.xml'
+    New-ClinicWinSwConfig -Path $xml -ServiceId $serviceId -ServiceName 'Saadat Clinic LAN HTTPS' -Executable $caddy -Arguments ('run --config "'+$caddyfile+'" --adapter caddyfile') -WorkingDirectory $gateway -LogPath $logs -DependenciesXml '<depend>SaadatClinicApi</depend>'
+    Set-ClinicSecretReadAcl -Path $xml
+    Invoke-ClinicNativeCommand -FilePath $wrapper -ArgumentList @('install') -FailureMessage 'Gateway registration failed'
+    $registered = $true
+    Invoke-ClinicNativeCommand -FilePath $wrapper -ArgumentList @('start') -FailureMessage 'Gateway startup failed'
+    $probe = @'
+import json, ssl, sys, urllib.request
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+context = ssl.create_default_context(cafile=sys.argv[2])
+context.load_cert_chain(sys.argv[4], sys.argv[5])
+opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect(), urllib.request.HTTPSHandler(context=context))
+with opener.open(sys.argv[1] + '/api/v1/health/ready/', timeout=5) as response:
+    payload = json.loads(response.read(16384))
+    if response.status != 200 or payload.get('status') != 'ready' or payload.get('runtime_instance_id') != sys.argv[3]:
+        raise SystemExit(1)
+'@
+    $success = $false
+    for ($attempt=0;$attempt -lt 10;$attempt++) {
+        & $python -c $probe $origin $ca ([string]$ready.runtime_instance_id) $ProbeClientCertificatePem $ProbeClientPrivateKeyPem 2>$null
+        if ($LASTEXITCODE -eq 0) { $success=$true;break }
+        Start-Sleep -Seconds 2
+    }
+    if (-not $success) { throw 'Authenticated HTTPS readiness probe failed.' }
+    # Require the unauthenticated TLS probe to fail before publishing.
+    $negativeProbe = $probe.Replace('context.load_cert_chain(sys.argv[4], sys.argv[5])','')
+    & $python -c $negativeProbe $origin $ca ([string]$ready.runtime_instance_id) 2>$null
+    if ($LASTEXITCODE -eq 0) { throw 'Gateway incorrectly accepted a request without a device certificate.' }
+    New-NetFirewallRule -Name $ruleName -DisplayName 'Saadat Clinic LAN HTTPS (lab)' -Direction Inbound -Action Allow -Protocol TCP -LocalPort 443 -Program $caddy -Profile Private -RemoteAddress $PrivateSubnet | Out-Null
+    $firewall = $true
+    Write-Host "LAB_LAN_HTTPS_READY $origin"
+    Write-Host ('Approved client CA SHA-256: ' + (Get-FileHash -LiteralPath $ca -Algorithm SHA256).Hash)
+} catch {
+    if ($firewall) { Remove-NetFirewallRule -Name $ruleName -ErrorAction SilentlyContinue }
+    if ($registered) {
+        & $wrapper stop 2>$null | Out-Null
+        & $wrapper uninstall 2>$null | Out-Null
+    }
+    throw
+}
+ -or (Read-ClinicDeviceCertificate -Path $entry.FullName).Fingerprint -cne $entry.BaseName -or (Test-Path -LiteralPath (Join-Path $retired $entry.Name))) { throw 'Invalid persistent device registry.' }
+    }
     foreach ($file in @($caddy,$wrapper,$certificate,$key,$ca,$clientCa)) { Set-ClinicSecretReadAcl -Path $file }
     if ((Get-FileHash -LiteralPath $caddy -Algorithm SHA256).Hash -ine $CaddySha256) { throw 'Staged gateway binary hash mismatch.' }
     $origin = "https://$HostName"
