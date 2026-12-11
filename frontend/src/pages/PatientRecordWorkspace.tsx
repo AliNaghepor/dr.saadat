@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { PatientPrint } from './PatientPrint';
 import { ApiPatientAdjustmentsPanel } from './ApiPatientAdjustmentsPanel';
+import { ApiPatientInstallmentsPanel } from './ApiPatientInstallmentsPanel';
 import { ArrowRight, UserRound, Pencil, FileText } from 'lucide-react';
 import { patientsApi, patientOptionsApi, type ApiPatient, type ApiPatientMedical, type PatientMedicalWriteInput, type PatientOption } from '../api/patients';
 import { appointmentsApi, type ApiAppointment } from '../api/appointments';
@@ -10,7 +11,7 @@ import { apiRequest, formatApiError } from '../api/client';
 import { formatPatientPhones } from '../utils/patientDisplay';
 import { formatRial, getCurrentJalaliDate, toEnglishDigits, jalaliToGregorian, gregorianToJalali, toPersianDigits } from '../utils/jalali';
 
-export type PatientRecordTab='summary'|'medical'|'appointments'|'dental'|'treatments'|'payments'|'payment'|'insurance'|'documents'|'history'|'adjustments';
+export type PatientRecordTab='summary'|'medical'|'appointments'|'dental'|'treatments'|'payments'|'payment'|'insurance'|'documents'|'history'|'adjustments'|'installments';
 type Props={patient:ApiPatient;grants:string[];tab:PatientRecordTab;onTab:(tab:PatientRecordTab)=>void;onBack:()=>void;onEdit?:()=>void;notice?:string;error?:string;dental?:React.ReactNode;treatments?:React.ReactNode;payment?:React.ReactNode;onFinancialChange?:()=>void};
 const card='rounded-2xl border border-[#3D4050] bg-[#242631] p-4 space-y-3';
 const field='w-full border-b border-[#3D4050] pb-2 text-sm text-[#F4F3F8]';
@@ -130,6 +131,7 @@ export function PatientRecordWorkspace({patient,grants,tab,onTab,onBack,onEdit,n
     {key:'summary',name:'خلاصه و وضعیت سلامت',allowed:true},
     {key:'appointments',name:'نوبت‌ها',allowed:can('appointments.read')},
     {key:'treatments',name:'درمان‌ها',allowed:!!treatments},{key:'payments',name:'پرداخت‌ها',allowed:can('finance.patient_payment.view')},
+    {key:'installments',name:'اقساط',allowed:can('finance.view_installment_plan')||can('finance.create_installment_plan')},
     {key:'adjustments',name:'تخفیف و رسید صفر',allowed:can('finance.view_zero_receipt')||can('finance.create_zero_receipt')||can('finance.apply_patient_discount')},
     {key:'payment',name:'ثبت دریافت وجه',allowed:!!payment},{key:'dental',name:'چارت دندان',allowed:!!dental},
     {key:'documents',name:'اسناد',allowed:can('documents.read')},{key:'history',name:'تاریخچه انتساب',allowed:true}];
@@ -160,6 +162,7 @@ export function PatientRecordWorkspace({patient,grants,tab,onTab,onBack,onEdit,n
     {active==='dental'&&dental}
     {active==='treatments'&&treatments}
     {active==='payment'&&payment}
+    {active==='installments'&&<ApiPatientInstallmentsPanel key={id} patientId={id} patientName={patient.first_name+' '+patient.last_name} grants={grants} onRecorded={onFinancialChange}/>}
     {active==='adjustments'&&<ApiPatientAdjustmentsPanel key={id} patientId={id} grants={grants} summary={finance} onRecorded={onFinancialChange}/>}
     {active==='appointments'&&<RecordList<ApiAppointment> columns={['تاریخ','ساعت','پزشک','علت مراجعه','پیگیری','وضعیت',...(can('appointments.print')?['چاپ']:[])]} key={id+'appointments'} load={loadAppointments} renderRow={row=>
       <tr key={row.id}><td>{dateLabel(row.appointment_date)}</td><td>{toPersianDigits(row.start_time.slice(0,5))}</td>
