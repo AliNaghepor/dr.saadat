@@ -1399,3 +1399,15 @@ test('live documents entry requires both patient access and a complete document 
   assert.equal(canAccessClinicModule(subject(['patients.read', 'finance.patient_payment.view', 'finance.patient_payment.print']), 'documents'), true);
   assert.equal(canAccessClinicModule(subject(['patients.read', 'appointments.read', 'appointments.print']), 'documents'), true);
 });
+
+
+test('live reception aliases take precedence over other UI roles', () => {
+  for (const role of ['receptionist', 'reception', 'secretary']) {
+    const user = toClinicUser({
+      username: 'mixed-role', is_superuser: false, account_status: 'active',
+      roles: ['doctor', role], permissions: ['patients.read'],
+    });
+    assert.equal(user.role, 'receptionist');
+    assert.equal(canAccessClinicModule(user, 'patients'), true);
+  }
+});
