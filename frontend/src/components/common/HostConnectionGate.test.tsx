@@ -31,7 +31,7 @@ test('transport interruption removes live workspace and requires a fresh authori
   render(<HostConnectionGate><button>ثبت پرداخت</button></HostConnectionGate>);
   await screen.findByRole('button',{name:'ثبت پرداخت'});
   ready=false;
-  fireEvent(window,new CustomEvent('clinic:host-unavailable',{detail:'API_TLS_INVALID'}));
+  fireEvent(window,new window.CustomEvent('clinic:host-unavailable',{detail:'API_TLS_INVALID'}));
   await screen.findByText('گواهی امن HTTPS میزبان معتبر نیست. با مسئول شبکه تماس بگیرید.');
   assert.equal(screen.queryByRole('button',{name:'ثبت پرداخت'}),null);
   assert.ok(screen.getByText(/نتیجه درخواست قبلی ممکن است نامشخص باشد/));
