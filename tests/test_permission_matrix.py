@@ -4,7 +4,7 @@ import pytest
 from django.contrib.auth import get_user_model
 from rest_framework.test import APIClient
 
-from dr_saadat.apps.identity.models import IdentityProfile
+from dr_saadat.apps.identity.models import IdentityProfile, PermissionCode, Role
 
 User = get_user_model()
 
@@ -12,6 +12,20 @@ User = get_user_model()
 # The referenced objects deliberately do not need to exist: permission checks
 # must reject the request before any object lookup or mutation is attempted.
 PROTECTED_OPERATIONS = [
+    ("GET", "/api/v1/patients/00000000-0000-4000-8000-000000000001/print/"),
+    ("GET", "/api/v1/staff/payroll/statements/00000000-0000-4000-8000-000000000001/print/"),
+    ("GET", "/api/v1/staff/payroll/doctor-commission/00000000-0000-4000-8000-000000000001/print/"),
+    ("GET", "/api/v1/finance/reports/doctor-performance/"),
+    ("GET", "/api/v1/finance/cashbox/"),
+    ("GET", "/api/v1/finance/cashbox/movements/"),
+    ("POST", "/api/v1/finance/cashbox/adjustments/"),
+    ("GET", "/api/v1/finance/expenses/"),
+    ("POST", "/api/v1/finance/expenses/"),
+    ("POST", "/api/v1/finance/expenses/00000000-0000-4000-8000-000000000001/reversals/"),
+    ("GET", "/api/v1/staff/payroll/statements/"),
+    ("GET", "/api/v1/staff/payroll/doctor-commission/payments/"),
+    ("POST", "/api/v1/staff/payroll/doctor-commission/payments/"),
+    ("POST", "/api/v1/inventory/treatment-consumptions/"),
     ("GET", "/api/v1/admin/identity/users/"),
     ("POST", "/api/v1/admin/identity/users/"),
     ("GET", "/api/v1/admin/identity/users/999999/"),
@@ -98,3 +112,39 @@ def test_patient_archive_route_is_not_registered_even_for_administrators() -> No
     response = client.post("/api/v1/patients/00000000-0000-4000-8000-000000000001/archive/")
 
     assert response.status_code == 404
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("role_code", ["receptionist", "reception", "secretary"])
+def test_reception_aliases_cannot_inherit_financial_administration(role_code: str) -> None:
+    user = User.objects.create_user(username="reception-boundary-" + role_code)
+    profile = IdentityProfile.objects.create(user=user)
+    reception, _ = Role.objects.get_or_create(code=role_code, defaults={"name": role_code})
+    additional = Role.objects.create(code="additional_finance", name="Additional finance")
+    codes = (
+        "finance.cashbox.view", "finance.cashbox.adjust", "finance.expense.view",
+        "finance.expense.create", "finance.expense.reverse", "finance.payment_channel.manage",
+        "finance.apply_patient_discount", "audit.read", "finance.patient_payment.view",
+        "patients.read",
+    )
+    for code in codes:
+        permission, _ = PermissionCode.objects.update_or_create(
+            code=code, defaults={"description": code, "is_active": True},
+        )
+        additional.permissions.add(permission)
+    profile.roles.add(reception, additional)
+    client = APIClient()
+    client.force_authenticate(user=user)
+    for method, path in (
+        ("GET", "/api/v1/finance/cashbox/"),
+        ("GET", "/api/v1/finance/cashbox/movements/"),
+        ("POST", "/api/v1/finance/cashbox/adjustments/"),
+        ("GET", "/api/v1/finance/expenses/"),
+        ("POST", "/api/v1/finance/expenses/"),
+        ("GET", "/api/v1/admin/audit/events/"),
+        ("POST", "/api/v1/patients/00000000-0000-4000-8000-000000000001/discounts/"),
+    ):
+        response = client.get(path) if method == "GET" else client.post(path, {}, format="json")
+        assert response.status_code == 403, (method, path, response.data)
+    assert client.get("/api/v1/finance/patient-payments/").status_code == 200
+    assert client.get("/api/v1/patients/").status_code == 200
