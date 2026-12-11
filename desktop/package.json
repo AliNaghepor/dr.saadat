@@ -58,7 +58,10 @@
           "Read-ClinicSetupAuthorization.ps1",
           "Prepare-LegacyLicenseMigration.ps1",
           "Import-ClinicRevocations.ps1",
-          "Invoke-ClinicBackup.ps1"
+          "Invoke-ClinicBackup.ps1",
+          "Enable-ClinicLan.ps1",
+          "Disable-ClinicLan.ps1",
+          "Set-ClinicClientTrust.ps1"
         ]
       }
     ],
