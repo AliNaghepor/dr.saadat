@@ -48,6 +48,13 @@ if (!npmCli || !fs.existsSync(npmCli)) {
   process.exit(1);
 }
 
+const releaseMode = process.env.DR_RELEASE_MODE || 'lab';
+if (!['lab', 'production'].includes(releaseMode)) {
+  process.stderr.write('DR_RELEASE_MODE must be lab or production.\n');
+  process.exit(1);
+}
+if (releaseMode === 'lab') process.stdout.write('LAB BUILD: not approved for commercial delivery.\n');
+
 // The release policy is public verification material, not private keys or
 // per-installation credentials. Never silently choose commercial defaults.
 try {
@@ -65,6 +72,9 @@ try {
       Array.isArray(policy.public_keys) || !Object.keys(policy.public_keys).length) {
     throw new Error('invalid or incomplete vendor release policy');
   }
+  if (releaseMode === 'production' && (policy.revocation_maximum_lifetime_seconds !== 31536000 || Object.keys(policy.public_keys).some(id => /(?:^|[-_.:])(test|lab|dev|poc)(?:$|[-_.:])/i.test(id)))) {
+    throw new Error('Production requires the full annual policy and approved non-lab verification keys.');
+  }
   for (const [id, value] of Object.entries(policy.public_keys)) {
     if (!/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(id) ||
         typeof value !== 'string' || value.length !== 44 ||
@@ -74,7 +84,7 @@ try {
     }
   }
 } catch {
-  process.stderr.write('Windows installer build is blocked: configure valid vendor public keys and explicit clock tolerance.\n');
+  process.stderr.write('Windows installer build is blocked: configure valid vendor public keys and explicit clock tolerance. Production also requires the 365-day revocation policy and non-lab key IDs.\n');
   process.exit(1);
 }
 
