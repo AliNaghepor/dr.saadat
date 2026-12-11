@@ -19,6 +19,7 @@ import { StorageRecovery } from './components/auth/StorageRecovery';
 import { PasswordChangeScreen } from './components/auth/PasswordChangeScreen';
 import { WorkDayModal } from './components/workday/WorkDayModal';
 import { ApiWorkdayModal } from './components/workday/ApiWorkdayModal';
+import { HostConnectionGate } from './components/common/HostConnectionGate';
 import { ApiModuleUnavailable } from './components/common/ApiModuleUnavailable';
 import { canAccessClinicModule } from './utils/authorization';
 import { preferencesApi } from './api/preferences';
@@ -369,13 +370,16 @@ export default function App() {
   }, []);
   const ActivationGate = isApiMode ? ApiLicenseActivation : LicenseActivation;
   const SetupGate = isApiMode ? ApiInitialSetup : React.Fragment;
+  const ConnectionGate = isApiMode ? HostConnectionGate : React.Fragment;
   return (
     <ClinicNavigationProvider>
       <ActivationGate>
         <SetupGate>
-        <ClinicProvider>
-          <AppContent />
-        </ClinicProvider>
+        <ConnectionGate>
+          <ClinicProvider>
+            <AppContent />
+          </ClinicProvider>
+        </ConnectionGate>
         </SetupGate>
       </ActivationGate>
     </ClinicNavigationProvider>
