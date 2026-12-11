@@ -53,6 +53,7 @@ const DJANGO_PERMISSION_MAP: Record<string, Permission[]> = {
   // this raw grant again before issuing the read-only request.
   'finance.reports': ['access_reports_page'],
   'treatments.read': ['access_treatments_page'],
+  'treatments.lab.read': ['access_treatments_page'],
   'inventory.catalog.view': ['access_inventory_page'],
   'inventory.stock.view': ['access_inventory_page'],
   'inventory.unit.view': ['access_inventory_page'],
