@@ -911,7 +911,7 @@ class DoctorCommissionRateListCreateView(APIView):
 
 
 class DoctorCommissionAccrualGenerateSerializer(StrictInputSerializer):
-    period_key = serializers.RegexField(r"^\d{4}-(0[1-9]|1[0-2])$")
+    period_key = serializers.RegexField(r"^J\d{4}-(0[1-9]|1[0-2])$")
     doctor_id = serializers.UUIDField(required=False)
 
 
@@ -955,7 +955,7 @@ class DoctorCommissionAccrualGenerateView(APIView):
             except ValueError as exc:
                 raise ValidationError({"doctor_id": "Invalid UUID."}) from exc
         if period_key:
-            if not re.fullmatch(r"^\d{4}-(0[1-9]|1[0-2])$", period_key):
+            if not re.fullmatch(r"^J?\d{4}-(0[1-9]|1[0-2])$", period_key):
                 raise ValidationError({"period_key": "Invalid period key."})
             queryset = queryset.filter(period_key=period_key)
         if bucket:
@@ -1007,6 +1007,7 @@ class DoctorCommissionAccrualGenerateView(APIView):
                 "period_key": serializers.CharField(),
                 "inserted_count": serializers.IntegerField(),
                 "already_generated_count": serializers.IntegerField(),
+                "missing_rate_count": serializers.IntegerField(),
                 "totals_rial": inline_serializer(
                     name="DoctorCommissionAccrualTotals",
                     fields={
@@ -1040,7 +1041,7 @@ class DoctorCommissionAccrualGenerateView(APIView):
 
 class DoctorCommissionPaymentInputSerializer(StrictInputSerializer):
     doctor_id = serializers.UUIDField()
-    period_key = serializers.RegexField(r"^\d{4}-(0[1-9]|1[0-2])$")
+    period_key = serializers.RegexField(r"^J\d{4}-(0[1-9]|1[0-2])$")
     payment_date = serializers.DateField()
     amount_rial = serializers.IntegerField(min_value=1)
     payment_method = serializers.ChoiceField(choices=DoctorCommissionPayment.Method.choices)
@@ -1094,7 +1095,7 @@ class DoctorCommissionPaymentCreateView(APIView):
             except ValueError as exc:
                 raise ValidationError({"doctor_id": "Invalid UUID."}) from exc
         if period_key:
-            if not re.fullmatch(r"^\d{4}-(0[1-9]|1[0-2])$", period_key):
+            if not re.fullmatch(r"^J?\d{4}-(0[1-9]|1[0-2])$", period_key):
                 raise ValidationError({"period_key": "Invalid period key."})
             queryset = queryset.filter(period_key=period_key)
         paginator = BoundedPageNumberPagination()
