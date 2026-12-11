@@ -9,6 +9,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import F, QuerySet
 
 from dr_saadat.apps.audit.application.record import record_event
+from dr_saadat.apps.identity.application_reception import is_reception
 from dr_saadat.apps.inventory.models import (
     InventoryBalance,
     InventoryItem,
@@ -572,6 +573,8 @@ def consume_material_for_treatment(
 ) -> InventoryMovement:
     treatment = TreatmentItem.objects.select_for_update().filter(pk=treatment_item_id).first()
     if treatment is None:
+        raise InventoryReferenceUnavailable("Treatment item was not found.")
+    if is_reception(actor) and treatment.hidden_from_reception:
         raise InventoryReferenceUnavailable("Treatment item was not found.")
     if not is_visible_patient(treatment.session.patient_id):
         raise InventoryReferenceUnavailable("Treatment patient was not found.")
