@@ -44,6 +44,7 @@ const StaffPage = lazy(() => import('./pages/StaffPage').then((module) => ({ def
 const ApiInventoryPage = lazy(() => import('./pages/ApiInventoryPage').then(module => ({ default: module.ApiInventoryPage })));
 const InventoryPage = lazy(() => import('./pages/InventoryPage').then((module) => ({ default: module.InventoryPage })));
 const ReportsPage = lazy(() => import('./pages/ReportsPage').then((module) => ({ default: module.ReportsPage })));
+const ApiDocumentsPage = lazy(() => import('./pages/ApiDocumentsPage').then((module) => ({ default: module.ApiDocumentsPage })));
 const DocumentsPage = lazy(() => import('./pages/DocumentsPage').then((module) => ({ default: module.DocumentsPage })));
 const ApiSettingsPage = lazy(() => import('./pages/ApiSettingsPage').then(module => ({default: module.ApiSettingsPage})));
 const SettingsPage = lazy(() => import('./pages/SettingsPage').then((module) => ({ default: module.SettingsPage })));
@@ -286,7 +287,7 @@ const AppContent: React.FC = () => {
       case 'reports':
         return isApiMode ? <ApiReportsPage /> : <ReportsPage />;
       case 'documents':
-        return isApiMode ? <ApiModuleUnavailable moduleName="اسناد" /> : <DocumentsPage />;
+        return isApiMode ? <ApiDocumentsPage /> : <DocumentsPage />;
       case 'settings':
         return isApiMode ? <ApiSettingsPage /> : <SettingsPage />;
       default:
