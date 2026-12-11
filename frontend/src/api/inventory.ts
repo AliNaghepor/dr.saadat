@@ -37,6 +37,7 @@ export const inventoryApi = {
   updateItem(id: number, input: Partial<InventoryItemInput>): Promise<InventoryItem> {
     return apiRequest('api/v1/inventory/items/' + id + '/', { method: 'PATCH', body: JSON.stringify(input) });
   },
+  deactivateItem(id: number): Promise<InventoryItem> { return post('items/' + id + '/', {}); },
   recordMovement(input: StockMovementInput & { kind: 'inbound' | 'outbound' }): Promise<InventoryMovement> { return post('movements/', input); },
   adjustStock(input: StockMovementInput & { direction: 'increase' | 'decrease' }): Promise<InventoryMovement> { return post('adjustments/', input); },
   transferStock(input: StockTransferInput): Promise<InventoryMovement[]> { return post('transfers/', input); },
