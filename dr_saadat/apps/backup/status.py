@@ -18,6 +18,8 @@ class BackupStatusSerializer(serializers.Serializer):
     available = serializers.BooleanField()
     count = serializers.IntegerField(allow_null=True)
     latest_modified = serializers.DateTimeField(allow_null=True)
+    age_seconds = serializers.IntegerField(allow_null=True)
+    freshness = serializers.ChoiceField(choices=["unknown", "missing", "recent", "stale", "clock_mismatch"])
 
 
 class BackupStatusView(APIView):
@@ -36,8 +38,17 @@ class BackupStatusView(APIView):
                 if item.suffix == BACKUP_SUFFIX and not item.is_symlink() and item.is_file()
             ]
         except OSError:
-            return Response({"available": False, "count": None, "latest_modified": None})
+            return Response({"available": False, "count": None, "latest_modified": None,
+                             "age_seconds": None, "freshness": "unknown"},
+                            headers={"Cache-Control": "private, no-store"})
+        latest = max(dates) if dates else None
+        elapsed = (datetime.now(UTC).timestamp() - latest) if latest is not None else None
+        freshness = "missing" if elapsed is None else (
+            "clock_mismatch" if elapsed < 0 else "stale" if elapsed >= 86400 else "recent"
+        )
         return Response({
             "available": True, "count": len(dates),
-            "latest_modified": datetime.fromtimestamp(max(dates), UTC) if dates else None,
-        })
+            "latest_modified": datetime.fromtimestamp(latest, UTC) if latest is not None else None,
+            "age_seconds": int(elapsed) if elapsed is not None and elapsed >= 0 else None,
+            "freshness": freshness,
+        }, headers={"Cache-Control": "private, no-store"})
