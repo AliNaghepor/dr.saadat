@@ -61,6 +61,10 @@ if ($installationConfig.mode -ne "host") {
     throw "Installation role configuration is invalid; refusing to remove shared runtime resources."
 }
 
+if ((Get-Service SaadatClinicLan -ErrorAction SilentlyContinue) -or (Get-NetFirewallRule -Name SaadatClinicLanHttps -ErrorAction SilentlyContinue) -or (Test-Path -LiteralPath (Join-Path $installRootFull "lan-gateway"))) {
+    throw "Disable the LAN gateway using approved maintenance before removing Host runtime."
+}
+
 $services = @(
     @{ Name = "SaadatClinicApi"; Wrapper = (Join-Path $serviceRoot "SaadatClinicApi.exe") },
     @{ Name = "SaadatClinicPostgreSQL"; Wrapper = (Join-Path $serviceRoot "SaadatClinicPostgreSQL.exe") }
