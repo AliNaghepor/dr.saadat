@@ -518,6 +518,7 @@ def reverse_doctor_commission_payment(
         reason=reason,
         actor=actor,
         source_key=f"doctor-commission-reversal:{reversal_id}",
+        commission_reversal=True,
     )
     reversal = DoctorCommissionPayment.objects.create(
         pk=reversal_id,
