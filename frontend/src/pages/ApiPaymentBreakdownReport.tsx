@@ -15,8 +15,7 @@ function jalaliDateToIso(value: string): string {
 
 function formatDate(value: string | null): string {
   if (!value) return 'بدون محدودیت';
-  const [year = 0, month = 0, day = 0] = value.split('-').map(Number);
-  return toPersianDigits(`${year}/${String(month).padStart(2, '0')}/${String(day).padStart(2, '0')}`);
+  return new Intl.DateTimeFormat('fa-IR', { calendar: 'persian', timeZone: 'UTC', dateStyle: 'short' }).format(new Date(value + 'T12:00:00Z'));
 }
 
 const Metric: React.FC<{ label: string; value: number; detail?: string }> = ({ label, value, detail }) => (
