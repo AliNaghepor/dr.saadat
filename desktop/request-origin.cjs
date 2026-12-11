@@ -55,4 +55,39 @@ function desktopLogoutHeaders(cookies, localOrigin) {
   };
 }
 
-module.exports = { hasTrustedRendererOrigin, isTrustedRendererUrl, desktopLogoutHeaders };
+// DNS may resolve the same configured hostname to a new address. Never
+// silently move the current session to a different configured origin.
+function sameRuntimeOrigin(initial, current) {
+  return Boolean(initial && current && initial.apiBaseUrl &&
+    initial.mode === current.mode && initial.apiBaseUrl === current.apiBaseUrl);
+}
+
+function localApiRedirect(location, upstream, localOrigin) {
+  if (typeof location !== 'string') return null;
+  try {
+    const target = new URL(location, upstream);
+    if (target.origin !== upstream.origin || target.username || target.password ||
+        !target.pathname.startsWith('/api/')) return null;
+    return localOrigin + target.pathname + target.search + target.hash;
+  } catch {
+    return null;
+  }
+}
+
+function trustedProxyHeaders(requestHeaders, upstream) {
+  const headers = { ...requestHeaders };
+  const connectionFields = String(headers.connection || '').toLowerCase().split(',').map(value => value.trim());
+  for (const header of Object.keys(headers)) {
+    if (connectionFields.includes(header) || header.startsWith('x-forwarded-') ||
+        ['connection','host','keep-alive','proxy-authenticate','proxy-authorization','te','trailer','transfer-encoding','upgrade','forwarded','x-real-ip'].includes(header)) {
+      delete headers[header];
+    }
+  }
+  headers.host = upstream.host;
+  headers.origin = upstream.origin;
+  headers.referer = upstream.origin + '/';
+  headers['x-forwarded-proto'] = upstream.protocol.slice(0, -1);
+  return headers;
+}
+
+module.exports = { hasTrustedRendererOrigin, isTrustedRendererUrl, desktopLogoutHeaders, sameRuntimeOrigin, localApiRedirect, trustedProxyHeaders };
