@@ -127,6 +127,10 @@ class PaymentInputSerializer(StrictInputSerializer):
 
 
 class AdvanceInputSerializer(StrictInputSerializer):
+    request_id = serializers.UUIDField(required=False)
+    payment_method = serializers.ChoiceField(choices=PayrollPayment.Method.choices, default="cash")
+    payment_channel_id = serializers.UUIDField(required=False, allow_null=True, default=None)
+    tracking_reference = serializers.CharField(required=False, allow_blank=True, max_length=120, default="")
     staff_id = serializers.UUIDField()
     amount_rial = serializers.IntegerField(min_value=1)
     reason = serializers.CharField(min_length=3, max_length=500)
@@ -134,6 +138,7 @@ class AdvanceInputSerializer(StrictInputSerializer):
 
 
 class AdvanceRepaymentInputSerializer(StrictInputSerializer):
+    request_id = serializers.UUIDField(required=False)
     amount_rial = serializers.IntegerField(min_value=1)
     period_key = serializers.RegexField(r"^\d{4}-(0[1-9]|1[0-2])$")
     repayment_date = serializers.DateField()
@@ -683,7 +688,7 @@ class StaffAdvanceListCreateView(APIView):
     permission_code = "payroll.advance.manage"
 
     def get(self, request: Request) -> Response:
-        queryset = StaffAdvance.objects.select_related("staff").prefetch_related("repayments")
+        queryset = StaffAdvance.objects.select_related("staff", "expense").prefetch_related("repayments")
         result = []
         for advance in queryset[:100]:
             repaid = sum(x.amount_rial for x in advance.repayments.all())
@@ -697,6 +702,8 @@ class StaffAdvanceListCreateView(APIView):
                     "outstanding_amount_rial": advance.amount_rial - repaid,
                     "reason": advance.reason,
                     "issued_date": advance.issued_date,
+                    "expense_id": str(advance.expense_id) if advance.expense_id else None,
+                    "payment_method": advance.expense.payment_method if advance.expense_id else None,
                     "repayments": [
                         {
                             "id": repayment.pk,
@@ -728,6 +735,7 @@ class StaffAdvanceListCreateView(APIView):
                 "amount_rial": advance.amount_rial,
                 "reason": advance.reason,
                 "issued_date": advance.issued_date.isoformat(),
+                "expense_id": str(advance.expense_id),
             },
         )
         return Response(
