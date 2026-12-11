@@ -3,6 +3,7 @@ import { inventoryApi, type InventoryBalance, type InventoryItem, type Inventory
 import { formatApiError } from '../api/client';
 import { useClinic } from '../context/ClinicContext';
 import { useApiLicenseStatus } from '../components/auth/ApiLicenseActivation';
+import { ApiInventoryItemEditor } from './ApiInventoryItemEditor';
 import { ApiInventoryCommandsPanel } from './ApiInventoryCommandsPanel';
 import { toPersianDigits } from '../utils/jalali';
 
@@ -25,6 +26,9 @@ export function ApiInventoryPage() {
   ].filter(entry => grants.includes(entry.permission)) as Array<{ key: Tab; title: string; permission: string }>;
   const [chosen, setChosen] = useState<Tab>('balances');
   const tab = allowed.some(entry => entry.key === chosen) ? chosen : allowed[0]?.key;
+  const [editing,setEditing]=useState<InventoryItem|null>(null);
+  const [includeInactive,setIncludeInactive]=useState(false);
+  const canEdit=!readOnly&&grants.includes('inventory.item.manage');
   const [rows, setRows] = useState<Row[]>([]);
   const [loadedTab, setLoadedTab] = useState<Tab>();
   const [page, setPage] = useState(1);
@@ -49,7 +53,7 @@ export function ApiInventoryPage() {
           const result = await (tab === 'units' ? inventoryApi.units() : inventoryApi.warehouses());
           if (active) { setRows(result); setLoadedTab(tab); }
         } else {
-          const result = await (tab === 'items' ? inventoryApi.items({ ...params, search: search.trim() })
+          const result = await (tab === 'items' ? inventoryApi.items({ ...params, search: search.trim(),include_inactive:includeInactive })
             : tab === 'balances' ? inventoryApi.balances({ ...params, low_stock_only: lowStock })
               : inventoryApi.movements(params));
           if (active) { setRows(result.results); setMore(Boolean(result.next)); setLoadedTab(tab); }
@@ -59,17 +63,17 @@ export function ApiInventoryPage() {
       } finally { if (active) setLoading(false); }
     })();
     return () => { active = false; };
-  }, [tab, page, search, lowStock, revision]);
+  }, [tab, page, search, lowStock, revision, includeInactive]);
 
   if (!tab) return <p role="alert">مجوز مشاهده اطلاعات انبار برای این حساب فعال نیست.</p>;
-  const columns = tab === 'items' ? ['کد', 'نام کالا', 'گروه', 'واحد', 'حد سفارش']
+  const columns = tab === 'items' ? ['کد', 'نام کالا', 'گروه', 'واحد', 'حد سفارش', 'وضعیت', ...(canEdit?['عملیات']:[])]
     : tab === 'balances' ? ['کالا', 'انبار', 'موجودی', 'واحد', 'وضعیت']
       : tab === 'movements' ? ['تاریخ', 'کالا', 'انبار', 'نوع', 'تعداد', 'علت', 'ثبت‌کننده']
         : tab === 'units' ? ['کد', 'نام', 'دقت اعشاری', 'وضعیت'] : ['کد', 'نام', 'توضیحات', 'وضعیت'];
   function cells(row: Row): React.ReactNode[] {
     if (tab === 'items') {
       const item = row as InventoryItem;
-      return [item.code, item.name, item.category_label || item.category_code, item.unit_name, toPersianDigits(item.reorder_threshold)];
+      return [item.code, item.name, item.category_label || item.category_code, item.unit_name, toPersianDigits(item.reorder_threshold),item.is_active?'فعال':'غیرفعال',...(canEdit?[item.is_active?<button type="button" className="underline" onClick={()=>setEditing(item)}>ویرایش</button>:'—']:[])];
     }
     if (tab === 'balances') {
       const item = row as InventoryBalance;
@@ -92,13 +96,15 @@ export function ApiInventoryPage() {
     <header className="flex items-center justify-between gap-3"><h2 className="text-lg font-bold">انبارداری</h2>
       <button className={button} type="button" disabled={loading} onClick={() => setRevision(value => value + 1)}>تازه‌سازی</button></header>
     {!readOnly && <ApiInventoryCommandsPanel grants={grants} onRecorded={() => {setPage(1);setRevision(value => value + 1);}}/>}
+    {tab==='items'&&canEdit&&editing&&<ApiInventoryItemEditor key={editing.id} item={editing} onCancel={()=>setEditing(null)} onRecorded={()=>{setEditing(null);setRevision(value=>value+1);}}/>}
     <nav className="flex flex-wrap gap-2" aria-label="بخش‌های انبار">
       {allowed.map(entry => <button key={entry.key} type="button" aria-current={tab === entry.key ? 'page' : undefined}
         className={tab === entry.key ? button : 'rounded-lg border px-4 py-2 text-sm'}
-        onClick={() => { setChosen(entry.key); setPage(1); setSearch(''); setLowStock(false); }}>{entry.title}</button>)}
+        onClick={() => { setChosen(entry.key); setEditing(null); setPage(1); setSearch(''); setLowStock(false); }}>{entry.title}</button>)}
     </nav>
     {tab === 'items' && <label className="block text-sm">جستجوی کالا<input className={field + ' mx-2'} type="search" value={search}
       onChange={event => { setSearch(event.target.value); setPage(1); }}/></label>}
+    {tab==='items'&&<label className="flex gap-2 text-sm"><input type="checkbox" checked={includeInactive} onChange={event=>{setIncludeInactive(event.target.checked);setPage(1);setEditing(null);}}/> نمایش کالاهای غیرفعال</label>}
     {tab === 'balances' && <label className="flex gap-2 text-sm"><input type="checkbox" checked={lowStock}
       onChange={event => { setLowStock(event.target.checked); setPage(1); }}/> فقط موجودی‌های نیازمند تأمین</label>}
     {error && <p role="alert" className="text-rose-500">{error}</p>}
