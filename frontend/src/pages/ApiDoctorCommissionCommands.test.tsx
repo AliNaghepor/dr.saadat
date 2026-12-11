@@ -91,3 +91,29 @@ test('reversal requires permission and caps the amount at the remaining reversib
   assert.deepEqual(reversalCalls[0].allocation_items,[{allocation_id:'allocation-1',amount_rial:200}]);
   assert.ok(reversalCalls[0].request_id);
 });
+
+
+test('combined payment includes only compatible accruals and allocates an exact partial total',async()=>{
+  mock.method(window,'confirm',()=>true);
+  const compatible:CommissionAccrual={...accrual,id:'accrual-2',period_key:'J1405-08',outstanding_amount_rial:600,source_snapshot:{treatment_name:'خدمت دوم'}};
+  const otherBucket:CommissionAccrual={...compatible,id:'other-bucket',bucket:'free',source_snapshot:{treatment_name:'گروه دیگر'}};
+  const otherQuarter:CommissionAccrual={...compatible,id:'other-quarter',period_key:'J1405-06',source_snapshot:{treatment_name:'دوره دیگر'}};
+  const otherDoctor:CommissionAccrual={...compatible,id:'other-doctor',doctor_id:'doctor-b',source_snapshot:{treatment_name:'پزشک دیگر'}};
+  const otherCadence:CommissionAccrual={...compatible,id:'other-cadence',payout_cadence:'monthly',source_snapshot:{treatment_name:'تناوب دیگر'}};
+  render(<ApiDoctorCommissionCommands doctorId="doctor-a" grants={[pay]} mode="accruals" accruals={[accrual,compatible,otherBucket,otherQuarter,otherDoctor,otherCadence]} payments={[]} onRecorded={()=>{}}/>);
+  fireEvent.click(screen.getByRole('button',{name:'ثبت پرداخت کمیسیون'}));
+  input('ردیف دارای مانده','accrual-1');
+  for(const name of [/گروه دیگر/,/دوره دیگر/,/پزشک دیگر/,/تناوب دیگر/])assert.equal(screen.queryByRole('checkbox',{name}),null);
+  fireEvent.click(screen.getByRole('checkbox',{name:/خدمت دوم/}));
+  assert.equal((screen.getByLabelText('مبلغ (ریال)') as HTMLInputElement).value,'1600');
+  input('مبلغ (ریال)','۱۳۰۰');input('تاریخ عملیات (شمسی)','۱۴۰۵/۱۰/۰۲');
+  failPayment=true;submit();
+  await screen.findByRole('button',{name:'تلاش مجدد'});
+  assert.deepEqual(paymentCalls[0].allocation_items,[{accrual_id:'accrual-1',amount_rial:1000},{accrual_id:'accrual-2',amount_rial:300}]);
+  assert.equal(paymentCalls[0].amount_rial,1300);
+  assert.equal(paymentCalls[0].period_key,'J1405-07');
+  failPayment=false;
+  fireEvent.click(screen.getByRole('button',{name:'تلاش مجدد'}));
+  await screen.findByText('پرداخت کمیسیون ثبت شد.');
+  assert.deepEqual(paymentCalls[0],paymentCalls[1]);
+});
