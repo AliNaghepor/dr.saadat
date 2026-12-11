@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { AlertCircle, CalendarDays, ClipboardList, Loader2, Plus, RefreshCw, X } from 'lucide-react';
+import { ApiTreatmentConsumptionForm } from './ApiTreatmentConsumptionForm';
+import { useApiLicenseStatus } from '../components/auth/ApiLicenseActivation';
 import { treatmentsApi, type ApiTreatmentItem, type ApiTreatmentSession, type ApiTreatmentSessionUpdateInput } from '../api/treatments';
 import { doctorsApi, type ApiDoctor } from '../api/doctors';
 import { insuranceApi, type ApiInsuranceReferral, type ApiTariff, type ApiTariffVersion } from '../api/insurance';
@@ -64,7 +66,11 @@ export const ApiTreatmentSessionsPanel: React.FC<Props> = ({
   patientId, patientName, canRead, canCreate, canUpdate, canApprove, canReadHistory, canCreateItem, canUseTariffs, canUseReferrals, canUseInsurerTariffItems,
   canManageVisibility = false, canCreateInsuranceOnly = false, onFinancialChange,
 }) => {
-  const palmer=useClinic().currentUser?.toothNumberDisplay==="palmer";
+  const {currentUser}=useClinic();
+  const palmer=currentUser?.toothNumberDisplay==="palmer";
+  const license=useApiLicenseStatus();
+  const canConsume=license?.read_only!==true&&['inventory.stock.consume_for_treatment','inventory.catalog.view','inventory.warehouse.view','patients.read','treatments.read'].every(code=>currentUser?.apiPermissionCodes?.includes(code));
+  const [consumptionId,setConsumptionId]=useState<string|null>(null);
   const [sessions, setSessions] = useState<ApiTreatmentSession[]>([]);
   const [count, setCount] = useState(0);
   const [sessionPage, setSessionPage] = useState(1);
@@ -444,7 +450,7 @@ export const ApiTreatmentSessionsPanel: React.FC<Props> = ({
 
       {selected && <div className="fixed inset-0 z-[75] flex items-center justify-center bg-black/70 p-4">
         <section className="max-h-[90vh] w-full max-w-3xl space-y-4 overflow-y-auto rounded-2xl border border-[#3D4050] bg-[#242631] p-5">
-          <header className="flex items-center justify-between"><div><h4 className="text-sm font-bold text-[#F4F3F8]">{selected.session_number}</h4><p className="mt-1 text-[11px] text-[#A6A7B8]">{displayDate(selected.session_date)} · {sessionStatusLabels[selected.status]}</p></div><button type="button" onClick={() => setSelected(null)} className="p-2 text-[#A6A7B8]"><X size={17}/></button></header>
+          <header className="flex items-center justify-between"><div><h4 className="text-sm font-bold text-[#F4F3F8]">{selected.session_number}</h4><p className="mt-1 text-[11px] text-[#A6A7B8]">{displayDate(selected.session_date)} · {sessionStatusLabels[selected.status]}</p></div><button type="button" onClick={() => {setSelected(null);setConsumptionId(null);}} className="p-2 text-[#A6A7B8]"><X size={17}/></button></header>
           {canUpdate && <div className="space-y-2 rounded-lg bg-[#1D1F29] p-3">
             <label className="block text-xs text-[#B9B8C8]">یادداشت جلسه<textarea value={editNote} onChange={event => setEditNote(event.target.value)} rows={2} maxLength={4000} className="mt-1 w-full rounded-lg border border-[#3D4050] bg-[#171821] p-2 text-sm text-white"/></label>
             <div className="flex flex-wrap justify-end gap-2"><button type="button" disabled={saving || editNote === selected.note} onClick={() => void update({ note: editNote })} className="rounded-lg border border-[#3D4050] px-3 py-2 text-xs text-[#D4D3DF] disabled:opacity-40">ذخیره یادداشت</button>
@@ -466,10 +472,12 @@ export const ApiTreatmentSessionsPanel: React.FC<Props> = ({
               <td>{money(item.treatment_price_snapshot)}</td><td>{money(item.insurance_share)}</td><td>{money(item.patient_share)}</td>
               <td>{money(String(item.insurance_letter_snapshot?.insurance_base_amount_rial))}</td>
               <td>{itemStatusLabels[item.status]}
+              {canConsume&&item.status==='completed'&&!item.insurance_only&&<button type="button" className="mt-1 block rounded border px-2 py-1" onClick={()=>setConsumptionId(item.id)}>مصرف مواد</button>}
               {canManageVisibility && canUpdate && ['open','in_progress'].includes(selected.status) && <button type="button" disabled={saving} onClick={() => void changeVisibility(item)} className="mt-1 block rounded border px-2 py-1">{item.hidden_from_reception ? 'نمایش به منشی' : 'مخفی از منشی'}</button>}
               {canUpdate && itemTransitions[item.status].filter(status => status !== 'completed' || canApprove).length > 0 && <div className="mt-2 flex justify-end"><select value="" disabled={saving} onChange={event => { if (event.target.value) void changeItemStatus(item.id, event.target.value as ApiTreatmentItem['status']); }} className="rounded-md border border-[#3D4050] bg-[#171821] px-2 py-1 text-[10px] text-[#D4D3DF]"><option value="" disabled>تغییر وضعیت خدمت</option>{itemTransitions[item.status].filter(status => status !== 'completed' || canApprove).map(status => <option key={status} value={status}>{itemStatusLabels[status]}</option>)}</select></div>}
             </td></tr>)}</tbody></table></div> : <p className="rounded-lg bg-[#1D1F29] p-3 text-xs text-[#85869A]">هنوز خدمتی برای این جلسه ثبت نشده است.</p>}
           </div>
+          {canConsume&&selected.items.some(row=>row.id===consumptionId&&row.status==='completed'&&!row.insurance_only)&&<ApiTreatmentConsumptionForm key={consumptionId} treatmentId={consumptionId!} treatmentName={selected.items.find(row=>row.id===consumptionId)!.treatment_name_snapshot} onClose={()=>setConsumptionId(null)}/>}
           {itemCreateOpen && <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/75 p-4">
             <form onSubmit={createItem} className="max-h-[90vh] w-full max-w-lg space-y-3 overflow-y-auto rounded-2xl border border-[#3D4050] bg-[#242631] p-5">
               <div className="flex items-center justify-between"><h5 className="text-sm font-bold text-[#F4F3F8]">{itemMode === 'tariff' ? 'ثبت خدمت تعرفه‌ای' : 'ثبت خدمت دستی'}</h5><button type="button" onClick={() => setItemCreateOpen(false)} className="p-1 text-[#A6A7B8]"><X size={16}/></button></div>
