@@ -490,3 +490,82 @@ def test_insurer_received_commission_uses_receipt_month_and_allocated_amount(
     assert accrual.basis_amount_rial == allocation.amount_rial == 5_000
     assert accrual.calculated_amount_rial == 1_000
     assert accrual.source_snapshot["treatment_date"] == "2027-01-15"
+
+
+@pytest.mark.django_db
+def test_jalali_commission_boundaries_and_legacy_period_guard() -> None:
+    from dr_saadat.apps.workforce.application.doctor_commission import (
+        _month_bounds,
+        _next_quarter_start,
+        _quarter_start,
+    )
+
+    assert _month_bounds("J1405-09") == (date(2026, 11, 22), date(2026, 12, 21))
+    assert _quarter_start("J1405-09") == "J1405-07"
+    assert _next_quarter_start("J1405-09") == date(2026, 12, 22)
+    with pytest.raises(ValueError, match="JYYYY-MM"):
+        _month_bounds("2026-12")
+
+
+@pytest.mark.django_db
+def test_new_commission_refuses_unreconciled_legacy_history(payroll_owner: Any) -> None:
+    doctor = Doctor.objects.create(
+        first_name="Legacy", last_name="Doctor", created_by=payroll_owner, updated_by=payroll_owner
+    )
+    old = DoctorCommissionAccrual.objects.create(
+        doctor=doctor,
+        bucket="free",
+        period_key="2026-11",
+        treatment_item_id=uuid4(),
+        source_version="commission-v1:legacy-fixture",
+        basis_amount_rial=1000,
+        applied_rate=Decimal("10"),
+        calculated_amount_rial=100,
+        payout_cadence="monthly",
+    )
+    with pytest.raises(Conflict, match="Legacy commission history"):
+        generate_doctor_commission_accruals(
+            actor=payroll_owner, period_key="J1405-09", doctor_id=doctor.pk
+        )
+    old.refresh_from_db()
+    assert old.period_key == "2026-11"
+    assert old.calculated_amount_rial == 100
+    assert DoctorCommissionAccrual.objects.filter(doctor=doctor).count() == 1
+
+
+@pytest.mark.django_db
+def test_commission_rejects_older_period_after_later_payment(
+    payroll_owner: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("django.utils.timezone.localdate", lambda: date(2027, 7, 5))
+    payroll_owner.is_superuser = True
+    payroll_owner.is_staff = True
+    payroll_owner.save(update_fields=["is_superuser", "is_staff"])
+    doctor = Doctor.objects.create(
+        first_name="Chronological", last_name="Doctor",
+        created_by=payroll_owner, updated_by=payroll_owner,
+    )
+
+    def accrue(period: str) -> DoctorCommissionAccrual:
+        return DoctorCommissionAccrual.objects.create(
+            doctor=doctor, bucket="free", period_key=period,
+            treatment_item_id=uuid4(), source_version=f"commission-v2:test:{period}",
+            basis_amount_rial=10000, applied_rate=Decimal("10"),
+            calculated_amount_rial=1000, payout_cadence="monthly",
+        )
+
+    earlier = accrue("J1406-01")
+    later = accrue("J1406-02")
+    record_doctor_commission_payment(
+        actor=payroll_owner, doctor_id=doctor.pk, period_key=later.period_key,
+        payment_date=date(2027, 7, 1), amount_rial=500, payment_method="cash",
+        allocation_items=[{"accrual_id": str(later.pk), "amount_rial": 500}],
+    )
+    with pytest.raises(Conflict, match="earlier commission period"):
+        record_doctor_commission_payment(
+            actor=payroll_owner, doctor_id=doctor.pk, period_key=earlier.period_key,
+            payment_date=date(2027, 7, 2), amount_rial=500, payment_method="cash",
+            allocation_items=[{"accrual_id": str(earlier.pk), "amount_rial": 500}],
+        )
+    assert _accrual_paid(earlier) == 0
+    assert _accrual_paid(later) == 500
