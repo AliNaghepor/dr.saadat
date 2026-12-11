@@ -2,7 +2,7 @@ import { apiRequest } from './client';
 import type { ApiPage } from './patients';
 
 export type CompensationModel = 'fixed' | 'fixed_overtime' | 'hourly' | 'shift';
-export type AttendanceState = 'present' | 'absent' | 'late' | 'leave';
+export type AttendanceState = 'present' | 'absent' | 'late' | 'leave' | 'holiday';
 export type CompensationInput = { staff_id: string; effective_from: string; effective_to: string | null; compensation_model: CompensationModel; base_amount_rial: number; overtime_rate_rial: number; reason: string };
 export type CompensationTerm = CompensationInput & { id: string; staff_name: string; created_at: string };
 export type ShiftInput = { staff_id: string; work_date: string; start_time: string; end_time: string; attendance_state: AttendanceState; overtime_minutes: number; notes: string; doctor_ids: string[] };
@@ -40,7 +40,7 @@ export const payrollApi = {
   createPeriod(input: Omit<PayrollPeriod, 'id' | 'status'>): Promise<{ id: string }> { return post('payroll/periods/', input); },
   issuePeriod(id: string): Promise<{ statement_count: number }> { return post('payroll/periods/' + encodeURIComponent(id) + '/issue/', {}); },
   adjustments(input: PageQuery & { period_key?: string }): Promise<ApiPage<Adjustment>> { return apiRequest(base + 'payroll/adjustments/' + query(input)); },
-  createAdjustment(input: AdjustmentInput): Promise<{ id: string }> { return post('payroll/adjustments/', input); },
+  createAdjustment(input: AdjustmentInput & { request_id: string }): Promise<{ id: string }> { return post('payroll/adjustments/', input); },
   statements(input: PageQuery & { period_key?: string }): Promise<ApiPage<PayrollStatement>> { return apiRequest(base + 'payroll/statements/' + query(input)); },
   correctStatement(id: string, input: Pick<AdjustmentInput, 'direction' | 'amount_rial' | 'reason'>): Promise<{ statement: PayrollStatement }> { return post('payroll/statements/' + encodeURIComponent(id) + '/corrections/', input); },
   payStatement(id: string, input: PayrollPaymentInput): Promise<{ id: string; outstanding_amount_rial: number }> { return post('payroll/statements/' + encodeURIComponent(id) + '/payments/', input); },
