@@ -90,10 +90,10 @@ const FRONTEND_ROLES = new Set<UserRole>([
 export function toClinicUser(user: AuthenticatedUser): User {
   // The legacy manager role bypasses all client-side checks. Represent it as a
   // neutral UI role and rely exclusively on explicitly mapped API permissions.
-  const role = user.roles.find((candidate): candidate is UserRole =>
+  const reception = user.roles.some(code => ['receptionist', 'reception', 'secretary'].includes(code));
+  const role = reception ? 'receptionist' : user.roles.find((candidate): candidate is UserRole =>
     FRONTEND_ROLES.has(candidate as UserRole) && candidate !== 'manager',
   ) || 'tech_admin';
-  const reception = user.roles.some(code => ['receptionist', 'reception', 'secretary'].includes(code));
   const permissions = [...new Set(
     user.permissions.flatMap((code) => DJANGO_PERMISSION_MAP[code] || []),
   )].filter(permission => !reception || (permission !== 'access_dashboard_page' && permission !== 'access_reports_page'));
