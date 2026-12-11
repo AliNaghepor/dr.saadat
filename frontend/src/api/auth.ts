@@ -51,7 +51,7 @@ const DJANGO_PERMISSION_MAP: Record<string, Permission[]> = {
   'workforce.manage': ['access_staff_page'],
   // The financial report grant opens the reports module; its API screen checks
   // this raw grant again before issuing the read-only request.
-  'finance.reports': ['access_reports_page'],
+  'finance.reports': ['access_reports_page', 'access_dashboard_page'],
   'treatments.read': ['access_treatments_page'],
   'treatments.lab.read': ['access_treatments_page'],
   'inventory.catalog.view': ['access_inventory_page'],
@@ -93,9 +93,10 @@ export function toClinicUser(user: AuthenticatedUser): User {
   const role = user.roles.find((candidate): candidate is UserRole =>
     FRONTEND_ROLES.has(candidate as UserRole) && candidate !== 'manager',
   ) || 'tech_admin';
+  const reception = user.roles.some(code => ['receptionist', 'reception', 'secretary'].includes(code));
   const permissions = [...new Set(
     user.permissions.flatMap((code) => DJANGO_PERMISSION_MAP[code] || []),
-  )];
+  )].filter(permission => !reception || (permission !== 'access_dashboard_page' && permission !== 'access_reports_page'));
 
   return {
     id: user.username,
