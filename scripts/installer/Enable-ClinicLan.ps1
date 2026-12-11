@@ -39,6 +39,8 @@ function Get-IPv4Number([Net.IPAddress]$Address) {
 $size = [long][Math]::Pow(2, 32-$prefix)
 $network = Get-IPv4Number $address
 if ($network % $size -ne 0) { throw 'The subnet must be a canonical network address.' }
+$profile = Get-NetFirewallProfile -PolicyStore ActiveStore -Name Private
+if (-not $profile.Enabled -or $profile.DefaultInboundAction -ne 'Block') { throw 'Private firewall must be enabled with default inbound Block.' }
 $privateInterfaces = @(Get-NetConnectionProfile | Where-Object NetworkCategory -eq 'Private' | Select-Object -ExpandProperty InterfaceIndex)
 $local = @(Get-NetIPAddress -AddressFamily IPv4 | Where-Object {
     $number = Get-IPv4Number ([Net.IPAddress]::Parse($_.IPAddress))
@@ -101,7 +103,7 @@ https://$HostName {
     route {
         @outside not remote_ip $PrivateSubnet
         respond @outside 403
-        @maintenance path /api/v1/setup/* /api/v1/license/activate/*
+        @maintenance path /api/v1/setup/initialize/ /api/v1/license/activate/
         respond @maintenance 403
         @unsafe {
             not method GET HEAD OPTIONS
