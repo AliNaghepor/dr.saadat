@@ -5,6 +5,8 @@ param(
     [string]$VerifyFile = "",
     [string]$RehearseFile = "",
     [string]$ExportRecoveryKey = "",
+    [string]$ExportBackup = "",
+    [string]$ExportDestination = "",
     [string]$RecoveryKey = "",
     [string]$TransferAuthorization = "",
     [string]$DestinationLicense = "",
@@ -14,7 +16,8 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$selectedOperations = @(@($VerifyFile, $RehearseFile, $ExportRecoveryKey) | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+$selectedOperations = @(@($VerifyFile, $RehearseFile, $ExportRecoveryKey, $ExportBackup) | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+if ([bool]$ExportBackup -ne [bool]$ExportDestination) { throw "Provide both -ExportBackup and -ExportDestination." }
 if ($selectedOperations.Count -gt 1) { throw "Choose exactly one backup maintenance operation." }
 if ($RecoveryKey -and -not ($VerifyFile -or $RehearseFile)) {
     throw "A recovery capsule is only accepted for verification or isolated rehearsal."
@@ -49,7 +52,7 @@ if ($config.mode -ne "host") { throw "Backup maintenance is available only on a 
 if ((Get-Service -Name "SaadatClinicPostgreSQL").Status -ne "Running") {
     throw "The clinic PostgreSQL service must be running."
 }
-if (-not $VerifyFile -and -not $RehearseFile -and -not $ExportRecoveryKey -and (Get-Service -Name "SaadatClinicApi").Status -ne "Stopped") {
+if (-not $VerifyFile -and -not $RehearseFile -and -not $ExportRecoveryKey -and -not $ExportBackup -and (Get-Service -Name "SaadatClinicApi").Status -ne "Stopped") {
     throw "Stop the clinic API during approved backup maintenance to prevent concurrent application writes."
 }
 $secret = Join-Path $root "secrets\api-service.dpapi"
@@ -91,6 +94,9 @@ if ($ExportRecoveryKey) {
     $output = [IO.Path]::GetFullPath($ExportRecoveryKey)
     $arguments += @("--export-recovery-key", $output)
     $operation = "Export encrypted backup recovery capsule to a separate protected location"
+} elseif ($ExportBackup) {
+    $arguments += @("--export-backup", [IO.Path]::GetFullPath($ExportBackup), "--export-destination", [IO.Path]::GetFullPath($ExportDestination))
+    $operation = "Export an authenticated encrypted backup to separate protected storage without overwrite"
 } elseif ($VerifyFile) {
     $arguments += @("--verify", [IO.Path]::GetFullPath($VerifyFile))
     $operation = "Authenticate existing encrypted backup"
