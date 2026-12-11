@@ -60,8 +60,9 @@ export type ApiTreatmentItem = {
   insurance_letter_id: string | null;
   insurance_referral_id: string | null;
   insurance_letter_snapshot: Record<string, unknown>;
-  insurance_only: boolean;
-  insurance_only_waiver_amount: string;
+  insurance_only?: boolean;
+  hidden_from_reception?: boolean;
+  insurance_only_waiver_amount?: string;
   doctor_name?: string;
   doctor_id: string;
   assistant_user_id: number | null;
@@ -119,6 +120,8 @@ export type ApiTreatmentItemCreateInput = {
   insurance_referral_id?: string;
   insurance_alternative_tariff_item_id?: string;
   confirm_referral_cap_overflow?: boolean;
+  insurance_only?: boolean;
+  hidden_from_reception?: boolean;
 } & (
   | { tariff_reference_id: string }
   | { treatment_name_snapshot: string; treatment_price_snapshot: string }
@@ -127,6 +130,7 @@ export type ApiTreatmentItemCreateInput = {
 export type ApiTreatmentItemUpdateInput = {
   status?: ApiTreatmentItem['status'];
   note?: string;
+  hidden_from_reception?: boolean;
 };
 
 export const treatmentsApi = {
