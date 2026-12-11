@@ -31,6 +31,8 @@ const ApiPatientsPage = lazy(() => import('./pages/ApiPatientsPage').then((modul
 const ApiAppointmentsPage = lazy(() => import('./pages/ApiAppointmentsPage').then((module) => ({ default: module.ApiAppointmentsPage })));
 const ApiStaffDirectoryPage = lazy(() => import('./pages/ApiStaffDirectoryPage').then((module) => ({ default: module.ApiStaffDirectoryPage })));
 const AppointmentsPage = lazy(() => import('./pages/AppointmentsPage').then((module) => ({ default: module.AppointmentsPage })));
+const ApiTreatmentsPage = lazy(() => import('./pages/ApiTreatmentsPage').then(module => ({ default: module.ApiTreatmentsPage })));
+const ApiPaymentBreakdownReport = lazy(() => import('./pages/ApiPaymentBreakdownReport').then(module => ({ default: module.ApiPaymentBreakdownReport })));
 const TreatmentsPage = lazy(() => import('./pages/TreatmentsPage').then((module) => ({ default: module.TreatmentsPage })));
 const PaymentsPage = lazy(() => import('./pages/PaymentsPage').then((module) => ({ default: module.PaymentsPage })));
 const ApiFinanceOperationsPage = lazy(() => import('./pages/ApiFinanceOperationsPage').then((module) => ({ default: module.ApiFinanceOperationsPage })));
@@ -268,7 +270,7 @@ const AppContent: React.FC = () => {
       case 'appointments':
         return isApiMode ? <ApiAppointmentsPage /> : <AppointmentsPage />;
       case 'treatments':
-        return isApiMode ? <ApiModuleUnavailable moduleName="درمان‌ها" /> : <TreatmentsPage />;
+        return isApiMode ? <ApiTreatmentsPage /> : <TreatmentsPage />;
       case 'payments':
         return isApiMode ? <ApiFinanceOperationsPage initialSection="receipts" allowedSections={['receipts']} /> : <PaymentsPage />;
       case 'insurance':
@@ -280,7 +282,7 @@ const AppContent: React.FC = () => {
       case 'inventory':
         return isApiMode ? <ApiModuleUnavailable moduleName="انبار" /> : <InventoryPage />;
       case 'reports':
-        return isApiMode ? <ApiModuleUnavailable moduleName="گزارش‌ها" /> : <ReportsPage />;
+        return isApiMode ? <ApiPaymentBreakdownReport /> : <ReportsPage />;
       case 'documents':
         return isApiMode ? <ApiModuleUnavailable moduleName="اسناد" /> : <DocumentsPage />;
       case 'settings':
