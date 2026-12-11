@@ -60,7 +60,8 @@ function desktopLogoutHeaders(cookies, localOrigin) {
 function sameRuntimeOrigin(initial, current) {
   return Boolean(initial && current && initial.apiBaseUrl &&
     initial.mode === current.mode && initial.apiBaseUrl === current.apiBaseUrl &&
-    (initial.caSha256 ?? null) === (current.caSha256 ?? null));
+    (initial.caSha256 ?? null) === (current.caSha256 ?? null) &&
+    (initial.deviceFingerprint ?? null) === (current.deviceFingerprint ?? null));
 }
 
 function localApiRedirect(location, upstream, localOrigin) {
