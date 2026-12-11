@@ -125,10 +125,10 @@ def register_license(
             db.commit()
             return old
         if annual is not None:
-            previous = None
+            previous_snapshot = None
             if annual_previous_snapshot is not None:
                 previous_payload = json.loads(annual_previous_snapshot)["payload"]
-                previous = verify_revocation_snapshot(
+                previous_snapshot = verify_revocation_snapshot(
                     annual_previous_snapshot, public_keys=public_keys,
                     effective_time=_timestamp(previous_payload["issued_at"]),
                     maximum_lifetime=timedelta(days=365),
@@ -143,18 +143,18 @@ def register_license(
                     effective_time=_timestamp(stored_payload["issued_at"]),
                     maximum_lifetime=timedelta(days=365),
                 )
-                if previous is None or previous.version < last.version:
+                if previous_snapshot is None or previous_snapshot.version < last.version:
                     raise TransferLedgerError("annual_predecessor_stale")
                 verify_revocation_snapshot(
                     annual_previous_snapshot, public_keys=public_keys,
-                    effective_time=previous.issued_at, maximum_lifetime=timedelta(days=365),
+                    effective_time=previous_snapshot.issued_at, maximum_lifetime=timedelta(days=365),
                     previous=last,
                 )
-            if annual.version != (previous.version + 1 if previous else 1):
+            if annual.version != (previous_snapshot.version + 1 if previous_snapshot else 1):
                 raise TransferLedgerError("annual_snapshot_version_invalid")
             verify_revocation_snapshot(
                 annual_snapshot, public_keys=public_keys, effective_time=now,
-                maximum_lifetime=timedelta(days=365), previous=previous,
+                maximum_lifetime=timedelta(days=365), previous=previous_snapshot,
             )
         timestamp = payload["issued_at"]
         if mode == "purchase":
