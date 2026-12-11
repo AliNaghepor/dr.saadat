@@ -55,6 +55,7 @@ export function ApiDoctorCommissionCommands({doctorId,grants,mode,accruals,payme
   const [insuranceCadence,setInsuranceCadence]=useState<CommissionCadence>('quarterly');
   const [period,setPeriod]=useState(()=>toEnglishDigits(getCurrentJalaliDate()).slice(0,7).replace('/','-'));
   const [target,setTarget]=useState('');
+  const [extraIds,setExtraIds]=useState<string[]>([]);
   const [amount,setAmount]=useState('');
   const [date,setDate]=useState(getCurrentJalaliDate);
   const [method,setMethod]=useState<Method>('cash');
@@ -72,7 +73,10 @@ export function ApiDoctorCommissionCommands({doctorId,grants,mode,accruals,payme
   const reversible=payments.filter(row=>row.doctor_id===doctorId&&!row.reverses_payment_id).flatMap(payment=>payment.allocations.filter(row=>row.remaining_reversible_amount_rial>0).map(row=>({payment,row})));
   const accrual=eligible.find(row=>row.id===target);
   const reversal=reversible.find(entry=>entry.row.id===target);
-  const limit=operation==='pay'?accrual?.outstanding_amount_rial:reversal?.row.remaining_reversible_amount_rial;
+  const compatible=accrual?eligible.filter(row=>row.id!==accrual.id&&row.bucket===accrual.bucket&&row.payout_cadence===accrual.payout_cadence&&paymentPeriod(row)===paymentPeriod(accrual)):[];
+  const selected=accrual?[accrual,...compatible.filter(row=>extraIds.includes(row.id))]:[];
+  const totalOutstanding=selected.reduce((sum,row)=>sum+row.outstanding_amount_rial,0);
+  const limit=operation==='pay'?(accrual?totalOutstanding:undefined):reversal?.row.remaining_reversible_amount_rial;
   const availableChannels=channels.filter(row=>row.channel_type===(method==='card'?'card_terminal':'bank_account'));
   useEffect(()=>{
     if(operation!=='pay'||!canChannels)return;
@@ -85,7 +89,7 @@ export function ApiDoctorCommissionCommands({doctorId,grants,mode,accruals,payme
   },[operation,canChannels]);
   function begin(next:typeof operation){
     if(busy||requestId)return;
-    setOperation(next);setTarget('');setAmount('');setMethod('cash');setChannel('');setReference('');setReason('');setError('');setNotice('');
+    setOperation(next);setTarget('');setExtraIds([]);setAmount('');setMethod('cash');setChannel('');setReference('');setReason('');setError('');setNotice('');
     setDate(getCurrentJalaliDate());
   }
   async function submit(event:FormEvent){
@@ -115,12 +119,19 @@ export function ApiDoctorCommissionCommands({doctorId,grants,mode,accruals,payme
         if(limit===undefined)throw new RangeError('سند دارای مانده را انتخاب کنید.');
         const value=amountValue(amount,limit),day=isoDate(date);
         if(operation==='pay'){
-          if(!accrual)throw new RangeError('ردیف کمیسیون معتبر نیست.');
+          if(!accrual||selected.length!==extraIds.length+1||selected.length>100||!Number.isSafeInteger(totalOutstanding))throw new RangeError('ردیف‌های کمیسیون را مجدداً بررسی کنید.');
+          let remaining=value;
+          const allocations=selected.flatMap(row=>{
+            const part=Math.min(remaining,row.outstanding_amount_rial);
+            remaining-=part;
+            return part>0?[{accrual_id:row.id,amount_rial:part}]:[];
+          });
+          if(remaining!==0)throw new RangeError('مبلغ پرداخت با مانده ردیف‌ها سازگار نیست.');
           if((method==='card'||method==='transfer')&&(!canChannels||!availableChannels.some(row=>row.id===channel)||!reference.trim()))throw new RangeError('کانال فعال و شماره پیگیری را وارد کنید.');
           if(!requestId&&!window.confirm('پرداخت '+formatRial(value)+' ریال ثبت شود؟'))return;
           const id=requestId||globalThis.crypto.randomUUID();
           setRequestId(id);
-          await doctorReportsApi.recordPayment({request_id:id,doctor_id:doctorId,period_key:paymentPeriod(accrual),payment_date:day,amount_rial:value,payment_method:method,tracking_reference:reference.trim(),payment_channel_id:method==='card'||method==='transfer'?channel:null,allocation_items:[{accrual_id:accrual.id,amount_rial:value}]});
+          await doctorReportsApi.recordPayment({request_id:id,doctor_id:doctorId,period_key:paymentPeriod(accrual),payment_date:day,amount_rial:value,payment_method:method,tracking_reference:reference.trim(),payment_channel_id:method==='card'||method==='transfer'?channel:null,allocation_items:allocations});
           setNotice('پرداخت کمیسیون ثبت شد.');
         }else{
           if(!reversal||reason.trim().length<3)throw new RangeError('سند و علت برگشت معتبر لازم است.');
@@ -162,10 +173,20 @@ export function ApiDoctorCommissionCommands({doctorId,grants,mode,accruals,payme
         {operation==='generate'&&<label>سال-ماه شمسی<input required dir="ltr" className={field} placeholder="1405-09" value={period} onChange={event=>setPeriod(event.target.value)}/></label>}
         {(operation==='pay'||operation==='reverse')&&<>
           <label>ردیف دارای مانده<select required className={field} value={target} onChange={event=>{
-            setTarget(event.target.value);
+            setTarget(event.target.value);setExtraIds([]);
             const remaining=operation==='pay'?eligible.find(row=>row.id===event.target.value)?.outstanding_amount_rial:reversible.find(entry=>entry.row.id===event.target.value)?.row.remaining_reversible_amount_rial;
             setAmount(remaining===undefined?'':String(remaining));
           }}><option value="">انتخاب ردیف</option>{operation==='pay'?eligible.map(row=><option key={row.id} value={row.id}>{toPersianDigits(row.period_key.slice(1))} · {bucket[row.bucket]} · {row.source_snapshot.treatment_name??'خدمت'} · {formatRial(row.outstanding_amount_rial)} ریال</option>):reversible.map(({payment,row})=><option key={row.id} value={row.id}>{payment.id.slice(0,8)} · {bucket[row.bucket]} · {formatRial(row.remaining_reversible_amount_rial)} ریال</option>)}</select></label>
+          {operation==='pay'&&accrual&&compatible.length>0&&<div className="space-y-2 md:col-span-2">
+            <p className="text-sm">ردیف‌های دیگر همین گروه و دوره تسویه (از صفحه فعلی)</p>
+            {compatible.map(row=><label key={row.id} className="flex items-center gap-2"><input type="checkbox" checked={extraIds.includes(row.id)} disabled={!extraIds.includes(row.id)&&selected.length>=100} onChange={event=>{
+              const next=event.target.checked?[...extraIds,row.id]:extraIds.filter(id=>id!==row.id);
+              setExtraIds(next);
+              setAmount(String(accrual.outstanding_amount_rial+compatible.filter(item=>next.includes(item.id)).reduce((sum,item)=>sum+item.outstanding_amount_rial,0)));
+            }}/>{row.source_snapshot.treatment_name??'خدمت'} · {toPersianDigits(row.period_key.slice(1))} · {formatRial(row.outstanding_amount_rial)} ریال</label>)}
+            <p>مانده ردیف‌های انتخابی: {formatRial(totalOutstanding)} ریال</p>
+            <p className="text-xs">در پرداخت جزئی، ابتدا ردیف اصلی و سپس ردیف‌های دیگر به ترتیب نمایش تسویه می‌شوند.</p>
+          </div>}
           <label>مبلغ (ریال)<input required inputMode="numeric" className={field} value={amount} onChange={event=>setAmount(event.target.value)}/></label>
           <label>تاریخ عملیات (شمسی)<input required dir="ltr" className={field} value={date} onChange={event=>setDate(event.target.value)}/></label>
           {operation==='pay'?<>
