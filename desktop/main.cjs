@@ -4,11 +4,12 @@ const fs = require('node:fs');
 const http = require('node:http');
 const https = require('node:https');
 const path = require('node:path');
-const { hasTrustedRendererOrigin, isTrustedRendererUrl, desktopLogoutHeaders } = require('./request-origin.cjs');
+const { hasTrustedRendererOrigin, isTrustedRendererUrl, desktopLogoutHeaders, sameRuntimeOrigin, localApiRedirect, trustedProxyHeaders } = require('./request-origin.cjs');
 
 let mainWindow = null;
 let localServer = null;
 let localOrigin = null;
+let initialRuntimeConfig = null;
 
 const MIME_TYPES = {
   '.css': 'text/css; charset=utf-8',
@@ -103,6 +104,10 @@ function proxyApiRequest(request, response) {
     return;
   }
 
+  if (!sameRuntimeOrigin(initialRuntimeConfig, config)) {
+    sendJson(response, 503, { error: { code: 'API_RESTART_REQUIRED', message: 'آدرس Host تغییر کرده است؛ برنامه را ببندید و دوباره وارد شوید.' } });
+    return;
+  }
   const upstream = new URL(config.apiBaseUrl);
   let target;
   try {
@@ -116,14 +121,7 @@ function proxyApiRequest(request, response) {
     return;
   }
 
-  const headers = { ...request.headers };
-  for (const header of ['connection', 'host', 'keep-alive', 'proxy-authenticate', 'proxy-authorization', 'te', 'trailer', 'transfer-encoding', 'upgrade']) {
-    delete headers[header];
-  }
-  headers.host = upstream.host;
-  headers.origin = upstream.origin;
-  headers.referer = upstream.origin + '/';
-  headers['x-forwarded-proto'] = upstream.protocol.slice(0, -1);
+  const headers = trustedProxyHeaders(request.headers, upstream);
 
   const transport = upstream.protocol === 'https:' ? https : http;
   const proxyRequest = transport.request({
@@ -134,18 +132,22 @@ function proxyApiRequest(request, response) {
     path: target.pathname + target.search,
     headers,
     timeout: 30000,
+    // Re-resolve the configured hostname on each connection. HTTPS keeps
+    // normal CA and hostname verification; never trust a different origin.
+    agent: false,
   }, (proxyResponse) => {
     const responseHeaders = { ...proxyResponse.headers };
     if (typeof responseHeaders.location === 'string') {
-      try {
-        const location = new URL(responseHeaders.location, upstream);
-        if (location.origin === upstream.origin) {
-          responseHeaders.location = localOrigin + location.pathname + location.search + location.hash;
-        }
-      } catch {
-        delete responseHeaders.location;
+      const location = localApiRedirect(responseHeaders.location, upstream, localOrigin);
+      if (!location) {
+        proxyResponse.resume();
+        sendJson(response, 502, { error: { code: 'API_REDIRECT_REFUSED', message: 'تغییر مقصد سرویس مطب مجاز نیست.' } });
+        return;
       }
+      responseHeaders.location = location;
     }
+    responseHeaders['cache-control'] = 'no-store';
+    proxyResponse.on('error', error => response.destroy(error));
     response.writeHead(proxyResponse.statusCode || 502, responseHeaders);
     proxyResponse.pipe(response);
   });
@@ -158,11 +160,13 @@ function proxyApiRequest(request, response) {
     }
     sendJson(response, 503, {
       error: {
-        code: 'API_UNAVAILABLE',
+        code: ['CERT_HAS_EXPIRED','ERR_TLS_CERT_ALTNAME_INVALID','DEPTH_ZERO_SELF_SIGNED_CERT','SELF_SIGNED_CERT_IN_CHAIN','UNABLE_TO_VERIFY_LEAF_SIGNATURE','UNABLE_TO_GET_ISSUER_CERT_LOCALLY'].includes(error.code) ? 'API_TLS_INVALID' : 'API_UNAVAILABLE',
         message: 'ارتباط با سرور مطب برقرار نشد. وضعیت سرویس میزبان را بررسی کنید.',
       },
     });
   });
+  request.on('aborted', () => proxyRequest.destroy());
+  response.on('close', () => { if (!response.writableEnded) proxyRequest.destroy(); });
   request.pipe(proxyRequest);
 }
 
@@ -342,6 +346,7 @@ async function createWindow() {
 
 app.whenReady().then(async () => {
   session.defaultSession.setPermissionRequestHandler((_webContents, _permission, callback) => callback(false));
+  try { initialRuntimeConfig = readRuntimeConfig(); } catch { initialRuntimeConfig = null; }
   await startLocalServer();
   await createWindow();
   app.on('activate', () => {
