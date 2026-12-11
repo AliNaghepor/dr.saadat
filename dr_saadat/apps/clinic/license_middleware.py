@@ -30,7 +30,7 @@ _READ_ONLY_ROUTES = frozenset({
     "dental-notation-preference", "identity-preferences", "backup-status", "calendar-packages",
     "clinic-profile", "identity-admin-users", "identity-admin-user-detail",
     "identity-admin-roles", "identity-admin-role-detail", "identity-admin-permissions",
-    "audit-events", "patient-list-create", "patient-detail", "patient-medical", "patient-options",
+    "audit-events", "patient-list-create", "patient-detail", "patient-print", "patient-medical", "patient-options",
     "patient-option-detail", "patient-primary-doctor-history",
     "patient-organization-history", "patient-installment-schedules", "patient-zero-receipts", "appointment-list-create", "appointment-detail",
     "appointment-history", "patient-upcoming-appointments", "calendar-convert",
