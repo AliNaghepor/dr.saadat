@@ -52,48 +52,50 @@ export function ApiDoctorReportsPanel() {
   const [error,setError] = useState('');
   const [doctorError,setDoctorError] = useState('');
   const [revision,setRevision] = useState(0);
-  const request = useRef(0);
+  const request = useRef({ version: 0 });
+  const includeInactive = grants.includes('workforce.manage');
 
   useEffect(()=>{
     if(!canView)return;
     let active=true;
     setDoctorLoading(true);setDoctorError('');setDoctors([]);
-    doctorsApi.list({q:search.trim(),page:doctorPage,page_size:20, ...(grants.includes('workforce.manage') ? {include_inactive:true} : {})}).then(result=>{
+    doctorsApi.list({q:search.trim(),page:doctorPage,page_size:20, ...(includeInactive ? {include_inactive:true} : {})}).then(result=>{
       if(active){setDoctors(result.results);setDoctorMore(Boolean(result.next));}
     }).catch(cause=>{if(active)setDoctorError(formatApiError(cause,'دریافت پزشکان ناموفق بود.'));})
       .finally(()=>{if(active)setDoctorLoading(false);});
     return()=>{active=false;};
-    // Raw workforce permission is used only for the historical doctor selector.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  },[canView,search,doctorPage,grants.includes('workforce.manage')]);
+  },[canView,search,doctorPage,includeInactive]);
   useEffect(()=>{
-    const id=++request.current;
+    const tracker=request.current;
+    const id=++tracker.version;
     setHistory([]);setMore(false);setPerformance(null);setError('');setLoading(false);
-    if(!canView||!doctorId||!tab||tab==='performance')return;
+    const invalidate=()=>{++tracker.version;};
+    if(!canView||!doctorId||!tab||tab==='performance')return invalidate;
     if(period && tab!=='rates' && !/^J?\d{4}-(0[1-9]|1[0-2])$/.test(toEnglishDigits(period))) {
-      setError('دوره شمسی را به صورت JYYYY-MM و دوره قدیمی را به صورت YYYY-MM وارد کنید.');return;
+      setError('دوره شمسی را به صورت JYYYY-MM و دوره قدیمی را به صورت YYYY-MM وارد کنید.');return invalidate;
     }
     setLoading(true);
     const input={doctor_id:doctorId,page,page_size:20};
     const filter={...input,period_key:toEnglishDigits(period)};
     const load=tab==='rates'?doctorReportsApi.rates(input):tab==='accruals'?doctorReportsApi.accruals(filter):doctorReportsApi.payments(filter);
-    load.then(result=>{if(id===request.current){setHistory(result.results);setMore(Boolean(result.next));}})
-      .catch(cause=>{if(id===request.current)setError(formatApiError(cause,'دریافت سوابق ناموفق بود.'));})
-      .finally(()=>{if(id===request.current)setLoading(false);});
-    return()=>{++request.current;};
+    load.then(result=>{if(id===tracker.version){setHistory(result.results);setMore(Boolean(result.next));}})
+      .catch(cause=>{if(id===tracker.version)setError(formatApiError(cause,'دریافت سوابق ناموفق بود.'));})
+      .finally(()=>{if(id===tracker.version)setLoading(false);});
+    return invalidate;
   },[canView,doctorId,tab,page,period,revision]);
   async function loadPerformance(event:FormEvent){
     event.preventDefault();
     if(!canView||!canPerformance||!doctorId||loading)return;
-    const id=++request.current;
+    const tracker=request.current;
+    const id=++tracker.version;
     setPerformance(null);setError('');setLoading(true);
     try{
       const start=isoDate(from),end=isoDate(to);
       if(start>end||Date.parse(end)-Date.parse(start)>366*86400000)throw new RangeError('بازه گزارش حداکثر ۳۶۷ روز باشد.');
       const result=await doctorReportsApi.performance({doctor_id:doctorId,date_from:start,date_to:end});
-      if(id===request.current)setPerformance(result);
-    }catch(cause){if(id===request.current)setError(cause instanceof RangeError?cause.message:formatApiError(cause,'دریافت عملکرد پزشک ناموفق بود.'));}
-    finally{if(id===request.current)setLoading(false);}
+      if(id===tracker.version)setPerformance(result);
+    }catch(cause){if(id===tracker.version)setError(cause instanceof RangeError?cause.message:formatApiError(cause,'دریافت عملکرد پزشک ناموفق بود.'));}
+    finally{if(id===tracker.version)setLoading(false);}
   }
   if(!canView||!tab)return <p role="alert">مجوز مشاهده گزارش پزشکان فعال نیست.</p>;
   const metrics = performance ? [
