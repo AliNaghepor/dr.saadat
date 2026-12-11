@@ -129,7 +129,7 @@ def test_audit_events_cannot_be_updated_or_deleted() -> None:
 
 
 @pytest.mark.django_db
-def test_reception_cannot_page_or_filter_past_last_ten_own_events():
+def test_reception_cannot_access_administrative_audit_events():
     actor, client = _user_with_permission("limited_activity", "audit.read")
     role = Role.objects.create(code="receptionist", name="Reception")
     role.permissions.add(*PermissionCode.objects.filter(code__in=[
@@ -142,6 +142,6 @@ def test_reception_cannot_page_or_filter_past_last_ten_own_events():
         AuditEvent.objects.create(actor=actor, module="patients", action=f"test.{index}")
     AuditEvent.objects.create(module="patients", action="other")
     path = "/api/v1/admin/audit/events/"
-    assert client.get(path, {"page_size": 50}).data["count"] == 10
-    for action in ("test.0", "other"):
-        assert client.get(path, {"action": action}).data["count"] == 0
+    assert not actor.has_perm("audit.read")
+    for params in ({"page_size": 50}, {"page": 2}, {"action": "test.0"}, {"action": "other"}):
+        assert client.get(path, params).status_code == 403
