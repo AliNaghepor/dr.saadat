@@ -1,6 +1,7 @@
 const { app, BrowserWindow, ipcMain, session } = require('electron');
 const { randomUUID, createHash, X509Certificate, createPrivateKey } = require('node:crypto');
 const fs = require('node:fs');
+const { spawnSync } = require('node:child_process');
 const http = require('node:http');
 const https = require('node:https');
 const path = require('node:path');
@@ -32,6 +33,20 @@ function runtimeConfigPath() {
     return path.resolve(process.env.DR_SAADAT_RUNTIME_CONFIG);
   }
   return path.join(process.env.ProgramData || 'C:\\ProgramData', 'SaadatClinic', 'config', 'client.json');
+}
+
+function decryptDeviceKey(protectedBytes) {
+  if (process.platform !== 'win32') throw new Error('Windows DPAPI is required.');
+  const executable = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  const command = "Add-Type -AssemblyName System.Security; " +
+    "$inputBytes=[Convert]::FromBase64String([Console]::In.ReadToEnd()); " +
+    "$plain=[Security.Cryptography.ProtectedData]::Unprotect($inputBytes,$null,[Security.Cryptography.DataProtectionScope]::CurrentUser); " +
+    "try { [Console]::Write([Convert]::ToBase64String($plain)) } finally { [Array]::Clear($plain,0,$plain.Length) }";
+  const result = spawnSync(executable, ['-NoLogo','-NoProfile','-NonInteractive','-Command',command], {
+    input: protectedBytes.toString('base64'), encoding:'utf8', windowsHide:true, timeout:5000, maxBuffer:131072,
+  });
+  if (result.status !== 0 || !result.stdout || !/^[A-Za-z0-9+/=]+$/.test(result.stdout)) throw new Error('Device credential unavailable.');
+  return Buffer.from(result.stdout,'base64');
 }
 
 function readRuntimeConfig() {
@@ -77,7 +92,7 @@ function readRuntimeConfig() {
     if (createHash('sha256').update(ca).digest('hex') !== raw.caSha256 || !new X509Certificate(ca).ca) throw new Error('Clinic CA verification failed.');
     caSha256 = raw.caSha256;
   }
-  let cert, key, deviceFingerprint = null;
+  let cert, key, deviceFingerprint = null, deviceKeyDigest = null;
   if (raw.mode === 'client') {
     const deviceRoot = path.join(process.env.LOCALAPPDATA || app.getPath('userData'), 'SaadatClinic', 'device-credentials');
     const deviceConfig = JSON.parse(fs.readFileSync(path.join(deviceRoot, 'device.json'), 'utf8'));
@@ -90,13 +105,20 @@ function readRuntimeConfig() {
       return fs.readFileSync(file);
     };
     cert = readCredential('client.pem');
-    key = readCredential('client-key.pem');
+    const protectedKey = readCredential('client-key.dpapi');
+    deviceKeyDigest = createHash('sha256').update(protectedKey).digest('hex');
     const leaf = new X509Certificate(cert);
     deviceFingerprint = createHash('sha256').update(leaf.raw).digest('hex');
+    if (initialRuntimeConfig) {
+      if (initialRuntimeConfig.deviceFingerprint !== deviceFingerprint || initialRuntimeConfig.deviceKeyDigest !== deviceKeyDigest) throw new Error('Device credential changed; restart required.');
+      key = initialRuntimeConfig.key;
+    } else {
+      key = decryptDeviceKey(protectedKey);
+    }
     if (leaf.ca || deviceFingerprint !== deviceConfig.fingerprint || !leaf.checkPrivateKey(createPrivateKey(key)) ||
         Date.now() < Date.parse(leaf.validFrom) || Date.now() >= Date.parse(leaf.validTo)) throw new Error('Invalid or expired device credential.');
   }
-  return { mode: raw.mode, apiBaseUrl: parsed.origin, caSha256, ca, cert, key, deviceFingerprint };
+  return { mode: raw.mode, apiBaseUrl: parsed.origin, caSha256, ca, cert, key, deviceFingerprint, deviceKeyDigest };
 }
 
 function sendJson(response, statusCode, payload) {
