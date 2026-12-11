@@ -76,3 +76,48 @@ def test_roles_manager_cannot_strip_own_role_or_edit_base_manager_role() -> None
     assert response.status_code == 403
     manager.refresh_from_db()
     assert manager.is_active
+
+
+@pytest.mark.django_db
+def test_disabling_assigned_reception_role_cannot_remove_restrictions() -> None:
+    actor = _account("role_boundary_admin", ["roles.manage"])
+    target = _account("restricted_target", ["finance.cashbox.view"])
+    reception, _ = Role.objects.get_or_create(
+        code="receptionist", defaults={"name": "Reception"}
+    )
+    reception.permissions.clear()
+    target.identity_profile.roles.add(reception)
+    assert not target.has_perm("finance.cashbox.view")
+    client = APIClient()
+    client.force_authenticate(user=actor)
+    response = client.patch(
+        f"/api/v1/admin/identity/roles/{reception.pk}/",
+        {"is_active": False}, format="json",
+    )
+    assert response.status_code == 403
+    reception.refresh_from_db()
+    assert reception.is_active
+    target = User.objects.get(pk=target.pk)
+    assert not target.has_perm("finance.cashbox.view")
+
+
+@pytest.mark.django_db
+def test_reactivating_reception_role_cannot_disable_manager_access() -> None:
+    actor = User.objects.create_superuser(username="role_boundary_owner")
+    target = _account("manager_with_inactive_role", ["patients.read"])
+    manager, _ = Role.objects.get_or_create(code="manager", defaults={"name": "Manager"})
+    reception, _ = Role.objects.get_or_create(
+        code="receptionist", defaults={"name": "Reception"}
+    )
+    reception.is_active = False
+    reception.save(update_fields=["is_active"])
+    target.identity_profile.roles.add(manager, reception)
+    client = APIClient()
+    client.force_authenticate(user=actor)
+    response = client.patch(
+        f"/api/v1/admin/identity/roles/{reception.pk}/",
+        {"is_active": True}, format="json",
+    )
+    assert response.status_code == 403
+    reception.refresh_from_db()
+    assert not reception.is_active
