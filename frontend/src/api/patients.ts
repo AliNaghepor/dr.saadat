@@ -12,11 +12,19 @@ export type ApiDoctorSummary = {
   full_name: string;
 };
 
+export type PatientFinancialSummary = {
+  balance_rial: number;
+  installment_remaining_rial: number;
+  non_installment_debt_rial?: number;
+  credit_rial?: number;
+  installment_reconciliation_gap_rial?: number;
+};
+
 export type ApiPatient = {
   id: string;
   file_number: number | string;
   last_visit?: string|null;
-  financial_summary?: {balance_rial:number; installment_remaining_rial:number};
+  financial_summary?: PatientFinancialSummary;
   national_id: string;
   alternate_identifier: string;
   first_name: string;
