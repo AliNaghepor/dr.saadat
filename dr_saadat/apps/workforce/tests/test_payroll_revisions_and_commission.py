@@ -617,6 +617,29 @@ def test_commission_command_ids_prevent_duplicate_partial_payments_and_reversals
     assert _accrual_paid(accrual) == 200
     assert DoctorCommissionPayment.objects.filter(doctor=doctor).count() == 2
 
+    from rest_framework.response import Response
+    from rest_framework.test import APIClient
+
+    # Use the real route, permission check and aggregate query; the clinic header
+    # fixture is independent of the financial calculation.
+    monkeypatch.setattr(
+        "dr_saadat.apps.workforce.api.payroll_printing._sheet",
+        lambda rows: Response({"rows": rows}),
+    )
+    second_args = {**args, "request_id": uuid4(), "amount_rial": 150,
+                   "allocation_items": [{"accrual_id": str(accrual.pk), "amount_rial": 150}]}
+    record_doctor_commission_payment(**second_args)
+    client = APIClient()
+    client.force_authenticate(user=payroll_owner)
+    url = f"/api/v1/staff/payroll/doctor-commission/{doctor.pk}/print/"
+    printed = client.get(url, {"period_key": accrual.period_key})
+    assert printed.status_code == 200, printed.data
+    rows = printed.data["rows"]
+    assert rows["پرداخت آزاد (ریال)"] == "450"
+    assert rows["برگشت آزاد (ریال)"] == "100"
+    assert rows["خالص کل پرداخت (ریال)"] == "350"
+    assert client.get(url, {"period_key": "J1406-02"}).status_code == 400
+
 
 @pytest.mark.django_db
 def test_staff_payroll_retries_preserve_adjustment_and_payment_totals(
@@ -664,3 +687,24 @@ def test_staff_payroll_retries_preserve_adjustment_and_payment_totals(
     with pytest.raises(Conflict, match="already recorded"):
         record_payment(**payment_args)
     assert statement.payments.count() == 1
+
+    from rest_framework.response import Response
+    from rest_framework.test import APIClient
+
+    monkeypatch.setattr(
+        "dr_saadat.apps.workforce.api.payroll_printing._sheet",
+        lambda rows: Response({"rows": rows}),
+    )
+    client = APIClient()
+    client.force_authenticate(user=payroll_owner)
+    url = f"/api/v1/staff/payroll/statements/{statement.pk}/print/"
+    printed = client.get(url)
+    assert printed.status_code == 200, printed.data
+    assert printed.data["rows"]["خالص (ریال)"] == "10,500"
+    assert printed.data["rows"]["پرداخت‌شده (ریال)"] == "300"
+    assert printed.data["rows"]["مانده (ریال)"] == "10,200"
+    from django.contrib.auth import get_user_model
+
+    unrelated = get_user_model().objects.create_user(username="payroll-print-denied")
+    client.force_authenticate(user=unrelated)
+    assert client.get(url).status_code == 403
