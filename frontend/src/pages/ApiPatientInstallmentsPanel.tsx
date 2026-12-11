@@ -15,7 +15,7 @@ const button = 'rounded-lg bg-[#8B5CF6] px-4 py-2 text-sm font-bold text-white d
 const field = 'mt-1 w-full rounded-lg border border-[#3D4050] bg-[#171821] p-2 text-sm text-[#F4F3F8]';
 const card = 'space-y-3 rounded-xl border border-[#3D4050] p-4';
 
-export function installmentDueDate(value: string): string {
+function installmentDueDate(value: string): string {
   const match = /^(\d{4})\/(\d{1,2})\/(\d{1,2})$/.exec(toEnglishDigits(value.trim()));
   if (!match) throw new RangeError('تاریخ سررسید را به صورت سال/ماه/روز وارد کنید.');
   const [, y, m, d] = match;
@@ -127,7 +127,7 @@ export function ApiPatientInstallmentsPanel({ patientId, patientName, grants, on
 
   if (payment && canPay) {
     return <ApiPatientPaymentPanel key={payment.planId + ':' + (payment.installmentId ?? 'all')} patientId={patientId}
-      patientName={patientName} canReadChannels={grants.includes('finance.payment_channel.view')}
+      patientName={patientName} canPrint={grants.includes('finance.patient_payment.print') && grants.includes('finance.patient_payment.view')} canReadChannels={grants.includes('finance.payment_channel.view')}
       installment={payment} embedded onClose={() => {
         setPayment(null);
         setRevision(value => value + 1);
