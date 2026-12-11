@@ -59,7 +59,8 @@ function desktopLogoutHeaders(cookies, localOrigin) {
 // silently move the current session to a different configured origin.
 function sameRuntimeOrigin(initial, current) {
   return Boolean(initial && current && initial.apiBaseUrl &&
-    initial.mode === current.mode && initial.apiBaseUrl === current.apiBaseUrl);
+    initial.mode === current.mode && initial.apiBaseUrl === current.apiBaseUrl &&
+    (initial.caSha256 ?? null) === (current.caSha256 ?? null));
 }
 
 function localApiRedirect(location, upstream, localOrigin) {
