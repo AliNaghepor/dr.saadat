@@ -61,7 +61,9 @@
           "Invoke-ClinicBackup.ps1",
           "Enable-ClinicLan.ps1",
           "Disable-ClinicLan.ps1",
-          "Set-ClinicClientTrust.ps1"
+          "Set-ClinicClientTrust.ps1",
+          "Set-ClinicLanDevice.ps1",
+          "Set-ClinicClientDevice.ps1"
         ]
       }
     ],
