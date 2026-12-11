@@ -4,6 +4,8 @@ import { AlertCircle, ChevronLeft, ChevronRight, RefreshCw, Search, Users } from
 import { doctorsApi, type ApiDoctor } from '../api/doctors';
 import { staffApi, type ApiStaffMember, type ApiStaffStatus } from '../api/staff';
 import { useClinic } from '../context/ClinicContext';
+import { useApiLicenseStatus } from '../components/auth/ApiLicenseActivation';
+import { ApiStaffPayrollPage } from './ApiStaffPayrollPage';
 import { gregorianToJalali, toPersianDigits } from '../utils/jalali';
 
 const PAGE_SIZE = 20;
@@ -65,12 +67,16 @@ function formatPosition(value: string): string {
 
 export const ApiStaffDirectoryPage: React.FC<{doctorsOnly?: boolean; readOnly?: boolean}> = ({doctorsOnly=false,readOnly=false}) => {
   const { currentUser } = useClinic();
+  const licenseStatus = useApiLicenseStatus();
+  const licenseReadOnly = readOnly || licenseStatus?.read_only === true;
+  const [payrollOpen, setPayrollOpen] = useState(false);
   const grants = currentUser?.apiPermissionCodes || [];
   const canReadStaff = !doctorsOnly && (grants.includes('staff.directory.view') || grants.includes('staff.directory.manage'));
   const canReadDoctors = grants.includes('doctors.read') || grants.includes('workforce.manage');
-  const canManageStaff = grants.includes('staff.directory.manage');
+  const canManageStaff = !licenseReadOnly && grants.includes('staff.directory.manage');
+  const canPayroll = !doctorsOnly && currentUser?.role !== 'receptionist' && grants.some(code => ['payroll.compensation.view','staff.shift.view','payroll.period.manage','payroll.adjustment.manage','payroll.statement.view','payroll.advance.manage'].includes(code));
   const includeInactiveDoctors = grants.includes('workforce.manage');
-  const canManageDoctors = !readOnly && includeInactiveDoctors;
+  const canManageDoctors = !licenseReadOnly && includeInactiveDoctors;
 
   const [staffRows, setStaffRows] = useState<ApiStaffMember[]>([]);
   const [doctorRows, setDoctorRows] = useState<ApiDoctor[]>([]);
@@ -239,8 +245,11 @@ export const ApiStaffDirectoryPage: React.FC<{doctorsOnly?: boolean; readOnly?: 
   const hasNextPage = (canReadStaff && page * PAGE_SIZE < staffCount)
     || (canReadDoctors && page * PAGE_SIZE < doctorCount);
 
+  if (canPayroll && payrollOpen) return <div className="space-y-4"><button type="button" className="rounded-lg border px-4 py-2 text-sm" onClick={() => setPayrollOpen(false)}>بازگشت به فهرست پرسنل</button><ApiStaffPayrollPage /></div>;
+
   return (
     <div className="space-y-4">
+      {canPayroll && <button type="button" className="rounded-lg bg-[#8B5CF6] px-4 py-2 text-sm text-white" onClick={() => setPayrollOpen(true)}>حقوق و دستمزد کارکنان</button>}
       <section className="rounded-2xl border border-[#3D4050] bg-[#242631] p-4 md:p-5">
         <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
           <div>
