@@ -90,3 +90,26 @@ def test_concurrent_requests_preserve_last_clinic_manager(operation: str) -> Non
     assert refusal.data["error"]["details"][0]["code"] == "last_manager"
     assert client.patch(f"/api/v1/admin/identity/roles/{role.pk}/",
                         {"is_active": False}, format="json").status_code == 403
+
+
+@pytest.mark.django_db
+def test_backup_inventory_distinguishes_missing_stale_recent_and_clock_mismatch(settings, tmp_path):
+    import os
+    from time import time
+
+    settings.BACKUP_STORAGE_ROOT = tmp_path
+    client = APIClient()
+    client.force_authenticate(user=User.objects.create_superuser(username="backup-freshness-owner"))
+    url = "/api/v1/clinic/backup-status/"
+    assert client.get(url).data["freshness"] == "missing"
+    archive = tmp_path / "synthetic.drsb"
+    archive.write_bytes(b"placeholder-not-a-verified-backup")
+    for delta, expected in ((-90000, "stale"), (-3600, "recent"), (3600, "clock_mismatch")):
+        stamp = time() + delta
+        os.utime(archive, (stamp, stamp))
+        result = client.get(url)
+        assert result.status_code == 200
+        assert result.data["freshness"] == expected
+        assert "no-store" in result["Cache-Control"]
+        assert "verified" not in result.data
+        assert b"synthetic.drsb" not in result.content
