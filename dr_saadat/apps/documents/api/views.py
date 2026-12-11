@@ -6,7 +6,9 @@ from collections.abc import Sequence
 from typing import Any
 from uuid import UUID
 
+from django.db.models import Q
 from django.http import FileResponse, Http404
+from django.utils import timezone
 from django.shortcuts import get_object_or_404
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
@@ -36,7 +38,10 @@ from dr_saadat.apps.documents.storage import (
     InvalidDocument,
     document_storage,
 )
+from dr_saadat.apps.appointments.models import Appointment
+from dr_saadat.apps.identity.application_reception import is_reception
 from dr_saadat.apps.patients.models import Patient
+from dr_saadat.apps.treatments.models import TreatmentItem, TreatmentSession
 
 
 class DocumentScannerUnavailableAPI(APIException):
@@ -61,6 +66,47 @@ def _require_source_permission(user: Any, source_type: str) -> None:
         raise PermissionDenied("You do not have permission to access this document source.")
 
 
+def _reception_source_scope(patient: Patient) -> Q:
+    # A binary document cannot safely be redacted item by item. Any session
+    # containing a restricted item is therefore unavailable to reception.
+    restricted = TreatmentItem.objects.filter(
+        session__patient_id=patient.pk,
+    ).filter(Q(hidden_from_reception=True) | Q(insurance_only=True))
+    sessions = TreatmentSession.objects.filter(patient_id=patient.pk).exclude(
+        pk__in=restricted.values("session_id")
+    )
+    appointments = Appointment.objects.filter(
+        patient_id=patient.pk, appointment_date__gte=timezone.localdate()
+    )
+    return (
+        ~Q(source_type__in=(
+            PatientDocument.SourceType.TREATMENT_SESSION,
+            PatientDocument.SourceType.APPOINTMENT,
+        ))
+        | Q(source_type=PatientDocument.SourceType.TREATMENT_SESSION,
+            source_id__in=sessions.values("pk"))
+        | Q(source_type=PatientDocument.SourceType.APPOINTMENT,
+            source_id__in=appointments.values("pk"))
+    )
+
+
+def _require_reception_source(patient: Patient, user: Any, source_type: str, source_id: Any) -> None:
+    if not is_reception(user):
+        return
+    if source_type == PatientDocument.SourceType.TREATMENT_SESSION:
+        allowed = TreatmentSession.objects.filter(pk=source_id, patient_id=patient.pk).exists()
+        restricted = TreatmentItem.objects.filter(session_id=source_id).filter(
+            Q(hidden_from_reception=True) | Q(insurance_only=True)
+        ).exists()
+        if not allowed or restricted:
+            raise Http404
+    elif source_type == PatientDocument.SourceType.APPOINTMENT:
+        if not Appointment.objects.filter(
+            pk=source_id, patient_id=patient.pk, appointment_date__gte=timezone.localdate()
+        ).exists():
+            raise Http404
+
+
 def _patient_documents_for_user(*, patient: Patient, user: Any) -> Any:
     queryset = PatientDocument.objects.filter(patient=patient)
     if not user.has_perm("treatments.read"):
@@ -69,6 +115,8 @@ def _patient_documents_for_user(*, patient: Patient, user: Any) -> Any:
         queryset = queryset.exclude(source_type=PatientDocument.SourceType.APPOINTMENT)
     if not user.has_perm("insurance.referrals.read"):
         queryset = queryset.exclude(source_type=PatientDocument.SourceType.INSURANCE_REFERRAL)
+    if is_reception(user):
+        queryset = queryset.filter(_reception_source_scope(patient))
     return queryset
 
 
@@ -108,6 +156,7 @@ class PatientDocumentListCreateView(APIView):
         values = serializer.validated_data
         source_type = values["source_type"]
         _require_source_permission(request.user, source_type)
+        _require_reception_source(patient, request.user, source_type, values.get("source_id"))
         try:
             document = create_patient_document(
                 patient=patient,
@@ -149,6 +198,7 @@ class PatientDocumentDownloadView(APIView):
             patient=patient,
         )
         _require_source_permission(request.user, document.source_type)
+        _require_reception_source(patient, request.user, document.source_type, document.source_id)
 
         if document.scan_status != PatientDocument.ScanStatus.CLEAN and document.scan_status != (
             PatientDocument.ScanStatus.NOT_SCANNED
