@@ -2089,3 +2089,39 @@ def test_laboratory_permissions_and_cancellation_audit() -> None:
         action="laboratory.order.updated", object_id=order.data["id"],
         description="Order withdrawn",
     ).exists()
+
+
+@pytest.mark.django_db
+def test_reception_cannot_read_hidden_only_session_or_its_binary_document():
+    from dr_saadat.apps.documents.models import PatientDocument
+
+    owner, writer = _admin()
+    patient = _patient(owner)
+    doctor = _doctor(owner)
+    hidden_session = _create_session(writer, patient)
+    _create_item(writer, hidden_session["id"], doctor, extra={"hidden_from_reception": True})
+    empty_session = _create_session(writer, patient)
+    document = PatientDocument.objects.create(
+        patient=patient, source_type="treatment_session", source_id=hidden_session["id"],
+        category="treatment_record", original_filename="restricted.pdf",
+        storage_key="restricted-test-document", content_type="application/pdf",
+        size_bytes=1, sha256="0" * 64, scan_status="clean", uploaded_by=owner,
+    )
+    reader = _limited_client("patients.read", "treatments.read", "documents.read", "documents.download")
+    actor = User.objects.order_by("-pk").first()
+    role, _ = Role.objects.get_or_create(code="receptionist", defaults={"name": "Reception"})
+    actor.identity_profile.roles.add(role)
+
+    base = "/api/v1/treatments/sessions/"
+    result = reader.get(base, {"patient_id": str(patient.pk)})
+    assert result.status_code == 200
+    assert {row["id"] for row in result.data["results"]} == {empty_session["id"]}
+    assert reader.get(base + hidden_session["id"] + "/").status_code == 404
+    assert reader.get(base + hidden_session["id"] + "/items/").status_code == 404
+    assert reader.get(base + empty_session["id"] + "/").status_code == 200
+    documents = f"/api/v1/patients/{patient.pk}/documents/"
+    listed = reader.get(documents)
+    assert listed.status_code == 200
+    assert listed.data["count"] == 0
+    assert reader.get(f"{documents}{document.pk}/download/").status_code == 404
+    assert writer.get(documents).data["count"] == 1
