@@ -134,9 +134,9 @@ export type ApiTreatmentItemUpdateInput = {
 };
 
 export const treatmentsApi = {
-  listSessions(params: { patient_id: string; session_date?: string; status?: ApiTreatmentSession['status']; page?: number; page_size?: number }): Promise<ApiTreatmentSessionPage> {
+  listSessions(params: { patient_id?: string; session_date?: string; status?: ApiTreatmentSession['status']; page?: number; page_size?: number }): Promise<ApiTreatmentSessionPage> {
     const query = new URLSearchParams();
-    query.set('patient_id', params.patient_id);
+    if (params.patient_id) query.set('patient_id', params.patient_id);
     if (params.session_date) query.set('session_date', params.session_date);
     if (params.status) query.set('status', params.status);
     if (params.page) query.set('page', String(params.page));
