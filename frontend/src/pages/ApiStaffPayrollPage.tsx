@@ -9,7 +9,7 @@ import { useApiLicenseStatus } from '../components/auth/ApiLicenseActivation';
 import { formatRial, getCurrentJalaliDate, getDaysInJalaliMonth, jalaliToGregorian, toEnglishDigits, toPersianDigits } from '../utils/jalali';
 
 type Tab = 'terms' | 'shifts' | 'periods' | 'adjustments' | 'statements' | 'advances';
-type Command = 'term' | 'shift' | 'void' | 'period' | 'issue' | 'adjust' | 'correct' | 'pay';
+type Command = 'term' | 'shift' | 'void' | 'period' | 'issue' | 'adjust' | 'correct' | 'pay' | 'advance' | 'deduct';
 type Row = CompensationTerm | StaffShift | PayrollPeriod | Adjustment | PayrollStatement | StaffAdvance;
 type Method = 'cash' | 'card' | 'transfer' | 'other';
 const panel = 'space-y-3 rounded-xl border border-[#3D4050] p-4';
@@ -87,6 +87,7 @@ export function ApiStaffPayrollPage() {
   const [listError,setListError]=useState('');
   const [command,setCommand]=useState<Command|null>(null);
   const [target,setTarget]=useState('');
+  const [deductionPeriod,setDeductionPeriod]=useState('');
   const [day,setDay]=useState(getCurrentJalaliDate);
   const [end,setEnd]=useState('');
   const [month,setMonth]=useState(()=>toEnglishDigits(getCurrentJalaliDate()).slice(0,7).replace('/','-'));
@@ -165,7 +166,7 @@ export function ApiStaffPayrollPage() {
     return()=>{active=false;};
   },[command,canDoctors,doctorQuery,doctorPage]);
   useEffect(()=>{
-    if(command!=='pay'||!canChannels)return;
+    if((command!=='pay'&&command!=='advance')||!canChannels)return;
     let active=true;
     setChannelError('');
     financeApi.listPaymentChannels().then(result=>{if(active)setChannels(result.results.filter(row=>row.is_active));})
@@ -175,7 +176,7 @@ export function ApiStaffPayrollPage() {
 
   function begin(next:Command,id='') {
     if(readOnly||busy||requestId)return;
-    setCommand(next);setTarget(id);setDay(getCurrentJalaliDate());setEnd('');setAmount('');setReason('');setOvertime('0');
+    setCommand(next);setTarget(id);setDeductionPeriod('');setDay(getCurrentJalaliDate());setEnd('');setAmount('');setReason('');setOvertime('0');
     setDirection('addition');setModel('fixed');setAttendanceState('present');setDoctorIds([]);setMethod('cash');
     setChannel('');setReference('');setError('');setNotice('');
     if(next==='adjust')setTarget(periodFilter||'');
@@ -183,12 +184,12 @@ export function ApiStaffPayrollPage() {
   async function submit(event:FormEvent) {
     event.preventDefault();
     if(readOnly||!command||pending.current)return;
-    const permission:Record<Command,string>={term:'payroll.compensation.manage',shift:'staff.shift.manage',void:'staff.shift.manage',period:'payroll.period.manage',issue:'payroll.period.manage',adjust:'payroll.adjustment.manage',correct:'payroll.statement.correct',pay:'payroll.payment.record'};
+    const permission:Record<Command,string>={term:'payroll.compensation.manage',shift:'staff.shift.manage',void:'staff.shift.manage',period:'payroll.period.manage',issue:'payroll.period.manage',adjust:'payroll.adjustment.manage',correct:'payroll.statement.correct',pay:'payroll.payment.record',advance:'payroll.advance.manage',deduct:'payroll.advance.manage'};
     if(!can(permission[command]))return;
     pending.current=true;setBusy(true);setError('');setNotice('');
     try{
-      if(['term','shift','adjust'].includes(command)&&!staffId)throw new RangeError('پرسنل را انتخاب کنید.');
-      if(['term','void','adjust','correct'].includes(command)&&reason.trim().length<3)throw new RangeError('علت عملیات حداقل سه نویسه باشد.');
+      if(['term','shift','adjust','advance'].includes(command)&&!staffId)throw new RangeError('پرسنل را انتخاب کنید.');
+      if(['term','void','adjust','correct','advance'].includes(command)&&reason.trim().length<3)throw new RangeError('علت عملیات حداقل سه نویسه باشد.');
       if(command==='term'){
         const start=isoDate(day),finish=end.trim()?isoDate(end):null;
         if(finish&&finish<start)throw new RangeError('تاریخ پایان قبل از شروع است.');
@@ -212,6 +213,17 @@ export function ApiStaffPayrollPage() {
       }else if(command==='correct'){
         if(!window.confirm('فیش بدون پرداخت با یک نسخه جدید جایگزین می‌شود. ادامه می‌دهید؟'))return;
         await payrollApi.correctStatement(target,{direction,amount_rial:integer(amount,1),reason:reason.trim()});
+      }else if(command==='advance'||command==='deduct'){
+        const dayIso=isoDate(day);
+        const row=rows.find((item):item is StaffAdvance=>'issued_date' in item&&item.id===target);
+        if(command==='deduct'&&(!row?.expense_id||!periods.some(item=>item.period_key===deductionPeriod&&item.status==='draft')))throw new RangeError('مساعده دارای سند مالی و دوره پیش‌نویس معتبر لازم است.');
+        const value=integer(amount,1,command==='deduct'?row!.outstanding_amount_rial:Number.MAX_SAFE_INTEGER);
+        if(command==='advance'&&(method==='card'||method==='transfer')&&(!channels.some(item=>item.id===channel&&item.channel_type===(method==='card'?'card_terminal':'bank_account'))||!reference.trim()))throw new RangeError('کانال پرداخت و شماره پیگیری لازم است.');
+        if(!requestId&&!window.confirm(command==='advance'?'خروج وجه مساعده ثبت شود؟':'کسر مساعده از فیش دوره انتخابی برنامه‌ریزی شود؟'))return;
+        const id=requestId||globalThis.crypto.randomUUID();
+        setRequestId(id);
+        if(command==='advance')await payrollApi.createAdvance({request_id:id,staff_id:staffId,issued_date:dayIso,amount_rial:value,reason:reason.trim(),payment_method:method,tracking_reference:reference.trim(),payment_channel_id:method==='card'||method==='transfer'?channel:null});
+        else await payrollApi.deductAdvance(target,{request_id:id,amount_rial:value,period_key:deductionPeriod,repayment_date:dayIso});
       }else if(command==='pay'){
         const statement=rows.find((row):row is PayrollStatement=>'net_amount_rial' in row&&row.id===target);
         if(!statement||statement.is_superseded)throw new RangeError('فیش معتبر انتخاب کنید.');
@@ -239,12 +251,12 @@ export function ApiStaffPayrollPage() {
     if('start_date' in row)return <><strong>دوره {toPersianDigits(row.period_key)} · {statusLabels[row.status]??row.status}</strong><p>{dateLabel(row.start_date)} تا {dateLabel(row.end_date)}</p>{!readOnly&&canPeriod&&row.status==='draft'&&<button type="button" disabled={frozen} className={button} onClick={()=>begin('issue',row.id)}>صدور فیش‌های دوره</button>}</>;
     if('category_code' in row)return <><strong>{row.staff_name} · {row.direction==='addition'?'افزایش':'کسر'} · {lineLabels[row.category_code]??row.category_code}</strong><p>دوره {toPersianDigits(row.period_key)} · <Money value={row.amount_rial}/></p><p>{row.reason}</p></>;
     if('net_amount_rial' in row)return <><strong>{row.staff_name} · دوره {toPersianDigits(row.period_key)} · نسخه {toPersianDigits(row.revision)} {row.is_superseded?'(جایگزین شده)':''}</strong><div className="grid gap-2 sm:grid-cols-2"><p>ناخالص: <Money value={row.gross_amount_rial}/></p><p>کسورات: <Money value={row.deduction_amount_rial}/></p><p>خالص: <Money value={row.net_amount_rial}/></p><p>پرداخت‌شده: <Money value={row.paid_amount_rial}/></p><p>مانده: <Money value={row.outstanding_amount_rial}/></p><p>کارکرد: {toPersianDigits(row.attendance.worked_minutes)} دقیقه</p></div><details><summary>جزئیات محاسبه و پرداخت‌ها</summary>{row.lines.map((line,index)=><p key={index}>{lineLabels[line.code]??line.code}: {toPersianDigits(line.amount_rial)} ریال {line.reason??''}</p>)}{row.payments.map(payment=><p key={payment.id}>{dateLabel(payment.payment_date)} · <Money value={payment.amount_rial}/> · {payment.tracking_reference||'—'}</p>)}</details>{!readOnly&&!row.is_superseded&&<div className="flex flex-wrap gap-2">{can('payroll.payment.record')&&row.outstanding_amount_rial>0&&<button type="button" className={button} disabled={frozen} onClick={()=>{begin('pay',row.id);setAmount(String(row.outstanding_amount_rial));}}>پرداخت حقوق</button>}{can('payroll.statement.correct')&&!row.payments.length&&<button type="button" className={button} disabled={frozen} onClick={()=>begin('correct',row.id)}>اصلاح فیش</button>}</div>}</>;
-    return <><strong>{row.staff_name} · {dateLabel(row.issued_date)}</strong><p>مبلغ مساعده: <Money value={row.amount_rial}/> · کسر ثبت‌شده: <Money value={row.repaid_amount_rial}/> · مانده: <Money value={row.outstanding_amount_rial}/></p><p>{row.reason}</p></>;
+    return <><strong>{row.staff_name} · {dateLabel(row.issued_date)}</strong><p>مبلغ مساعده: <Money value={row.amount_rial}/> · کسر برنامه‌ریزی‌شده: <Money value={row.repaid_amount_rial}/> · مانده تخصیص‌نیافته: <Money value={row.outstanding_amount_rial}/></p><p>{row.reason}</p>{!row.expense_id&&<p className="text-amber-400">سابقه قدیمی؛ نیازمند تطبیق مالی</p>}{!readOnly&&can('payroll.advance.manage')&&row.expense_id&&row.outstanding_amount_rial>0&&draftPeriods.length>0&&<button type="button" className={button} disabled={frozen} onClick={()=>{begin('deduct',row.id);setAmount(String(row.outstanding_amount_rial));}}>کسر از فیش حقوق</button>}</>;
   }
   return <section className="space-y-4" dir="rtl">
     <h2 className="font-bold text-lg">حقوق و دستمزد کارکنان</h2>
     <nav className="flex flex-wrap gap-2" aria-label="بخش‌های حقوق">{allowed.map(item=><button type="button" disabled={frozen} key={item.key} aria-current={tab===item.key?'page':undefined} className={tab===item.key?button:'rounded-lg border px-4 py-2 text-sm'} onClick={()=>{setChosen(item.key);setCommand(null);setError('');setNotice('');setPage(1);}}>{item.label}</button>)}</nav>
-    {canDirectory&&tab!=='periods'&&tab!=='advances'&&<div className={panel+' grid md:grid-cols-2 gap-3'}>
+    {canDirectory&&tab!=='periods'&&<div className={panel+' grid md:grid-cols-2 gap-3'}>
       <label>جستجوی پرسنل<input type="search" className={field} disabled={frozen} value={search} onChange={event=>{setSearch(event.target.value);setStaffId('');setStaffPage(1);setPage(1);setCommand(null);}}/></label>
       <label>پرسنل<select className={field} disabled={frozen||staffLoading} value={staffId} onChange={event=>{setStaffId(event.target.value);setPage(1);setCommand(null);}}><option value="">همه موارد مجاز</option>{staff.map(row=><option key={row.id} value={row.id}>{row.full_name}</option>)}</select></label>
       <div className="flex gap-2"><button type="button" disabled={frozen||staffPage===1||staffLoading} onClick={()=>{setStaffPage(value=>value-1);setStaffId('');setCommand(null);setPage(1);}}>قبلی</button><span>صفحه {toPersianDigits(staffPage)}</span><button type="button" disabled={frozen||!staffMore||staffLoading} onClick={()=>{setStaffPage(value=>value+1);setStaffId('');setCommand(null);setPage(1);}}>بعدی</button></div>
@@ -254,12 +266,13 @@ export function ApiStaffPayrollPage() {
     {periodError&&canPeriod&&<p role="alert">{periodError}</p>}
     <div className="flex flex-wrap gap-2">
       <button type="button" disabled={frozen||loading} className={button} onClick={()=>setRevision(value=>value+1)}>تازه‌سازی</button>
+      {!readOnly&&tab==='advances'&&can('payroll.advance.manage')&&staffId&&<button type="button" className={button} disabled={frozen} onClick={()=>begin('advance')}>پرداخت مساعده</button>}
       {!readOnly&&tab==='terms'&&can('payroll.compensation.manage')&&staffId&&<button type="button" className={button} disabled={frozen} onClick={()=>begin('term')}>تعریف نرخ حقوق</button>}
       {!readOnly&&tab==='shifts'&&can('staff.shift.manage')&&staffId&&<button type="button" className={button} disabled={frozen} onClick={()=>begin('shift')}>ثبت شیفت</button>}
       {!readOnly&&tab==='periods'&&canPeriod&&<button type="button" className={button} disabled={frozen} onClick={()=>begin('period')}>ایجاد دوره شمسی</button>}
       {!readOnly&&tab==='adjustments'&&can('payroll.adjustment.manage')&&staffId&&draftPeriods.length>0&&<button type="button" className={button} disabled={frozen} onClick={()=>begin('adjust')}>ثبت پاداش یا کسورات</button>}
     </div>
-    {tab==='advances'&&<p className="text-sm text-amber-400">نمایش سوابق مساعده (حداکثر ۱۰۰ مورد اخیر). ثبت پرداخت مساعده تا اتصال کامل آن به صندوق غیرفعال است.</p>}
+    {tab==='advances'&&<p className="text-sm text-amber-400">سوابق حداکثر ۱۰۰ مساعده اخیر نمایش داده می‌شود. کسر ثبت‌شده از دوره پیش‌نویس، تا صدور فیش به معنای وصول قطعی نیست.</p>}
     {notice&&<p role="status" className="text-emerald-500">{notice}</p>}
     {command&&!readOnly&&<form className={panel} onSubmit={submit}>
       <fieldset disabled={frozen} className="grid gap-3 md:grid-cols-2">
@@ -283,9 +296,10 @@ export function ApiStaffPayrollPage() {
         {command==='issue'&&<p>تمام فیش‌های این دوره به‌صورت یک عملیات در سرور صادر می‌شوند.</p>}
         {command==='adjust'&&<label>دوره پیش‌نویس<select required className={field} value={target} onChange={event=>setTarget(event.target.value)}><option value="">انتخاب دوره</option>{draftPeriods.map(row=><option key={row.id} value={row.period_key}>{toPersianDigits(row.period_key)}</option>)}</select></label>}
         {(command==='adjust'||command==='correct')&&<label>نوع تغییر<select className={field} value={direction} onChange={event=>setDirection(event.target.value==='addition'?'addition':'deduction')}><option value="addition">افزایش / پاداش</option><option value="deduction">کاهش / جریمه</option></select></label>}
-        {['term','adjust','correct','pay'].includes(command)&&<label>مبلغ (ریال)<input required inputMode="numeric" className={field} value={amount} onChange={event=>setAmount(event.target.value)}/></label>}
-        {['term','shift','void','adjust','correct'].includes(command)&&<label>{command==='shift'?'یادداشت':'علت عملیات'}<textarea required={command!=='shift'} maxLength={command==='term'?500:1000} className={field} value={reason} onChange={event=>setReason(event.target.value)}/></label>}
-        {command==='pay'&&<>
+        {command==='deduct'&&<><label>دوره کسر<select required className={field} value={deductionPeriod} onChange={event=>setDeductionPeriod(event.target.value)}><option value="">انتخاب دوره</option>{draftPeriods.map(row=><option key={row.id} value={row.period_key}>{toPersianDigits(row.period_key)}</option>)}</select></label><label>تاریخ کسر (شمسی)<input required dir="ltr" className={field} value={day} onChange={event=>setDay(event.target.value)}/></label></>}
+        {['term','adjust','correct','pay','advance','deduct'].includes(command)&&<label>مبلغ (ریال)<input required inputMode="numeric" className={field} value={amount} onChange={event=>setAmount(event.target.value)}/></label>}
+        {['term','shift','void','adjust','correct','advance'].includes(command)&&<label>{command==='shift'?'یادداشت':'علت عملیات'}<textarea required={command!=='shift'} maxLength={command==='term'?500:1000} className={field} value={reason} onChange={event=>setReason(event.target.value)}/></label>}
+        {(command==='pay'||command==='advance')&&<>
           <label>تاریخ پرداخت (شمسی)<input required dir="ltr" className={field} value={day} onChange={event=>setDay(event.target.value)}/></label>
           <label>روش پرداخت<select className={field} value={method} onChange={event=>{setMethod(event.target.value as Method);setChannel('');}}><option value="cash">نقدی</option><option value="other">سایر</option>{canChannels&&<><option value="card">کارت‌خوان</option><option value="transfer">واریز بانکی</option></>}</select></label>
           {(method==='card'||method==='transfer')&&<label>کانال پرداخت<select required className={field} value={channel} onChange={event=>setChannel(event.target.value)}><option value="">انتخاب کانال</option>{channels.filter(row=>row.channel_type===(method==='card'?'card_terminal':'bank_account')).map(row=><option key={row.id} value={row.id}>{row.name}</option>)}</select></label>}
@@ -301,7 +315,7 @@ export function ApiStaffPayrollPage() {
     {listError&&<p role="alert" className="text-rose-500">{listError}</p>}
     {loading&&<p role="status">در حال دریافت اطلاعات…</p>}
     {!loading&&!listError&&!currentRows.length&&<p>اطلاعاتی برای نمایش وجود ندارد.</p>}
-    {currentRows.map(row=><article className={panel} key={row.id}>{rowContent(row)}</article>)}
+    {currentRows.filter(row=>tab!=='advances'||!staffId||('staff_id' in row&&row.staff_id===staffId)).map(row=><article className={panel} key={row.id}>{rowContent(row)}</article>)}
     {tab!=='periods'&&tab!=='advances'&&<footer className="flex gap-2"><button type="button" disabled={frozen||loading||page===1} onClick={()=>{setPage(value=>value-1);setCommand(null);}}>قبلی</button><span>صفحه {toPersianDigits(page)}</span><button type="button" disabled={frozen||loading||!more} onClick={()=>{setPage(value=>value+1);setCommand(null);}}>بعدی</button></footer>}
   </section>;
 }
