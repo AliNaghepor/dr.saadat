@@ -176,3 +176,24 @@ def test_staff_directory_rejects_unknown_query_and_overposted_fields() -> None:
     )
     assert response.status_code == 400
     assert not StaffMember.objects.filter(full_name="Overposted").exists()
+
+
+@pytest.mark.django_db
+def test_staff_directory_manager_cannot_change_payroll_identity_scope() -> None:
+    owner = User.objects.create_superuser(username="staff-link-owner")
+    original_user = User.objects.create_user(username="original-payroll-user")
+    staff = StaffMember.objects.create(
+        full_name="Protected payroll", position_code="assistant",
+        linked_user=original_user, created_by=owner, updated_by=owner,
+    )
+    client = _client_with_permissions("staff.directory.manage", "payroll.statement.view")
+    actor = User.objects.order_by("-pk").first()
+    url = f"/api/v1/staff/{staff.pk}/"
+    assert client.patch(url, {"linked_user": actor.pk}, format="json").status_code == 403
+    assert client.patch(url, {"linked_user": None}, format="json").status_code == 403
+    assert client.post("/api/v1/staff/", {
+        "full_name": "Unauthorized link", "position_code": "assistant", "linked_user": actor.pk,
+    }, format="json").status_code == 403
+    assert client.patch(url, {"full_name": "Updated payroll"}, format="json").status_code == 200
+    staff.refresh_from_db()
+    assert staff.linked_user_id == original_user.pk
