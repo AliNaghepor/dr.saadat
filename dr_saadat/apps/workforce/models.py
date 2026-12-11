@@ -597,7 +597,7 @@ class DoctorCommissionAccrual(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     doctor = models.ForeignKey(Doctor, on_delete=models.PROTECT, related_name="commission_accruals")
     bucket = models.CharField(max_length=12, choices=Bucket.choices)
-    period_key = models.CharField(max_length=7)
+    period_key = models.CharField(max_length=8)
     treatment_item_id = models.UUIDField()
     source_version = models.CharField(max_length=160)
     basis_amount_rial = models.PositiveBigIntegerField()
@@ -630,7 +630,7 @@ class DoctorCommissionAccrual(models.Model):
                 name="workforce_comm_accrual_options_valid",
             ),
             models.CheckConstraint(
-                condition=Q(period_key__regex=r"^\d{4}-(0[1-9]|1[0-2])$"),
+                condition=Q(period_key__regex=r"^J?\d{4}-(0[1-9]|1[0-2])$"),
                 name="workforce_comm_period_valid",
             ),
             models.CheckConstraint(
@@ -658,7 +658,7 @@ class DoctorCommissionPayment(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     doctor = models.ForeignKey(Doctor, on_delete=models.PROTECT, related_name="commission_payments")
     doctor_name_snapshot = models.CharField(max_length=200)
-    period_key = models.CharField(max_length=7)
+    period_key = models.CharField(max_length=8)
     payment_date = models.DateField()
     amount_rial = models.PositiveBigIntegerField()
     payment_method = models.CharField(max_length=10, choices=Method.choices)
@@ -714,7 +714,7 @@ class DoctorCommissionPayment(models.Model):
                 name="workforce_comm_payment_method_valid",
             ),
             models.CheckConstraint(
-                condition=Q(period_key__regex=r"^\d{4}-(0[1-9]|1[0-2])$"),
+                condition=Q(period_key__regex=r"^J?\d{4}-(0[1-9]|1[0-2])$"),
                 name="workforce_comm_payment_period_valid",
             ),
         ]
