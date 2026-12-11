@@ -248,3 +248,45 @@ def test_manual_maintenance_backup_preserves_previous_archives(
         assert verify_backup(result.path)["installation_id"] == str(
             Installation.objects.get().installation_id
         )
+
+
+@pytest.mark.django_db
+def test_failed_new_archive_verification_never_prunes_old_backups(backup_environment):
+    _, root = backup_environment
+    Installation.objects.create()
+    with patch("dr_saadat.apps.backup.services._dump_database", side_effect=_fake_pg_dump):
+        existing = [create_backup(apply_retention=False) for _ in range(3)]
+        with patch(
+            "dr_saadat.apps.backup.services.verify_backup",
+            side_effect=BackupIntegrityError("backup_authentication_failed"),
+        ):
+            with pytest.raises(BackupIntegrityError, match="backup_authentication_failed"):
+                create_backup()
+    assert set(root.glob("*.drsb")) == {item.path for item in existing}
+
+
+@pytest.mark.django_db
+def test_export_authenticates_exact_ciphertext_and_refuses_overwrite(backup_environment, tmp_path):
+    from dr_saadat.apps.backup.portable_copy import export_verified_backup
+
+    _, root = backup_environment
+    installation = Installation.objects.create()
+    with patch("dr_saadat.apps.backup.services._dump_database", side_effect=_fake_pg_dump):
+        backup = create_backup()
+    separate = tmp_path / "external"
+    separate.mkdir()
+    target = separate / "copy.drsb"
+    identity = installation.installation_id
+    assert export_verified_backup(backup.path, target, installation_id=identity) == (backup.sha256, backup.size_bytes)
+    assert target.read_bytes() == backup.path.read_bytes()
+    with pytest.raises(BackupOperationError, match="backup_export_destination_invalid"):
+        export_verified_backup(backup.path, target, installation_id=identity)
+    with pytest.raises(BackupOperationError, match="backup_export_requires_separate_destination"):
+        export_verified_backup(backup.path, root / "copy.drsb", installation_id=identity)
+    corrupt = root / "bad.drsb"
+    corrupt.write_bytes(b"not an encrypted backup")
+    invalid = separate / "bad.drsb"
+    with pytest.raises(BackupOperationError):
+        export_verified_backup(corrupt, invalid, installation_id=identity)
+    assert not invalid.exists()
+    assert list(separate.iterdir()) == [target]
