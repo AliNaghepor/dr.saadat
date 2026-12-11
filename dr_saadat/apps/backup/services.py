@@ -571,6 +571,15 @@ def create_backup(*, apply_retention: bool = True) -> BackupResult:
             except OSError:
                 if os.name != "nt":
                     raise BackupOperationError("backup_permissions_failed") from None
+            # Authenticate the newly written archive before pruning any previous copies.
+            # A failed verification must not delete known older recovery points.
+            try:
+                verified = verify_backup(final_path)
+                if verified["installation_id"] != str(installation.installation_id):
+                    raise BackupIntegrityError("backup_installation_mismatch")
+            except BackupOperationError:
+                final_path.unlink(missing_ok=True)
+                raise
             if apply_retention:
                 _apply_retention(root, int(settings.BACKUP_RETENTION_COUNT))
             LOGGER.info(
