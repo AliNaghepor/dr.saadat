@@ -12,13 +12,13 @@ export function WorkforcePrint(props: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const pending = useRef(false);
-  const title = props.statementId ? 'فیش حقوق کارکنان' : 'فیش تجمیعی پرداخت کمیسیون پزشک';
+  const title = props.statementId !== undefined ? 'فیش حقوق کارکنان' : 'فیش تجمیعی پرداخت کمیسیون پزشک';
   async function print() {
     if (pending.current) return;
     pending.current = true;
     setBusy(true); setError('');
     try {
-      const path = props.statementId
+      const path = props.statementId !== undefined
         ? 'api/v1/staff/payroll/statements/' + encodeURIComponent(props.statementId) + '/print/'
         : 'api/v1/staff/payroll/doctor-commission/' + encodeURIComponent(props.doctorId) + '/print/?' + new URLSearchParams({ period_key: props.period });
       const data = await apiRequest<Sheet>(path);
@@ -37,7 +37,7 @@ export function WorkforcePrint(props: Props) {
     }
   }
   return <>
-    <button type="button" className="rounded-lg border px-3 py-2 text-sm" disabled={busy} onClick={() => void print()}>{busy ? 'در حال آماده‌سازی…' : props.statementId ? 'چاپ فیش حقوق' : 'چاپ فیش دوره'}</button>
+    <button type="button" className="rounded-lg border px-3 py-2 text-sm" disabled={busy} onClick={() => void print()}>{busy ? 'در حال آماده‌سازی…' : props.statementId !== undefined ? 'چاپ فیش حقوق' : 'چاپ فیش دوره'}</button>
     {error && <span role="alert" className="block text-sm">{error}</span>}
     {sheet && createPortal(<article className="patient-print" data-print-active="true" dir="rtl">
       <header className="flex items-center gap-4 border-b pb-4">
