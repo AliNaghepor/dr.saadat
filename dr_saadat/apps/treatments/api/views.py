@@ -106,6 +106,14 @@ def _visible_sessions(
     if not include_hidden:
         items = items.filter(hidden_from_reception=False)
     sessions = TreatmentSession.objects.select_related("created_by", "updated_by")
+    if not include_hidden:
+        from django.db.models import Exists, Q
+
+        all_items = TreatmentItem.objects.filter(session_id=OuterRef("pk"))
+        visible_items = all_items.filter(hidden_from_reception=False, insurance_only=False)
+        sessions = sessions.annotate(
+            has_items=Exists(all_items), has_visible_items=Exists(visible_items),
+        ).filter(Q(has_items=False) | Q(has_visible_items=True))
     if recent_item_ids is not None:
         items = items.filter(pk__in=recent_item_ids)
         sessions = sessions.filter(pk__in=TreatmentItem.objects.filter(
