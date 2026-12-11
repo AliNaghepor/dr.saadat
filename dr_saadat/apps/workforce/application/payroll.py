@@ -517,7 +517,11 @@ def record_payment(
 
 @transaction.atomic
 def issue_advance(
-    *, actor: Any, staff_id: UUID, amount_rial: Any, reason: str, issued_date: date
+    *, actor: Any, staff_id: UUID, amount_rial: Any, reason: str, issued_date: date,
+    request_id: UUID | None = None,
+    payment_method: str = "cash",
+    payment_channel_id: UUID | None = None,
+    tracking_reference: str = "",
 ) -> StaffAdvance:
     assert_workday_open(issued_date)
     amount = _positive_amount(amount_rial)
@@ -527,7 +531,29 @@ def issue_advance(
     staff = StaffMember.objects.select_for_update().filter(pk=staff_id).first()
     if staff is None or staff.status != StaffMember.Status.ACTIVE:
         raise ValueError("An active staff member is required.")
+    advance_id = request_id or uuid4()
+    if StaffAdvance.objects.filter(pk=advance_id).exists():
+        raise Conflict("Staff advance request already recorded.")
+    try:
+        expense, _movement = record_staff_payroll_expense(
+            expense_date=issued_date,
+            amount_rial=amount,
+            payment_method=payment_method,
+            actor=actor,
+            source_key=f"staff-advance:{advance_id}",
+            payee=staff.full_name,
+            payment_channel_id=payment_channel_id,
+            payment_reference=tracking_reference,
+            expense_category="Staff advance",
+            expense_description=reason,
+        )
+    except CashboxDuplicateSource as exc:
+        raise Conflict(str(exc)) from exc
+    except (CashboxInputInvalid, CashboxReferenceUnavailable) as exc:
+        raise ValueError(str(exc)) from exc
     return StaffAdvance.objects.create(
+        pk=advance_id,
+        expense=expense,
         staff=staff,
         amount_rial=amount,
         reason=reason,
@@ -538,7 +564,8 @@ def issue_advance(
 
 @transaction.atomic
 def repay_advance(
-    *, actor: Any, advance_id: UUID, amount_rial: Any, period_key: str, repayment_date: date
+    *, actor: Any, advance_id: UUID, amount_rial: Any, period_key: str, repayment_date: date,
+    request_id: UUID | None = None,
 ) -> tuple[StaffAdvanceRepayment, int]:
     key = _period_key(period_key)
     assert_workday_open(repayment_date)
@@ -546,6 +573,8 @@ def repay_advance(
     advance = StaffAdvance.objects.select_for_update().filter(pk=advance_id).first()
     if advance is None:
         raise ValueError("Staff advance not found.")
+    if advance.expense_id is None:
+        raise Conflict("Historical advance requires financial reconciliation before further deductions.")
     period = PayrollPeriod.objects.select_for_update().filter(period_key=key).first()
     if period is None or period.status != PayrollPeriod.Status.DRAFT:
         raise Conflict("Advance repayment requires an existing draft payroll period.")
@@ -558,6 +587,9 @@ def repay_advance(
         )
     paid = advance.repayments.aggregate(total=Sum("amount_rial"))["total"] or 0
     outstanding = advance.amount_rial - paid
+    adjustment_id = request_id or uuid4()
+    if PayrollAdjustment.objects.filter(pk=adjustment_id).exists():
+        raise Conflict("Advance deduction request already recorded.")
     if amount > outstanding:
         raise Conflict("Repayment exceeds the outstanding advance balance.")
     repayment = StaffAdvanceRepayment.objects.create(
@@ -568,6 +600,7 @@ def repay_advance(
         created_by=actor,
     )
     PayrollAdjustment.objects.create(
+        pk=adjustment_id,
         staff=advance.staff,
         period_key=key,
         direction=PayrollAdjustment.Direction.DEDUCTION,
