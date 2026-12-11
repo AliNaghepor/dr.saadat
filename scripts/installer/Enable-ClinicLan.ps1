@@ -7,6 +7,9 @@ param(
     [Parameter(Mandatory)][string]$CertificatePem,
     [Parameter(Mandatory)][string]$PrivateKeyPem,
     [Parameter(Mandatory)][string]$TrustCaPem,
+    [Parameter(Mandatory)][string]$ClientCaPem,
+    [Parameter(Mandatory)][string]$ProbeClientCertificatePem,
+    [Parameter(Mandatory)][string]$ProbeClientPrivateKeyPem,
     [switch]$ConfirmLabLan,
     [string]$InstallRoot = "",
     [string]$DataRoot = "$env:ProgramData\SaadatClinic"
@@ -61,7 +64,7 @@ $ruleName = 'SaadatClinicLanHttps'
 $gateway = Join-Path $install 'lan-gateway'
 if ((Get-Service $serviceId -ErrorAction SilentlyContinue) -or (Get-NetFirewallRule -Name $ruleName -ErrorAction SilentlyContinue) -or (Test-Path -LiteralPath $gateway)) { throw 'Existing gateway resources require explicit reviewed maintenance before reprovisioning.' }
 if (@(Get-NetTCPConnection -LocalPort 443 -State Listen -ErrorAction SilentlyContinue).Count) { throw 'TCP 443 is already in use.' }
-foreach ($inputFile in @($CaddyExecutable,$CertificatePem,$PrivateKeyPem,$TrustCaPem)) {
+foreach ($inputFile in @($CaddyExecutable,$CertificatePem,$PrivateKeyPem,$TrustCaPem,$ClientCaPem,$ProbeClientCertificatePem,$ProbeClientPrivateKeyPem)) {
     $entry = Get-Item -LiteralPath $inputFile
     if ($entry.PSIsContainer -or ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Use ordinary approved input files, not links.' }
 }
@@ -80,12 +83,23 @@ try {
     $certificate = Join-Path $gateway 'server.pem'
     $key = Join-Path $gateway 'server-key.pem'
     $ca = Join-Path $gateway 'ca.pem'
+    $clientCa = Join-Path $gateway 'client-ca.pem'
+    $allowed = Join-Path $gateway 'allowed-clients'
+    $null = New-Item -ItemType Directory -Path $allowed
+    Set-ClinicSecretReadAcl -Path $allowed -Directory
     Copy-Item -LiteralPath $CaddyExecutable -Destination $caddy
     Copy-Item -LiteralPath $wrapperSource -Destination $wrapper
     Copy-Item -LiteralPath $CertificatePem -Destination $certificate
     Copy-Item -LiteralPath $PrivateKeyPem -Destination $key
     Copy-Item -LiteralPath $TrustCaPem -Destination $ca
-    foreach ($file in @($caddy,$wrapper,$certificate,$key,$ca)) { Set-ClinicSecretReadAcl -Path $file }
+    Copy-Item -LiteralPath $ClientCaPem -Destination $clientCa
+    # Only public device certificates belong in the allowlist. The temporary
+    # probe private key is never copied into the gateway.
+    $probeHash = (Get-FileHash -LiteralPath $ProbeClientCertificatePem -Algorithm SHA256).Hash.ToLowerInvariant()
+    $probeLeaf = Join-Path $allowed ($probeHash + '.pem')
+    Copy-Item -LiteralPath $ProbeClientCertificatePem -Destination $probeLeaf
+    Set-ClinicSecretReadAcl -Path $probeLeaf
+    foreach ($file in @($caddy,$wrapper,$certificate,$key,$ca,$clientCa)) { Set-ClinicSecretReadAcl -Path $file }
     if ((Get-FileHash -LiteralPath $caddy -Algorithm SHA256).Hash -ine $CaddySha256) { throw 'Staged gateway binary hash mismatch.' }
     $origin = "https://$HostName"
     $localOrigin = $upstream.GetLeftPart([UriPartial]::Authority)
@@ -99,7 +113,15 @@ try {
     }
 }
 https://$HostName {
-    tls "$($certificate.Replace('\','/'))" "$($key.Replace('\','/'))"
+    tls "$($certificate.Replace('\','/'))" "$($key.Replace('\','/'))" {
+        client_auth {
+            mode require_and_verify
+            trust_pool file "$($clientCa.Replace('\','/'))"
+            verifier leaf {
+                folder "$($allowed.Replace('\','/'))"
+            }
+        }
+    }
     route {
         @outside not remote_ip $PrivateSubnet
         respond @outside 403
@@ -140,6 +162,7 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *args, **kwargs):
         return None
 context = ssl.create_default_context(cafile=sys.argv[2])
+context.load_cert_chain(sys.argv[4], sys.argv[5])
 opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect(), urllib.request.HTTPSHandler(context=context))
 with opener.open(sys.argv[1] + '/api/v1/health/ready/', timeout=5) as response:
     payload = json.loads(response.read(16384))
@@ -148,11 +171,15 @@ with opener.open(sys.argv[1] + '/api/v1/health/ready/', timeout=5) as response:
 '@
     $success = $false
     for ($attempt=0;$attempt -lt 10;$attempt++) {
-        & $python -c $probe $origin $ca ([string]$ready.runtime_instance_id) 2>$null
+        & $python -c $probe $origin $ca ([string]$ready.runtime_instance_id) $ProbeClientCertificatePem $ProbeClientPrivateKeyPem 2>$null
         if ($LASTEXITCODE -eq 0) { $success=$true;break }
         Start-Sleep -Seconds 2
     }
     if (-not $success) { throw 'Authenticated HTTPS readiness probe failed.' }
+    # Require the unauthenticated TLS probe to fail before publishing.
+    $negativeProbe = $probe.Replace('context.load_cert_chain(sys.argv[4], sys.argv[5])','')
+    & $python -c $negativeProbe $origin $ca ([string]$ready.runtime_instance_id) 2>$null
+    if ($LASTEXITCODE -eq 0) { throw 'Gateway incorrectly accepted a request without a device certificate.' }
     New-NetFirewallRule -Name $ruleName -DisplayName 'Saadat Clinic LAN HTTPS (lab)' -Direction Inbound -Action Allow -Protocol TCP -LocalPort 443 -Program $caddy -Profile Private -RemoteAddress $PrivateSubnet | Out-Null
     $firewall = $true
     Write-Host "LAB_LAN_HTTPS_READY $origin"
