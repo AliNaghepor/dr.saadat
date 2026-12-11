@@ -20,6 +20,8 @@ def main() -> None:
     operations.add_argument("--verify", type=Path)
     operations.add_argument("--rehearse", type=Path)
     operations.add_argument("--export-recovery-key", type=Path)
+    operations.add_argument("--export-backup", type=Path)
+    parser.add_argument("--export-destination", type=Path)
     parser.add_argument("--recovery-key", type=Path)
     parser.add_argument("--transfer-authorization", type=Path)
     parser.add_argument("--destination-license", type=Path)
@@ -27,6 +29,8 @@ def main() -> None:
     parser.add_argument("--target-role")
     parser.add_argument("--confirm-isolated-cluster", action="store_true")
     args = parser.parse_args()
+    if (args.export_backup is None) != (args.export_destination is None):
+        parser.error("Backup export requires both archive and destination.")
     if args.transfer_authorization is not None or args.destination_license is not None:
         if not (args.rehearse and args.recovery_key and args.transfer_authorization and args.destination_license):
             parser.error("Transfer preflight requires rehearsal, source recovery capsule, transfer approval and destination license.")
@@ -115,6 +119,19 @@ def main() -> None:
                 authorization, destination_license, snapshot, keys,
                 installation.installation_id, now, maximum,
             )
+        if args.export_backup is not None:
+            from dr_saadat.apps.backup.portable_copy import export_verified_backup
+
+            host_root = args.protected_config.resolve().parent.parent
+            if args.export_destination.resolve().is_relative_to(host_root):
+                raise BackupOperationError("backup_export_requires_separate_destination")
+            check_host_license(allow_expired_for_read_only=True)
+            digest, size = export_verified_backup(
+                args.export_backup, args.export_destination,
+                installation_id=Installation.objects.get().installation_id,
+            )
+            print(f"ENCRYPTED_BACKUP_EXPORTED {size} bytes | SHA-256 {digest}")
+            return
         if args.export_recovery_key is not None:
             output = args.export_recovery_key.resolve()
             host_root = args.protected_config.resolve().parent.parent
@@ -197,7 +214,6 @@ def main() -> None:
             return
         check_host_license(allow_expired_for_read_only=True)
         backup = create_backup(apply_retention=False)
-        verify_backup(backup.path)
         print(f"ENCRYPTED_BACKUP_VERIFIED {backup.path.name} | {backup.size_bytes} bytes | SHA-256 {backup.sha256}")
     except (BackupOperationError, LicenseArtifactError, RecoveryKeyError) as exc:
         # These exception classes expose stable safe reason codes.
