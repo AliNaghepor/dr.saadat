@@ -44,9 +44,15 @@ if (Test-Path -LiteralPath $target) { throw 'Credential already exists. Use a ne
 $null=New-Item -ItemType Directory -Path $target
 Set-PrivateDeviceAcl $target $true
 $certPath=Join-Path $target 'client.pem'
-$keyPath=Join-Path $target 'client-key.pem'
+$keyPath=Join-Path $target 'client-key.dpapi'
 [IO.File]::WriteAllText($certPath,$device.Pem,[Text.Encoding]::ASCII)
-Copy-Item -LiteralPath $keyFile.FullName -Destination $keyPath
+Add-Type -AssemblyName System.Security
+$plain=[IO.File]::ReadAllBytes($keyFile.FullName)
+try {
+    $protected=[Security.Cryptography.ProtectedData]::Protect($plain,$null,[Security.Cryptography.DataProtectionScope]::CurrentUser)
+    $stream=[IO.File]::Open($keyPath,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
+    try { $stream.Write($protected,0,$protected.Length);$stream.Flush($true) } finally { $stream.Dispose() }
+} finally { [Array]::Clear($plain,0,$plain.Length) }
 Set-PrivateDeviceAcl $certPath $false
 Set-PrivateDeviceAcl $keyPath $false
 $pointer=Join-Path $root 'device.json'
