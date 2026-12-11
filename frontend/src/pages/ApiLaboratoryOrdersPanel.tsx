@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { laboratoryApi, type LaboratoryOrder, type LaboratoryUpdateInput } from '../api/laboratory';
+import { LABORATORY_CHANGED, laboratoryApi, type LaboratoryOrder, type LaboratoryUpdateInput } from '../api/laboratory';
 import { patientsApi } from '../api/patients';
 import { formatApiError } from '../api/client';
 import { getCurrentJalaliDate, getDaysInJalaliMonth, jalaliToGregorian, gregorianToJalali, toEnglishDigits, toPersianDigits } from '../utils/jalali';
@@ -102,7 +102,7 @@ export function ApiLaboratoryOrdersPanel({ patientId, grants, readOnly = false }
         else input = { updated_at: selected.updated_at, status: 'cancelled', reason: reason.trim() };
         await laboratoryApi.update(selected.id, input);
       }
-      setSelected(null); setCreating(false); setNotice('عملیات لابراتوار ثبت شد.'); setPage(1); setRevision(value => value + 1);
+      setSelected(null); setCreating(false); setNotice('عملیات لابراتوار ثبت شد.'); window.dispatchEvent(new Event(LABORATORY_CHANGED)); setPage(1); setRevision(value => value + 1);
     } catch (cause) {
       setError(cause instanceof RangeError ? cause.message : formatApiError(cause, 'ثبت عملیات ناموفق بود. قبل از تلاش دوباره سوابق را بررسی کنید.'));
     } finally { pending.current = false; setBusy(false); }
