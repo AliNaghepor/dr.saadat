@@ -616,3 +616,51 @@ def test_commission_command_ids_prevent_duplicate_partial_payments_and_reversals
         reverse_doctor_commission_payment(**reversal_args)
     assert _accrual_paid(accrual) == 200
     assert DoctorCommissionPayment.objects.filter(doctor=doctor).count() == 2
+
+
+@pytest.mark.django_db
+def test_staff_payroll_retries_preserve_adjustment_and_payment_totals(
+    payroll_owner: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from dr_saadat.apps.workforce.application.payroll import add_adjustment
+
+    monkeypatch.setattr("django.utils.timezone.localdate", lambda: date(2027, 7, 5))
+    payroll_owner.is_superuser = True
+    payroll_owner.is_staff = True
+    payroll_owner.save(update_fields=["is_superuser", "is_staff"])
+    staff = StaffMember.objects.create(
+        full_name="Payroll Retry", position_code="assistant",
+        created_by=payroll_owner, updated_by=payroll_owner,
+    )
+    StaffCompensationTerm.objects.create(
+        staff=staff, effective_from=date(2027, 1, 1),
+        compensation_model="fixed", base_amount_rial=10000,
+        reason="Monthly compensation", created_by=payroll_owner,
+    )
+    period = create_period(
+        actor=payroll_owner, period_key="1406-03",
+        start_date=date(2027, 5, 22), end_date=date(2027, 6, 21),
+    )
+    adjustment_args = {
+        "actor": payroll_owner, "staff_id": staff.pk,
+        "period_key": period.period_key, "direction": "addition",
+        "category_code": "bonus", "amount_rial": 500,
+        "reason": "Approved bonus", "request_id": uuid4(),
+    }
+    adjustment = add_adjustment(**adjustment_args)
+    assert adjustment.pk == adjustment_args["request_id"]
+    with pytest.raises(Conflict, match="already recorded"):
+        add_adjustment(**adjustment_args)
+    statement = issue_period(actor=payroll_owner, period_id=period.pk)[0]
+    assert statement.net_amount_rial == 10500
+    payment_args = {
+        "actor": payroll_owner, "statement_id": statement.pk,
+        "amount_rial": 300, "payment_method": "cash",
+        "payment_date": date(2027, 7, 5), "request_id": uuid4(),
+    }
+    payment, remaining = record_payment(**payment_args)
+    assert payment.pk == payment_args["request_id"]
+    assert remaining == 10200
+    with pytest.raises(Conflict, match="already recorded"):
+        record_payment(**payment_args)
+    assert statement.payments.count() == 1
