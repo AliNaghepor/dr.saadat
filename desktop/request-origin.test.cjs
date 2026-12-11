@@ -127,3 +127,11 @@ test('proxy discards untrusted forwarding and hop-by-hop headers', () => {
   },upstream);
   assert.deepEqual(headers,{origin:upstream.origin,referer:upstream.origin+'/',cookie:'sessionid=synthetic',host:upstream.host,'x-forwarded-proto':'https'});
 });
+
+
+test('a different private CA pin requires a fresh desktop process', () => {
+  const initial = {mode:'client',apiBaseUrl:'https://clinic.example',caSha256:'a'.repeat(64)};
+  assert.equal(sameRuntimeOrigin(initial,{...initial}),true);
+  assert.equal(sameRuntimeOrigin(initial,{...initial,caSha256:'b'.repeat(64)}),false);
+  assert.equal(sameRuntimeOrigin(initial,{mode:initial.mode,apiBaseUrl:initial.apiBaseUrl}),false);
+});
