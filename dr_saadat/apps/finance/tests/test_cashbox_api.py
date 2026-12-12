@@ -641,7 +641,7 @@ def test_reception_global_payment_register_is_bounded_before_filters() -> None:
 
 
 @pytest.mark.django_db
-def test_patient_salary_payment_api_without_bank_reference_and_installment_allocation() -> None:
+def test_salary_allowed_only_for_installments_without_bank_reference() -> None:
     from datetime import timedelta
 
     from django.utils import timezone
@@ -679,28 +679,16 @@ def test_patient_salary_payment_api_without_bank_reference_and_installment_alloc
         {**tender, "patient_id": str(patient.pk), "source_key": "salary-one"},
         format="json",
     )
-    assert receipt.status_code == 201, receipt.data
-    assert receipt.data["amount_rial"] == receipt.data["salary_amount_rial"] == 500
-    assert receipt.data["tracking_serial"] > 0
-    assert receipt.data["tracking_number"] == receipt.data["payment_reference"] == ""
-    assert receipt.data["cashbox_movement_id"] is None
-    assert PatientAccount.objects.get(patient=patient).balance_rial == 1_500
-    assert (
-        client.post(
-            endpoint,
-            {
-                **tender,
-                "patient_id": str(patient.pk),
-                "source_key": "salary-invalid",
-                "tracking_number": "NOT-A-BANK-PAYMENT",
-            },
-            format="json",
-        ).status_code
-        == 400
+    assert receipt.status_code == 400, receipt.data
+    mixed = client.post(
+        endpoint,
+        {**tender, "cash_amount_rial": 200, "patient_id": str(patient.pk), "source_key": "mixed"},
+        format="json",
     )
-    listing = client.get(endpoint, {"patient_id": str(patient.pk), "tender_type": "salary"})
-    assert listing.status_code == 200, listing.data
-    assert listing.data["results"][0]["salary_amount_rial"] == 500
+    assert mixed.status_code == 400, mixed.data
+    assert PatientAccount.objects.get(patient=patient).balance_rial == 2_000
+    assert not PatientPaymentTender.objects.exists()
+    assert not CashboxMovement.objects.exists()
 
     plan = client.post(
         f"{patient_url}/installments/create/",
@@ -734,5 +722,10 @@ def test_patient_salary_payment_api_without_bank_reference_and_installment_alloc
         ).salary_amount_rial
         == 500
     )
-    assert PatientAccount.objects.get(patient=patient).balance_rial == 1_000
+    assert PatientAccount.objects.get(patient=patient).balance_rial == 1_500
     assert not CashboxMovement.objects.exists()
+    listing = client.get(endpoint, {"patient_id": str(patient.pk), "tender_type": "salary"})
+    assert listing.status_code == 200, listing.data
+    row = listing.data["results"][0]
+    assert row["salary_amount_rial"] == 500
+    assert row["tracking_number"] == row["payment_reference"] == ""

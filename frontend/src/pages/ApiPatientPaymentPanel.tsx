@@ -84,7 +84,7 @@ export const ApiPatientPaymentPanel: React.FC<Props> = ({ patientId, patientName
   const cash = parseAmount(cashAmount);
   const card = parseAmount(cardAmount);
   const transfer = parseAmount(transferAmount);
-  const salary = parseAmount(salaryAmount);
+  const salary = installment ? parseAmount(salaryAmount) : 0;
   const total = cash + card + transfer + salary;
   const discount = canDiscount ? parseAmount(discountAmount) : 0;
   const validDiscount = Number.isSafeInteger(discount) && discount >= 0 && (discount === 0 || Boolean(discountReason.trim()));
@@ -205,9 +205,9 @@ export const ApiPatientPaymentPanel: React.FC<Props> = ({ patientId, patientName
         <header className="payment-receipt-form-heading flex items-center justify-between gap-3 border-b border-[#3D4050] pb-3"><div><h3 className="text-sm font-bold text-[#F4F3F8]">{installment ? 'پرداخت اقساط' : 'ثبت دریافت وجه'}</h3>{!receiptWorkspace && <p className="mt-1 text-[11px] text-[#A6A7B8]">{patientName}</p>}</div><button type="button" aria-label="بستن فرم پرداخت" onClick={onClose} disabled={saving} className="p-2 text-[#A6A7B8] disabled:opacity-40"><X size={17}/></button></header>
 
         {error && <div role="alert" className="flex items-start gap-2 rounded-lg border border-rose-400/30 bg-rose-400/10 p-3 text-xs text-rose-200"><AlertCircle size={15} className="mt-0.5 shrink-0"/>{error}</div>}
-        {channelsError && <p role="alert" className="text-[11px] text-amber-200">فهرست کارت‌خوان‌ها و حساب‌ها دریافت نشد؛ دریافت نقدی یا از حقوق قابل ثبت است. {channelsError}</p>}
-        {!canReadChannels && <p className="text-[11px] text-[#A6A7B8]">برای ثبت کارت یا واریز، مجوز مشاهده کانال‌های پرداخت لازم است؛ در این نشست دریافت نقدی یا از حقوق فعال است.</p>}
-        {canReadChannels && !channelsLoading && !canUseCard && !canUseTransfer && <p className="text-[11px] text-amber-200">هیچ کارت‌خوان یا حساب بانکی فعالی ثبت نشده است؛ دریافت نقدی یا از حقوق در دسترس است.</p>}
+        {channelsError && <p role="alert" className="text-[11px] text-amber-200">فهرست کارت‌خوان‌ها و حساب‌ها دریافت نشد؛ دریافت {installment ? 'نقدی یا از حقوق' : 'نقدی'} قابل ثبت است. {channelsError}</p>}
+        {!canReadChannels && <p className="text-[11px] text-[#A6A7B8]">برای ثبت کارت یا واریز، مجوز مشاهده کانال‌های پرداخت لازم است؛ در این نشست دریافت {installment ? 'نقدی یا از حقوق' : 'نقدی'} فعال است.</p>}
+        {canReadChannels && !channelsLoading && !canUseCard && !canUseTransfer && <p className="text-[11px] text-amber-200">هیچ کارت‌خوان یا حساب بانکی فعالی ثبت نشده است؛ دریافت {installment ? 'نقدی یا از حقوق' : 'نقدی'} در دسترس است.</p>}
 
         {receipt ? <div className="space-y-3 rounded-xl border border-emerald-400/30 bg-emerald-400/10 p-4">
           <div className="flex items-center gap-2 text-emerald-200"><CheckCircle2 size={18}/><strong className="text-sm">{receipt.amount_rial === 0 ? 'تخفیف با موفقیت ثبت شد.' : 'دریافت وجه با موفقیت در سرور ثبت شد.'}</strong></div>
@@ -228,7 +228,7 @@ export const ApiPatientPaymentPanel: React.FC<Props> = ({ patientId, patientName
           <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,11rem),1fr))] gap-3">
             {canUseCard && <label className="block text-xs text-[#B9B8C8]">کارت‌خوان (ریال)<CurrencyInput min={0} value={cardAmount} onValueChange={digits => setCardAmount(digits)} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#171821] px-3 text-sm text-white outline-none focus-visible:ring-2 focus-visible:ring-[#59A7F5]"/></label>}
             <label className="block text-xs text-[#B9B8C8]">نقدی (ریال)<CurrencyInput min={0} value={cashAmount} onValueChange={digits => setCashAmount(digits)} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#171821] px-3 text-sm text-white outline-none focus-visible:ring-2 focus-visible:ring-[#59A7F5]"/></label>
-            <label className="block text-xs text-[#B9B8C8]">از حقوق (ریال)<CurrencyInput min={0} value={salaryAmount} onValueChange={setSalaryAmount} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#171821] px-3 text-sm text-white outline-none focus-visible:ring-2 focus-visible:ring-[#59A7F5]"/></label>
+            {installment && <label className="block text-xs text-[#B9B8C8]">از حقوق (ریال)<CurrencyInput min={0} value={salaryAmount} onValueChange={setSalaryAmount} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#171821] px-3 text-sm text-white outline-none focus-visible:ring-2 focus-visible:ring-[#59A7F5]"/></label>}
             {canUseTransfer && <label className="block text-xs text-[#B9B8C8]">واریز بانکی (ریال)<CurrencyInput min={0} value={transferAmount} onValueChange={digits => setTransferAmount(digits)} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#171821] px-3 text-sm text-white outline-none focus-visible:ring-2 focus-visible:ring-[#59A7F5]"/></label>}
           </div>
 

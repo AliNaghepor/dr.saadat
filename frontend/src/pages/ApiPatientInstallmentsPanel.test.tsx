@@ -165,3 +165,11 @@ test('can pay an installment from salary without entering bank tracking', async 
   assert.equal(payCalls[0].input.tracking_number,'');
   assert.equal(payCalls[0].input.payment_reference,'');
 });
+
+test('ordinary patient payment form does not offer salary', () => {
+  render(<ApiPatientPaymentPanel patientId="patient-a" patientName="بیمار" canReadChannels={false}
+    ordinaryDebtRial={5000} onClose={()=>undefined}/>);
+  assert.ok(screen.getByLabelText('نقدی (ریال)'));
+  assert.equal(screen.queryByLabelText('از حقوق (ریال)'),null);
+  assert.doesNotMatch(screen.getByText(/در این نشست/).textContent??'',/از حقوق/);
+});

@@ -154,6 +154,10 @@ class PatientReceiptCreateSerializer(PatientPaymentCreateSerializer):
         return bool(attrs.get("discount_amount_rial"))
 
     def validate(self, attrs: dict[str, object]) -> dict[str, object]:
+        if attrs.get("salary_amount_rial"):
+            raise serializers.ValidationError(
+                {"salary_amount_rial": "پرداخت از حقوق فقط برای اقساط مجاز است."}
+            )
         if bool(attrs.get("discount_amount_rial")) != bool(attrs.get("discount_reason")):
             raise serializers.ValidationError(
                 {

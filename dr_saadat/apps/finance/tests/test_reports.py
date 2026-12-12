@@ -169,6 +169,7 @@ def test_payment_breakdown_report_separates_tenders_discounts_and_insurer_receip
         card_amount_rial=300,
         transfer_amount_rial=400,
         salary_amount_rial=50,
+        installment_payment=True,
         payment_channel_id=terminal.pk,
         tracking_number="FINRPT-CARD-001",
         bank_account_channel_id=bank.pk,

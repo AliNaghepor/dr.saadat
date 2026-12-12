@@ -254,6 +254,8 @@ def record_patient_payment(
     transfer_amount = _nonnegative_rial(transfer_amount_rial)
     assert_workday_open()
     salary_amount = _nonnegative_rial(salary_amount_rial)
+    if salary_amount and not installment_payment:
+        raise CashboxInputInvalid("پرداخت از حقوق فقط برای اقساط مجاز است.")
     total_amount = cash_amount + card_amount + transfer_amount + salary_amount
     if total_amount > MAX_RIAL:
         raise CashboxInputInvalid("The combined patient payment exceeds the maximum Rial amount.")
