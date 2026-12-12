@@ -84,6 +84,13 @@ class PatientPaymentTender(models.Model):
         on_delete=models.PROTECT,
         related_name="payment_tender",
     )
+    tracking_serial = models.PositiveBigIntegerField(
+        unique=True,
+        editable=False,
+        db_default=models.Func(
+            models.Value("finance_patient_tender_tracking_seq"), function="nextval"
+        ),
+    )
     cash_amount_rial = models.PositiveBigIntegerField(default=0)
     card_amount_rial = models.PositiveBigIntegerField(default=0)
     transfer_amount_rial = models.PositiveBigIntegerField(default=0)

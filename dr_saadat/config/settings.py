@@ -63,6 +63,40 @@ def _boolean(name: str, default: bool) -> bool:
     raise ImproperlyConfigured(f"{name} must be a boolean (true/false, 1/0, yes/no, on/off).")
 
 
+def _allow_insecure_loopback_cookies(
+    *,
+    debug: bool,
+    allowed_hosts: list[str],
+    database_host: str,
+) -> bool:
+    """Permit non-Secure cookies only for an explicitly configured loopback-only Host."""
+    if not _boolean("DJANGO_ALLOW_INSECURE_LOOPBACK_COOKIES", False):
+        return False
+
+    loopback_hosts = {"127.0.0.1", "localhost"}
+    if debug:
+        raise ImproperlyConfigured(
+            "DJANGO_ALLOW_INSECURE_LOOPBACK_COOKIES must not be combined with DEBUG."
+        )
+    if not allowed_hosts or not set(allowed_hosts).issubset(loopback_hosts):
+        raise ImproperlyConfigured(
+            "Insecure loopback cookies require DJANGO_ALLOWED_HOSTS to contain only localhost and/or 127.0.0.1."
+        )
+    if database_host.lower() not in loopback_hosts:
+        raise ImproperlyConfigured(
+            "Insecure loopback cookies require PostgreSQL to bind to loopback."
+        )
+    if _boolean("DJANGO_SECURE_SSL_REDIRECT", True):
+        raise ImproperlyConfigured(
+            "Insecure loopback cookies require DJANGO_SECURE_SSL_REDIRECT=false."
+        )
+    if _positive_int("DJANGO_SECURE_HSTS_SECONDS", 31536000, allow_zero=True) != 0:
+        raise ImproperlyConfigured(
+            "Insecure loopback cookies require DJANGO_SECURE_HSTS_SECONDS=0."
+        )
+    return True
+
+
 def _allowed_hosts(*, debug: bool) -> list[str]:
     raw_value = os.environ.get("DJANGO_ALLOWED_HOSTS", "127.0.0.1,localhost")
     values = [host.strip() for host in raw_value.split(",")]
@@ -240,6 +274,7 @@ INSTALLED_APPS = [
     "dr_saadat.apps.identity.apps.IdentityConfig",
     "dr_saadat.apps.audit.apps.AuditConfig",
     "dr_saadat.apps.clinic.apps.ClinicConfig",
+    "dr_saadat.apps.backup.apps.BackupConfig",
     "dr_saadat.apps.patients.apps.PatientsConfig",
     "dr_saadat.apps.documents.apps.DocumentsConfig",
     "dr_saadat.apps.organizations.apps.OrganizationsConfig",
@@ -274,6 +309,7 @@ MIDDLEWARE = [
     "dr_saadat.apps.core.api.middleware.RequestIDMiddleware",
     "dr_saadat.apps.core.api.metrics_middleware.RequestMetricsMiddleware",
     "django.middleware.security.SecurityMiddleware",
+    "dr_saadat.apps.clinic.license_middleware.LicenseGateMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -287,14 +323,23 @@ ASGI_APPLICATION = "dr_saadat.config.asgi.application"
 
 DATABASES = {"default": _database_config()}
 
+# The desktop Host profile is HTTP-only on loopback. This opt-in exception is
+# rejected unless both Django and PostgreSQL are loopback-only and HTTPS redirect
+# and HSTS are explicitly disabled. LAN Clients must keep HTTPS.
+ALLOW_INSECURE_LOOPBACK_COOKIES = _allow_insecure_loopback_cookies(
+    debug=DEBUG,
+    allowed_hosts=ALLOWED_HOSTS,
+    database_host=str(DATABASES["default"]["HOST"]),
+)
+
 AUTHENTICATION_BACKENDS = [
     "dr_saadat.apps.identity.infrastructure.authentication.ClinicModelBackend",
 ]
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = "Lax"
-SESSION_COOKIE_SECURE = not DEBUG
+SESSION_COOKIE_SECURE = not DEBUG and not ALLOW_INSECURE_LOOPBACK_COOKIES
 CSRF_COOKIE_SAMESITE = "Lax"
-CSRF_COOKIE_SECURE = not DEBUG
+CSRF_COOKIE_SECURE = not DEBUG and not ALLOW_INSECURE_LOOPBACK_COOKIES
 CSRF_COOKIE_HTTPONLY = True
 CSRF_TRUSTED_ORIGINS = _trusted_origins()
 SECURE_SSL_REDIRECT = _boolean("DJANGO_SECURE_SSL_REDIRECT", not DEBUG)
@@ -364,6 +409,30 @@ def _observability_metrics_token() -> str:
 
 
 OBSERVABILITY_METRICS_TOKEN = _observability_metrics_token()
+
+
+def _backup_storage_root() -> Path:
+    raw_value = os.environ.get(
+        "BACKUP_STORAGE_ROOT",
+        str(BASE_DIR.parent / "dr-saadat-data" / "backups"),
+    ).strip()
+    candidate = Path(raw_value).expanduser()
+    if not candidate.is_absolute():
+        raise ImproperlyConfigured("BACKUP_STORAGE_ROOT must be an absolute path.")
+    root = candidate.resolve()
+    if root == BASE_DIR or BASE_DIR in root.parents or root in BASE_DIR.parents:
+        raise ImproperlyConfigured("BACKUP_STORAGE_ROOT must be outside the application directory.")
+    return root
+
+
+BACKUP_STORAGE_ROOT = _backup_storage_root()
+# A separate 32-byte Base64 key protects portable backup archives. It is not
+# derived from or interchangeable with DJANGO_SECRET_KEY.
+BACKUP_ENCRYPTION_KEY = os.environ.get("BACKUP_ENCRYPTION_KEY", "").strip()
+BACKUP_RETENTION_COUNT = _positive_int("BACKUP_RETENTION_COUNT", 14)
+BACKUP_DUMP_TIMEOUT_SECONDS = _positive_int("BACKUP_DUMP_TIMEOUT_SECONDS", 7200)
+BACKUP_SCHEDULE_INTERVAL_SECONDS = _positive_int("BACKUP_SCHEDULE_INTERVAL_SECONDS", 86400)
+BACKUP_PG_DUMP_PATH = os.environ.get("BACKUP_PG_DUMP_PATH", "pg_dump").strip() or "pg_dump"
 
 LANGUAGE_CODE = "fa-ir"
 TIME_ZONE = "Asia/Tehran"

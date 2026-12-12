@@ -15,6 +15,7 @@ from django.http import HttpResponse
 from dr_saadat.apps.appointments.models import Appointment
 from dr_saadat.apps.finance.application.reports import get_payment_breakdown_report
 from dr_saadat.apps.finance.models import PatientAccount, PatientLedgerEntry
+from dr_saadat.apps.identity.application_reception import is_reception
 from dr_saadat.apps.patients.models import Patient
 from dr_saadat.apps.treatments.models import TreatmentItem, TreatmentSession
 
@@ -68,6 +69,8 @@ def build_clinic_report(
     """
     if not getattr(actor, "is_authenticated", False):
         raise PermissionDenied("Authentication is required.")
+    if is_reception(actor):
+        raise PermissionDenied("Clinic-wide aggregate reports are not available to reception.")
     _validate_dates(date_from, date_to)
 
     requested = REPORT_SECTIONS if sections is None else sections

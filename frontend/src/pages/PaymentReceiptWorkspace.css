@@ -1,0 +1,102 @@
+/* Receipt-only layout; the installment modal and accounting keep their shared styles. */
+.payment-receipt-workspace .payment-receipt-route-heading,
+.payment-receipt-workspace .payment-receipt-patient,
+.payment-receipt-card,
+.payment-receipt-history {
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  color: var(--text-primary);
+}
+.payment-receipt-workspace .payment-receipt-patient { gap: .75rem; }
+.payment-receipt-card, .payment-receipt-history { min-width: 0; padding: 1rem; }
+.payment-receipt-card > * + * { margin-top: .75rem; }
+.payment-receipt-form-heading { border-color: var(--border); }
+.payment-receipt-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+.payment-receipt-fields { min-width: 0; }
+.payment-receipt-summary {
+  align-self: stretch;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: .75rem;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: .75rem;
+  background: var(--surface-2);
+}
+.payment-receipt-summary h4 { font-size: .875rem; font-weight: 700; }
+.payment-receipt-summary dl > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: .25rem .75rem;
+  padding: .5rem 0;
+  border-bottom: 1px solid var(--border);
+  font-size: .78rem;
+}
+.payment-receipt-summary dt { color: var(--text-secondary); }
+.payment-receipt-summary dd { font-weight: 700; font-variant-numeric: tabular-nums; }
+.payment-receipt-summary dl > .payment-receipt-projected {
+  padding: .7rem;
+  margin-top: .45rem;
+  border: 0;
+  border-radius: .5rem;
+  background: var(--primary-soft);
+  color: var(--primary-text);
+}
+.payment-receipt-summary .payment-receipt-actions { margin-top: auto; }
+.payment-receipt-summary .payment-receipt-submit {
+  justify-content: center;
+  flex: 1 1 auto;
+  min-height: 2.45rem;
+  color: #fff;
+  background: var(--primary-action, #5C38BB);
+}
+.payment-receipt-summary .payment-receipt-submit:hover { background: var(--primary-action-hover, #4D2FA3); }
+.payment-receipt-workspace .payment-receipt-history-filters { background: var(--surface-2); }
+@media (min-width: 900px) {
+  .payment-receipt-layout { grid-template-columns: minmax(0, 2.4fr) minmax(235px, 1fr); }
+}
+
+.payment-history-refresh {
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  color: var(--primary-text);
+}
+.payment-history-refresh:hover { background: var(--primary-soft); }
+.payment-receipt-workspace .payment-receipt-route-heading { padding-block: .85rem; }
+.payment-receipt-submit { color:#fff; background:var(--primary-action, #5C38BB); }
+.payment-receipt-submit:hover { background:var(--primary-action-hover, #4D2FA3); }
+
+.payment-module-heading { display:flex; flex-wrap:wrap; align-items:flex-end; justify-content:space-between; gap:.7rem; }
+.payment-module-heading p { color:var(--text-muted); font-size:.72rem; }
+.payment-module-heading h2 { color:var(--text-primary); font-size:1.2rem; font-weight:800; }
+.payment-module-switch {
+  display:flex;
+  flex-wrap:wrap;
+  padding:.25rem;
+  gap:.25rem;
+  border:1px solid var(--border);
+  border-radius:.6rem;
+  background:var(--surface-2);
+}
+.payment-module-switch button { font-size:.77rem; font-weight:700; color:var(--text-secondary); padding:.42rem .8rem; border-radius:.4rem; }
+.payment-module-switch button[aria-pressed=true] { color:white; background:var(--primary-action); }
+.payment-receipt-workspace .payment-receipt-route-heading { padding:.75rem 1rem; box-shadow:none; }
+.payment-receipt-workspace .payment-receipt-patient { padding:.65rem .85rem; }
+.payment-patient-identity { display:flex; align-items:center; flex-wrap:wrap; gap:.35rem 1rem; }
+.payment-patient-fields { display:flex; align-items:center; flex-wrap:wrap; gap:.25rem .75rem; }
+.payment-patient-fields > span { border-inline-start:1px solid var(--border); padding-inline-start:.55rem; }
+.payment-receipt-workspace .payment-receipt-history-filters { padding:.55rem; }
+.payment-receipt-card { padding:.85rem; }
+.payment-receipt-fields fieldset { display:grid; gap:.65rem; }
+.payment-receipt-fields fieldset > * { margin-block:0; }
+.payment-receipt-summary { padding:.75rem; gap:.5rem; }
+.payment-receipt-summary dl > div { padding:.4rem 0; }

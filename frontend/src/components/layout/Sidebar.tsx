@@ -8,7 +8,6 @@ import {
   LayoutDashboard,
   Users,
   Calendar,
-  Sparkles,
   CreditCard,
   ShieldCheck,
   Calculator,
@@ -19,10 +18,13 @@ import {
   Settings,
   LogOut,
   Lock,
+  Blocks,
+  FlaskConical,
 } from 'lucide-react';
 import { useClinic } from '../../context/ClinicContext';
 import { useClinicNavigation } from '../../context/ClinicNavigationContext';
 import { canAccessClinicModule } from '../../utils/authorization';
+import { additionalClinicFeatures } from '../../utils/additionalClinicFeatures';
 
 interface SidebarItem {
   id: string;
@@ -68,6 +70,11 @@ export const Sidebar: React.FC = () => {
       ),
       featureKey: 'module_treatments',
       requiredPermission: 'access_treatments_page',
+    },
+    {
+      id: 'laboratory',
+      label: 'لابراتوار',
+      icon: <FlaskConical size={19} />,
     },
     {
       id: 'payments',
@@ -133,17 +140,20 @@ export const Sidebar: React.FC = () => {
     return canAccessClinicModule(currentUser, item.id);
   });
 
+  const showAdditions = currentUser?.authorizationSource === 'api' && additionalClinicFeatures(currentUser.apiPermissionCodes ?? []).includes('warehouses');
+
   // If current activeModule is not in visibleNavItems, fallback to first visible item
   React.useEffect(() => {
+    if (activeModule === 'additions' && showAdditions) return;
     if (visibleNavItems.length > 0 && !visibleNavItems.some((item) => item.id === activeModule)) {
       setActiveModule(visibleNavItems[0].id);
     }
-  }, [visibleNavItems, activeModule, setActiveModule]);
+  }, [visibleNavItems, activeModule, setActiveModule, showAdditions]);
 
   return (
-    <aside className="app-sidebar w-[240px] shrink-0 bg-[#20212B] border-l border-[#30323E] flex flex-col justify-between py-4 select-none h-full overflow-y-auto">
+    <aside className="app-sidebar sidebar-purple w-[196px] min-[1180px]:w-[240px] shrink-0 bg-[#20212B] border-l border-[#30323E] flex flex-col justify-between py-4 select-none h-full overflow-y-auto">
       {/* Navigation Items List */}
-      <nav className="space-y-1 px-3">
+      <nav aria-label="بخش‌های برنامه" className="space-y-1 px-3">
         {visibleNavItems.map((item) => {
           const isActive = activeModule === item.id;
           const isLocked = item.featureKey ? isFeatureLocked(item.featureKey) : false;
@@ -151,6 +161,7 @@ export const Sidebar: React.FC = () => {
           return (
             <button
               key={item.id}
+              aria-current={isActive ? "page" : undefined}
               onClick={() => {
                 if (isLocked) {
                   alert('این قابلیت توسط مسئول فنی قفل شده است.');
@@ -168,7 +179,7 @@ export const Sidebar: React.FC = () => {
               }`}
             >
               <div className="flex items-center gap-3">
-                <span className={isActive ? 'text-[#8B5CF6]' : 'text-[#85869A]'}>
+                <span aria-hidden="true" className={isActive ? 'text-[#8B5CF6]' : 'text-[#85869A]'}>
                   {item.icon}
                 </span>
                 <span>{item.label}</span>
@@ -182,6 +193,11 @@ export const Sidebar: React.FC = () => {
             </button>
           );
         })}
+        {showAdditions&&<div className="mt-3 border-t border-[#533c76] pt-2">
+          <button type="button" aria-current={activeModule==='additions'?'page':undefined}
+            className={'app-nav-item flex min-h-10 w-full items-center gap-2 rounded-xl px-3 text-xs font-semibold '+(activeModule==='additions'?'app-nav-item-active':'app-nav-item-idle')}
+            onClick={()=>setActiveModule('additions')}><Blocks size={17} aria-hidden="true"/> افزوده‌ها برای جانمایی</button>
+        </div>}
       </nav>
 
       {/* Bottom Logout Button matching Screenshot */}

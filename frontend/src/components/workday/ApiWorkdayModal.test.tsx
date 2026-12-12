@@ -61,8 +61,8 @@ const useClinic = () => ({
   currentUser: { apiPermissionCodes: permissions },
 });
 
-mock.module('../../api/workdays', { namedExports: { workdaysApi } });
-mock.module('../../context/ClinicContext', { namedExports: { useClinic } });
+mock.module('../../api/workdays', { exports: { workdaysApi } });
+mock.module('../../context/ClinicContext', { exports: { useClinic } });
 
 const { ApiWorkdayModal } = await import('./ApiWorkdayModal');
 

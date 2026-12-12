@@ -46,7 +46,7 @@ export function filterInventoryTransactions(
 
 function csvCell(value: string | number | null | undefined): string {
   let text = value === null || value === undefined ? '' : String(value);
-  if (/^[\s]*[=+@\-]/.test(text)) text = "'" + text;
+  if (/^[\s]*[=+@-]/.test(text)) text = "'" + text;
   return '"' + text.replace(/"/g, '""') + '"';
 }
 

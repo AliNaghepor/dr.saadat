@@ -26,6 +26,9 @@ export type ApiInsuranceReferral = {
   cap_amount_rial: number;
   franchise_percent: string;
   created_at: string;
+  updated_at?: string;
+  available_for_service?: boolean;
+  issued_on?: string|null;
   expiry_date: string | null;
   is_sent: boolean;
   sent_at: string | null;
@@ -41,6 +44,12 @@ export type ApiInsurerTariffItem = {
   description: string;
   price_rial: number;
   created_at: string;
+};
+
+export type ApiSelectableInsurerTariff = Pick<ApiInsurerTariffItem, 'id' | 'code' | 'description' | 'price_rial'> & {
+  insurer_id: string;
+  insurer_name: string;
+  version_number: number;
 };
 
 export type ApiInsurerTariffVersion = {
@@ -101,6 +110,9 @@ export type ApiInsuranceClaimLine = {
   service_snapshot: {
     treatment_name?: string;
     treatment_code?: string;
+    claim_service_code?: string;
+    claim_service_name?: string;
+    claim_service_price_rial?: string;
     treatment_price_rial?: string;
     insurance_share_rial?: string;
     insurance_only?: boolean;
@@ -185,8 +197,8 @@ export type InsuranceReceiptCreateInput = {
 };
 
 export const insuranceClaimsApi = {
-  listInsurers(): Promise<ApiPage<ApiInsurer>> {
-    return apiRequest('api/v1/insurance/insurers/?is_active=true&page=1&page_size=50');
+  listInsurers(page=1): Promise<ApiPage<ApiInsurer>> {
+    return apiRequest('api/v1/insurance/insurers/?is_active=true&page='+page+'&page_size=50');
   },
   listClaimBatches(query: { insurer_id?: string; status?: string; page?: number; page_size?: number } = {}): Promise<ApiPage<ApiInsuranceClaimBatch>> {
     const params = new URLSearchParams();
@@ -216,6 +228,14 @@ export const insuranceClaimsApi = {
 };
 
 export const insuranceApi = {
+  searchInsurerTariffs(params: { q: string; insurer_id?: string; max_price_rial?: number; page?: number; page_size?: number }): Promise<ApiPage<ApiSelectableInsurerTariff>> {
+    const query = new URLSearchParams({ q: params.q });
+    if (params.insurer_id) query.set('insurer_id', params.insurer_id);
+    if (params.max_price_rial !== undefined) query.set('max_price_rial', String(params.max_price_rial));
+    if (params.page) query.set('page', String(params.page));
+    if (params.page_size) query.set('page_size', String(params.page_size));
+    return apiRequest('api/v1/insurance/tariff-items/?' + query.toString());
+  },
   listInsurerTariffVersions(insurerId: string): Promise<ApiPage<ApiInsurerTariffVersion>> {
     const query = new URLSearchParams({ is_active: 'true', page: '1', page_size: '20' });
     return apiRequest(`api/v1/insurance/insurers/${encodeURIComponent(insurerId)}/tariff-versions/?${query.toString()}`);

@@ -48,6 +48,7 @@ export type ApiTreatmentItem = {
   session_id: string;
   tariff_id: string | null;
   tariff_reference_id: string | null;
+  primary_insurer_tariff_item_id?: string | null;
   tariff_snapshot: Record<string, unknown>;
   treatment_name_snapshot: string;
   treatment_code_snapshot: string;
@@ -60,8 +61,10 @@ export type ApiTreatmentItem = {
   insurance_letter_id: string | null;
   insurance_referral_id: string | null;
   insurance_letter_snapshot: Record<string, unknown>;
-  insurance_only: boolean;
-  insurance_only_waiver_amount: string;
+  insurance_only?: boolean;
+  hidden_from_reception?: boolean;
+  insurance_only_waiver_amount?: string;
+  doctor_name?: string;
   doctor_id: string;
   assistant_user_id: number | null;
   discount_amount: string;
@@ -105,6 +108,7 @@ export type ApiTreatmentSessionCreateInput = {
   appointment_id?: string | null;
   session_date?: string;
   note?: string;
+  initial_item?: ApiTreatmentItemCreateInput;
 };
 
 export type ApiTreatmentSessionUpdateInput = {
@@ -118,20 +122,25 @@ export type ApiTreatmentItemCreateInput = {
   insurance_referral_id?: string;
   insurance_alternative_tariff_item_id?: string;
   confirm_referral_cap_overflow?: boolean;
+  insurance_only?: boolean;
+  hidden_from_reception?: boolean;
+  tooth_links?: Array<{ fdi_code: string }>;
 } & (
   | { tariff_reference_id: string }
+  | { primary_insurer_tariff_item_id: string }
   | { treatment_name_snapshot: string; treatment_price_snapshot: string }
 );
 
 export type ApiTreatmentItemUpdateInput = {
   status?: ApiTreatmentItem['status'];
   note?: string;
+  hidden_from_reception?: boolean;
 };
 
 export const treatmentsApi = {
-  listSessions(params: { patient_id: string; session_date?: string; status?: ApiTreatmentSession['status']; page?: number; page_size?: number }): Promise<ApiTreatmentSessionPage> {
+  listSessions(params: { patient_id?: string; session_date?: string; status?: ApiTreatmentSession['status']; page?: number; page_size?: number }): Promise<ApiTreatmentSessionPage> {
     const query = new URLSearchParams();
-    query.set('patient_id', params.patient_id);
+    if (params.patient_id) query.set('patient_id', params.patient_id);
     if (params.session_date) query.set('session_date', params.session_date);
     if (params.status) query.set('status', params.status);
     if (params.page) query.set('page', String(params.page));

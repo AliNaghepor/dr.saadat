@@ -12,6 +12,7 @@ from rest_framework.views import APIView
 from dr_saadat.apps.audit.api.serializers import AuditEventPageSerializer, AuditEventSerializer
 from dr_saadat.apps.audit.models import AuditEvent
 from dr_saadat.apps.core.api.pagination import BoundedPageNumberPagination
+from dr_saadat.apps.identity.application_reception import is_reception
 
 
 class HasAuditReadPermission(BasePermission):
@@ -53,6 +54,10 @@ class AuditEventListView(APIView):
             raise ValidationError({"query": f"Unsupported filters: {', '.join(sorted(unknown))}."})
 
         queryset = AuditEvent.objects.select_related("actor").all()
+        if is_reception(request.user):
+            # Bound the visible universe before applying any filters or pagination.
+            recent = AuditEvent.objects.filter(actor=request.user).order_by("-occurred_at", "-pk")
+            queryset = queryset.filter(pk__in=recent.values("pk")[:10])
         user_id = request.query_params.get("user_id")
         if user_id:
             try:
@@ -88,4 +93,10 @@ class AuditEventListView(APIView):
         paginator = BoundedPageNumberPagination()
         page = paginator.paginate_queryset(queryset, request, view=self)
         data = AuditEventSerializer(page, many=True).data
+        if is_reception(request.user):
+            # A personal activity log must not disclose internal snapshots.
+            for row in data:
+                row["before_data"] = None
+                row["after_data"] = None
+                row["description"] = ""
         return paginator.get_paginated_response(data)

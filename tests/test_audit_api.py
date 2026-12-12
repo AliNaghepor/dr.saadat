@@ -126,3 +126,32 @@ def test_audit_events_cannot_be_updated_or_deleted() -> None:
             AuditEvent.objects.filter(pk=event.pk).delete()
 
     assert AuditEvent.objects.filter(pk=event.pk).exists()
+
+
+@pytest.mark.django_db
+def test_reception_cannot_access_administrative_audit_events():
+    actor, client = _user_with_permission("limited_activity", "audit.read")
+    role = Role.objects.create(code="receptionist", name="Reception")
+    role.permissions.add(
+        *PermissionCode.objects.filter(
+            code__in=[
+                "finance.patient_payment.history",
+                "treatments.insurance_only.read",
+                "finance.reports",
+            ]
+        )
+    )
+    actor.identity_profile.roles.add(role)
+    for code in (
+        "finance.patient_payment.history",
+        "treatments.insurance_only.read",
+        "finance.reports",
+    ):
+        assert not actor.has_perm(code)
+    for index in range(12):
+        AuditEvent.objects.create(actor=actor, module="patients", action=f"test.{index}")
+    AuditEvent.objects.create(module="patients", action="other")
+    path = "/api/v1/admin/audit/events/"
+    assert not actor.has_perm("audit.read")
+    for params in ({"page_size": 50}, {"page": 2}, {"action": "test.0"}, {"action": "other"}):
+        assert client.get(path, params).status_code == 403

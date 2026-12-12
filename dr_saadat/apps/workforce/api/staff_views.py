@@ -6,7 +6,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.http import Http404
 from rest_framework import status
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import BasePermission, IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -26,6 +26,30 @@ class HasStaffDirectoryPermission(BasePermission):
                 "staff.directory.manage"
             )
         return bool(request.user.has_perm("staff.directory.manage"))
+
+
+def _require_link_authority(
+    request: Request, serializer: StaffMemberSerializer, staff: StaffMember | None = None
+) -> None:
+    if "linked_user" not in serializer.validated_data:
+        return
+    linked = serializer.validated_data["linked_user"]
+    previous_id = staff.linked_user_id if staff is not None else None
+    if (linked.pk if linked is not None else None) == previous_id:
+        return
+    # Linked identity controls the scope of self-service payroll reads.
+    if not all(
+        request.user.has_perm(code)
+        for code in (
+            "users.manage",
+            "payroll.period.manage",
+            "payroll.compensation.manage",
+            "staff.shift.manage",
+        )
+    ):
+        raise PermissionDenied(
+            "Changing payroll identity linkage requires user and workforce administration."
+        )
 
 
 class StaffMemberListCreateView(APIView):
@@ -67,6 +91,7 @@ class StaffMemberListCreateView(APIView):
     def post(self, request: Request) -> Response:
         serializer = StaffMemberSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        _require_link_authority(request, serializer)
         try:
             staff_member = serializer.save(created_by=request.user, updated_by=request.user)
         except IntegrityError as exc:
@@ -116,6 +141,7 @@ class StaffMemberDetailView(APIView):
         }
         serializer = StaffMemberSerializer(staff_member, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
+        _require_link_authority(request, serializer, staff_member)
         changed = sorted(serializer.validated_data)
         try:
             staff_member = serializer.save(updated_by=request.user)

@@ -5,11 +5,11 @@ from typing import Any
 from uuid import UUID
 
 from django.db import transaction
-from django.db.models import Q, QuerySet
+from django.db.models import Case, Count, Q, QuerySet, When
 from django.http import Http404
 from django.utils import timezone
 from django.utils.dateparse import parse_date
-from drf_spectacular.utils import extend_schema, inline_serializer
+from drf_spectacular.utils import OpenApiParameter, extend_schema, inline_serializer
 from rest_framework import serializers, status
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import BasePermission, IsAuthenticated
@@ -43,6 +43,7 @@ from dr_saadat.apps.audit.application.record import record_event
 from dr_saadat.apps.core.api.exceptions import Conflict
 from dr_saadat.apps.core.api.pagination import BoundedPageNumberPagination
 from dr_saadat.apps.patients.application.appointment_references import patient_exists
+from dr_saadat.apps.workdays.application.commands import WorkdayStateConflict
 
 
 class HasAppointmentPermission(BasePermission):
@@ -58,11 +59,84 @@ def _visible_appointments() -> QuerySet[Appointment]:
     return Appointment.objects.all()
 
 
-def _get_appointment(appointment_id: UUID) -> Appointment:
-    appointment = _visible_appointments().filter(pk=appointment_id).first()
+def _appointment_scope(user: Any) -> QuerySet[Appointment]:
+    from dr_saadat.apps.identity.application_reception import is_reception
+
+    rows = _visible_appointments()
+    if is_reception(user):
+        rows = rows.filter(appointment_date__gte=timezone.localdate())
+    return rows
+
+
+def _get_appointment(appointment_id: UUID, user: Any) -> Appointment:
+    appointment = _appointment_scope(user).filter(pk=appointment_id).first()
     if appointment is None:
         raise Http404
     return appointment
+
+
+def _serialize_appointment(appointment: Appointment, viewer: Any) -> dict[str, Any]:
+    return AppointmentReadSerializer(
+        appointment, context=appointment_read_context([appointment], viewer=viewer)
+    ).data
+
+
+class AppointmentCalendarCountQuery(serializers.Serializer):
+    doctor_id = serializers.UUIDField()
+    from_date = serializers.DateField()
+    through_date = serializers.DateField()
+
+    def validate(self, attrs):
+        length = (attrs["through_date"] - attrs["from_date"]).days + 1
+        if not 1 <= length <= 31:
+            raise ValidationError({"through_date": "Choose a range of 1–31 days."})
+        return attrs
+
+
+class AppointmentCalendarCountView(APIView):
+    permission_classes = [IsAuthenticated, HasAppointmentPermission]
+    required_permission = "appointments.read"
+
+    @extend_schema(
+        operation_id="appointments_calendar_counts",
+        parameters=[AppointmentCalendarCountQuery],
+        responses=inline_serializer(
+            "AppointmentCalendarCounts",
+            fields={
+                "results": inline_serializer(
+                    "AppointmentCalendarCount",
+                    fields={
+                        "date": serializers.DateField(),
+                        "count": serializers.IntegerField(min_value=1),
+                    },
+                    many=True,
+                ),
+            },
+        ),
+    )
+    def get(self, request: Request) -> Response:
+        query = AppointmentCalendarCountQuery(data=request.query_params)
+        query.is_valid(raise_exception=True)
+        filters = query.validated_data
+        rows = (
+            _appointment_scope(request.user)
+            .filter(
+                doctor_id=filters["doctor_id"],
+                appointment_date__range=(filters["from_date"], filters["through_date"]),
+            )
+            .exclude(status__in=(Appointment.Status.CANCELLED, Appointment.Status.RESCHEDULED))
+            .values("appointment_date")
+            .annotate(count=Count("pk"))
+            .order_by("appointment_date")
+        )
+        return Response(
+            {
+                "results": [
+                    {"date": row["appointment_date"].isoformat(), "count": row["count"]}
+                    for row in rows
+                ]
+            }
+        )
 
 
 class AppointmentListCreateView(APIView):
@@ -91,7 +165,7 @@ class AppointmentListCreateView(APIView):
             raise ValidationError(
                 {"query": f"Unsupported parameters: {', '.join(sorted(unknown))}."}
             )
-        queryset = _visible_appointments()
+        queryset = _appointment_scope(request.user)
         if "date" in request.query_params:
             appointment_date = parse_date(request.query_params["date"])
             if appointment_date is None:
@@ -108,7 +182,14 @@ class AppointmentListCreateView(APIView):
                 patient_id = UUID(request.query_params["patient_id"])
             except ValueError as exc:
                 raise ValidationError({"patient_id": "Enter a valid UUID."}) from exc
-            queryset = queryset.filter(patient_id=patient_id)
+            today = timezone.localdate()
+            queryset = queryset.filter(patient_id=patient_id).order_by(
+                Case(When(appointment_date__gte=today, then=0), default=1),
+                Case(When(appointment_date__gte=today, then="appointment_date")),
+                "-appointment_date",
+                "start_time",
+                "pk",
+            )
         if "status" in request.query_params:
             value = request.query_params["status"]
             if value not in Appointment.Status.values:
@@ -124,7 +205,7 @@ class AppointmentListCreateView(APIView):
         page = paginator.paginate_queryset(queryset, request, view=self)
         items = list(page or [])
         serializer = AppointmentReadSerializer(
-            items, many=True, context=appointment_read_context(items)
+            items, many=True, context=appointment_read_context(items, viewer=request.user)
         )
         return paginator.get_paginated_response(serializer.data)
 
@@ -141,10 +222,10 @@ class AppointmentListCreateView(APIView):
             appointment = create_appointment(actor=request.user, values=serializer.validated_data)
         except AppointmentReferenceUnavailable as exc:
             raise ValidationError(str(exc)) from exc
-        except AppointmentTimeConflict as exc:
-            raise Conflict(str(exc)) from exc
-        except AppointmentScheduleConflict as exc:
-            raise Conflict(str(exc)) from exc
+        except (AppointmentTimeConflict, AppointmentScheduleConflict) as exc:
+            raise Conflict(code=exc.public_reason) from exc
+        except WorkdayStateConflict as exc:
+            raise Conflict(code="appointment_workday_closed") from exc
         record_event(
             actor=request.user,
             action="appointments.created",
@@ -158,10 +239,13 @@ class AppointmentListCreateView(APIView):
                 "appointment_date": appointment.appointment_date.isoformat(),
                 "start_time": appointment.start_time.isoformat(),
                 "status": appointment.status,
+                "followup_status": appointment.followup_status,
             },
             request=request._request,
         )
-        return Response(AppointmentReadSerializer(appointment).data, status=status.HTTP_201_CREATED)
+        return Response(
+            _serialize_appointment(appointment, request.user), status=status.HTTP_201_CREATED
+        )
 
 
 class AppointmentDetailView(APIView):
@@ -176,13 +260,13 @@ class AppointmentDetailView(APIView):
 
     @extend_schema(operation_id="appointments_retrieve")
     def get(self, request: Request, appointment_id: UUID) -> Response:
-        appointment = _get_appointment(appointment_id)
-        return Response(AppointmentReadSerializer(appointment).data)
+        appointment = _get_appointment(appointment_id, request.user)
+        return Response(_serialize_appointment(appointment, request.user))
 
     @extend_schema(operation_id="appointments_update", request=AppointmentUpdateSerializer)
     @transaction.atomic
     def patch(self, request: Request, appointment_id: UUID) -> Response:
-        _get_appointment(appointment_id)
+        _get_appointment(appointment_id, request.user)
         serializer = AppointmentUpdateSerializer(data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         values = dict(serializer.validated_data)
@@ -194,10 +278,10 @@ class AppointmentDetailView(APIView):
             raise ValidationError(str(exc)) from exc
         except AppointmentStateConflict as exc:
             raise Conflict(str(exc)) from exc
-        except AppointmentTimeConflict as exc:
-            raise Conflict(str(exc)) from exc
-        except AppointmentScheduleConflict as exc:
-            raise Conflict(str(exc)) from exc
+        except (AppointmentTimeConflict, AppointmentScheduleConflict) as exc:
+            raise Conflict(code=exc.public_reason) from exc
+        except WorkdayStateConflict as exc:
+            raise Conflict(code="appointment_workday_closed") from exc
         if result is None:
             raise Http404
         appointment, before = result
@@ -220,7 +304,7 @@ class AppointmentDetailView(APIView):
             },
             request=request._request,
         )
-        return Response(AppointmentReadSerializer(appointment).data)
+        return Response(_serialize_appointment(appointment, request.user))
 
 
 class AppointmentCancelView(APIView):
@@ -235,7 +319,7 @@ class AppointmentCancelView(APIView):
     )
     @transaction.atomic
     def post(self, request: Request, appointment_id: UUID) -> Response:
-        _get_appointment(appointment_id)
+        _get_appointment(appointment_id, request.user)
         serializer = AppointmentCancelSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:
@@ -260,7 +344,7 @@ class AppointmentCancelView(APIView):
                 after_data={"status": cancelled.status},
                 request=request._request,
             )
-        return Response(AppointmentReadSerializer(cancelled).data)
+        return Response(_serialize_appointment(cancelled, request.user))
 
 
 class AppointmentHistoryView(APIView):
@@ -272,7 +356,7 @@ class AppointmentHistoryView(APIView):
         responses=AppointmentHistorySerializer(many=True),
     )
     def get(self, request: Request, appointment_id: UUID) -> Response:
-        appointment = _get_appointment(appointment_id)
+        appointment = _get_appointment(appointment_id, request.user)
         history = appointment.history.select_related("changed_by").all()
         return Response(AppointmentHistorySerializer(history, many=True).data)
 
@@ -296,7 +380,7 @@ class AppointmentRescheduleView(APIView):
     def post(self, request: Request, appointment_id: UUID) -> Response:
         if not request.user.has_perm("appointments.read"):
             raise PermissionDenied("You do not have permission to read appointment details.")
-        _get_appointment(appointment_id)
+        _get_appointment(appointment_id, request.user)
         serializer = AppointmentRescheduleSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:
@@ -309,10 +393,10 @@ class AppointmentRescheduleView(APIView):
             raise ValidationError(str(exc)) from exc
         except AppointmentStateConflict as exc:
             raise Conflict(str(exc)) from exc
-        except AppointmentTimeConflict as exc:
-            raise Conflict(str(exc)) from exc
-        except AppointmentScheduleConflict as exc:
-            raise Conflict(str(exc)) from exc
+        except (AppointmentTimeConflict, AppointmentScheduleConflict) as exc:
+            raise Conflict(code=exc.public_reason) from exc
+        except WorkdayStateConflict as exc:
+            raise Conflict(code="appointment_workday_closed") from exc
         if result is None:
             raise Http404
         original, replacement, before = result
@@ -335,8 +419,8 @@ class AppointmentRescheduleView(APIView):
         )
         return Response(
             {
-                "appointment": AppointmentReadSerializer(original).data,
-                "replacement": AppointmentReadSerializer(replacement).data,
+                "appointment": _serialize_appointment(original, request.user),
+                "replacement": _serialize_appointment(replacement, request.user),
             },
             status=status.HTTP_201_CREATED,
         )
@@ -357,7 +441,7 @@ class AppointmentPatientLinkView(APIView):
             raise PermissionDenied("You do not have permission to read appointment details.")
         if not request.user.has_perm("patients.read"):
             raise PermissionDenied("You do not have permission to read patient records.")
-        _get_appointment(appointment_id)
+        _get_appointment(appointment_id, request.user)
         serializer = AppointmentPatientLinkSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:
@@ -385,7 +469,7 @@ class AppointmentPatientLinkView(APIView):
             after_data={"patient_id": str(appointment.patient_id)},
             request=request._request,
         )
-        return Response(AppointmentReadSerializer(appointment).data)
+        return Response(_serialize_appointment(appointment, request.user))
 
 
 class PatientUpcomingAppointmentsView(APIView):
@@ -394,6 +478,13 @@ class PatientUpcomingAppointmentsView(APIView):
 
     @extend_schema(
         operation_id="patient_upcoming_appointments",
+        parameters=[
+            OpenApiParameter(
+                "from_date",
+                str,
+                description="Include appointments on or after this ISO Gregorian date.",
+            )
+        ],
         responses=inline_serializer(
             name="PatientUpcomingAppointmentsResponse",
             fields={
@@ -407,7 +498,7 @@ class PatientUpcomingAppointmentsView(APIView):
     def get(self, request: Request, patient_id: UUID) -> Response:
         if not request.user.has_perm("patients.read"):
             raise PermissionDenied("You do not have permission to read patient records.")
-        allowed = {"page", "page_size"}
+        allowed = {"from_date", "page", "page_size"}
         unknown = set(request.query_params) - allowed
         if unknown:
             raise ValidationError(
@@ -423,16 +514,26 @@ class PatientUpcomingAppointmentsView(APIView):
                 patient_id=patient_id,
                 status__in=[Appointment.Status.SCHEDULED, Appointment.Status.CONFIRMED],
             )
-            .filter(
+            .order_by("appointment_date", "start_time", "pk")
+        )
+        if "from_date" in request.query_params:
+            raw_date = request.query_params["from_date"]
+            try:
+                from_date = parse_date(raw_date)
+            except ValueError as exc:
+                raise ValidationError({"from_date": "Use ISO date format YYYY-MM-DD."}) from exc
+            if from_date is None or from_date.isoformat() != raw_date:
+                raise ValidationError({"from_date": "Use ISO date format YYYY-MM-DD."})
+            appointments = appointments.filter(appointment_date__gte=max(from_date, today))
+        else:
+            appointments = appointments.filter(
                 Q(appointment_date__gt=today)
                 | Q(appointment_date=today, start_time__gt=current_time)
             )
-            .order_by("appointment_date", "start_time", "pk")
-        )
         paginator = BoundedPageNumberPagination()
         page = paginator.paginate_queryset(appointments, request, view=self)
         items = list(page or [])
         serializer = AppointmentReadSerializer(
-            items, many=True, context=appointment_read_context(items)
+            items, many=True, context=appointment_read_context(items, viewer=request.user)
         )
         return paginator.get_paginated_response(serializer.data)

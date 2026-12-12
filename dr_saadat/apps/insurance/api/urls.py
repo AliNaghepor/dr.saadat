@@ -19,6 +19,7 @@ from dr_saadat.apps.insurance.api.service_views import (
     InsuranceServiceDetailView,
     InsuranceServiceListCreateView,
 )
+from dr_saadat.apps.insurance.api.tariff_item_search import InsuranceTariffItemSearchView
 from dr_saadat.apps.insurance.api.tariff_version_views import (
     InsuranceTariffVersionDetailView,
     InsuranceTariffVersionListCreateView,
@@ -38,6 +39,11 @@ from dr_saadat.apps.insurance.api.views import (
 )
 
 urlpatterns = [
+    path(
+        "tariff-items/",
+        InsuranceTariffItemSearchView.as_view(),
+        name="insurance-tariff-item-search",
+    ),
     path(
         "claims/batches/",
         InsuranceClaimBatchListCreateView.as_view(),

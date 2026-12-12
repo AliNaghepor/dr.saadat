@@ -1,8 +1,12 @@
+import { formatApiError } from '../api/client';
 import React, { useEffect, useState } from 'react';
-import { AlertCircle, ChevronLeft, ChevronRight, RefreshCw, Search, Users } from 'lucide-react';
+import { AlertCircle, CalendarDays, Layers, ShieldCheck, UserRoundPlus, ChevronLeft, ChevronRight, RefreshCw, Search, Users } from 'lucide-react';
 import { doctorsApi, type ApiDoctor } from '../api/doctors';
 import { staffApi, type ApiStaffMember, type ApiStaffStatus } from '../api/staff';
 import { useClinic } from '../context/ClinicContext';
+import { useApiLicenseStatus } from '../components/auth/ApiLicenseActivation';
+import { ApiStaffPayrollPage } from './ApiStaffPayrollPage';
+import { UsersPanel } from './SettingsIdentityPanels';
 import { gregorianToJalali, toPersianDigits } from '../utils/jalali';
 
 const PAGE_SIZE = 20;
@@ -62,13 +66,29 @@ function formatPosition(value: string): string {
   return value.replace(/[_-]+/g, ' ');
 }
 
-export const ApiStaffDirectoryPage: React.FC = () => {
+export const ApiStaffDirectoryPage: React.FC<{doctorsOnly?: boolean; readOnly?: boolean}> = ({doctorsOnly=false,readOnly=false}) => {
   const { currentUser } = useClinic();
+  const licenseStatus = useApiLicenseStatus();
+  const licenseReadOnly = readOnly || licenseStatus?.read_only === true;
   const grants = currentUser?.apiPermissionCodes || [];
-  const canReadStaff = grants.includes('staff.directory.view') || grants.includes('staff.directory.manage');
-  const canReadDoctors = grants.includes('doctors.read') || grants.includes('workforce.manage');
-  const canManageStaff = grants.includes('staff.directory.manage');
-  const canManageDoctors = grants.includes('workforce.manage');
+  const hasDirectory = !doctorsOnly && (grants.includes('staff.directory.view') || grants.includes('staff.directory.manage'));
+  const hasDoctors = grants.includes('doctors.read') || grants.includes('workforce.manage');
+  const canManageStaff = !licenseReadOnly && grants.includes('staff.directory.manage');
+  const canPayroll = !doctorsOnly && currentUser?.role !== 'receptionist' && grants.some(code => ['payroll.compensation.view','payroll.period.manage','payroll.adjustment.manage','payroll.statement.view','payroll.advance.manage'].includes(code));
+  const canShifts = !doctorsOnly && currentUser?.role !== 'receptionist' && grants.includes('staff.shift.view');
+  const canUsers = !doctorsOnly && grants.includes('users.manage');
+  const staffTabs = [
+    { key:'shifts', label:'شیفت‌های کاری و حضور و غیاب', allowed:canShifts },
+    { key:'directory', label:'فهرست پرسنل مطب', allowed:hasDirectory || hasDoctors },
+    { key:'payroll', label:'حقوق و کارانه', allowed:canPayroll },
+    { key:'users', label:'کاربران سیستم', allowed:canUsers },
+  ] as const;
+  const [selectedTab,setSelectedTab] = useState<(typeof staffTabs)[number]['key']>(()=>staffTabs.find(tab=>tab.allowed)?.key??'directory');
+  const activeTab = doctorsOnly?'directory':staffTabs.find(tab=>tab.allowed&&tab.key===selectedTab)?.key??staffTabs.find(tab=>tab.allowed)?.key;
+  const canReadStaff = activeTab==='directory' && hasDirectory;
+  const canReadDoctors = activeTab==='directory' && hasDoctors;
+  const includeInactiveDoctors = grants.includes('workforce.manage');
+  const canManageDoctors = !licenseReadOnly && includeInactiveDoctors;
 
   const [staffRows, setStaffRows] = useState<ApiStaffMember[]>([]);
   const [doctorRows, setDoctorRows] = useState<ApiDoctor[]>([]);
@@ -127,7 +147,7 @@ export const ApiStaffDirectoryPage: React.FC = () => {
       setStaffEditor(null);
       setReloadVersion((value) => value + 1);
     } catch (cause) {
-      setEditorError(cause instanceof Error ? cause.message : 'ذخیره اطلاعات پرسنل ناموفق بود.');
+      setEditorError(formatApiError(cause, 'ذخیره اطلاعات پرسنل ناموفق بود.'));
     } finally {
       setSavingEditor(false);
     }
@@ -155,7 +175,11 @@ export const ApiStaffDirectoryPage: React.FC = () => {
 
   const saveDoctor = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!doctorEditor || !canManageDoctors) return;
+    if (!doctorEditor || !canManageDoctors || savingEditor) return;
+    if (!doctorEditor.first_name.trim() || !doctorEditor.last_name.trim()) {
+      setEditorError('نام و نام خانوادگی پزشک را وارد کنید.');
+      return;
+    }
     setSavingEditor(true);
     setEditorError('');
     try {
@@ -174,7 +198,7 @@ export const ApiStaffDirectoryPage: React.FC = () => {
       setDoctorEditor(null);
       setReloadVersion((value) => value + 1);
     } catch (cause) {
-      setEditorError(cause instanceof Error ? cause.message : 'ذخیره اطلاعات پزشک ناموفق بود.');
+      setEditorError(formatApiError(cause, 'ذخیره اطلاعات پزشک ناموفق بود.'));
     } finally {
       setSavingEditor(false);
     }
@@ -195,7 +219,7 @@ export const ApiStaffDirectoryPage: React.FC = () => {
             page_size: PAGE_SIZE,
           }).then((data) => ({ data, error: '' })).catch((cause: unknown) => ({
             data: null,
-            error: cause instanceof Error ? cause.message : 'دریافت فهرست پرسنل ناموفق بود.',
+            error: formatApiError(cause, 'دریافت فهرست پرسنل ناموفق بود.'),
           }))
         : Promise.resolve({ data: null, error: '' });
 
@@ -204,10 +228,10 @@ export const ApiStaffDirectoryPage: React.FC = () => {
             q: search.trim() || undefined,
             page,
             page_size: PAGE_SIZE,
-            include_inactive: canManageDoctors,
+            include_inactive: includeInactiveDoctors,
           }).then((data) => ({ data, error: '' })).catch((cause: unknown) => ({
             data: null,
-            error: cause instanceof Error ? cause.message : 'دریافت فهرست پزشکان ناموفق بود.',
+            error: formatApiError(cause, 'دریافت فهرست پزشکان ناموفق بود.'),
           }))
         : Promise.resolve({ data: null, error: '' });
 
@@ -227,25 +251,28 @@ export const ApiStaffDirectoryPage: React.FC = () => {
     return () => {
       active = false;
     };
-  }, [canReadStaff, canReadDoctors, search, status, page, reloadVersion]);
+  }, [canReadStaff, canReadDoctors, includeInactiveDoctors, search, status, page, reloadVersion]);
 
   const totalCount = staffCount + doctorCount;
   const hasNextPage = (canReadStaff && page * PAGE_SIZE < staffCount)
     || (canReadDoctors && page * PAGE_SIZE < doctorCount);
 
+
   return (
-    <div className="space-y-4">
-      <section className="rounded-2xl border border-[#3D4050] bg-[#242631] p-4 md:p-5">
-        <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-          <div>
-            <div className="flex items-center gap-2">
-              <Users size={20} className="text-[#59A7F5]" />
-              <h2 className="text-base font-bold text-[#F4F3F8]">فهرست پزشکان و پرسنل</h2>
-            </div>
-            <p className="mt-1 text-xs leading-6 text-[#B9B8C8]">
-              اطلاعات پایه از دو منبع مستقل نیروی انسانی در سامانه مرکزی دریافت می‌شود.
-            </p>
-          </div>
+    <div className="personnel-workspace space-y-4" dir="rtl">
+      <header className="personnel-header">
+        <div><p>خانه / پرسنل</p><h2><Users size={24} aria-hidden="true"/>{doctorsOnly ? 'فهرست پزشکان' : 'مدیریت پرسنل، دسترسی‌ها و شیفت‌ها'}</h2></div>
+        {canManageStaff && !doctorsOnly && <button type="button" className="personnel-primary" onClick={()=>{setSelectedTab('directory');openNewStaff();}}><UserRoundPlus size={16} aria-hidden="true"/>تعریف پرسنل جدید</button>}
+      </header>
+      {!doctorsOnly && <nav aria-label="بخش‌های مدیریت پرسنل" className="personnel-tabs">
+        {staffTabs.filter(tab=>tab.allowed).map(tab=>{const Icon=tab.key==='shifts'?CalendarDays:tab.key==='payroll'?Layers:tab.key==='users'?ShieldCheck:Users;return <button type="button" key={tab.key} aria-current={tab.key===activeTab?'page':undefined}
+          onClick={()=>{setSelectedTab(tab.key);setStaffEditor(null);setDoctorEditor(null);}}><Icon size={16} aria-hidden="true"/>{tab.label}</button>;})}
+      </nav>}
+      {activeTab==='shifts' && <ApiStaffPayrollPage key="shifts" section="shifts"/>}
+      {activeTab==='payroll' && <ApiStaffPayrollPage key="payroll" section="payroll"/>}
+      {activeTab==='users' && <UsersPanel readOnly={licenseReadOnly} canAssign={grants.includes('roles.manage')} username={currentUser?.username||''} grants={grants}/>}
+      {activeTab==='directory' && <>
+      <section className="rounded-2xl border border-[#3D4050] bg-[#242631] p-4">
           <div className="flex flex-col gap-2 sm:flex-row">
             <label className="relative block">
               <span className="sr-only">جست‌وجوی پزشک یا پرسنل</span>
@@ -256,7 +283,7 @@ export const ApiStaffDirectoryPage: React.FC = () => {
                   setSearch(event.target.value);
                   setPage(1);
                 }}
-                placeholder="نام، شماره تماس، سمت یا تخصص"
+                placeholder={doctorsOnly?'جستجوی پزشک':'نام، شماره تماس، سمت یا تخصص'}
                 className="h-10 w-full rounded-xl border border-[#3D4050] bg-[#343644] pr-9 pl-3 text-xs text-[#F4F3F8] outline-none focus:border-[#59A7F5] sm:w-64"
               />
             </label>
@@ -280,13 +307,12 @@ export const ApiStaffDirectoryPage: React.FC = () => {
               </label>
             )}
           </div>
-        </div>
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#30323E] pt-3 text-xs">
           <span className="rounded-lg border border-[#59A7F5]/30 bg-[#2B2D39] px-3 py-2 text-[#B9B8C8]">
             {loading ? 'در حال دریافت…' : toPersianDigits(totalCount) + ' رکورد'}
           </span>
           <span className="text-[#85869A]">
-            این صفحه فقط‌خواندنی است؛ عملیات ایجاد و ویرایش هنوز در این صفحه فعال نشده‌اند.
+            {canManageDoctors || canManageStaff ? 'برای تغییر اطلاعات، ویرایش را در کارت مربوط انتخاب کنید.' : 'فقط مشاهده اطلاعات مجاز است.'}
           </span>
         </div>
       </section>
@@ -309,6 +335,28 @@ export const ApiStaffDirectoryPage: React.FC = () => {
         </div>
       )}
 
+      {doctorEditor && canManageDoctors && (
+        <div>
+          <form onSubmit={saveDoctor} aria-labelledby="doctor-editor-title" className="w-full space-y-4 rounded-2xl border border-[#3D4050] bg-[#242631] p-5">
+            <h3 id="doctor-editor-title" className="text-base font-bold text-[#F4F3F8]">{doctorEditor.id ? 'ویرایش پروفایل پزشک' : 'تعریف پزشک جدید'}</h3>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <label className="space-y-1 text-xs text-[#B9B8C8]">نام<input required maxLength={100} value={doctorEditor.first_name} onChange={(event) => setDoctorEditor({ ...doctorEditor, first_name: event.target.value })} className="h-10 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-3 text-[#F4F3F8]" /></label>
+              <label className="space-y-1 text-xs text-[#B9B8C8]">نام خانوادگی<input required maxLength={100} value={doctorEditor.last_name} onChange={(event) => setDoctorEditor({ ...doctorEditor, last_name: event.target.value })} className="h-10 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-3 text-[#F4F3F8]" /></label>
+              <label className="space-y-1 text-xs text-[#B9B8C8]">شماره نظام / پروانه<input maxLength={64} value={doctorEditor.license_number} onChange={(event) => setDoctorEditor({ ...doctorEditor, license_number: event.target.value })} className="h-10 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-3 text-[#F4F3F8]" /></label>
+              <label className="space-y-1 text-xs text-[#B9B8C8]">تخصص<input maxLength={120} value={doctorEditor.specialty} onChange={(event) => setDoctorEditor({ ...doctorEditor, specialty: event.target.value })} className="h-10 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-3 text-[#F4F3F8]" /></label>
+              <label className="space-y-1 text-xs text-[#B9B8C8]">تلفن<input maxLength={20} value={doctorEditor.phone} onChange={(event) => setDoctorEditor({ ...doctorEditor, phone: event.target.value })} className="h-10 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-3 text-[#F4F3F8]" /></label>
+              <label className="space-y-1 text-xs text-[#B9B8C8]">ایمیل<input type="email" maxLength={254} value={doctorEditor.email} onChange={(event) => setDoctorEditor({ ...doctorEditor, email: event.target.value })} className="h-10 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-3 text-[#F4F3F8]" /></label>
+              <label className="flex items-center gap-2 text-xs text-[#B9B8C8] sm:col-span-2"><input type="checkbox" checked={doctorEditor.is_active} onChange={(event) => setDoctorEditor({ ...doctorEditor, is_active: event.target.checked })} /> پروفایل پزشک فعال باشد</label>
+              <label className="space-y-1 text-xs text-[#B9B8C8] sm:col-span-2">یادداشت<textarea maxLength={5000} value={doctorEditor.notes} onChange={(event) => setDoctorEditor({ ...doctorEditor, notes: event.target.value })} rows={3} className="w-full rounded-lg border border-[#3D4050] bg-[#343644] p-3 text-[#F4F3F8]" /></label>
+            </div>
+            {editorError && <p role="alert" className="rounded-lg bg-[#EF5B6B]/10 p-3 text-xs text-[#EF8B96]">{editorError}</p>}
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setDoctorEditor(null)} className="rounded-lg border border-[#3D4050] px-4 py-2 text-xs text-[#B9B8C8]">انصراف</button>
+              <button type="submit" disabled={savingEditor} className="rounded-lg bg-[#59A7F5] px-4 py-2 text-xs font-bold text-white disabled:opacity-50">{savingEditor ? 'در حال ذخیره…' : 'ذخیره پزشک'}</button>
+            </div>
+          </form>
+        </div>
+      )}
       {canReadDoctors && (
         <section className="overflow-hidden rounded-2xl border border-[#3D4050] bg-[#242631]">
           <div className="flex items-center justify-between border-b border-[#30323E] px-4 py-4">
@@ -352,7 +400,7 @@ export const ApiStaffDirectoryPage: React.FC = () => {
             <h3 className="text-sm font-bold text-[#F4F3F8]">پرسنل عملیاتی مطب</h3>
             <div className="flex items-center gap-3">
               <span className="text-xs text-[#85869A]">{toPersianDigits(staffCount)} پرسنل</span>
-              {canManageStaff && <button type="button" onClick={openNewStaff} className="rounded-lg bg-[#59A7F5] px-3 py-2 text-xs font-bold text-white">افزودن پرسنل</button>}
+
             </div>
           </div>
           <div className="grid grid-cols-1 gap-3 p-4 md:grid-cols-2 xl:grid-cols-3">
@@ -386,7 +434,7 @@ export const ApiStaffDirectoryPage: React.FC = () => {
       )}
 
       <div className="flex flex-col gap-3 rounded-xl border border-[#3D4050] bg-[#242631] px-4 py-3 text-xs sm:flex-row sm:items-center sm:justify-between">
-        <span className="text-[#85869A]">صفحه {toPersianDigits(page)} · پزشکان و کارکنان بر اساس مجوزهای مستقل نمایش داده می‌شوند.</span>
+        <span className="text-[#85869A]">صفحه {toPersianDigits(page)} · {doctorsOnly?'فهرست پزشکان مطب':'پزشکان و کارکنان بر اساس مجوزهای مستقل نمایش داده می‌شوند.'}</span>
         <div className="flex items-center gap-2">
           <button type="button" disabled={loading || page <= 1} onClick={() => setPage((value) => Math.max(1, value - 1))} className="inline-flex h-9 items-center gap-1 rounded-lg border border-[#3D4050] px-3 text-[#B9B8C8] disabled:cursor-not-allowed disabled:opacity-40">
             <ChevronRight size={14} /> قبلی
@@ -397,11 +445,7 @@ export const ApiStaffDirectoryPage: React.FC = () => {
         </div>
       </div>
 
-      <p className="px-1 text-[11px] leading-6 text-[#85869A]">
-        پروفایل پزشکان و کارکنان عملیاتی در APIهای جداگانه مدیریت می‌شوند. اطلاعات حقوق، بانکی، کد ملی،
-        شیفت و حساب‌های کاربری در این صفحه نمایش داده نمی‌شود. ایجاد و ویرایش پزشک فقط با مجوز workforce.manage
-        و مدیریت پرسنل فقط با مجوز staff.directory.manage انجام می‌شود.
-      </p>
+
 
       {staffEditor && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" role="presentation">
@@ -426,29 +470,9 @@ export const ApiStaffDirectoryPage: React.FC = () => {
         </div>
       )}
 
-      {doctorEditor && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" role="presentation">
-          <form onSubmit={saveDoctor} role="dialog" aria-modal="true" aria-labelledby="doctor-editor-title" className="max-h-[90vh] w-full max-w-2xl space-y-4 overflow-y-auto rounded-2xl border border-[#3D4050] bg-[#242631] p-5">
-            <h3 id="doctor-editor-title" className="text-base font-bold text-[#F4F3F8]">{doctorEditor.id ? 'ویرایش پروفایل پزشک' : 'تعریف پزشک جدید'}</h3>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <label className="space-y-1 text-xs text-[#B9B8C8]">نام<input required maxLength={100} value={doctorEditor.first_name} onChange={(event) => setDoctorEditor({ ...doctorEditor, first_name: event.target.value })} className="h-10 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-3 text-[#F4F3F8]" /></label>
-              <label className="space-y-1 text-xs text-[#B9B8C8]">نام خانوادگی<input required maxLength={100} value={doctorEditor.last_name} onChange={(event) => setDoctorEditor({ ...doctorEditor, last_name: event.target.value })} className="h-10 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-3 text-[#F4F3F8]" /></label>
-              <label className="space-y-1 text-xs text-[#B9B8C8]">شماره نظام / پروانه<input maxLength={64} value={doctorEditor.license_number} onChange={(event) => setDoctorEditor({ ...doctorEditor, license_number: event.target.value })} className="h-10 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-3 text-[#F4F3F8]" /></label>
-              <label className="space-y-1 text-xs text-[#B9B8C8]">تخصص<input maxLength={120} value={doctorEditor.specialty} onChange={(event) => setDoctorEditor({ ...doctorEditor, specialty: event.target.value })} className="h-10 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-3 text-[#F4F3F8]" /></label>
-              <label className="space-y-1 text-xs text-[#B9B8C8]">تلفن<input maxLength={20} value={doctorEditor.phone} onChange={(event) => setDoctorEditor({ ...doctorEditor, phone: event.target.value })} className="h-10 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-3 text-[#F4F3F8]" /></label>
-              <label className="space-y-1 text-xs text-[#B9B8C8]">ایمیل<input type="email" maxLength={254} value={doctorEditor.email} onChange={(event) => setDoctorEditor({ ...doctorEditor, email: event.target.value })} className="h-10 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-3 text-[#F4F3F8]" /></label>
-              <label className="flex items-center gap-2 text-xs text-[#B9B8C8] sm:col-span-2"><input type="checkbox" checked={doctorEditor.is_active} onChange={(event) => setDoctorEditor({ ...doctorEditor, is_active: event.target.checked })} /> پروفایل پزشک فعال باشد</label>
-              <label className="space-y-1 text-xs text-[#B9B8C8] sm:col-span-2">یادداشت<textarea maxLength={5000} value={doctorEditor.notes} onChange={(event) => setDoctorEditor({ ...doctorEditor, notes: event.target.value })} rows={3} className="w-full rounded-lg border border-[#3D4050] bg-[#343644] p-3 text-[#F4F3F8]" /></label>
-            </div>
-            {editorError && <p role="alert" className="rounded-lg bg-[#EF5B6B]/10 p-3 text-xs text-[#EF8B96]">{editorError}</p>}
-            <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setDoctorEditor(null)} className="rounded-lg border border-[#3D4050] px-4 py-2 text-xs text-[#B9B8C8]">انصراف</button>
-              <button type="submit" disabled={savingEditor} className="rounded-lg bg-[#59A7F5] px-4 py-2 text-xs font-bold text-white disabled:opacity-50">{savingEditor ? 'در حال ذخیره…' : 'ذخیره پزشک'}</button>
-            </div>
-          </form>
-        </div>
-      )}
 
+
+      </>}
     </div>
   );
 };

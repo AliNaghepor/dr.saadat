@@ -6,7 +6,9 @@ from uuid import UUID
 
 from django.db import transaction
 
-from dr_saadat.apps.appointments.application.schedule_rules import assert_within_doctor_schedule
+from dr_saadat.apps.appointments.application.schedule_rules import (
+    assert_booking_not_on_official_holiday,
+)
 from dr_saadat.apps.appointments.models import (
     Appointment,
     AppointmentHistory,
@@ -32,6 +34,10 @@ class AppointmentStateConflict(Exception):
 class AppointmentTimeConflict(Exception):
     """The requested slot conflicts with an existing booking."""
 
+    def __init__(self, message: str, *, public_reason: str) -> None:
+        super().__init__(message)
+        self.public_reason = public_reason
+
 
 def _appointment_interval(appointment: Appointment) -> tuple[datetime, datetime]:
     start = datetime.combine(appointment.appointment_date, appointment.start_time)
@@ -51,7 +57,10 @@ def _assert_slot_available(
     end = start + timedelta(minutes=duration_minutes)
     next_midnight = datetime.combine(appointment_date + timedelta(days=1), time.min)
     if end > next_midnight:
-        raise AppointmentTimeConflict("An appointment cannot extend beyond the selected day.")
+        raise AppointmentTimeConflict(
+            "An appointment cannot extend beyond the selected day.",
+            public_reason="appointment_crosses_midnight",
+        )
     existing = Appointment.objects.filter(
         doctor_id=doctor_id, appointment_date=appointment_date
     ).exclude(status__in=[Appointment.Status.CANCELLED, Appointment.Status.RESCHEDULED])
@@ -62,7 +71,8 @@ def _assert_slot_available(
         existing_start, existing_end = _appointment_interval(appointment)
         if start < existing_end and existing_start < end:
             raise AppointmentTimeConflict(
-                "The selected doctor already has an appointment in this time range."
+                "The selected doctor already has an appointment in this time range.",
+                public_reason="appointment_doctor_slot_taken",
             )
 
     if patient_id is not None:
@@ -73,7 +83,8 @@ def _assert_slot_available(
             duplicate = duplicate.exclude(pk=exclude_appointment_id)
         if duplicate.exists():
             raise AppointmentTimeConflict(
-                "This patient already has an appointment at the selected date and time."
+                "This patient already has an appointment at the selected date and time.",
+                public_reason="appointment_patient_slot_taken",
             )
 
 
@@ -99,12 +110,7 @@ def create_appointment(
         patient_id=patient_id,
         exclude_appointment_id=exclude_appointment_id,
     )
-    assert_within_doctor_schedule(
-        doctor_id=doctor_id,
-        appointment_date=values["appointment_date"],
-        start_time=values["start_time"],
-        duration_minutes=values["duration_minutes"],
-    )
+    assert_booking_not_on_official_holiday(values["appointment_date"])
     AppointmentNumberSequence.objects.get_or_create(pk=1, defaults={"next_value": 1})
     sequence = AppointmentNumberSequence.objects.select_for_update().get(pk=1)
     number = sequence.next_value
@@ -208,12 +214,7 @@ def update_appointment(
             patient_id=appointment.patient_id,
             exclude_appointment_id=appointment.pk,
         )
-        assert_within_doctor_schedule(
-            doctor_id=target_doctor_id,
-            appointment_date=appointment_date,
-            start_time=start_time,
-            duration_minutes=duration,
-        )
+        assert_booking_not_on_official_holiday(appointment_date)
 
     before = {
         "doctor_id": str(appointment.doctor_id),

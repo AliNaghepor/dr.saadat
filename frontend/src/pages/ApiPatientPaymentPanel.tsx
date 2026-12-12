@@ -1,35 +1,59 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import { CurrencyInput } from '../components/common/CurrencyInput';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, CheckCircle2, Loader2, X } from 'lucide-react';
-import { financeApi, type ApiPaymentChannel, type PatientPaymentReceipt } from '../api/finance';
+import { financeApi, patientFinanceApi, type ApiPaymentChannel, type PatientPaymentCreateInput, type PatientPaymentReceipt } from '../api/finance';
+import { ApiError, formatApiError } from '../api/client';
+import { PatientPrint } from './PatientPrint';
 import { createRecordId } from '../utils/ids';
-import { toPersianDigits } from '../utils/jalali';
+import { toEnglishDigits, toPersianDigits } from '../utils/jalali';
+
+export type InstallmentPaymentTarget = {
+  planId: string;
+  revisionId: string;
+  installmentId?: string;
+  amountRial: number;
+};
 
 type Props = {
   patientId: string;
   patientName: string;
   canReadChannels: boolean;
+  onRecorded?: () => void;
   onClose: () => void;
+  embedded?: boolean;
+  installment?: InstallmentPaymentTarget;
+  canPrint?: boolean;
+  grants?: readonly string[];
+  canRecordPayment?: boolean;
+  ordinaryDebtRial?: number;
+  receiptWorkspace?: boolean;
+  accountBalanceRial?: number;
 };
 
 const rial = (value: number) => toPersianDigits(new Intl.NumberFormat('fa-IR').format(value));
-const parseAmount = (value: string) => value.trim() === '' ? 0 : Number(value);
+const parseAmount = (value: string) => value.trim() === '' ? 0 : Number(toEnglishDigits(value));
 
-export const ApiPatientPaymentPanel: React.FC<Props> = ({ patientId, patientName, canReadChannels, onClose }) => {
+export const ApiPatientPaymentPanel: React.FC<Props> = ({ patientId, patientName, canReadChannels, onClose, onRecorded, embedded = false, installment, canPrint = false, grants = [], canRecordPayment = true, ordinaryDebtRial, receiptWorkspace = false, accountBalanceRial }) => {
   const [channels, setChannels] = useState<ApiPaymentChannel[]>([]);
   const [channelsLoading, setChannelsLoading] = useState(false);
   const [channelsError, setChannelsError] = useState('');
-  const [cashAmount, setCashAmount] = useState('0');
+  const [cashAmount, setCashAmount] = useState(String(installment?.amountRial ?? 0));
   const [cardAmount, setCardAmount] = useState('0');
   const [transferAmount, setTransferAmount] = useState('0');
   const [paymentChannelId, setPaymentChannelId] = useState('');
   const [trackingNumber, setTrackingNumber] = useState('');
   const [bankAccountChannelId, setBankAccountChannelId] = useState('');
   const [paymentReference, setPaymentReference] = useState('');
+  const canDiscount = canRecordPayment && !installment && grants.includes('finance.apply_patient_discount');
+  const [discountAmount, setDiscountAmount] = useState('');
+  const [discountReason, setDiscountReason] = useState('');
   const [description, setDescription] = useState('');
   const [sourceKey, setSourceKey] = useState('');
   const [saving, setSaving] = useState(false);
+  const pending = useRef(false);
+  const [attempted, setAttempted] = useState(false);
   const [error, setError] = useState('');
-  const [receipt, setReceipt] = useState<PatientPaymentReceipt | null>(null);
+  const [receipt, setReceipt] = useState<Pick<PatientPaymentReceipt, 'ledger_entry_id' | 'amount_rial' | 'cash_amount_rial' | 'card_amount_rial' | 'transfer_amount_rial' | 'discount_amount_rial' | 'tracking_serial'> | null>(null);
 
   useEffect(() => {
     try {
@@ -58,19 +82,29 @@ export const ApiPatientPaymentPanel: React.FC<Props> = ({ patientId, patientName
   const card = parseAmount(cardAmount);
   const transfer = parseAmount(transferAmount);
   const total = cash + card + transfer;
+  const discount = canDiscount ? parseAmount(discountAmount) : 0;
+  const validDiscount = Number.isSafeInteger(discount) && discount >= 0 && (discount === 0 || Boolean(discountReason.trim()));
+  const exceedsDebt = discount > 0 && ordinaryDebtRial !== undefined && total + discount > ordinaryDebtRial;
+  const discountOnly = total === 0 && discount > 0 && ordinaryDebtRial !== undefined && discount <= ordinaryDebtRial;
+  const canSubmitTotal = canRecordPayment && (total > 0 || discountOnly);
   const canUseCard = canReadChannels && cardChannels.length > 0;
   const canUseTransfer = canReadChannels && bankChannels.length > 0;
   const validTotal = [cash, card, transfer].every(value => Number.isSafeInteger(value) && value >= 0) && Number.isSafeInteger(total);
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (pending.current || receipt) return;
     setError('');
     if (![cash, card, transfer].every(value => Number.isSafeInteger(value) && value >= 0)) {
       setError('همه مبالغ باید عدد صحیح و غیرمنفی بر حسب ریال باشند.');
       return;
     }
-    if (!Number.isSafeInteger(total) || total <= 0) {
-      setError('مبلغ دریافت باید بیشتر از صفر باشد.');
+    if (!Number.isSafeInteger(total) || !canSubmitTotal || !validDiscount || exceedsDebt) {
+      setError('مبلغ دریافتی یا تخفیف را بررسی کنید.');
+      return;
+    }
+    if (installment && total !== installment.amountRial) {
+      setError('جمع دریافتی باید دقیقاً برابر مانده انتخاب‌شده باشد.');
       return;
     }
     if (card > 0 && (!paymentChannelId || !trackingNumber.trim())) {
@@ -94,9 +128,11 @@ export const ApiPatientPaymentPanel: React.FC<Props> = ({ patientId, patientName
       return;
     }
 
+    pending.current = true;
     setSaving(true);
+    setAttempted(true);
     try {
-      const result = await financeApi.recordPatientPayment({
+      const input: PatientPaymentCreateInput = {
         patient_id: patientId,
         cash_amount_rial: cash,
         card_amount_rial: card,
@@ -106,20 +142,58 @@ export const ApiPatientPaymentPanel: React.FC<Props> = ({ patientId, patientName
         bank_account_channel_id: transfer > 0 ? bankAccountChannelId : null,
         payment_reference: transfer > 0 ? paymentReference.trim() : '',
         source_key: sourceKey,
-        description: description.trim() || 'دریافت وجه بیمار',
-      });
-      setReceipt(result);
+        description: description.trim() || (installment ? 'پرداخت اقساط بیمار' : 'دریافت وجه بیمار'),
+      };
+      if (installment) {
+        const { patient_id: scopedPatientId, ...payment } = input;
+        const result = await patientFinanceApi.payInstallment(scopedPatientId, installment.planId, {
+          ...payment, revision_id: installment.revisionId, installment_id: installment.installmentId ?? null,
+        });
+        setReceipt({ ...result, cash_amount_rial: cash, card_amount_rial: card, transfer_amount_rial: transfer });
+      } else if (discountOnly) {
+        const saved = await patientFinanceApi.createDiscount(patientId, {
+          source_key: sourceKey, amount_rial: discount, reason: discountReason.trim(),
+        });
+        setReceipt({
+          ledger_entry_id: null, amount_rial: 0, cash_amount_rial: 0, card_amount_rial: 0,
+          transfer_amount_rial: 0, discount_amount_rial: saved.amount_rial, tracking_serial: null,
+        });
+      } else {
+        setReceipt(await financeApi.recordPatientPayment({ ...input, ...(discount > 0 ? { discount_amount_rial: discount, discount_reason: discountReason.trim() } : {}) }));
+      }
+      onRecorded?.();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'ثبت دریافت وجه ناموفق بود. برای جلوگیری از ثبت تکراری، در صورت خطای شبکه با همین فرم دوباره تلاش کنید.');
+      // Only an explicit validation rejection on the first attempt is safe to edit.
+      if (!attempted && reason instanceof ApiError && reason.status === 400 && reason.code === 'VALIDATION_ERROR') setAttempted(false);
+      setError(formatApiError(reason, 'ثبت دریافت وجه ناموفق بود. برای جلوگیری از ثبت تکراری، در صورت خطای شبکه با همین فرم دوباره تلاش کنید.'));
     } finally {
+      pending.current = false;
       setSaving(false);
     }
   };
 
+  const projectedBalance = accountBalanceRial === undefined || !validTotal || !Number.isSafeInteger(discount) || exceedsDebt
+    ? undefined : accountBalanceRial - total - discount;
+  const submitDisabled = saving || !sourceKey || !validTotal || !validDiscount || exceedsDebt || !canSubmitTotal || Boolean(installment && total !== installment.amountRial);
+  const actions = <div className="payment-receipt-actions flex flex-wrap items-center gap-2">
+    <button type="button" onClick={onClose} disabled={saving} className="rounded-lg border border-[#3D4050] px-4 py-2 text-xs text-[#B9B8C8] disabled:opacity-40">انصراف</button>
+    <button type="submit" disabled={submitDisabled} className="payment-receipt-submit inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-bold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)] disabled:opacity-40">{saving && <Loader2 size={14} className="animate-spin"/>}{saving ? 'در حال ثبت...' : discountOnly ? 'ثبت تخفیف' : 'ثبت دریافت وجه'}</button>
+  </div>;
+  const liveSummary = <aside className="payment-receipt-summary" aria-label="خلاصه دریافت" aria-live="polite">
+    <h4>خلاصه دریافت</h4>
+    <dl>
+      <div><dt>مانده فعلی حساب</dt><dd>{accountBalanceRial === undefined ? '—' : rial(Math.abs(accountBalanceRial)) + ' ریال' + (accountBalanceRial < 0 ? ' بستانکار' : '')}</dd></div>
+      <div><dt>جمع دریافتی</dt><dd>{validTotal ? rial(total) + ' ریال' : '—'}</dd></div>
+      <div><dt>تخفیف</dt><dd>{Number.isSafeInteger(discount) ? rial(discount) + ' ریال' : '—'}</dd></div>
+      <div className="payment-receipt-projected"><dt>مانده پس از ثبت</dt><dd>{projectedBalance === undefined ? '—' : rial(Math.abs(projectedBalance)) + ' ریال' + (projectedBalance < 0 ? ' بستانکار' : '')}</dd></div>
+    </dl>
+    {actions}
+  </aside>;
+
   return (
-    <div className="fixed inset-0 z-[85] flex items-center justify-center bg-black/75 p-4" dir="rtl">
-      <section className="max-h-[92vh] w-full max-w-2xl space-y-4 overflow-y-auto rounded-2xl border border-[#3D4050] bg-[#242631] p-5">
-        <header className="flex items-center justify-between"><div><h3 className="text-sm font-bold text-[#F4F3F8]">ثبت دریافت وجه</h3><p className="mt-1 text-[11px] text-[#A6A7B8]">{patientName}</p></div><button type="button" onClick={onClose} disabled={saving} className="p-2 text-[#A6A7B8] disabled:opacity-40"><X size={17}/></button></header>
+    <div className={embedded ? "w-full" : "fixed inset-0 z-[85] flex items-center justify-center bg-black/75 p-4"} dir="rtl">
+      <section className={receiptWorkspace ? "payment-receipt-card" : embedded ? "w-full space-y-4 rounded-2xl border border-[#3D4050] bg-[#242631] p-5" : "max-h-[92vh] w-full max-w-2xl space-y-4 overflow-y-auto rounded-2xl border border-[#3D4050] bg-[#242631] p-5"}>
+        <header className="payment-receipt-form-heading flex items-center justify-between gap-3 border-b border-[#3D4050] pb-3"><div><h3 className="text-sm font-bold text-[#F4F3F8]">{installment ? 'پرداخت اقساط' : 'ثبت دریافت وجه'}</h3>{!receiptWorkspace && <p className="mt-1 text-[11px] text-[#A6A7B8]">{patientName}</p>}</div><button type="button" aria-label="بستن فرم پرداخت" onClick={onClose} disabled={saving} className="p-2 text-[#A6A7B8] disabled:opacity-40"><X size={17}/></button></header>
 
         {error && <div role="alert" className="flex items-start gap-2 rounded-lg border border-rose-400/30 bg-rose-400/10 p-3 text-xs text-rose-200"><AlertCircle size={15} className="mt-0.5 shrink-0"/>{error}</div>}
         {channelsError && <p role="alert" className="text-[11px] text-amber-200">فهرست کارت‌خوان‌ها و حساب‌ها دریافت نشد؛ فقط دریافت نقدی قابل ثبت است. {channelsError}</p>}
@@ -127,34 +201,50 @@ export const ApiPatientPaymentPanel: React.FC<Props> = ({ patientId, patientName
         {canReadChannels && !channelsLoading && !canUseCard && !canUseTransfer && <p className="text-[11px] text-amber-200">هیچ کارت‌خوان یا حساب بانکی فعالی ثبت نشده است؛ فقط دریافت نقدی در دسترس است.</p>}
 
         {receipt ? <div className="space-y-3 rounded-xl border border-emerald-400/30 bg-emerald-400/10 p-4">
-          <div className="flex items-center gap-2 text-emerald-200"><CheckCircle2 size={18}/><strong className="text-sm">دریافت وجه با موفقیت در سرور ثبت شد.</strong></div>
-          <div className="grid grid-cols-2 gap-3 text-xs text-[#D4D3DF]"><span>مبلغ کل: {rial(receipt.amount_rial)} ریال</span><span>نقدی: {rial(receipt.cash_amount_rial)} ریال</span><span>کارت: {rial(receipt.card_amount_rial)} ریال</span><span>واریز: {rial(receipt.transfer_amount_rial)} ریال</span></div>
-          <p className="break-all text-[10px] text-[#A6A7B8]">شناسه سند: {receipt.ledger_entry_id}</p>
+          <div className="flex items-center gap-2 text-emerald-200"><CheckCircle2 size={18}/><strong className="text-sm">{receipt.amount_rial === 0 ? 'تخفیف با موفقیت ثبت شد.' : 'دریافت وجه با موفقیت در سرور ثبت شد.'}</strong></div>
+          <div className="grid grid-cols-2 gap-3 text-sm text-inherit"><span>مبلغ کل: {rial(receipt.amount_rial)} ریال</span><span>نقدی: {rial(receipt.cash_amount_rial)} ریال</span><span>کارت: {rial(receipt.card_amount_rial)} ریال</span><span>واریز: {rial(receipt.transfer_amount_rial)} ریال</span></div>
+          {receipt.tracking_serial != null && <p className="text-sm">شماره رسید: <bdi>{toPersianDigits(receipt.tracking_serial)}</bdi></p>}
+          {Boolean(receipt.discount_amount_rial) && <div className="text-sm">تخفیف: {rial(receipt.discount_amount_rial ?? 0)} ریال</div> }
+          {canPrint && receipt.ledger_entry_id && <PatientPrint patientId={patientId} kind="payment" id={receipt.ledger_entry_id}/>}
           <div className="flex justify-end"><button type="button" onClick={onClose} className="rounded-lg bg-[#59A7F5] px-4 py-2 text-xs font-bold text-white">بستن</button></div>
-        </div> : <form onSubmit={submit} className="space-y-4">
-          <div className="rounded-lg bg-[#1D1F29] p-3 text-[11px] text-[#A6A7B8]">مبالغ را به ریال و به‌صورت عدد صحیح وارد کنید. اگر فقط نقدی دریافت می‌شود، مبلغ کارت و واریز را صفر بگذارید. این فرم فقط دریافت وجه را ثبت می‌کند و مانده بدهی بیمار را محاسبه یا نمایش نمی‌دهد.</div>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <label className="block text-xs text-[#B9B8C8]">نقدی (ریال)<input type="number" min="0" step="1" value={cashAmount} onChange={event => setCashAmount(event.target.value)} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#171821] px-3 text-sm text-white"/></label>
-            {canUseCard && <label className="block text-xs text-[#B9B8C8]">کارت‌خوان (ریال)<input type="number" min="0" step="1" value={cardAmount} onChange={event => setCardAmount(event.target.value)} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#171821] px-3 text-sm text-white"/></label>}
-            {canUseTransfer && <label className="block text-xs text-[#B9B8C8]">واریز بانکی (ریال)<input type="number" min="0" step="1" value={transferAmount} onChange={event => setTransferAmount(event.target.value)} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#171821] px-3 text-sm text-white"/></label>}
+        </div> : <form onSubmit={submit} className={receiptWorkspace ? "payment-receipt-layout" : "space-y-4"}>
+          <div className="payment-receipt-fields space-y-3">
+          {installment && <p className="text-sm font-bold">مانده انتخاب‌شده: {rial(installment.amountRial)} ریال</p>}
+          {attempted && !saving && <p role="status" className="text-sm text-amber-500">نتیجه پرداخت هنوز تأیید نشده است؛ فقط با همان اطلاعات تلاش مجدد کنید. قبل از خروج و ثبت دوباره، سوابق را بررسی کنید.</p>}
+          <fieldset disabled={saving || attempted} className="space-y-4">
+          <div className="rounded-lg border border-[#59A7F5]/30 bg-[#59A7F5]/10 px-3 py-2 text-xs leading-6 text-[#B9B8C8]">{installment ? 'مجموع پرداخت باید برابر مبلغ قسط باشد.' : 'پرداختِ بیشتر از مانده، در حساب بیمار به‌صورت بستانکاری می‌ماند. تخفیف فقط از بدهی خارج از اقساط کسر می‌شود.'}</div>
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,11rem),1fr))] gap-3">
+            {canUseCard && <label className="block text-xs text-[#B9B8C8]">کارت‌خوان (ریال)<CurrencyInput min={0} value={cardAmount} onValueChange={digits => setCardAmount(digits)} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#171821] px-3 text-sm text-white outline-none focus-visible:ring-2 focus-visible:ring-[#59A7F5]"/></label>}
+            <label className="block text-xs text-[#B9B8C8]">نقدی (ریال)<CurrencyInput min={0} value={cashAmount} onValueChange={digits => setCashAmount(digits)} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#171821] px-3 text-sm text-white outline-none focus-visible:ring-2 focus-visible:ring-[#59A7F5]"/></label>
+            {canUseTransfer && <label className="block text-xs text-[#B9B8C8]">واریز بانکی (ریال)<CurrencyInput min={0} value={transferAmount} onValueChange={digits => setTransferAmount(digits)} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#171821] px-3 text-sm text-white outline-none focus-visible:ring-2 focus-visible:ring-[#59A7F5]"/></label>}
           </div>
 
-          {card > 0 && <div className="space-y-2 rounded-lg border border-[#3D4050] bg-[#1D1F29] p-3">
-            <label className="block text-xs text-[#B9B8C8]">کارت‌خوان *<select required value={paymentChannelId} onChange={event => setPaymentChannelId(event.target.value)} disabled={channelsLoading || cardChannels.length === 0} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#171821] px-3 text-sm text-white"><option value="">انتخاب کارت‌خوان</option>{cardChannels.map(channel => <option key={channel.id} value={channel.id}>{channel.name}{channel.terminal_identifier ? ' · ' + channel.terminal_identifier : ''}</option>)}</select></label>
-            <label className="block text-xs text-[#B9B8C8]">شماره پیگیری کارت‌خوان *<input required maxLength={120} value={trackingNumber} onChange={event => setTrackingNumber(event.target.value)} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#171821] px-3 text-sm text-white"/></label>
+          {card > 0 && <div className="grid gap-3 rounded-lg border border-[#3D4050] bg-[var(--surface-2)] p-3 sm:grid-cols-2">
+            <label className="block text-xs text-[#B9B8C8]">کارت‌خوان *<select required value={paymentChannelId} onChange={event => setPaymentChannelId(event.target.value)} disabled={channelsLoading || cardChannels.length === 0} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#171821] px-3 text-sm text-white outline-none focus-visible:ring-2 focus-visible:ring-[#59A7F5]"><option value="">انتخاب کارت‌خوان</option>{cardChannels.map(channel => <option key={channel.id} value={channel.id}>{channel.name}{channel.terminal_identifier ? ' · ' + channel.terminal_identifier : ''}</option>)}</select></label>
+            <label className="block text-xs text-[#B9B8C8]">شماره پیگیری کارت‌خوان *<input required maxLength={120} value={trackingNumber} onChange={event => setTrackingNumber(event.target.value)} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#171821] px-3 text-sm text-white outline-none focus-visible:ring-2 focus-visible:ring-[#59A7F5]"/></label>
             {!channelsLoading && cardChannels.length === 0 && <p className="text-[10px] text-rose-200">کارت‌خوان فعال در دسترس نیست.</p>}
           </div>}
 
-          {transfer > 0 && <div className="space-y-2 rounded-lg border border-[#3D4050] bg-[#1D1F29] p-3">
-            <label className="block text-xs text-[#B9B8C8]">حساب بانکی مقصد *<select required value={bankAccountChannelId} onChange={event => setBankAccountChannelId(event.target.value)} disabled={channelsLoading || bankChannels.length === 0} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#171821] px-3 text-sm text-white"><option value="">انتخاب حساب بانکی</option>{bankChannels.map(channel => <option key={channel.id} value={channel.id}>{channel.name} · {channel.bank_name}</option>)}</select></label>
-            <label className="block text-xs text-[#B9B8C8]">شناسه پرداخت / پیگیری واریز *<input required maxLength={120} value={paymentReference} onChange={event => setPaymentReference(event.target.value)} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#171821] px-3 text-sm text-white"/></label>
+          {transfer > 0 && <div className="grid gap-3 rounded-lg border border-[#3D4050] bg-[var(--surface-2)] p-3 sm:grid-cols-2">
+            <label className="block text-xs text-[#B9B8C8]">حساب بانکی مقصد *<select required value={bankAccountChannelId} onChange={event => setBankAccountChannelId(event.target.value)} disabled={channelsLoading || bankChannels.length === 0} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#171821] px-3 text-sm text-white outline-none focus-visible:ring-2 focus-visible:ring-[#59A7F5]"><option value="">انتخاب حساب بانکی</option>{bankChannels.map(channel => <option key={channel.id} value={channel.id}>{channel.name} · {channel.bank_name}</option>)}</select></label>
+            <label className="block text-xs text-[#B9B8C8]">شناسه پرداخت / پیگیری واریز *<input required maxLength={120} value={paymentReference} onChange={event => setPaymentReference(event.target.value)} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#171821] px-3 text-sm text-white outline-none focus-visible:ring-2 focus-visible:ring-[#59A7F5]"/></label>
             {!channelsLoading && bankChannels.length === 0 && <p className="text-[10px] text-rose-200">حساب بانکی فعال در دسترس نیست.</p>}
           </div>}
 
-          <label className="block text-xs text-[#B9B8C8]">شرح دریافت (اختیاری)<input maxLength={250} value={description} onChange={event => setDescription(event.target.value)} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#171821] px-3 text-sm text-white"/></label>
+          {canDiscount && <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block text-xs">تخفیف (ریال، اختیاری)
+              <CurrencyInput min={0} value={discountAmount} onValueChange={setDiscountAmount} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#171821] px-3 text-sm text-white focus-visible:ring-2 focus-visible:ring-[#59A7F5]"/>
+            </label>
+            {discount > 0 && <label className="block text-xs">دلیل تخفیف *
+              <input required maxLength={500} value={discountReason} onChange={event => setDiscountReason(event.target.value)} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#171821] px-3 text-sm text-white focus-visible:ring-2 focus-visible:ring-[#59A7F5]"/>
+            </label>}
+          </div>}
+          <label className="block text-xs text-[#B9B8C8]">شرح دریافت (اختیاری)<input maxLength={250} value={description} onChange={event => setDescription(event.target.value)} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#171821] px-3 text-sm text-white outline-none focus-visible:ring-2 focus-visible:ring-[#59A7F5]"/></label>
+          </fieldset>
+          {exceedsDebt && <p role="alert" className="text-[11px] text-rose-200">جمع مبلغ دریافتی و تخفیف نباید بیشتر از ماندهٔ بدهی عادی باشد.</p>}
           {!validTotal && <p role="alert" className="text-[11px] text-rose-200">مبالغ باید عدد صحیح، غیرمنفی و در محدوده امن باشند.</p>}
-          <div className="flex items-center justify-between rounded-lg bg-[#1D1F29] p-3"><span className="text-xs text-[#A6A7B8]">جمع دریافتی</span><strong className="text-sm text-[#F4F3F8]">{validTotal ? rial(total) : '—'} ریال</strong></div>
-          <div className="flex justify-end gap-2"><button type="button" onClick={onClose} disabled={saving} className="rounded-lg border border-[#3D4050] px-4 py-2 text-xs text-[#B9B8C8] disabled:opacity-40">انصراف</button><button disabled={saving || !sourceKey || !validTotal} className="inline-flex items-center gap-2 rounded-lg bg-[#59A7F5] px-4 py-2 text-xs font-bold text-white disabled:opacity-40">{saving && <Loader2 size={14} className="animate-spin"/>}{saving ? 'در حال ثبت...' : 'ثبت دریافت وجه'}</button></div>
+          </div>
+          {receiptWorkspace ? liveSummary : <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#3D4050] bg-[var(--surface-2)] p-3"><div className="flex items-baseline gap-2"><span className="text-xs text-[#A6A7B8]">جمع دریافتی</span><strong className="text-base tabular-nums text-[#2EC4A6]">{validTotal ? rial(total) : '—'} ریال</strong></div>{actions}</div>}
         </form>}
       </section>
     </div>

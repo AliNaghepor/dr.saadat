@@ -3,9 +3,11 @@
 from decimal import Decimal
 from typing import Any
 
+from django.utils import timezone
 from rest_framework import serializers
 
 from dr_saadat.apps.core.api.serializers import StrictSerializer
+from dr_saadat.apps.identity.application_reception import is_reception
 from dr_saadat.apps.treatments.models import (
     DentalNotationPreference,
     PatientToothStatus,
@@ -47,6 +49,7 @@ class TreatmentToothLinkInputSerializer(StrictSerializer):
 
 
 class TreatmentItemCreateSerializer(StrictSerializer):
+    primary_insurer_tariff_item_id = serializers.UUIDField(required=False, allow_null=True)
     tariff_reference_id = serializers.UUIDField(required=False, allow_null=True)
     insurance_alternative_mapping_id = serializers.UUIDField(required=False, allow_null=True)
     insurance_alternative_tariff_item_id = serializers.UUIDField(required=False, allow_null=True)
@@ -59,6 +62,7 @@ class TreatmentItemCreateSerializer(StrictSerializer):
     insurance_referral_id = serializers.UUIDField(required=False, allow_null=True)
     confirm_referral_cap_overflow = serializers.BooleanField(required=False, default=False)
     insurance_only = serializers.BooleanField(required=False, default=False)
+    hidden_from_reception = serializers.BooleanField(required=False)
     insurance_letter_snapshot = serializers.JSONField(required=False)
     doctor_id = serializers.UUIDField()
     assistant_user_id = serializers.IntegerField(required=False, allow_null=True, min_value=1)
@@ -77,6 +81,14 @@ class TreatmentItemCreateSerializer(StrictSerializer):
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         tariff_reference_id = attrs.get("tariff_reference_id")
+        primary_insurer_tariff_item_id = attrs.get("primary_insurer_tariff_item_id")
+        if tariff_reference_id is not None and primary_insurer_tariff_item_id is not None:
+            raise serializers.ValidationError(
+                {"primary_insurer_tariff_item_id": "Choose only one primary tariff source."}
+            )
+        has_primary_tariff = (
+            tariff_reference_id is not None or primary_insurer_tariff_item_id is not None
+        )
         referral_id = attrs.get("insurance_referral_id")
         if attrs.get("insurance_only", False) and referral_id is None:
             raise serializers.ValidationError(
@@ -119,7 +131,7 @@ class TreatmentItemCreateSerializer(StrictSerializer):
             raise serializers.ValidationError(
                 "Select either an insurance mapping or an insurer tariff item, not both."
             )
-        if tariff_reference_id is None:
+        if not has_primary_tariff:
             missing = {
                 field: "This field is required for a manual treatment."
                 for field in ("treatment_name_snapshot", "treatment_price_snapshot")
@@ -133,7 +145,7 @@ class TreatmentItemCreateSerializer(StrictSerializer):
         discount = attrs.get("discount_amount", Decimal("0"))
         discount_reason = attrs.get("discount_reason", "")
         insurance_share = attrs.get("insurance_share", Decimal("0"))
-        if tariff_reference_id is None and discount > price:
+        if not has_primary_tariff and discount > price:
             raise serializers.ValidationError(
                 {"discount_amount": "Discount cannot exceed the treatment price."}
             )
@@ -141,7 +153,7 @@ class TreatmentItemCreateSerializer(StrictSerializer):
             raise serializers.ValidationError(
                 {"discount_reason": "A reason is required when a discount is applied."}
             )
-        if tariff_reference_id is None:
+        if not has_primary_tariff:
             net_price = price - discount
             if referral_id is not None:
                 attrs["insurance_share"] = Decimal("0")
@@ -156,7 +168,7 @@ class TreatmentItemCreateSerializer(StrictSerializer):
         if (
             attrs.get("insurance_alternative_mapping_id")
             or attrs.get("insurance_alternative_tariff_item_id")
-        ) and not tariff_reference_id:
+        ) and not has_primary_tariff:
             raise serializers.ValidationError(
                 {"insurance_alternative_mapping_id": "An insurance mapping requires a tariff."}
             )
@@ -207,6 +219,28 @@ class TreatmentItemCreateSerializer(StrictSerializer):
         return attrs
 
 
+class TreatmentSessionWithInitialItemSerializer(TreatmentSessionCreateSerializer):
+    initial_item = TreatmentItemCreateSerializer(required=False)
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        item = attrs.get("initial_item")
+        if item is None:
+            return attrs
+        if len(item.get("tooth_links", ())) != 1:
+            raise serializers.ValidationError(
+                {"initial_item": {"tooth_links": "برای هر درمان فقط یک دندان انتخاب کنید."}}
+            )
+        # Direct treatment registration always belongs to today's clinic workday.
+        # Older flows and already stored multi-tooth rows are not changed.
+        today = timezone.localdate()
+        if attrs.get("session_date", today) != today:
+            raise serializers.ValidationError(
+                {"session_date": "تاریخ ثبت درمان به‌صورت خودکار و بر اساس تاریخ مطب تعیین می‌شود."}
+            )
+        attrs["session_date"] = today
+        return attrs
+
+
 class TreatmentItemUpdateSerializer(StrictSerializer):
     status = serializers.ChoiceField(choices=TreatmentItem.Status.choices, required=False)
     doctor_id = serializers.UUIDField(required=False)
@@ -223,6 +257,7 @@ class TreatmentItemUpdateSerializer(StrictSerializer):
     )
     confirm_referral_cap_overflow = serializers.BooleanField(required=False, default=False)
     insurance_only = serializers.BooleanField(required=False)
+    hidden_from_reception = serializers.BooleanField(required=False)
     note = serializers.CharField(required=False, allow_blank=True, max_length=4000)
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
@@ -318,8 +353,10 @@ class TreatmentItemToothReadSerializer(serializers.ModelSerializer):
 
 
 class TreatmentItemReadSerializer(serializers.ModelSerializer):
+    doctor_name = serializers.CharField(read_only=True)
     session_id = serializers.UUIDField(read_only=True)
     tariff_reference_id = serializers.UUIDField(read_only=True)
+    primary_insurer_tariff_item_id = serializers.SerializerMethodField()
     insurance_referral_id = serializers.UUIDField(read_only=True)
     insurance_alternative_mapping_id = serializers.UUIDField(read_only=True)
     insurance_alternative_tariff_item_id = serializers.UUIDField(read_only=True)
@@ -328,6 +365,25 @@ class TreatmentItemReadSerializer(serializers.ModelSerializer):
     tooth_links = TreatmentItemToothReadSerializer(many=True, read_only=True)
     is_manual = serializers.BooleanField(read_only=True)
 
+    def get_primary_insurer_tariff_item_id(self, obj: TreatmentItem) -> str | None:
+        return obj.primary_insurer_tariff_item_id
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        request = self.context.get("request")
+        if request is not None and is_reception(request.user):
+            data.pop("hidden_from_reception", None)
+            data.pop("insurance_only", None)
+            data.pop("insurance_only_waiver_amount", None)
+            snapshot = data.get("insurance_letter_snapshot")
+            if isinstance(snapshot, dict):
+                data["insurance_letter_snapshot"] = {
+                    key: value
+                    for key, value in snapshot.items()
+                    if not key.startswith("insurance_only")
+                }
+        return data
+
     class Meta:
         model = TreatmentItem
         fields = (
@@ -335,6 +391,7 @@ class TreatmentItemReadSerializer(serializers.ModelSerializer):
             "session_id",
             "tariff_id",
             "tariff_reference_id",
+            "primary_insurer_tariff_item_id",
             "tariff_snapshot",
             "treatment_name_snapshot",
             "treatment_code_snapshot",
@@ -348,7 +405,9 @@ class TreatmentItemReadSerializer(serializers.ModelSerializer):
             "insurance_referral_id",
             "insurance_letter_snapshot",
             "insurance_only",
+            "hidden_from_reception",
             "insurance_only_waiver_amount",
+            "doctor_name",
             "doctor_id",
             "assistant_user_id",
             "discount_amount",

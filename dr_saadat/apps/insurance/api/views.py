@@ -5,7 +5,7 @@ from typing import Any
 from uuid import UUID
 
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Func, Q, Value
 from django.http import Http404
 from django.utils import timezone
 from django.utils.dateparse import parse_date
@@ -603,7 +603,22 @@ class TariffListCreateView(APIView):
         queryset = Tariff.objects.select_related("category").all()
         query = request.query_params.get("q", "").strip()
         if query:
-            queryset = queryset.filter(Q(code__icontains=query) | Q(name__icontains=query))
+            variants = "٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹كيىآأإة\u200c\u200d"
+            standard = "01234567890123456789کییاااه  "
+            tokens = query[:120].translate(str.maketrans(variants, standard)).split()[:8]
+            if tokens:
+                queryset = queryset.alias(
+                    search_code=Func(
+                        "code", Value(variants), Value(standard), function="TRANSLATE"
+                    ),
+                    search_name=Func(
+                        "name", Value(variants), Value(standard), function="TRANSLATE"
+                    ),
+                )
+                for token in tokens:
+                    queryset = queryset.filter(
+                        Q(search_code__icontains=token) | Q(search_name__icontains=token)
+                    )
         category_id = request.query_params.get("category_id")
         if category_id:
             try:

@@ -1,6 +1,18 @@
 from django.urls import include, path
 
+from dr_saadat.apps.finance.api.installment_views import (
+    PatientInstallmentEligibleObligationsView,
+    PatientInstallmentPlanCreateView,
+    PatientInstallmentPlanPaymentView,
+    PatientInstallmentScheduleListView,
+)
+from dr_saadat.apps.finance.api.patient_adjustment_views import (
+    PatientDiscountCreateView,
+    PatientZeroReceiptListCreateView,
+)
+from dr_saadat.apps.patients.api.printing import PatientPrintView
 from dr_saadat.apps.patients.api.views import (
+    PatientAssignmentDoctorListView,
     PatientDetailView,
     PatientListCreateView,
     PatientMedicalView,
@@ -11,7 +23,43 @@ from dr_saadat.apps.patients.api.views import (
 )
 
 urlpatterns = [
+    path(
+        "<uuid:patient_id>/discounts/",
+        PatientDiscountCreateView.as_view(),
+        name="patient-discount-create",
+    ),
+    path(
+        "<uuid:patient_id>/zero-receipts/",
+        PatientZeroReceiptListCreateView.as_view(),
+        name="patient-zero-receipts",
+    ),
+    path(
+        "<uuid:patient_id>/installments/eligible-obligations/",
+        PatientInstallmentEligibleObligationsView.as_view(),
+        name="patient-installment-eligible-obligations",
+    ),
+    path(
+        "<uuid:patient_id>/installments/create/",
+        PatientInstallmentPlanCreateView.as_view(),
+        name="patient-installment-plan-create",
+    ),
+    path(
+        "<uuid:patient_id>/installments/<uuid:plan_id>/pay/",
+        PatientInstallmentPlanPaymentView.as_view(),
+        name="patient-installment-plan-pay",
+    ),
+    path(
+        "<uuid:patient_id>/installments/",
+        PatientInstallmentScheduleListView.as_view(),
+        name="patient-installment-schedules",
+    ),
+    path("<uuid:patient_id>/print/", PatientPrintView.as_view(), name="patient-print"),
     path("", PatientListCreateView.as_view(), name="patient-list-create"),
+    path(
+        "assignment-doctors/",
+        PatientAssignmentDoctorListView.as_view(),
+        name="patient-assignment-doctors",
+    ),
     path("options/", PatientOptionListCreateView.as_view(), name="patient-options"),
     path("<uuid:patient_id>/documents/", include("dr_saadat.apps.documents.api.urls")),
     path(

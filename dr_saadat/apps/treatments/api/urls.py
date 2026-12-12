@@ -2,6 +2,10 @@
 
 from django.urls import path
 
+from dr_saadat.apps.treatments.api.laboratory_views import (
+    LaboratoryOrderDetailView,
+    LaboratoryOrderListCreateView,
+)
 from dr_saadat.apps.treatments.api.views import (
     DentalNotationPreferenceView,
     PatientToothChartView,
@@ -16,6 +20,12 @@ from dr_saadat.apps.treatments.api.views import (
 )
 
 urlpatterns = [
+    path("laboratory-orders/", LaboratoryOrderListCreateView.as_view(), name="laboratory-orders"),
+    path(
+        "laboratory-orders/<uuid:order_id>/",
+        LaboratoryOrderDetailView.as_view(),
+        name="laboratory-order-detail",
+    ),
     path(
         "sessions/",
         TreatmentSessionListCreateView.as_view(),

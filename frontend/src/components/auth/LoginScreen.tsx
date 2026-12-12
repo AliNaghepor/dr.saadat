@@ -4,7 +4,7 @@
  */
 
 import React, { useState } from 'react';
-import { Eye, EyeOff, Lock, User as UserIcon, ShieldAlert, ArrowLeft } from 'lucide-react';
+import { Eye, EyeOff, User as UserIcon, ShieldAlert, ArrowLeft } from 'lucide-react';
 import { useClinic } from '../../context/ClinicContext';
 
 export const LoginScreen: React.FC = () => {
@@ -22,10 +22,14 @@ export const LoginScreen: React.FC = () => {
       setErrorMessage('لطفاً نام کاربری را وارد کنید.');
       return;
     }
-    const success = await login(username, password);
-    if (!success) {
-      setErrorMessage('نام کاربری یا کلمه عبور اشتباه است.');
+    if (!password) {
+      setErrorMessage('لطفاً رمز عبور را وارد کنید.');
+      return;
     }
+    setErrorMessage('');
+    let failure = 'نام کاربری یا رمز عبور معتبر نیست.';
+    const success = await login(username, password, message => { failure = message; });
+    if (!success) setErrorMessage(failure);
   };
 
   const handleSupportUnlock = async () => {
@@ -104,7 +108,7 @@ export const LoginScreen: React.FC = () => {
 
         {/* Error message */}
         {errorMessage && (
-          <div className="mb-5 p-3 rounded-xl bg-[#EF5B6B]/15 border border-[#EF5B6B]/40 text-[#EF5B6B] text-xs flex items-center gap-2">
+          <div role="alert" className="mb-5 p-3 rounded-xl bg-[#EF5B6B]/15 border border-[#EF5B6B]/40 text-[#EF5B6B] text-xs flex items-center gap-2">
             <ShieldAlert size={16} className="shrink-0" />
             <span>{errorMessage}</span>
           </div>
@@ -113,11 +117,12 @@ export const LoginScreen: React.FC = () => {
         {/* Login Form */}
         {!securityStatus?.locked && <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="block text-xs font-semibold text-[#B9B8C8] mb-1.5 text-right">
+            <label htmlFor="clinic-login-username" className="block text-xs font-semibold text-[#B9B8C8] mb-1.5 text-right">
               نام کاربری
             </label>
             <div className="relative">
               <input
+                id="clinic-login-username"
                 type="text"
                 autoComplete="username"
                 maxLength={32}
@@ -135,11 +140,12 @@ export const LoginScreen: React.FC = () => {
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-[#B9B8C8] mb-1.5 text-right">
+            <label htmlFor="clinic-login-password" className="block text-xs font-semibold text-[#B9B8C8] mb-1.5 text-right">
               کلمه عبور
             </label>
             <div className="relative">
               <input
+                id="clinic-login-password"
                 type={showPassword ? 'text' : 'password'}
                 autoComplete="current-password"
                 maxLength={128}
@@ -154,6 +160,7 @@ export const LoginScreen: React.FC = () => {
               />
               <button
                 type="button"
+                aria-label={showPassword ? "پنهان کردن رمز عبور" : "نمایش رمز عبور"}
                 onClick={() => setShowPassword(!showPassword)}
                 className="absolute left-3 top-3 text-[#85869A] hover:text-[#F4F3F8]"
               >

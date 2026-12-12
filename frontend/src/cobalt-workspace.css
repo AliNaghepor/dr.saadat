@@ -1,0 +1,50 @@
+/* Shared single-theme shell and settings workspace. All selectors are scoped to this release palette. */
+@media screen {
+  :root[data-theme='cobalt-clinic'] .app-shell{
+    --frame-line:#314a81;
+    --work-padding:clamp(14px,1.65vw,24px);
+    --work-radius:12px;
+    --work-shadow:0 12px 26px -22px #14296666;
+    --work-gutter:clamp(10px,1vw,16px);
+  }
+  :root[data-theme='cobalt-clinic'] .app-shell .app-sidebar.sidebar-purple{width:clamp(154px,14vw,213px);padding-top:10px}
+  :root[data-theme='cobalt-clinic'] .app-shell .app-sidebar .app-nav-item{height:35px;min-height:35px;padding-inline:11px}
+  :root[data-theme='cobalt-clinic'] .app-header{border-block-end:1px solid var(--frame-line)}
+  :root[data-theme='cobalt-clinic'] .app-shell main.app-content{padding:var(--work-padding)!important}
+  :root[data-theme='cobalt-clinic'] main.app-content .studio-hero:not(.studio-compact){
+    background:var(--surface-1)!important;color:var(--text-primary)!important;border-color:var(--border)!important;
+    padding:clamp(12px,1.2vw,18px)!important;border-radius:var(--work-radius);box-shadow:var(--work-shadow);
+  }
+  :root[data-theme='cobalt-clinic'] main.app-content .studio-hero:not(.studio-compact) :is(.studio-orbits,.studio-halo,.studio-hero-decoration){display:none}
+  :root[data-theme='cobalt-clinic'] main.app-content .studio-hero:not(.studio-compact) :is(h1,h2,.studio-kicker,p){color:var(--text-primary)!important}
+  :root[data-theme='cobalt-clinic'] main.app-content .studio-hero:not(.studio-compact) :is(h1,h2){font-size:clamp(1.05rem,2vw,1.42rem)!important}
+  :root[data-theme='cobalt-clinic'] .clinic-settings-workspace {display:grid;gap:var(--work-gutter);min-width:0}
+  .clinic-settings-header{display:flex;align-items:end;justify-content:space-between;gap:10px}
+  .clinic-settings-header small{color:var(--text-muted);font-size:.72rem}
+  .clinic-settings-header h2{display:flex;align-items:center;gap:.45rem;font-size:1.26rem;margin:.18rem 0 0;font-weight:840}
+  .clinic-settings-header svg{color:var(--primary-text)}
+  .clinic-settings-tabs{display:flex;gap:.36rem;flex-wrap:wrap;padding:.45rem;background:var(--surface-1);border:1px solid var(--border);border-radius:11px}
+  .clinic-settings-tabs button{display:inline-flex;align-items:center;justify-content:center;gap:.36rem;padding:.53rem .75rem;border-radius:7px;color:var(--text-secondary);font-size:.79rem;min-height:37px}
+  .clinic-settings-tabs button[aria-pressed=false]:hover{background:var(--surface-2)}
+  .clinic-settings-tabs button[aria-pressed=true]{color:white;background:var(--primary-action);font-weight:770}
+  .clinic-appearance-info{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.8rem;border:1px solid var(--border);border-radius:10px;background:var(--surface-2);padding:.75rem}
+  .clinic-appearance-info .clinic-palette{display:flex;align-items:center;gap:.3rem}
+  .clinic-appearance-info .clinic-swatch{display:block;width:25px;height:25px;border:1px solid var(--border);border-radius:5px}
+}
+@media screen {
+  :root[data-theme='cobalt-clinic'] .reference-dashboard .desk-primary {
+    background:var(--primary-action)!important;border-color:var(--primary-action)!important;
+    box-shadow:0 3px 8px #274dcc30!important;color:white!important;
+  }
+  :root[data-theme='cobalt-clinic'] .reference-dashboard .desk-donut {
+    background:conic-gradient(var(--primary) 0 var(--done),var(--primary-soft) var(--done) 100%);
+  }
+  :root[data-theme='cobalt-clinic'] .app-content [class~="bg-[#6E45C5]"] {background:var(--primary-action)!important;color:white!important}
+  :root[data-theme='cobalt-clinic'] .studio-calendar-grid > button[aria-pressed=true]:enabled {
+    background:var(--primary-action)!important;border-color:var(--primary-action)!important;color:white!important;
+  }
+  :root[data-theme='cobalt-clinic'] .appointment-day-toolbar {align-self:start;padding:13px!important}
+}
+@media screen and (min-width:1360px) {
+  :root[data-theme='cobalt-clinic'] .appointment-desk {grid-template-rows:auto 1fr}
+}

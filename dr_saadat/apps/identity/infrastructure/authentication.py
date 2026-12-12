@@ -6,6 +6,7 @@ from rest_framework.authentication import SessionAuthentication
 from rest_framework.exceptions import AuthenticationFailed, PermissionDenied
 from rest_framework.request import Request
 
+from dr_saadat.apps.identity.application_reception import RECEPTION_DENIED, is_reception
 from dr_saadat.apps.identity.models import IdentityProfile
 
 
@@ -33,6 +34,8 @@ class ClinicModelBackend(ModelBackend):
         obj: models.Model | None = None,
     ) -> bool:
         if not self.user_can_authenticate(user_obj):
+            return False
+        if perm in RECEPTION_DENIED and is_reception(user_obj):
             return False
         return super().has_perm(user_obj, perm, obj=obj)
 
@@ -64,6 +67,8 @@ class ClinicModelBackend(ModelBackend):
         ).values_list("permissions__code", flat=True)
 
         permissions.update(code for code in domain_permissions if code)
+        if is_reception(user_obj):
+            permissions.difference_update(RECEPTION_DENIED)
         return permissions
 
 

@@ -283,3 +283,92 @@ def test_finance_report_reconciles_append_only_ledger_to_account_projection() ->
     ledger_report = inconsistent["sections"]["finance"]["ledger_reconciliation"]
     assert ledger_report["difference_rial"] == -1
     assert ledger_report["is_reconciled"] is False
+
+
+@pytest.mark.django_db
+def test_reception_cannot_query_clinic_report_even_with_source_permissions() -> None:
+    actor = _report_user("patients.read", "appointments.read", "treatments.read")
+    role, _ = Role.objects.get_or_create(code="receptionist", defaults={"name": "Receptionist"})
+    actor.identity_profile.roles.add(role)
+    client = APIClient()
+    client.force_authenticate(user=actor)
+    for output_format in ("json", "csv"):
+        response = client.get(
+            "/api/v1/finance/reports/clinic/",
+            {"sections": "treatments", "export_format": output_format},
+        )
+        assert response.status_code == 403
+
+
+@pytest.mark.django_db
+def test_doctor_performance_report_filters_doctor_date_status_and_visibility() -> None:
+    from dr_saadat.apps.workforce.models import Doctor
+
+    actor = _report_user("patients.read", "treatments.read", "finance.reports", "doctors.read")
+    patient = _patient(actor)
+    doctor = Doctor.objects.create(
+        first_name="Report", last_name="Doctor", created_by=actor, updated_by=actor
+    )
+    other = Doctor.objects.create(
+        first_name="Other", last_name="Doctor", created_by=actor, updated_by=actor
+    )
+    today = date(2026, 12, 1)
+    session = TreatmentSession.objects.create(
+        session_number="DR-RPT-001",
+        patient_id=patient.pk,
+        session_date=today,
+        created_by=actor,
+        updated_by=actor,
+    )
+    old_session = TreatmentSession.objects.create(
+        session_number="DR-RPT-002",
+        patient_id=patient.pk,
+        session_date=date(2026, 11, 30),
+        created_by=actor,
+        updated_by=actor,
+    )
+
+    def add_item(
+        *,
+        target: TreatmentSession = session,
+        doctor_id: Any = doctor.pk,
+        hidden: bool = False,
+        state: str = "completed",
+    ) -> None:
+        TreatmentItem.objects.create(
+            session=target,
+            doctor_id=doctor_id,
+            treatment_name_snapshot="Report procedure",
+            treatment_price_snapshot=Decimal("10000"),
+            discount_amount=Decimal("2000"),
+            discount_reason="Approved discount",
+            patient_share=Decimal("8000"),
+            insurance_share=Decimal("0"),
+            hidden_from_reception=hidden,
+            status=state,
+            created_by=actor,
+            updated_by=actor,
+        )
+
+    add_item()
+    add_item(hidden=True)
+    add_item(doctor_id=other.pk)
+    add_item(target=old_session)
+    add_item(state="planned")
+    client = APIClient()
+    client.force_authenticate(user=actor)
+    url = "/api/v1/finance/reports/doctor-performance/"
+    params = {"doctor_id": str(doctor.pk), "date_from": str(today), "date_to": str(today)}
+    response = client.get(url, params)
+    assert response.status_code == 200, response.data
+    assert response.data["item_count"] == 2
+    assert response.data["completed_item_count"] == 1
+    assert response.data["completed_patient_count"] == 1
+    assert response.data["gross_rial"] == 10000
+    assert response.data["discount_rial"] == 2000
+    assert response.data["free_patient_share_rial"] == 8000
+    assert response.data["insured_patient_share_rial"] == 0
+    assert response["Cache-Control"] == "private, no-store"
+    denied = _report_user("patients.read", "treatments.read", "doctors.read")
+    client.force_authenticate(user=denied)
+    assert client.get(url, params).status_code == 403

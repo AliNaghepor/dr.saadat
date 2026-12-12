@@ -13,6 +13,7 @@ class InsuranceReferralCreateSerializer(StrictSerializer):
     patient_id = serializers.UUIDField()
     insurer_id = serializers.UUIDField(required=False)
     contract_id = serializers.UUIDField(required=False)
+    issued_on = serializers.DateField(required=False)
     expires_at = serializers.DateField(required=False)
     referral_number = serializers.CharField(max_length=64)
     policy_number = serializers.CharField(required=False, allow_blank=True, max_length=64)
@@ -27,6 +28,12 @@ class InsuranceReferralCreateSerializer(StrictSerializer):
             raise serializers.ValidationError("An insurer is required.")
         if attrs.get("insurer_id") is not None and attrs.get("expires_at") is None:
             raise serializers.ValidationError({"expires_at": "This field is required."})
+        if (
+            attrs.get("issued_on")
+            and attrs.get("expires_at")
+            and attrs["expires_at"] < attrs["issued_on"]
+        ):
+            raise serializers.ValidationError({"expires_at": "پایان اعتبار پیش از تاریخ صدور است."})
         return attrs
 
     def validate_referral_number(self, value: str) -> str:
@@ -34,6 +41,13 @@ class InsuranceReferralCreateSerializer(StrictSerializer):
         if not value:
             raise serializers.ValidationError("Referral number cannot be blank.")
         return value
+
+
+class ReferralTermsSerializer(StrictSerializer):
+    updated_at = serializers.DateTimeField()
+    franchise_percent = serializers.DecimalField(
+        max_digits=5, decimal_places=2, min_value=Decimal("0"), max_value=Decimal("100")
+    )
 
 
 class InsuranceReferralSendSerializer(StrictSerializer):
@@ -64,6 +78,8 @@ class InsuranceReferralReadSerializer(serializers.ModelSerializer):
             "patient_id",
             "contract_id",
             "insurer_id",
+            "updated_at",
+            "issued_on",
             "expires_at",
             "insurer_name",
             "referral_number",

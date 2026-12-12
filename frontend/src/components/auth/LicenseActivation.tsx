@@ -20,13 +20,22 @@ type SecurityStatus = {
   locked: boolean;
   lockReason?: string | null;
   attemptsRemaining: number;
-  supportRequest: SupportRequest | null;
+  supportRequest?: SupportRequest | null;
   message?: string | null;
 };
 
+declare global {
+  interface Window {
+    clinicLicense?: {
+      status: () => Promise<LicenseStatus>;
+      activate: (token: unknown) => Promise<unknown>;
+    };
+  }
+}
+
 export const LicenseActivation: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const bridge = (window as any).clinicLicense;
-  const authBridge = (window as any).clinicAuth;
+  const bridge = window.clinicLicense;
+  const authBridge = window.clinicAuth;
   const [status, setStatus] = useState<LicenseStatus | null>(null);
   const [securityStatus, setSecurityStatus] = useState<SecurityStatus | null>(null);
   const [tokenText, setTokenText] = useState('');
@@ -50,7 +59,7 @@ export const LicenseActivation: React.FC<{ children: React.ReactNode }> = ({ chi
         if (active) setError(reason instanceof Error ? reason.message : 'بررسی مجوز نرم‌افزار ناموفق بود.');
       });
     return () => { active = false; };
-  }, []);
+  }, [bridge, authBridge]);
 
   // Browser preview/development without the Electron bridge remains usable.
   if (!bridge?.status) return <>{children}</>;
@@ -120,11 +129,12 @@ export const LicenseActivation: React.FC<{ children: React.ReactNode }> = ({ chi
     catch (reason) { setError(reason instanceof Error ? reason.message : 'ساختار مجوز معتبر نیست.'); return; }
     setBusy(true);
     try {
+      if (!authBridge) throw new Error('ارتباط با سرویس امنیتی دستگاه برقرار نیست.');
       await authBridge.unlockDevice(token);
       window.location.reload();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'بازگشایی قفل امنیتی ناموفق بود.');
-      try { setSecurityStatus(authBridge.securityStatus()); } catch {}
+      try { if (authBridge) setSecurityStatus(authBridge.securityStatus()); } catch { /* retain the original unlock error */ }
     } finally {
       setBusy(false);
     }
@@ -138,6 +148,7 @@ export const LicenseActivation: React.FC<{ children: React.ReactNode }> = ({ chi
     catch (reason) { setError(reason instanceof Error ? reason.message : 'ساختار فایل مجوز معتبر نیست.'); return; }
     setBusy(true);
     try {
+      if (!bridge) throw new Error('ارتباط با سرویس مجوز برقرار نیست.');
       await bridge.activate(token);
       const next = await bridge.status();
       setStatus(next);

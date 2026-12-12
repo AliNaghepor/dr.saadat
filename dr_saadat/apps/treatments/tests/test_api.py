@@ -1103,7 +1103,6 @@ def test_insurance_referral_capacity_is_safe_under_concurrent_treatment_creation
                     "treatment_price_snapshot": "1000.00",
                     "doctor_id": str(doctor.pk),
                     "insurance_referral_id": str(referral.pk),
-                    "confirm_referral_cap_overflow": True,
                 },
                 format="json",
             )
@@ -1129,7 +1128,7 @@ def test_insurance_referral_capacity_is_safe_under_concurrent_treatment_creation
 
 
 @pytest.mark.django_db
-def test_mode_b_same_service_uses_server_tariff_franchise_and_confirmed_referral_cap() -> None:
+def test_mode_b_same_service_automatically_applies_referral_cap() -> None:
     actor, client = _admin()
     patient = _patient(actor)
     doctor = _doctor(actor)
@@ -1187,18 +1186,9 @@ def test_mode_b_same_service_uses_server_tariff_franchise_and_confirmed_referral
         "doctor_id": str(doctor.pk),
     }
 
-    unconfirmed = client.post(
-        f"/api/v1/treatments/sessions/{session['id']}/items/",
-        payload,
-        format="json",
-    )
-
-    assert unconfirmed.status_code == 400
-    assert TreatmentItem.objects.filter(session_id=session["id"]).count() == 0
-
     confirmed = client.post(
         f"/api/v1/treatments/sessions/{session['id']}/items/",
-        {**payload, "confirm_referral_cap_overflow": True},
+        payload,
         format="json",
     )
     assert confirmed.status_code == 201, confirmed.data
@@ -1356,7 +1346,7 @@ def test_mode_b_requires_contract_valid_on_treatment_date() -> None:
 
 
 @pytest.mark.django_db
-def test_mode_b_update_requires_confirmation_when_discount_recalculation_overflows_cap() -> None:
+def test_mode_b_update_automatically_keeps_cap_when_recalculating_discount() -> None:
     actor, client = _admin()
     patient = _patient(actor)
     doctor = _doctor(actor)
@@ -1403,24 +1393,17 @@ def test_mode_b_update_requires_confirmation_when_discount_recalculation_overflo
         },
     )
 
-    rejected = client.patch(
-        f"/api/v1/treatments/items/{second['id']}/",
-        {"discount_amount": "50.00", "discount_reason": "Approved discount"},
-        format="json",
-    )
     confirmed = client.patch(
         f"/api/v1/treatments/items/{second['id']}/",
         {
             "discount_amount": "50.00",
             "discount_reason": "Approved discount",
-            "confirm_referral_cap_overflow": True,
         },
         format="json",
     )
 
     assert first["insurance_share"] == "800.00"
     assert second["insurance_share"] == "700.00"
-    assert rejected.status_code == 400
     assert confirmed.status_code == 200, confirmed.data
     assert confirmed.data["insurance_share"] == "700.00"
     assert confirmed.data["patient_share"] == "250.00"
@@ -1539,7 +1522,17 @@ def test_mode_a_update_cannot_reassign_patient_share_to_insurer() -> None:
 
 
 @pytest.mark.django_db
-def test_mode_c_uses_insurer_tariff_item_and_preserves_its_snapshot() -> None:
+@pytest.mark.parametrize(
+    "replacement_price,base,insurer_share,patient_share,after_discount",
+    [
+        (1000, 1000, "800.00", "700.00", "600.00"),
+        (1500, 1500, "1200.00", "300.00", "200.00"),
+        (1800, None, None, None, None),
+    ],
+)
+def test_mode_c_uses_insurer_tariff_item_and_preserves_its_snapshot(
+    replacement_price, base, insurer_share, patient_share, after_discount
+) -> None:
     actor, client = _admin()
     patient = _patient(actor)
     doctor = _doctor(actor)
@@ -1584,7 +1577,11 @@ def test_mode_c_uses_insurer_tariff_item_and_preserves_its_snapshot() -> None:
         f"/api/v1/insurance/insurers/{insurer.pk}/tariff-versions/",
         {
             "items": [
-                {"code": "INS-REPL-01", "description": "Replacement service", "price_rial": 1000}
+                {
+                    "code": "INS-REPL-01",
+                    "description": "Replacement service",
+                    "price_rial": replacement_price,
+                }
             ]
         },
         format="json",
@@ -1602,15 +1599,40 @@ def test_mode_c_uses_insurer_tariff_item_and_preserves_its_snapshot() -> None:
         },
         format="json",
     )
+    if base is None:
+        assert response.status_code == 400, response.data
+        assert not TreatmentItem.objects.filter(session_id=session["id"]).exists()
+        before_count = TreatmentSession.objects.filter(patient_id=patient.pk).count()
+        rejected_direct = client.post(
+            "/api/v1/treatments/sessions/",
+            {
+                "patient_id": str(patient.pk),
+                "initial_item": {
+                    "tariff_reference_id": str(actual_tariff.pk),
+                    "insurance_referral_id": str(referral.pk),
+                    "insurance_alternative_tariff_item_id": first_item_id,
+                    "doctor_id": str(doctor.pk),
+                    "tooth_links": [{"fdi_code": "16"}],
+                },
+            },
+            format="json",
+        )
+        assert rejected_direct.status_code == 400, rejected_direct.data
+        assert TreatmentSession.objects.filter(patient_id=patient.pk).count() == before_count
+        return
     assert response.status_code == 201, response.data
     assert response.data["treatment_name_snapshot"] == actual_tariff.name
     assert response.data["treatment_code_snapshot"] == actual_tariff.code
     assert response.data["treatment_price_snapshot"] == "1500.00"
     assert response.data["insurance_alternative_tariff_item_id"] == first_item_id
-    assert response.data["insurance_alternative_tariff_snapshot"]["price_rial"] == 1000
-    assert response.data["insurance_share"] == "800.00"
-    assert response.data["patient_share"] == "700.00"
-    assert response.data["insurance_letter_snapshot"]["tariff_difference_patient_rial"] == 500
+    assert response.data["insurance_alternative_tariff_snapshot"]["price_rial"] == replacement_price
+    assert response.data["insurance_share"] == insurer_share
+    assert response.data["patient_share"] == patient_share
+    assert (
+        response.data["insurance_letter_snapshot"]["tariff_difference_patient_rial"] == 1500 - base
+    )
+    assert response.data["insurance_letter_snapshot"]["insurance_base_amount_rial"] == base
+    assert response.data["insurance_letter_snapshot"]["actual_amount_limit_overage_rial"] == 0
 
     second_version = client.post(
         f"/api/v1/insurance/insurers/{insurer.pk}/tariff-versions/",
@@ -1628,8 +1650,8 @@ def test_mode_c_uses_insurer_tariff_item_and_preserves_its_snapshot() -> None:
 
     persisted = TreatmentItem.objects.get(pk=response.data["id"])
     assert str(persisted.insurance_alternative_tariff_item_id) == first_item_id
-    assert persisted.insurance_alternative_tariff_snapshot["price_rial"] == 1000
-    assert InsuranceTariffItem.objects.get(pk=first_item_id).price_rial == 1000
+    assert persisted.insurance_alternative_tariff_snapshot["price_rial"] == replacement_price
+    assert InsuranceTariffItem.objects.get(pk=first_item_id).price_rial == replacement_price
 
     updated = client.patch(
         f"/api/v1/treatments/items/{response.data['id']}/",
@@ -1639,8 +1661,8 @@ def test_mode_c_uses_insurer_tariff_item_and_preserves_its_snapshot() -> None:
     assert updated.status_code == 200, updated.data
     assert updated.data["treatment_price_snapshot"] == "1500.00"
     assert updated.data["insurance_alternative_tariff_item_id"] == first_item_id
-    assert updated.data["insurance_share"] == "800.00"
-    assert updated.data["patient_share"] == "600.00"
+    assert updated.data["insurance_share"] == insurer_share
+    assert updated.data["patient_share"] == after_discount
 
 
 @pytest.mark.django_db
@@ -1703,13 +1725,9 @@ def test_mode_d_insurance_only_zeroes_patient_share_and_tracks_waiver_separately
     )
     assert discount_rejected.status_code == 400
 
-    unconfirmed = client.post(url, payload, format="json")
-    assert unconfirmed.status_code == 400
-    assert TreatmentItem.objects.filter(session_id=session["id"]).count() == 0
-
     created = client.post(
         url,
-        {**payload, "confirm_referral_cap_overflow": True},
+        payload,
         format="json",
     )
     assert created.status_code == 201, created.data
@@ -1739,10 +1757,17 @@ def test_mode_d_insurance_only_zeroes_patient_share_and_tracks_waiver_separately
     )
     assert discount_update_rejected.status_code == 400
 
+    # A subsequent referral terms edit affects future services only.
+    referral.franchise_percent = Decimal("90.00")
+    referral.save(update_fields=["franchise_percent", "updated_at"])
     note_update = client.patch(item_url, {"note": "Still insurance-only"}, format="json")
     assert note_update.status_code == 200, note_update.data
     assert note_update.data["patient_share"] == "0.00"
     assert note_update.data["insurance_only_waiver_amount"] == "300.00"
+    assert note_update.data["insurance_share"] == "700.00"
+    assert (
+        note_update.data["insurance_letter_snapshot"] == created.data["insurance_letter_snapshot"]
+    )
 
     unconfirmed_mode_change = client.patch(item_url, {"insurance_only": False}, format="json")
     assert unconfirmed_mode_change.status_code == 409
@@ -2006,3 +2031,582 @@ def test_creating_insurance_only_treatment_also_requires_read_permission() -> No
 
     assert response.status_code == 403
     assert not TreatmentItem.objects.filter(session_id=session["id"], insurance_only=True).exists()
+
+
+@pytest.mark.django_db
+def test_reception_global_treatment_items_are_bounded_and_flags_redacted():
+    admin, writer = _admin()
+    patient = _patient(admin)
+    doctor = _doctor(admin)
+    session = _create_session(writer, patient)
+    items = [_create_item(writer, session["id"], doctor) for _ in range(12)]
+    reader = _limited_client(
+        "patients.read",
+        "treatments.read",
+        "treatments.update",
+        "treatments.insurance_only.read",
+        "treatments.history.read",
+    )
+    actor = User.objects.order_by("-pk").first()
+    role, _ = Role.objects.get_or_create(code="receptionist", defaults={"name": "Reception"})
+    actor.identity_profile.roles.add(role)
+    path = "/api/v1/treatments/sessions/"
+    global_rows = reader.get(path, {"page_size": 100})
+    assert global_rows.status_code == 200, global_rows.data
+    visible = [item for row in global_rows.data["results"] for item in row["items"]]
+    assert {row["id"] for row in visible} == {item["id"] for item in items[-10:]}
+    assert all(
+        "insurance_only" not in row and "insurance_only_waiver_amount" not in row for row in visible
+    )
+    scoped = reader.get(path, {"patient_id": str(patient.pk)})
+    assert len(scoped.data["results"][0]["items"]) == 12
+    assert (
+        reader.patch(path + session["id"] + "/", {"note": "Denied"}, format="json").status_code
+        == 403
+    )
+    assert reader.get(path + session["id"] + "/history/").status_code == 403
+
+
+@pytest.mark.django_db
+def test_referral_franchise_change_applies_only_to_new_service():
+    actor, client = _admin()
+    patient = _patient(actor)
+    doctor = _doctor(actor)
+    session = _create_session(client, patient, session_date=date(2026, 12, 1))
+    referral, tariff = _mode_d_references(actor, patient)
+    old = _post_mode_d_item(client, session["id"], doctor, referral, tariff)
+    assert old["insurance_share"] == "800.00"
+    referral.franchise_percent = Decimal("50.00")
+    referral.save(update_fields=["franchise_percent", "updated_at"])
+    new = _post_mode_d_item(client, session["id"], doctor, referral, tariff)
+    assert new["insurance_share"] == "500.00"
+    unchanged = client.patch(
+        f"/api/v1/treatments/items/{old['id']}/", {"note": "Historical note"}, format="json"
+    )
+    assert unchanged.status_code == 200, unchanged.data
+    assert unchanged.data["insurance_share"] == "800.00"
+    assert unchanged.data["insurance_letter_snapshot"] == old["insurance_letter_snapshot"]
+
+
+@pytest.mark.django_db
+def test_reception_hidden_treatment_is_independent_of_insurance_and_filtered_before_limit():
+    admin, writer = _admin()
+    patient = _patient(admin)
+    doctor = _doctor(admin)
+    session = _create_session(writer, patient)
+    ordinary = [_create_item(writer, session["id"], doctor) for _ in range(12)]
+    hidden = _create_item(
+        writer,
+        session["id"],
+        doctor,
+        extra={"hidden_from_reception": True},
+    )
+    assert hidden["hidden_from_reception"] is True
+    assert hidden["insurance_only"] is False
+    assert hidden["patient_share"] == hidden["treatment_price_snapshot"]
+
+    reader = _limited_client(
+        "patients.read",
+        "treatments.read",
+        "treatments.create",
+        "treatments.hidden.manage",
+        "treatments.update",
+    )
+    actor = User.objects.order_by("-pk").first()
+    role, _ = Role.objects.get_or_create(code="receptionist", defaults={"name": "Reception"})
+    actor.identity_profile.roles.add(role)
+    base = "/api/v1/treatments/sessions/"
+    global_response = reader.get(base, {"page_size": 50})
+    assert global_response.status_code == 200
+    rows = [item for row in global_response.data["results"] for item in row["items"]]
+    assert {row["id"] for row in rows} == {item["id"] for item in ordinary[-10:]}
+    for response in (
+        reader.get(base, {"patient_id": str(patient.pk)}),
+        reader.get(base + session["id"] + "/"),
+        reader.get(base + session["id"] + "/items/"),
+    ):
+        assert response.status_code == 200, response.data
+    scoped = reader.get(base, {"patient_id": str(patient.pk)}).data["results"][0]["items"]
+    detail = reader.get(base + session["id"] + "/").data["items"]
+    items = reader.get(base + session["id"] + "/items/").data
+    for visible in (scoped, detail, items):
+        assert len(visible) == 12
+        assert hidden["id"] not in {row["id"] for row in visible}
+        assert all("hidden_from_reception" not in row for row in visible)
+    denied = reader.post(
+        base + session["id"] + "/items/",
+        {
+            "doctor_id": str(doctor.pk),
+            "treatment_name_snapshot": "Forbidden visibility",
+            "treatment_price_snapshot": "1000.00",
+            "hidden_from_reception": True,
+        },
+        format="json",
+    )
+    assert denied.status_code == 403
+    assert (
+        reader.patch(
+            f"/api/v1/treatments/items/{hidden['id']}/",
+            {"hidden_from_reception": False},
+            format="json",
+        ).status_code
+        == 403
+    )
+    changed = writer.patch(
+        f"/api/v1/treatments/items/{hidden['id']}/", {"hidden_from_reception": False}, format="json"
+    )
+    assert changed.status_code == 200, changed.data
+    assert changed.data["patient_share"] == hidden["patient_share"]
+    assert changed.data["insurance_share"] == hidden["insurance_share"]
+    assert len(reader.get(base + session["id"] + "/items/").data) == 13
+
+
+@pytest.mark.django_db
+def test_laboratory_order_workflow_and_overdue_filter() -> None:
+    admin, client = _admin()
+    patient = _patient(admin)
+    today = timezone.localdate()
+    base = "/api/v1/treatments/laboratory-orders/"
+    body = {
+        "patient_id": str(patient.pk),
+        "laboratory_name": "Test laboratory",
+        "work_description": "Crown",
+        "sent_on": (today - timedelta(days=5)).isoformat(),
+        "expected_on": (today - timedelta(days=1)).isoformat(),
+    }
+    invalid = {**body, "expected_on": (today - timedelta(days=6)).isoformat()}
+    assert client.post(base, invalid, format="json").status_code == 400
+    created = client.post(base, body, format="json")
+    assert created.status_code == 201, created.data
+    order = created.data
+    assert order["is_overdue"] is True and order["overdue_days"] == 1
+    assert client.get(base, {"overdue": "true"}).data["count"] == 1
+    other = _patient(admin)
+    assert client.get(base, {"patient_id": str(other.pk)}).data["count"] == 0
+    detail = base + order["id"] + "/"
+    received = client.patch(
+        detail,
+        {
+            "updated_at": order["updated_at"],
+            "status": "received",
+            "received_on": today.isoformat(),
+        },
+        format="json",
+    )
+    assert received.status_code == 200, received.data
+    assert received.data["is_overdue"] is False
+    assert client.get(base, {"overdue": "true"}).data["count"] == 0
+    assert (
+        client.patch(
+            detail,
+            {
+                "updated_at": order["updated_at"],
+                "note": "Stale edit",
+            },
+            format="json",
+        ).status_code
+        == 409
+    )
+    assert (
+        client.patch(
+            detail,
+            {
+                "updated_at": received.data["updated_at"],
+                "status": "cancelled",
+                "reason": "Not allowed",
+            },
+            format="json",
+        ).status_code
+        == 409
+    )
+    assert client.delete(detail).status_code == 405
+
+
+@pytest.mark.django_db
+def test_laboratory_permissions_and_cancellation_audit() -> None:
+    admin, writer = _admin()
+    patient = _patient(admin)
+    base = "/api/v1/treatments/laboratory-orders/"
+    today = timezone.localdate()
+    body = {
+        "patient_id": str(patient.pk),
+        "laboratory_name": "Test lab",
+        "work_description": "Denture",
+        "sent_on": today.isoformat(),
+        "expected_on": (today + timedelta(days=3)).isoformat(),
+    }
+    reader = _limited_client("patients.read", "treatments.lab.read")
+    assert reader.post(base, body, format="json").status_code == 403
+    no_lab = _limited_client("patients.read")
+    assert no_lab.get(base).status_code == 403
+    order = writer.post(base, body, format="json")
+    assert order.status_code == 201, order.data
+    detail = base + order.data["id"] + "/"
+    update = {
+        "updated_at": order.data["updated_at"],
+        "status": "cancelled",
+        "reason": "Order withdrawn",
+    }
+    assert reader.patch(detail, update, format="json").status_code == 403
+    assert (
+        writer.patch(
+            detail, {k: v for k, v in update.items() if k != "reason"}, format="json"
+        ).status_code
+        == 400
+    )
+    cancelled = writer.patch(detail, update, format="json")
+    assert cancelled.status_code == 200, cancelled.data
+    assert cancelled.data["status"] == "cancelled"
+    assert AuditEvent.objects.filter(
+        action="laboratory.order.updated",
+        object_id=order.data["id"],
+        description="Order withdrawn",
+    ).exists()
+
+
+@pytest.mark.django_db
+def test_reception_cannot_read_hidden_only_session_or_its_binary_document():
+    from dr_saadat.apps.documents.models import PatientDocument
+
+    owner, writer = _admin()
+    patient = _patient(owner)
+    doctor = _doctor(owner)
+    hidden_session = _create_session(writer, patient)
+    _create_item(writer, hidden_session["id"], doctor, extra={"hidden_from_reception": True})
+    empty_session = _create_session(writer, patient)
+    document = PatientDocument.objects.create(
+        patient=patient,
+        source_type="treatment_session",
+        source_id=hidden_session["id"],
+        category="treatment_record",
+        original_filename="restricted.pdf",
+        storage_key="restricted-test-document",
+        content_type="application/pdf",
+        size_bytes=1,
+        sha256="0" * 64,
+        scan_status="clean",
+        uploaded_by=owner,
+    )
+    reader = _limited_client(
+        "patients.read", "treatments.read", "documents.read", "documents.download"
+    )
+    actor = User.objects.order_by("-pk").first()
+    role, _ = Role.objects.get_or_create(code="receptionist", defaults={"name": "Reception"})
+    actor.identity_profile.roles.add(role)
+
+    base = "/api/v1/treatments/sessions/"
+    result = reader.get(base, {"patient_id": str(patient.pk)})
+    assert result.status_code == 200
+    assert {row["id"] for row in result.data["results"]} == {empty_session["id"]}
+    assert reader.get(base + hidden_session["id"] + "/").status_code == 404
+    assert reader.get(base + hidden_session["id"] + "/items/").status_code == 404
+    assert reader.get(base + empty_session["id"] + "/").status_code == 200
+    documents = f"/api/v1/patients/{patient.pk}/documents/"
+    listed = reader.get(documents)
+    assert listed.status_code == 200
+    assert listed.data["count"] == 0
+    assert reader.get(f"{documents}{document.pk}/download/").status_code == 404
+    assert writer.get(documents).data["count"] == 1
+
+
+@pytest.mark.django_db
+def test_initial_treatment_and_session_commit_together() -> None:
+    admin, client = _admin()
+    patient = _patient(admin)
+    doctor = _doctor(admin)
+    url = "/api/v1/treatments/sessions/"
+    item = {
+        "doctor_id": str(doctor.pk),
+        "treatment_name_snapshot": "Atomic treatment",
+        "treatment_price_snapshot": "1250000",
+        "tooth_links": [{"fdi_code": "58"}],
+    }
+    response = client.post(
+        url, {"patient_id": str(patient.pk), "initial_item": item}, format="json"
+    )
+    assert response.status_code == 400, response.data
+    assert not TreatmentSession.objects.filter(patient_id=patient.pk).exists()
+
+    without_tooth = client.post(
+        url,
+        {"patient_id": str(patient.pk), "initial_item": {**item, "tooth_links": []}},
+        format="json",
+    )
+    assert without_tooth.status_code == 400
+    item["tooth_links"] = [{"fdi_code": "16"}, {"fdi_code": "26"}]
+    multi = client.post(url, {"patient_id": str(patient.pk), "initial_item": item}, format="json")
+    assert multi.status_code == 400
+    item["tooth_links"] = [{"fdi_code": "16"}]
+    old = client.post(
+        url,
+        {"patient_id": str(patient.pk), "session_date": "2020-01-01", "initial_item": item},
+        format="json",
+    )
+    assert old.status_code == 400
+    assert not TreatmentSession.objects.filter(patient_id=patient.pk).exists()
+
+    response = client.post(
+        url, {"patient_id": str(patient.pk), "initial_item": item}, format="json"
+    )
+    assert response.status_code == 201, response.data
+    payload = response.data
+    assert payload["session_date"] == timezone.localdate().isoformat()
+    assert TreatmentSession.objects.filter(patient_id=patient.pk).count() == 1
+    assert TreatmentItem.objects.filter(session_id=payload["id"]).count() == 1
+    row = payload["items"][0]
+    from dr_saadat.apps.workdays.models import TreatmentFinancialSnapshot
+
+    assert row["status"] == TreatmentItem.Status.COMPLETED
+    assert TreatmentFinancialSnapshot.objects.filter(treatment_item_id=row["id"]).exists()
+    assert row["treatment_name_snapshot"] == "Atomic treatment"
+    assert row["treatment_price_snapshot"] == "1250000.00"
+    assert {tooth["fdi_code"] for tooth in row["tooth_links"]} == {"16"}
+
+    from dr_saadat.apps.finance.application.patient_summary import patient_summary
+    from dr_saadat.apps.finance.models import PatientAccount, PatientLedgerEntry
+
+    key = f"treatments:completed:{row['id']}"
+    account = PatientAccount.objects.get(patient=patient)
+    posted = PatientLedgerEntry.objects.get(account=account, source_key=key)
+    assert posted.amount_rial == posted.balance_delta_rial == 1_250_000
+    assert posted.metadata["treatment_item_id"] == row["id"]
+    assert patient_summary(patient.pk)["non_installment_debt_rial"] == 1_250_000
+
+    from uuid import UUID
+
+    from dr_saadat.apps.treatments.application.commands import update_treatment_item
+
+    item_id = UUID(row["id"])
+    update_treatment_item(
+        item_id, values={"status": TreatmentItem.Status.NEEDS_CORRECTION}, actor=admin
+    )
+    update_treatment_item(item_id, values={"status": TreatmentItem.Status.COMPLETED}, actor=admin)
+    assert PatientLedgerEntry.objects.filter(account=account).count() == 1
+    assert patient_summary(patient.pk)["non_installment_debt_rial"] == 1_250_000
+
+
+@pytest.mark.django_db
+def test_performed_fractional_charge_rolls_back_all_treatment_writes() -> None:
+    from dr_saadat.apps.finance.models import PatientAccount
+    from dr_saadat.apps.workdays.models import TreatmentFinancialSnapshot
+
+    actor, client = _admin()
+    patient = _patient(actor)
+    doctor = _doctor(actor)
+    result = client.post(
+        "/api/v1/treatments/sessions/",
+        {
+            "patient_id": str(patient.pk),
+            "initial_item": {
+                "doctor_id": str(doctor.pk),
+                "tooth_links": [{"fdi_code": "16"}],
+                "treatment_name_snapshot": "Fractional rial",
+                "treatment_price_snapshot": "100.25",
+            },
+        },
+        format="json",
+    )
+    assert result.status_code == 400
+    assert not TreatmentSession.objects.filter(patient_id=patient.pk).exists()
+    assert not TreatmentFinancialSnapshot.objects.filter(
+        treatment_item__session__patient_id=patient.pk
+    ).exists()
+    assert not PatientAccount.objects.filter(patient=patient).exists()
+
+
+@pytest.mark.django_db
+def test_direct_registration_scopes_catalogue_and_preserves_claim_identity() -> None:
+    from dr_saadat.apps.insurance.application.claims import create_claim_batch
+    from dr_saadat.apps.insurance.application.referrals import set_referral_sent
+
+    actor, client = _admin()
+    patient = _patient(actor)
+    doctor = _doctor(actor)
+    insurer = Insurer.objects.create(
+        code="DIRECT-A", name="Insurer A", created_by=actor, updated_by=actor
+    )
+    other = Insurer.objects.create(
+        code="DIRECT-B", name="Insurer B", created_by=actor, updated_by=actor
+    )
+    referral = InsuranceReferral.objects.create(
+        patient_id=patient.pk,
+        insurer=insurer,
+        referral_number="DIRECT-REF",
+        expires_at=timezone.localdate() + timedelta(days=30),
+        cap_amount_rial=2000,
+        franchise_percent=Decimal("20.00"),
+        created_by=actor,
+    )
+    version = InsuranceTariffVersion.objects.create(
+        insurer=insurer,
+        version_number=1,
+        is_active=True,
+        created_by=actor,
+    )
+    other_version = InsuranceTariffVersion.objects.create(
+        insurer=other,
+        version_number=1,
+        is_active=True,
+        created_by=actor,
+    )
+    inactive_version = InsuranceTariffVersion.objects.create(
+        insurer=insurer,
+        version_number=2,
+        is_active=False,
+        created_by=actor,
+    )
+    main = InsuranceTariffItem.objects.create(
+        tariff_version=version,
+        code="MAIN",
+        description="Main service",
+        price_rial=1000,
+    )
+    equivalent = InsuranceTariffItem.objects.create(
+        tariff_version=version,
+        code="EQ",
+        description="Claim substitute",
+        price_rial=800,
+    )
+    too_costly = InsuranceTariffItem.objects.create(
+        tariff_version=version,
+        code="HIGH",
+        description="Too costly",
+        price_rial=1100,
+    )
+    foreign = InsuranceTariffItem.objects.create(
+        tariff_version=other_version,
+        code="FOREIGN",
+        description="Foreign service",
+        price_rial=700,
+    )
+    inactive = InsuranceTariffItem.objects.create(
+        tariff_version=inactive_version,
+        code="DISABLED",
+        description="Old service",
+        price_rial=600,
+    )
+    category = TariffCategory.objects.create(
+        code="DIRECT-CAT",
+        name="Clinic category",
+        created_by=actor,
+        updated_by=actor,
+    )
+    clinic = Tariff.objects.create(
+        code="CLINIC",
+        name="Clinic service",
+        category=category,
+        created_by=actor,
+        updated_by=actor,
+    )
+    TariffVersion.objects.create(
+        tariff=clinic,
+        version_number=1,
+        price_rial=550,
+        valid_from=timezone.localdate(),
+        created_by=actor,
+    )
+
+    def register(**source):
+        return client.post(
+            "/api/v1/treatments/sessions/",
+            {
+                "patient_id": str(patient.pk),
+                "initial_item": {
+                    "doctor_id": str(doctor.pk),
+                    "tooth_links": [{"fdi_code": "16"}],
+                    **source,
+                },
+            },
+            format="json",
+        )
+
+    referral_values = {"insurance_referral_id": str(referral.pk)}
+    primary_values = {"primary_insurer_tariff_item_id": str(main.pk)}
+    for result in (
+        register(**referral_values, tariff_reference_id=str(clinic.pk)),
+        register(
+            **referral_values, treatment_name_snapshot="Manual", treatment_price_snapshot="500"
+        ),
+        register(**referral_values, primary_insurer_tariff_item_id=str(foreign.pk)),
+        register(**referral_values, primary_insurer_tariff_item_id=str(inactive.pk)),
+        register(
+            **referral_values,
+            **primary_values,
+            insurance_alternative_tariff_item_id=str(foreign.pk),
+        ),
+        register(
+            **referral_values,
+            **primary_values,
+            insurance_alternative_tariff_item_id=str(too_costly.pk),
+        ),
+        register(**primary_values, insurance_alternative_tariff_item_id=str(equivalent.pk)),
+        register(**primary_values, tariff_reference_id=str(clinic.pk)),
+    ):
+        assert result.status_code == 400, result.data
+    assert not TreatmentItem.objects.filter(session__patient_id=patient.pk).exists()
+    assert not TreatmentSession.objects.filter(patient_id=patient.pk).exists()
+
+    free_clinic = register(tariff_reference_id=str(clinic.pk))
+    free_insurer = register(primary_insurer_tariff_item_id=str(foreign.pk))
+    assert free_clinic.status_code == 201, free_clinic.data
+    assert free_insurer.status_code == 201, free_insurer.data
+    assert free_clinic.data["items"][0]["patient_share"] == "550.00"
+    assert free_insurer.data["items"][0]["patient_share"] == "700.00"
+    assert free_insurer.data["items"][0]["insurance_share"] == "0.00"
+    assert free_insurer.data["items"][0]["is_manual"] is False
+    assert free_insurer.data["items"][0]["primary_insurer_tariff_item_id"] == str(foreign.pk)
+
+    regular = register(**referral_values, **primary_values)
+    substitute = register(
+        **referral_values,
+        **primary_values,
+        insurance_alternative_tariff_item_id=str(equivalent.pk),
+    )
+    assert regular.status_code == 201, regular.data
+    assert substitute.status_code == 201, substitute.data
+    a = regular.data["items"][0]
+    b = substitute.data["items"][0]
+    assert a["primary_insurer_tariff_item_id"] == str(main.pk)
+    assert a["tariff_snapshot"]["source"] == "insurer_catalogue"
+    assert a["tariff_snapshot"]["tariff_version_id"] == str(version.pk)
+    assert a["tariff_snapshot"]["insurer_id"] == str(insurer.pk)
+    assert a["tariff_snapshot"]["price_rial"] == 1000
+    assert a["is_manual"] is False
+    assert a["insurance_share"] == "800.00"
+    assert a["patient_share"] == "200.00"
+    assert b["treatment_code_snapshot"] == "MAIN"
+    assert b["insurance_alternative_tariff_snapshot"]["code"] == "EQ"
+    assert b["insurance_share"] == "640.00"
+    assert b["patient_share"] == "360.00"
+
+    from dr_saadat.apps.finance.models import PatientLedgerEntry
+
+    only_insurance = register(**referral_values, **primary_values, insurance_only=True)
+    assert only_insurance.status_code == 201, only_insurance.data
+    protected = only_insurance.data["items"][0]
+    assert protected["patient_share"] == "0.00"
+    events = PatientLedgerEntry.objects.filter(account__patient=patient)
+    assert list(events.order_by("amount_rial").values_list("amount_rial", flat=True)) == [
+        200,
+        360,
+        550,
+        700,
+    ]
+    assert not events.filter(source_key=f"treatments:completed:{protected['id']}").exists()
+
+    version.is_active = False
+    version.save(update_fields=["is_active"])
+    assert register(**referral_values, **primary_values).status_code == 400
+    assert TreatmentItem.objects.get(pk=a["id"]).tariff_snapshot == a["tariff_snapshot"]
+    set_referral_sent(referral.pk, sent=True, actor=actor, note="Submitted regression fixture")
+    batch = create_claim_batch(
+        values={"insurer_id": insurer.pk, "referral_ids": [referral.pk]},
+        actor=actor,
+    )
+    lines = {str(line.treatment_item_id): line for line in batch.lines.all()}
+    assert set(lines) == {a["id"], b["id"], protected["id"]}
+    assert lines[a["id"]].service_snapshot["claim_service_code"] == "MAIN"
+    assert lines[a["id"]].claimed_amount_rial == 800
+    assert lines[b["id"]].service_snapshot["claim_service_code"] == "EQ"
+    assert lines[b["id"]].service_snapshot["treatment_code"] == "MAIN"
+    assert lines[b["id"]].claimed_amount_rial == 640

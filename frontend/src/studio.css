@@ -1,0 +1,121 @@
+/* Royal Navy studio: screen-only, with operational routes and print layouts unchanged. */
+@media screen {
+  :root[data-theme='royal-navy'] main.app-content {
+    --studio-ink: #211a39;
+    --studio-muted: #5d5273;
+    --studio-rule: #e7e0f1;
+    --studio-accent: #6939ba;
+    --studio-fill: #f3edfd;
+    --studio-shadow: 0 3px 6px #23143b06, 0 12px 30px -20px #36205644;
+    color: var(--studio-ink);
+    background: radial-gradient(ellipse at 82% 0%, #ebe3fa 0%, transparent 42%), #f8f6fc !important;
+    padding: clamp(14px, 2.4vw, 34px);
+  }
+  :root[data-theme='royal-navy'] main.app-content .studio-hero {
+    position: relative; isolation: isolate; overflow: hidden;
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 16px; padding: 21px clamp(17px, 2.8vw, 35px);
+    border: 1px solid #554080 !important; border-radius: 21px;
+    background: linear-gradient(110deg, #211933, #32204f 59%, #502d80) !important;
+    box-shadow: 0 14px 28px -17px #44216e99 !important;
+    color: #fff;
+  }
+  .studio-hero::before, .studio-hero::after {
+    content: ''; pointer-events: none; position: absolute; z-index: -1;
+    inset-inline-end: 8%; inset-block-start: -108%; inline-size: 290px; aspect-ratio: 1;
+    border: 1px solid #cfadff38; border-radius: 50%;
+  }
+  .studio-hero::after { inline-size: 345px; inset-inline-end: 5%; inset-block-start: -134%; }
+  :root[data-theme='royal-navy'] main.app-content .studio-hero :is(h2,h2[class]) {
+    font-size: clamp(1.37rem, 2.2vw, 1.86rem); line-height: 1.6;
+    margin: 0; color: #fff !important; font-weight: 800;
+  }
+  :root[data-theme='royal-navy'] main.app-content .studio-hero :is(p,p[class],.studio-kicker) {
+    color: #e6d9fc !important; font-size: .79rem; line-height: 1.8;
+  }
+  .studio-kicker { display:block; font-weight:700; margin-bottom:2px; }
+  :root[data-theme='royal-navy'] main.app-content .studio-hero button {
+    background: #ffffff19 !important; border: 1px solid #c9a9fc68 !important;
+    color: #fff !important; border-radius: 11px; min-height: 40px;
+  }
+  :root[data-theme='royal-navy'] main.app-content .studio-hero button:is(.studio-main-button,[class*="bg-[#8B5CF6]"]) {
+    background: #f1e7ff !important; color: #381b62 !important;
+    border-color: #efdeff !important; font-weight: 800;
+  }
+  :root[data-theme='royal-navy'] main.app-content .studio-hero button:enabled:hover {
+    box-shadow: inset 0 0 0 2px #c5a5ff; text-decoration: none;
+  }
+  :root[data-theme='royal-navy'] main.app-content .studio-hero button:focus-visible { outline-color: #e5c7ff; }
+  .studio-main-button { display: inline-flex; gap: 9px; align-items: center; padding-inline: 14px; font-size: .88rem; }
+  .studio-welcome { min-height: 104px; }
+  :root[data-theme='royal-navy'] main.app-content .studio-compact {
+    background: linear-gradient(105deg, #fff 47%, #f5eefe) !important;
+    border-color: #e6deef !important;
+    border-inline-start: 4px solid #9163ce !important;
+    box-shadow: var(--studio-shadow) !important;
+  }
+  .studio-compact::before,.studio-compact::after { display:none; }
+  :root[data-theme='royal-navy'] main.app-content .studio-hero.studio-compact h2 { color:#291d43 !important; font-size:clamp(1.16rem,1.8vw,1.55rem); }
+  :root[data-theme='royal-navy'] main.app-content .studio-hero.studio-compact p { color:#5d5273 !important; }
+  :root[data-theme='royal-navy'] main.app-content .studio-hero.studio-compact button { color:#4f2c84 !important; background:white !important; border-color:#ddc8fc !important; }
+  :root[data-theme='royal-navy'] main.app-content .studio-hero.studio-compact button:focus-visible { outline-color:#6345B2; }
+  :root[data-theme='royal-navy'] main.app-content :is(.studio-paper,.studio-day,.studio-calendar,.studio-record,.studio-metric,.studio-appointment-list) {
+    border: 1px solid var(--studio-rule) !important; border-radius: 18px;
+    background: #fff !important; box-shadow: var(--studio-shadow) !important;
+  }
+  .studio-paper { padding: clamp(16px,2vw,27px); }
+  .studio-paper > :is(header,h3) { padding-block-end: 11px; border-block-end: 1px solid var(--studio-rule); }
+  .studio-paper dt { color: var(--studio-muted); }
+  .studio-metrics { grid-template-columns: repeat(auto-fit,minmax(min(150px,100%),1fr)); }
+  .studio-metric { position: relative; flex-direction: column; align-items: flex-start; min-height: 126px; }
+  :root[data-theme='royal-navy'] main.app-content .studio-metric > span:first-child,
+  :root[data-theme='royal-navy'] main.app-content .studio-record .studio-hero [aria-hidden=true]:has(> svg) {
+    color: #6939ba !important; background: #f0e7fd !important; border-color: #e7d8f8 !important;
+    border-radius: 12px;
+  }
+  .studio-metric > div > p:nth-child(2) { font-size: 1rem; line-height: 1.55; }
+  .studio-day { align-self: stretch; justify-content: flex-start; padding: 20px; }
+  .studio-day h3, .studio-calendar h3 { font-size: 1.07rem; }
+  .studio-day > [aria-live] { margin-block-start: auto; }
+  .studio-day-count { font-size: 1.35rem; }
+  .studio-calendar { padding: clamp(14px,2vw,24px); }
+  .studio-calendar > header { padding-bottom: 14px; border-color: var(--studio-rule); }
+  :root[data-theme='royal-navy'] main.app-content .studio-calendar-grid > button:not([aria-pressed=true]):enabled {
+    min-height: 44px; background: #f9f6fe !important; border-color: #eee7f7 !important;
+  }
+  :root[data-theme='royal-navy'] main.app-content .studio-calendar-grid > button[aria-pressed=true] {
+    min-height: 44px; background: #6b3dbb !important; color: #fff !important;
+    border-color: #6b3dbb !important; box-shadow: 0 5px 13px #6130b443;
+  }
+  :root[data-theme='royal-navy'] main.app-content .studio-calendar-grid > button[data-today=true]:not([aria-pressed=true]) {
+    border-color: #9c76d1 !important; box-shadow: inset 0 -3px #a37ad5;
+  }
+  :root[data-theme='royal-navy'] main.app-content .studio-calendar-grid > button:enabled:hover { border-color:#9065cf !important; }
+  .studio-record { overflow:hidden; padding:0; border-radius: 21px; }
+  :root[data-theme='royal-navy'] main.app-content .studio-record .studio-hero { border-radius:0; border:0 !important; box-shadow:none !important; }
+  :root[data-theme='royal-navy'] main.app-content .studio-record > dl {
+    margin: 0; padding: 17px clamp(15px,2.4vw,32px); background: #f7f2fe !important;
+    border: 0 !important; border-radius: 0;
+  }
+  .studio-record > dl > div { min-width: 0; overflow-wrap: anywhere; }
+  .studio-record .studio-tabs {
+    margin:0; padding:0 12px; border-color:var(--studio-rule); gap:0;
+  }
+  :root[data-theme='royal-navy'] main.app-content .studio-tabs > button {
+    border:0 !important; border-block-end: 3px solid transparent !important; border-radius:0;
+    background:white !important; color:#4f4369 !important; min-height:44px;
+  }
+  :root[data-theme='royal-navy'] main.app-content .studio-tabs > button[aria-current=page] {
+    border-block-end-color:var(--studio-accent) !important; color:#4f278b !important;
+  }
+  :root[data-theme='royal-navy'] main.app-content .studio-tabs > button:hover { background:#f7f2ff !important; text-decoration:none; }
+  .studio-balance > div { padding: 12px 15px; border-inline-start: 3px solid #9975d3 !important; }
+  .studio-balance > div:nth-child(2) { border-inline-start-color:#4d75b6 !important; }
+  .studio-balance > div:nth-child(3) { border-inline-start-color:#ba777a !important; }
+  .studio-balance > div:nth-child(4) { border-inline-start-color:#4b9b80 !important; }
+  .studio-balance > div > p:nth-child(2) { font-size:1.04rem; }
+  :root .app-sidebar.sidebar-purple .app-nav-item-active {
+    background: linear-gradient(90deg,#5f388f,#7c4cbd) #7247b3 !important; border-color: transparent !important;
+    box-shadow: inset -3px 0 #e4ceff, 0 7px 18px -8px #170e28;
+  }
+}

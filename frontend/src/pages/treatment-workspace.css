@@ -1,0 +1,214 @@
+
+/* Treatment workspace: scoped clinic palette, independent of status truth or permissions. */
+.treatment-workspace, .treatment-entry { display: grid; min-width: 0; gap: 14px; }
+.treatment-patient-bar, .treatment-card {
+  background: var(--surface-1); color: var(--text-primary);
+  border: 1px solid var(--border-subtle); border-radius: 17px;
+  box-shadow: 0 3px 14px rgb(22 26 54 / 0.045);
+}
+.treatment-patient-bar {
+  display: flex; align-items: center; justify-content: space-between;
+  flex-wrap: wrap; gap: 12px; padding: 11px 16px;
+}
+.treatment-patient-identity, .treatment-patient-actions { display: flex; align-items: center; gap: 10px; }
+.treatment-patient-actions { flex-wrap: wrap; }
+.treatment-patient-identity h2 { font-size: 19px; font-weight: 850; line-height: 1.4; }
+.treatment-patient-identity p, .treatment-card-header p {
+  margin: 3px 0 0; color: var(--text-muted); font-size: 12px; line-height: 1.55;
+}
+.treatment-file-mark {
+  display: grid; justify-items: center; gap: 1px; min-width: 61px;
+  border-radius: 11px; padding: 5px 8px; background: var(--surface-2);
+  border: 1px solid var(--border-subtle); color: var(--text-primary);
+}
+.treatment-file-mark span { font-size: 10px; color: var(--text-muted); }
+.treatment-file-mark strong { font-size: 17px; font-variant-numeric: tabular-nums; }
+.treatment-secondary {
+  border: 1px solid var(--border); border-radius: 9px; color: var(--text-primary);
+  background: var(--surface-1); padding: 7px 11px; min-height: 36px; font-size: 12px;
+}
+.treatment-card { min-width: 0; display: grid; align-content: start; gap: 10px; padding: 13px 15px; }
+.treatment-card-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.treatment-card-header h4 { margin: 0; font-size: 16px; font-weight: 850; }
+.treatment-toggle {
+  display: flex; gap: 3px; border-radius: 10px; background: var(--surface-2);
+  padding: 3px; border: 1px solid var(--border-subtle);
+}
+.treatment-toggle button { padding: 4px 11px; border-radius: 7px; color: var(--text-primary); font-size: 12px; }
+.treatment-toggle button[aria-pressed="true"] { background: var(--surface-1); color: var(--text-primary); font-weight: 800; box-shadow: 0 1px 5px rgb(22 26 54 / .12); }
+.treatment-arches { display: grid; gap: 6px; justify-items: center; }
+.treatment-arch { display: grid; grid-template-columns: 58px minmax(0, auto) minmax(0, auto); align-items: center; gap: 7px; max-width: 100%; }
+.treatment-arch-label { font-size: 11px; color: var(--text-muted); padding-inline-end: 4px; }
+.treatment-quadrant {
+  display: grid; grid-auto-flow: column; grid-auto-columns: minmax(18px, 30px); gap: 3px; min-width: 0;
+}
+.treatment-quadrant + .treatment-quadrant { border-left: 1px solid var(--border); padding-left: 7px; }
+.treatment-quadrant button {
+  min-width: 0; min-height: 31px; border-radius: 7px; border: 1px solid var(--border-subtle);
+  background: var(--surface-2); color: var(--text-primary); font-size: 12px; font-weight: 750;
+}
+.treatment-quadrant button:hover { border-color: var(--primary); }
+.treatment-quadrant button[aria-pressed="true"] {
+  border-color: var(--primary); background: color-mix(in srgb, var(--primary) 25%, var(--surface-1)); color: var(--text-primary);
+  box-shadow: inset 0 0 0 1px var(--primary);
+}
+.treatment-selection {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 7px; min-height: 23px;
+  border-top: 1px solid var(--border-subtle); padding-top: 6px; color: var(--text-muted); font-size: 12px;
+}
+.treatment-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.treatment-chips button {
+  background: var(--surface-2); color: var(--text-primary); border: 1px solid var(--border-subtle);
+  border-radius: 7px; padding: 1px 6px;
+}
+.treatment-entry-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(235px, .53fr); gap: 14px; align-items: start; }
+.treatment-manual-fields, .treatment-tariff-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0,.64fr); gap: 8px; }
+.treatment-tariff-fields { grid-template-columns: minmax(0,1.08fr) minmax(0,1fr); align-items: start; }
+.treatment-tariff-fields > label { grid-row: 1; }
+.treatment-tariff-pagination { grid-column: 1 / -1; grid-row: 2; justify-content: flex-start; align-items: center; }
+.treatment-tariff-pagination button { padding: 3px 8px; border: 1px solid var(--border); border-radius: 6px; }
+.treatment-total {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  border-radius: 10px; padding: 10px; background: var(--surface-2); border: 1px solid var(--border-subtle);
+}
+.treatment-total > span { font-size: 12px; color: var(--text-muted); }
+.treatment-total strong { color: var(--text-primary); font-size: 20px; font-variant-numeric: tabular-nums; }
+.treatment-total small { font-size: 11px; font-weight: 600; }
+.treatment-form-actions { display: flex; flex-wrap: wrap-reverse; gap: 6px; align-items: center; }
+.treatment-save-button {
+  flex: 1 1 130px; min-height: 40px; border-radius: 9px; padding: 6px 12px;
+  font-weight: 850; font-size: 14px; background-color: #5941bc !important; color: #fff !important;
+}
+.treatment-save-button:not(:disabled):hover { background-color: #4933a3 !important; }
+.treatment-save-button:disabled { opacity: .48; }
+.treatment-form-error { color: var(--text-primary); border-inline-start: 3px solid #e76376; background: var(--surface-2); padding: 7px; border-radius: 6px; font-size: 12px; }
+.treatment-history-header { border-top: 1px solid var(--border-subtle); margin-top: 4px; padding: 9px 2px 0; }
+.treatment-history-table { background: var(--surface-1); color: var(--text-primary); }
+.treatment-history-table tbody tr:nth-child(even) { background: var(--surface-2); }
+.treatment-workspace :is(button,input,select,textarea):focus-visible, .treatment-patient-bar button:focus-visible {
+  outline: 2px solid var(--primary); outline-offset: 2px;
+}
+@media (max-width: 1040px) {
+  .treatment-entry-grid { grid-template-columns: minmax(0, 1.3fr) minmax(220px,.8fr); gap: 9px; }
+}
+@media (max-width: 760px) {
+  .treatment-entry-grid, .treatment-manual-fields, .treatment-tariff-fields { grid-template-columns: minmax(0,1fr); }
+  .treatment-tariff-fields > label, .treatment-tariff-pagination { grid-row: auto; }
+  .treatment-arch { grid-template-columns: minmax(0,1fr) minmax(0,1fr); width: 100%; gap: 4px; }
+  .treatment-arch-label { grid-column: 1 / -1; text-align: center; }
+  .treatment-quadrant { grid-auto-columns: minmax(0,1fr); gap: 2px; }
+  .treatment-quadrant button { font-size: 10px; min-height: 32px; }
+}
+
+.treatment-date-fixed > span { display:block; font-size:12px; color:var(--text-muted); }
+.treatment-date-fixed small { margin-inline-start:5px; background:var(--surface-2); border-radius:5px; padding:2px 6px; }
+.treatment-date-fixed time {
+  display:flex; align-items:center; min-height:40px; margin-top:4px; padding-inline:10px;
+  border:1px solid var(--border-subtle); border-radius:9px; color:var(--text-primary); background:var(--surface-2);
+}
+.treatment-sides { width:min(100%,590px); grid-template-columns:58px minmax(0,1fr) minmax(0,1fr); text-align:center; }
+.treatment-sides strong { font-size:12px; color:var(--text-primary); }
+.treatment-coverage-label { color:var(--text-muted); font-size:12px; }
+.treatment-coverage-label strong { color:var(--text-primary); }
+@media (max-width:760px) {
+  .treatment-sides { grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
+  .treatment-side-spacer { display:none; }
+}
+
+/* Reference layout: editing on the right, anatomy and amount review on the left. */
+.treatment-page-title {
+  display:flex; align-items:center; gap:10px; padding: 2px 3px 4px;
+  color:var(--text-primary);
+}
+.treatment-page-title > svg, .treatment-summary-title > svg { color:var(--primary); }
+.treatment-page-title h2 { font-size:22px; font-weight:850; line-height:1.35; }
+.treatment-page-title p { font-size:11px; color:var(--text-muted); margin-top:3px; }
+.treatment-patient-avatar {
+  display:grid; place-items:center; width:38px; height:38px; flex:none; border-radius:11px;
+  background:color-mix(in srgb,var(--primary) 12%, var(--surface-1)); color:var(--primary);
+}
+.treatment-patient-identity h3 { font-size:16px; font-weight:850; }
+.treatment-patient-identity, .treatment-patient-facts { flex-wrap:wrap; }
+.treatment-patient-facts { display:flex; gap:8px; margin-inline-start:8px; }
+.treatment-provider-mark strong { font-size:12px; }
+.treatment-change-patient { display:inline-flex; align-items:center; gap:7px; }
+.treatment-workspace { container-type:inline-size; }
+.treatment-entry {
+  grid-template-columns:minmax(0, .94fr) minmax(0, 1.06fr);
+  align-items:start; gap:12px;
+}
+.treatment-entry-side { display:grid; gap:12px; min-width:0; }
+.treatment-service, .treatment-chart, .treatment-billing { gap:11px; padding:13px; }
+.treatment-service :is(select,input:not([type="checkbox"]),textarea) {
+  color:var(--text-primary); background:var(--surface-2); border-color:var(--border-subtle);
+}
+.treatment-service :is(select,input):not([type="checkbox"]), .treatment-date-fixed time { min-height:36px; }
+.treatment-notation-chip {
+  display:inline-block; margin-inline-start:4px; padding:2px 6px; border-radius:6px;
+  background:color-mix(in srgb,var(--primary) 12%, var(--surface-1));
+  color:var(--text-primary); font-size:11px; line-height:1.2; vertical-align:middle;
+}
+.treatment-chart .treatment-arches {
+  background:var(--surface-2); border:1px solid var(--border-subtle); border-radius:12px;
+  gap:5px; padding:9px 5px;
+}
+.treatment-chart .treatment-arch {
+  width:100%; min-width:0; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap:5px;
+}
+.treatment-chart .treatment-side-spacer { display:none; }
+.treatment-chart .treatment-arch-label { grid-column:1 / -1; text-align:center; }
+.treatment-chart .treatment-quadrant {
+  grid-auto-columns:minmax(0,1fr); gap:2px; padding-left:0;
+}
+.treatment-chart .treatment-quadrant + .treatment-quadrant { padding-left:4px; }
+.treatment-chart .treatment-quadrant button {
+  display:flex; flex-direction:column; align-items:center; justify-content:space-between;
+  min-height:47px; font-size:10px; padding:3px 0; gap:2px;
+  border-color:transparent; background:transparent;
+}
+.treatment-chart .treatment-quadrant button:hover { border-color:var(--primary); }
+.treatment-chart .treatment-quadrant button[aria-pressed="true"] { border-color:var(--primary); background:color-mix(in srgb,var(--primary) 19%,var(--surface-1)); }
+.treatment-chart .treatment-quadrant button > svg {
+  color:var(--text-muted); max-width:100%; width:23px; height:25px; display:block;
+  stroke:currentColor; stroke-width:1.15; fill:var(--surface-1);
+}
+.treatment-chart .treatment-arch:last-child .treatment-quadrant button { flex-direction:column-reverse; }
+.treatment-chart .treatment-arch:last-child .treatment-quadrant button > svg { transform:rotate(180deg); }
+.treatment-chart .treatment-quadrant button[aria-pressed="true"] > svg { color:var(--primary); fill:color-mix(in srgb,var(--primary) 16%,var(--surface-1)); }
+.treatment-summary-title { display:flex; align-items:center; gap:7px; }
+.treatment-billing .treatment-total {
+  min-height:55px; border-color:color-mix(in srgb,var(--primary) 28%,var(--border-subtle));
+  background:color-mix(in srgb,var(--primary) 9%,var(--surface-1));
+}
+.treatment-billing .treatment-total strong { color:var(--text-primary); }
+.treatment-history-card {
+  display:grid; gap:8px; min-width:0; padding:12px;
+  background:var(--surface-1); border-radius:16px; border:1px solid var(--border-subtle);
+  box-shadow:0 3px 14px rgb(22 26 54 / .045);
+}
+.treatment-history-card .treatment-history-header { border:0; padding:0 2px; margin:0; }
+.treatment-history-card th { white-space:nowrap; font-size:11px; }
+@container (max-width: 820px) {
+  .treatment-entry { grid-template-columns:minmax(0,1fr); }
+}
+
+.treatment-payment-split { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; margin:0; }
+.treatment-payment-split > div { background:var(--surface-2); border-radius:8px; padding:6px 9px; }
+.treatment-payment-split dt { color:var(--text-muted); font-size:11px; }
+.treatment-payment-split dd { margin:2px 0 0; color:var(--text-primary); font-size:12px; font-weight:750; }
+
+/* Match the reference footprint without changing the order of workflow controls. */
+.treatment-workspace { gap: 10px; }
+.treatment-patient-bar { padding: 8px 12px; }
+.treatment-page-title { padding-block: 0 2px; }
+.treatment-page-title h2 { font-size: 20px; }
+.treatment-entry { gap: 10px; }
+.treatment-entry-side { gap: 9px; }
+.treatment-service, .treatment-chart, .treatment-billing { gap: 8px; padding: 11px 12px; }
+.treatment-chart .treatment-arches { padding-block: 6px; gap: 3px; }
+.treatment-history-card { padding: 10px 12px; gap: 7px; }
+.treatment-save-button { background:var(--primary) !important; color:var(--primary-foreground, #fff) !important; }
+.treatment-save-button:not(:disabled):hover { background:color-mix(in srgb,var(--primary) 88%,#000) !important; }
+@container (min-width: 760px) and (max-width: 820px) {
+  .treatment-entry { grid-template-columns: minmax(0,.94fr) minmax(0,1.06fr); }
+}

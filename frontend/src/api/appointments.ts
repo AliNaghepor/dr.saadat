@@ -29,6 +29,7 @@ export type ApiAppointment = {
   /** The backend serializes this zero-padded sequence as a string. */
   appointment_number: string;
   patient_id: string | null;
+  patient?: { file_number: string; full_name: string; mobile: string; landline: string } | null;
   /** Empty object is returned after a temporary patient is linked. */
   temporary_patient_info: ApiTemporaryPatientInfo | Record<string, never>;
   doctor_id: string;
@@ -42,6 +43,8 @@ export type ApiAppointment = {
   followup_status: ApiAppointmentFollowupStatus;
   rescheduled_to_id: string | null;
   created_by_id: number;
+  created_by_name?: string | null;
+  followup_by_name?: string | null;
   updated_by_id: number;
   created_at: string;
   updated_at: string;
@@ -53,6 +56,7 @@ type AppointmentCreateBase = {
   start_time: string;
   duration_minutes?: number;
   reason?: string;
+  followup_status?: ApiAppointmentFollowupStatus;
 };
 
 /** The strict backend serializer requires exactly one patient source. */
@@ -93,7 +97,7 @@ export type AppointmentListQuery = {
   page_size?: number;
 };
 
-function queryString(query: AppointmentListQuery): string {
+function queryString(query: AppointmentListQuery | { from_date: string; page: number; page_size: number }): string {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(query)) {
     if (value !== undefined && value !== '') params.set(key, String(value));
@@ -103,11 +107,25 @@ function queryString(query: AppointmentListQuery): string {
 }
 
 export const appointmentsApi = {
+  officialCalendarMonth(year: number, month: number): Promise<{
+    package: { package_version: string } | null;
+    days: { date: string; is_official_holiday: boolean; events: { title: string; is_official_holiday: boolean }[] }[];
+  }> {
+    const params = new URLSearchParams({ year: String(year), month: String(month) });
+    return apiRequest('api/v1/appointments/calendar/month/?' + params);
+  },
+  calendarCounts(doctorId: string, fromDate: string, throughDate: string): Promise<{ results: { date: string; count: number }[] }> {
+    const params = new URLSearchParams({ doctor_id: doctorId, from_date: fromDate, through_date: throughDate });
+    return apiRequest('api/v1/appointments/calendar-counts/?' + params);
+  },
   list(query: AppointmentListQuery = {}): Promise<ApiPage<ApiAppointment>> {
     return apiRequest(`api/v1/appointments/${queryString(query)}`);
   },
   get(appointmentId: string): Promise<ApiAppointment> {
     return apiRequest(`api/v1/appointments/${encodeURIComponent(appointmentId)}/`);
+  },
+  upcoming(patientId: string, fromDate: string, page = 1): Promise<ApiPage<ApiAppointment>> {
+    return apiRequest(`api/v1/appointments/patients/${encodeURIComponent(patientId)}/upcoming/${queryString({ from_date: fromDate, page, page_size: 50 })}`);
   },
   create(input: AppointmentCreateInput): Promise<ApiAppointment> {
     return apiRequest('api/v1/appointments/', { method: 'POST', body: JSON.stringify(input) });

@@ -6,23 +6,33 @@ from threading import Barrier
 import pytest
 from django.contrib.auth import get_user_model
 from django.db import close_old_connections, connection, connections
+from rest_framework.exceptions import ValidationError
 from rest_framework.test import APIClient
 
 from dr_saadat.apps.identity.models import IdentityProfile, PermissionCode, Role
 from dr_saadat.apps.patients.application.patient_numbers import create_patient
-from dr_saadat.apps.patients.models import Patient, PatientAllergy, PatientNumberSequence
+from dr_saadat.apps.patients.models import (
+    Patient,
+    PatientAllergy,
+    PatientNumberSequence,
+    PatientOption,
+)
+from dr_saadat.apps.patients.tests.profiles import complete_creation_profile as _creation_profile
+from dr_saadat.apps.patients.tests.profiles import complete_profile as _complete_profile
 from dr_saadat.apps.workforce.models import Doctor
 
 User = get_user_model()
 
 
-def _client_with_permissions(*codes: str) -> APIClient:
+def _client_with_permissions(*codes: str, role_code: str | None = None) -> APIClient:
     user = User.objects.create_user(
         username=f"user-{User.objects.count()}",
         password="Strong-test-password-123",
     )
     profile = IdentityProfile.objects.create(user=user)
-    role = Role.objects.create(code=f"test_role_{User.objects.count()}", name="Test role")
+    role, _ = Role.objects.get_or_create(
+        code=role_code or f"test_role_{User.objects.count()}", defaults={"name": "Test role"}
+    )
     permissions = PermissionCode.objects.filter(code__in=codes)
     role.permissions.set(permissions)
     profile.roles.add(role)
@@ -42,6 +52,7 @@ def test_patient_create_generates_separate_uuid_and_file_number() -> None:
     response = client.post(
         "/api/v1/patients/",
         {
+            **_creation_profile(),
             "national_id": "۰۰۱۲۳۴۵۶۷۹",
             "first_name": "علی",
             "last_name": "رضایی",
@@ -53,7 +64,7 @@ def test_patient_create_generates_separate_uuid_and_file_number() -> None:
 
     assert response.status_code == 201
     patient = Patient.objects.get(pk=response.data["id"])
-    assert patient.file_number == "00000001"
+    assert patient.file_number == "1"
     assert str(patient.pk) != patient.file_number
     assert patient.national_id == "0012345679"
     assert patient.mobile == "09120000000"
@@ -68,6 +79,7 @@ def test_patient_create_generates_separate_uuid_and_file_number() -> None:
     second = client.post(
         "/api/v1/patients/",
         {
+            **_creation_profile(),
             "alternate_identifier": "ALT-0002",
             "first_name": "سارا",
             "last_name": "احمدی",
@@ -75,7 +87,7 @@ def test_patient_create_generates_separate_uuid_and_file_number() -> None:
         format="json",
     )
     assert second.status_code == 201
-    assert second.data["file_number"] == "00000002"
+    assert second.data["file_number"] == "2"
 
 
 @pytest.mark.django_db
@@ -88,7 +100,7 @@ def test_patient_requires_exactly_one_national_or_alternate_identifier() -> None
 
     response = client.post(
         "/api/v1/patients/",
-        {"first_name": "مریم", "last_name": "محمدی"},
+        {**_creation_profile(), "first_name": "مریم", "last_name": "محمدی"},
         format="json",
     )
 
@@ -107,6 +119,7 @@ def test_invalid_national_id_checksum_is_rejected() -> None:
     response = client.post(
         "/api/v1/patients/",
         {
+            **_creation_profile(),
             "national_id": "0012345678",
             "first_name": "Test",
             "last_name": "Patient",
@@ -129,6 +142,7 @@ def test_patient_without_national_id_can_use_unique_alternate_identifier() -> No
     response = client.post(
         "/api/v1/patients/",
         {
+            **_creation_profile(),
             "alternate_identifier": "FOREIGN-123",
             "first_name": "Sara",
             "last_name": "Smith",
@@ -153,6 +167,7 @@ def test_duplicate_alternate_identifier_is_rejected() -> None:
     )
     client.force_authenticate(user=user)
     payload = {
+        **_creation_profile(),
         "alternate_identifier": "PASSPORT-FOREIGN-123",
         "first_name": "Sara",
         "last_name": "Smith",
@@ -178,6 +193,7 @@ def test_duplicate_national_id_is_rejected() -> None:
     )
     client.force_authenticate(user=user)
     payload = {
+        **_creation_profile(),
         "national_id": "0012345679",
         "first_name": "Ali",
         "last_name": "Rezaei",
@@ -289,6 +305,7 @@ def test_medical_update_preserves_history_and_requires_confidential_permission()
             "medications": [{"name": "Drug A", "dose": "10 mg", "frequency": "Daily"}],
         },
         format="json",
+        HTTP_X_DR_PATIENT_VERSION=patient.updated_at.isoformat(),
     )
 
     assert response.status_code == 200
@@ -300,6 +317,7 @@ def test_medical_update_preserves_history_and_requires_confidential_permission()
         f"/api/v1/patients/{patient.pk}/medical/",
         {"allergies": [{"substance": "Latex", "severity": "mild"}]},
         format="json",
+        HTTP_X_DR_PATIENT_VERSION=response.data["version"],
     )
 
     assert second.status_code == 200
@@ -378,6 +396,7 @@ def test_invalid_jalali_birth_date_is_rejected(birth_date: str) -> None:
     response = client.post(
         "/api/v1/patients/",
         {
+            **_creation_profile(),
             "alternate_identifier": "INVALID-DATE-1",
             "first_name": "Test",
             "last_name": "Patient",
@@ -422,7 +441,7 @@ def test_concurrent_patient_creation_allocates_unique_file_numbers() -> None:
     with ThreadPoolExecutor(max_workers=2) as executor:
         file_numbers = list(executor.map(create_one, (1, 2)))
 
-    assert sorted(file_numbers) == ["00000001", "00000002"]
+    assert sorted(file_numbers) == ["1", "2"]
     assert Patient.objects.filter(file_number__in=file_numbers).count() == 2
 
 
@@ -533,13 +552,24 @@ def test_patient_records_are_not_hidden_by_archive_state(
         "organizations.read",
     )
 
+    if method == "patch" and payload:
+        payload = {**_complete_profile(), **payload}
     url = f"/api/v1/patients/{patient.pk}/{suffix}"
     if method == "get":
         response = client.get(url)
     else:
-        response = getattr(client, method)(url, payload, format="json")
+        # Obtain the current version using the same read contract as the UI.
+        current = client.get(url)
+        assert current.status_code == 200, current.data
+        version = current.data["version" if suffix == "medical/" else "updated_at"]
+        response = getattr(client, method)(
+            url,
+            payload,
+            format="json",
+            HTTP_X_DR_PATIENT_VERSION=version,
+        )
 
-    assert response.status_code == 200
+    assert response.status_code == 200, response.data
 
 
 @pytest.mark.django_db
@@ -570,32 +600,60 @@ def test_patient_archive_capability_and_include_archived_filter_do_not_exist() -
 
 
 @pytest.mark.django_db
-def test_patient_create_cannot_assign_primary_doctor_without_assignment_permission() -> None:
+def test_reception_can_choose_doctor_on_create_but_cannot_reassign() -> None:
     admin = User.objects.create_superuser(
         username="patient-doctor-assignment-admin",
         password="Strong-test-password-123",
     )
-    doctor = Doctor.objects.create(
-        first_name="Sara",
+    active = Doctor.objects.create(
+        first_name="Sara", last_name="Doctor", created_by=admin, updated_by=admin
+    )
+    other = Doctor.objects.create(
+        first_name="Other", last_name="Doctor", created_by=admin, updated_by=admin
+    )
+    inactive = Doctor.objects.create(
+        first_name="Inactive",
         last_name="Doctor",
+        is_active=False,
         created_by=admin,
         updated_by=admin,
     )
-    client = _client_with_permissions("patients.create")
-
-    response = client.post(
-        "/api/v1/patients/",
-        {
-            "alternate_identifier": "DOCTOR-ASSIGN-CREATE-1",
-            "first_name": "Test",
-            "last_name": "Patient",
-            "primary_doctor_id": str(doctor.pk),
-        },
-        format="json",
+    client = _client_with_permissions(
+        "patients.create",
+        "patients.read",
+        "patients.update",
+        "patients.assign_primary_doctor",
+        role_code="receptionist",
     )
-
-    assert response.status_code == 403
-    assert not Patient.objects.filter(alternate_identifier="DOCTOR-ASSIGN-CREATE-1").exists()
+    path = "/api/v1/patients/assignment-doctors/"
+    limited = _client_with_permissions("patients.read")
+    assert limited.get(path).status_code == 403
+    response = client.get(path)
+    assert response.status_code == 200
+    assert {row["id"] for row in response.data["results"]} == {str(active.id), str(other.id)}
+    assert all(set(row) == {"id", "full_name"} for row in response.data["results"])
+    payload = {
+        **_complete_profile(),
+        "alternate_identifier": "DOCTOR-ASSIGN-RECEPTION",
+        "first_name": "Test",
+        "last_name": "Patient",
+    }
+    for selection in ({}, {"primary_doctor_id": None}, {"primary_doctor_id": str(inactive.id)}):
+        rejected = client.post("/api/v1/patients/", {**payload, **selection}, format="json")
+        assert rejected.status_code == 400
+        assert "primary_doctor_id" in {e["field"] for e in rejected.data["error"]["details"]}
+    assert not Patient.objects.filter(alternate_identifier="DOCTOR-ASSIGN-RECEPTION").exists()
+    created = client.post(
+        "/api/v1/patients/", {**payload, "primary_doctor_id": str(active.id)}, format="json"
+    )
+    assert created.status_code == 201
+    patient = Patient.objects.get(pk=created.data["id"])
+    detail = f"/api/v1/patients/{patient.pk}/"
+    assert (
+        client.patch(detail, {"primary_doctor_id": str(other.id)}, format="json").status_code == 403
+    )
+    patient.refresh_from_db()
+    assert patient.primary_doctor_id == active.id
 
 
 @pytest.mark.django_db
@@ -649,4 +707,317 @@ def test_patient_number_sequence_is_recreated_when_missing() -> None:
         },
     )
 
-    assert patient.file_number == "00000001"
+    assert patient.file_number == "1"
+
+
+@pytest.mark.django_db
+def test_patient_demographics_required_and_option_catalog_enforced() -> None:
+    admin = User.objects.create_superuser(
+        username="complete-profile-admin", password="Strong-test-password-123"
+    )
+    client = APIClient()
+    client.force_authenticate(user=admin)
+    base = {
+        "alternate_identifier": "TEST-REQUIRED-01",
+        "first_name": "Test",
+        "last_name": "Patient",
+    }
+    rejected = client.post(
+        "/api/v1/patients/",
+        {**base, "primary_doctor_id": _creation_profile()["primary_doctor_id"]},
+        format="json",
+    )
+    assert rejected.status_code == 400
+    fields = {item["field"] for item in rejected.data["error"]["details"]}
+    assert {"gender", "birth_date_jalali", "mobile", "landline", "address"} <= fields
+    assert "marital_status" not in fields
+    complete = {**base, **_creation_profile()}
+    invalid = client.post(
+        "/api/v1/patients/", {**complete, "marital_status": "not-configured"}, format="json"
+    )
+    assert invalid.status_code == 400
+    assert "marital_status" in {item["field"] for item in invalid.data["error"]["details"]}
+    complete.pop("marital_status")
+    created = client.post("/api/v1/patients/", complete, format="json")
+    assert created.status_code == 201
+    patient_id = created.data["id"]
+    assert client.get(f"/api/v1/patients/{patient_id}/").data["marital_status"] == ""
+    rejected = client.patch(f"/api/v1/patients/{patient_id}/", {"address": ""}, format="json")
+    assert rejected.status_code == 400
+    assert Patient.objects.get(pk=patient_id).address == complete["address"]
+
+
+@pytest.mark.django_db
+def test_inactive_patient_options_are_manager_only_and_existing_values_preserved() -> None:
+    admin = User.objects.create_superuser(
+        username="option-history-admin", password="Strong-test-password-123"
+    )
+    client = APIClient()
+    client.force_authenticate(user=admin)
+    profile = _creation_profile()
+    created = client.post(
+        "/api/v1/patients/",
+        {
+            **profile,
+            "alternate_identifier": "OPTION-HISTORY-1",
+            "first_name": "Test",
+            "last_name": "Patient",
+        },
+        format="json",
+    )
+    assert created.status_code == 201
+    option = PatientOption.objects.get(category="marital_status", value="single")
+    option.is_active = False
+    option.save(update_fields=["is_active"])
+    reader = _client_with_permissions("patients.read")
+    assert reader.get("/api/v1/patients/options/?include_inactive=true").status_code == 403
+    assert client.get("/api/v1/patients/options/?include_inactive=true").status_code == 200
+    updated = client.patch(
+        f"/api/v1/patients/{created.data['id']}/",
+        {"address": "New address", "marital_status": "single"},
+        format="json",
+        HTTP_X_DR_PATIENT_VERSION=client.get(f"/api/v1/patients/{created.data['id']}/").data[
+            "updated_at"
+        ],
+    )
+    assert updated.status_code == 200
+    rejected = client.post(
+        "/api/v1/patients/",
+        {
+            **profile,
+            "alternate_identifier": "OPTION-HISTORY-2",
+            "first_name": "New",
+            "last_name": "Patient",
+        },
+        format="json",
+    )
+    assert rejected.status_code == 400
+
+
+@pytest.mark.django_db
+def test_patient_version_and_private_summary() -> None:
+    client = _client_with_permissions("patients.read", "patients.update", "patients.create")
+    base = "/api/v1/patients/"
+    created = client.post(
+        base,
+        {
+            **_creation_profile(),
+            "alternate_identifier": "TEST-EDIT",
+            "first_name": "نمونه",
+            "last_name": "آزمون",
+        },
+        format="json",
+    )
+    assert created.status_code == 201
+    path = base + created.data["id"] + "/"
+    row = client.get(path).data
+    assert "financial_summary" not in row
+    assert client.get(base, {"q": "۰۲۱۰۰۰۰۰۰۰۰"}).data["count"] == 1
+    assert client.patch(path, {"first_name": "Test"}, format="json").status_code == 409
+    headers = {"HTTP_X_DR_PATIENT_VERSION": row["updated_at"]}
+    for name, code in (("اول", 200), ("دوم", 409)):
+        assert (
+            client.patch(path, {"first_name": name}, format="json", **headers).status_code == code
+        )
+    saved = client.get(path).data
+    assert saved["first_name"] == "اول" and saved["file_number"] == row["file_number"]
+    assert _client_with_permissions("patients.read", "finance.reports").get(path).data[
+        "financial_summary"
+    ] == {
+        "balance_rial": 0,
+        "installment_remaining_rial": 0,
+        "non_installment_debt_rial": 0,
+        "credit_rial": 0,
+        "installment_reconciliation_gap_rial": 0,
+    }
+
+
+@pytest.mark.django_db
+def test_explicit_absence_and_medical_version_are_confidential():
+    user = User.objects.create_superuser(username="medical-version")
+    client = APIClient()
+    client.force_authenticate(user=user)
+    patient = Patient.objects.create(
+        file_number="9",
+        first_name="Sample",
+        last_name="Test",
+        alternate_identifier="MED-TEST",
+        created_by=user,
+        updated_by=user,
+    )
+    path = f"/api/v1/patients/{patient.pk}/medical/"
+    initial = client.get(path).data
+    assert initial["confirmed_absent"] == []
+    headers = {"HTTP_X_DR_PATIENT_VERSION": initial["version"]}
+    result = client.put(path, {"confirmed_absent": ["allergies"]}, format="json", **headers)
+    assert result.data["confirmed_absent"] == ["allergies"]
+    assert client.put(path, {"allergies": []}, format="json", **headers).status_code == 409
+    assert client.put(path, {"allergies": []}, format="json").status_code == 409
+    result = client.put(
+        path,
+        {"allergies": [{"substance": "sample"}]},
+        format="json",
+        HTTP_X_DR_PATIENT_VERSION=result.data["version"],
+    )
+    assert result.data["confirmed_absent"] == []
+    assert "confirmed_absent" not in client.get(f"/api/v1/patients/{patient.pk}/").data
+
+
+@pytest.mark.django_db(transaction=True)
+def test_two_editors_cannot_overwrite_the_same_version():
+    actor = User.objects.create_superuser(username="concurrent-edit")
+    patient = Patient.objects.create(
+        file_number="67",
+        alternate_identifier="EDIT-67",
+        first_name="Test",
+        last_name="Sample",
+        created_by=actor,
+        updated_by=actor,
+        **_complete_profile(),
+    )
+    path = f"/api/v1/patients/{patient.pk}/"
+    client = APIClient()
+    client.force_authenticate(user=actor)
+    version = client.get(path).data["updated_at"]
+    barrier = Barrier(2)
+
+    def submit(name):
+        close_old_connections()
+        try:
+            c = APIClient()
+            c.force_authenticate(user=User.objects.get(pk=actor.pk))
+            barrier.wait(timeout=10)
+            return c.patch(
+                path, {"first_name": name}, format="json", HTTP_X_DR_PATIENT_VERSION=version
+            ).status_code
+        finally:
+            connections.close_all()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert sorted(pool.map(submit, ["First", "Second"])) == [200, 409]
+    patient.refresh_from_db()
+    assert patient.file_number == "67"
+
+
+@pytest.mark.django_db
+def test_patient_summary_has_independent_permission() -> None:
+    owner = User.objects.create_superuser(username="summary-owner")
+    patient = Patient.objects.create(
+        file_number="41",
+        alternate_identifier="SUMMARY-41",
+        first_name="Sample",
+        last_name="Test",
+        created_by=owner,
+        updated_by=owner,
+    )
+    client = _client_with_permissions("patients.read", "finance.patient_summary.read")
+    response = client.get(f"/api/v1/patients/{patient.pk}/")
+    assert response.status_code == 200
+    assert response.data["financial_summary"] == {
+        "balance_rial": 0,
+        "installment_remaining_rial": 0,
+        "non_installment_debt_rial": 0,
+        "credit_rial": 0,
+        "installment_reconciliation_gap_rial": 0,
+    }
+    assert (
+        "financial_summary"
+        not in _client_with_permissions("patients.read").get(f"/api/v1/patients/{patient.pk}/").data
+    )
+
+
+@pytest.mark.django_db
+def test_reception_directory_last_visit_does_not_grant_past_appointments():
+    from datetime import time, timedelta
+
+    from django.utils import timezone
+
+    from dr_saadat.apps.appointments.models import Appointment
+
+    owner = User.objects.create_superuser(username="last-visit-owner")
+    patient = Patient.objects.create(
+        file_number="42",
+        alternate_identifier="VISIT-42",
+        first_name="Sample",
+        last_name="Patient",
+        created_by=owner,
+        updated_by=owner,
+    )
+    doctor = Doctor.objects.create(
+        first_name="Test", last_name="Doctor", created_by=owner, updated_by=owner
+    )
+    yesterday = timezone.localdate() - timedelta(days=1)
+    visit = Appointment.objects.create(
+        appointment_number="0000000001",
+        patient_id=patient.pk,
+        doctor_id=doctor.pk,
+        appointment_date=yesterday,
+        start_time=time(10),
+        duration_minutes=1,
+        status=Appointment.Status.ATTENDED,
+        created_by=owner,
+        updated_by=owner,
+    )
+    client = _client_with_permissions("patients.read", "appointments.read")
+    actor = User.objects.order_by("-pk").first()
+    role, _ = Role.objects.get_or_create(code="receptionist", defaults={"name": "Reception"})
+    actor.identity_profile.roles.add(role)
+    row = client.get("/api/v1/patients/").data["results"][0]
+    assert row["last_visit"] == yesterday.isoformat()
+    assert client.get(f"/api/v1/appointments/{visit.pk}/").status_code == 404
+
+
+@pytest.mark.django_db
+def test_patient_and_initial_medical_are_created_in_one_permission_checked_transaction(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from dr_saadat.apps.patients.api import views
+
+    url = "/api/v1/patients/"
+    full = _client_with_permissions(
+        "patients.create", "patients.read", "patients.update", "clinical.confidential.read"
+    )
+    limited = _client_with_permissions("patients.create", "patients.read", "patients.update")
+    payload = {
+        **_creation_profile(),
+        "alternate_identifier": "INITIAL-MEDICAL-1",
+        "first_name": "Synthetic",
+        "last_name": "Patient",
+        "initial_medical": {
+            "allergies": [{"substance": "Test allergy"}],
+            "conditions": [{"name": "Test condition"}],
+            "medications": [{"name": "Test medication"}],
+        },
+    }
+    assert limited.post(url, payload, format="json").status_code == 403
+    assert (
+        full.post(
+            url, {**payload, "initial_medical": {"medications": [{}]}}, format="json"
+        ).status_code
+        == 400
+    )
+    assert not Patient.objects.exists()
+    save_original = views._save_patient_medical
+
+    def fail_after_medical_save(patient, values, request):
+        save_original(patient, values, request)
+        assert PatientAllergy.objects.filter(patient=patient).exists()
+        raise ValidationError({"initial_medical": "Synthetic rollback after medical write."})
+
+    with monkeypatch.context() as patch:
+        patch.setattr(views, "_save_patient_medical", fail_after_medical_save)
+        assert full.post(url, payload, format="json").status_code == 400
+    assert not Patient.objects.exists()
+    assert not PatientAllergy.objects.exists()
+
+    response = full.post(url, payload, format="json")
+    assert response.status_code == 201
+    assert response.data["file_number"] == "1"
+    assert "initial_medical" not in response.data
+    p_url = f"{url}{response.data['id']}/"
+    assert "initial_medical" not in full.get(p_url).data
+    saved = full.get(p_url + "medical/").data
+    assert [row["substance"] for row in saved["allergies"]] == ["Test allergy"]
+    assert [row["name"] for row in saved["conditions"]] == ["Test condition"]
+    assert [row["name"] for row in saved["medications"]] == ["Test medication"]
+    assert limited.get(p_url + "medical/").status_code == 403

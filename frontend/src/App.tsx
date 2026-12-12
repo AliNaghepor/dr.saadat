@@ -7,24 +7,37 @@ import React, { lazy, Suspense, useLayoutEffect, useState } from 'react';
 import { ClinicProvider, useClinic } from './context/ClinicContext';
 import { ClinicNavigationProvider, useClinicNavigation } from './context/ClinicNavigationContext';
 import { WindowFrame } from './components/layout/WindowFrame';
-import { Header } from './components/layout/Header';
+import { Header, type SystemNotice } from './components/layout/Header';
 import { Sidebar } from './components/layout/Sidebar';
 import { BottomBar } from './components/layout/BottomBar';
 import { LoginScreen } from './components/auth/LoginScreen';
 import { FirstRunSetup } from './components/auth/FirstRunSetup';
 import { LicenseActivation } from './components/auth/LicenseActivation';
+import { ApiLicenseActivation, useApiLicenseStatus } from './components/auth/ApiLicenseActivation';
+import { ApiInitialSetup } from './components/auth/ApiInitialSetup';
 import { StorageRecovery } from './components/auth/StorageRecovery';
 import { PasswordChangeScreen } from './components/auth/PasswordChangeScreen';
 import { WorkDayModal } from './components/workday/WorkDayModal';
 import { ApiWorkdayModal } from './components/workday/ApiWorkdayModal';
+import { HostConnectionGate } from './components/common/HostConnectionGate';
+import { ApiModuleUnavailable } from './components/common/ApiModuleUnavailable';
 import { canAccessClinicModule } from './utils/authorization';
+import { additionalClinicFeatures } from './utils/additionalClinicFeatures';
 import { isApiMode } from './api/config';
 
 // Load module pages on demand so the initial application bundle stays smaller.
+const ApiLaboratoryPage = lazy(() => import('./pages/ApiLaboratoryPage').then(module => ({ default: module.ApiLaboratoryPage })));
+const ApiAdditionalFeaturesPage = lazy(() => import('./pages/ApiAdditionalFeaturesPage').then(module => ({ default: module.ApiAdditionalFeaturesPage })));
+const ApiDashboardPage = lazy(() => import('./pages/ApiDashboardPage').then(module => ({ default: module.ApiDashboardPage })));
 const DashboardPage = lazy(() => import('./pages/DashboardPage').then((module) => ({ default: module.DashboardPage })));
 const PatientsPage = lazy(() => import('./pages/PatientsPage').then((module) => ({ default: module.PatientsPage })));
 const ApiPatientsPage = lazy(() => import('./pages/ApiPatientsPage').then((module) => ({ default: module.ApiPatientsPage })));
+const ApiAppointmentsPage = lazy(() => import('./pages/ApiAppointmentsPage').then((module) => ({ default: module.ApiAppointmentsPage })));
+const ApiStaffDirectoryPage = lazy(() => import('./pages/ApiStaffDirectoryPage').then((module) => ({ default: module.ApiStaffDirectoryPage })));
 const AppointmentsPage = lazy(() => import('./pages/AppointmentsPage').then((module) => ({ default: module.AppointmentsPage })));
+const ApiTreatmentsPage = lazy(() => import('./pages/ApiTreatmentsPage').then(module => ({ default: module.ApiTreatmentsPage })));
+const ApiAccountingPage = lazy(() => import('./pages/ApiAccountingPage').then(module => ({ default: module.ApiAccountingPage })));
+const ApiReportsPage = lazy(() => import('./pages/ApiReportsPage').then(module => ({ default: module.ApiReportsPage })));
 const TreatmentsPage = lazy(() => import('./pages/TreatmentsPage').then((module) => ({ default: module.TreatmentsPage })));
 const PaymentsPage = lazy(() => import('./pages/PaymentsPage').then((module) => ({ default: module.PaymentsPage })));
 const ApiFinanceOperationsPage = lazy(() => import('./pages/ApiFinanceOperationsPage').then((module) => ({ default: module.ApiFinanceOperationsPage })));
@@ -32,26 +45,19 @@ const InsurancePage = lazy(() => import('./pages/InsurancePage').then((module) =
 const ApiInsuranceClaimsPage = lazy(() => import('./pages/ApiInsuranceClaimsPage').then((module) => ({ default: module.ApiInsuranceClaimsPage })));
 const AccountingPage = lazy(() => import('./pages/AccountingPage').then((module) => ({ default: module.AccountingPage })));
 const StaffPage = lazy(() => import('./pages/StaffPage').then((module) => ({ default: module.StaffPage })));
+const ApiInventoryPage = lazy(() => import('./pages/ApiInventoryPage').then(module => ({ default: module.ApiInventoryPage })));
 const InventoryPage = lazy(() => import('./pages/InventoryPage').then((module) => ({ default: module.InventoryPage })));
 const ReportsPage = lazy(() => import('./pages/ReportsPage').then((module) => ({ default: module.ReportsPage })));
+const ApiDocumentsPage = lazy(() => import('./pages/ApiDocumentsPage').then((module) => ({ default: module.ApiDocumentsPage })));
 const DocumentsPage = lazy(() => import('./pages/DocumentsPage').then((module) => ({ default: module.DocumentsPage })));
+const ApiSettingsPage = lazy(() => import('./pages/ApiSettingsPage').then(module => ({default: module.ApiSettingsPage})));
 const SettingsPage = lazy(() => import('./pages/SettingsPage').then((module) => ({ default: module.SettingsPage })));
 import { ClinicSetupWizard } from './components/auth/ClinicSetupWizard';
 
 const AppContent: React.FC = () => {
-  useLayoutEffect(() => {
-    const applyTheme = () => {
-      const saved = localStorage.getItem('saadat_ui_theme');
-      const migratedTheme = saved === 'soft-slate' || saved === 'midnight-lavender' ? 'royal-navy' : saved;
-      const supportedThemes = ['royal-navy', 'graphite', 'dark', 'cream-silver', 'arctic-silver', 'sage', 'lavender', 'rose'];
-      if (saved === 'soft-slate') localStorage.setItem('saadat_ui_theme', 'midnight-lavender');
-      document.documentElement.dataset.theme = migratedTheme === 'light' ? 'cream-silver' : (supportedThemes.includes(migratedTheme || '') ? migratedTheme! : 'royal-navy');
-    };
-    applyTheme();
-    window.addEventListener('saadat-theme-change', applyTheme);
-    return () => window.removeEventListener('saadat-theme-change', applyTheme);
-  }, []);
 
+
+  const licenseStatus = useApiLicenseStatus();
   const { currentUser, hasExistingUsers, authBootstrapStatus, authBootstrapMessage, setActivePatient, storageWarning, storageOperationError, dismissStorageWarning, isFeatureLocked, clinicIdentity } = useClinic();
   const { activeModule, setActiveModule } = useClinicNavigation();
   const storageSectionLabels: Record<string, string> = {
@@ -233,7 +239,9 @@ const AppContent: React.FC = () => {
     reports: 'module_reports',
     documents: 'module_documents',
   };
-  const hasModulePermission = canAccessClinicModule(currentUser, activeModule);
+  const hasModulePermission = activeModule === 'additions'
+    ? isApiMode && additionalClinicFeatures(currentUser?.apiPermissionCodes ?? []).includes('warehouses')
+    : canAccessClinicModule(currentUser, activeModule);
   const lockedModule = Boolean(moduleFeatures[activeModule] && isFeatureLocked(moduleFeatures[activeModule]));
 
   // Active module view routing
@@ -248,34 +256,49 @@ const AppContent: React.FC = () => {
     switch (activeModule) {
       case 'change-password':
         return <PasswordChangeScreen onCancel={() => setActiveModule('dashboard')} />;
+      case 'laboratory':
+        return <ApiLaboratoryPage />;
+      case 'additions':
+        return <ApiAdditionalFeaturesPage />;
       case 'dashboard':
-        return <DashboardPage />;
+        return isApiMode ? <ApiDashboardPage /> : <DashboardPage />;
       case 'patients':
         return isApiMode ? <ApiPatientsPage /> : <PatientsPage />;
       case 'appointments':
-        return <AppointmentsPage />;
+        return isApiMode ? <ApiAppointmentsPage /> : <AppointmentsPage />;
       case 'treatments':
-        return <TreatmentsPage />;
+        return isApiMode ? <ApiTreatmentsPage /> : <TreatmentsPage />;
       case 'payments':
         return isApiMode ? <ApiFinanceOperationsPage initialSection="receipts" allowedSections={['receipts']} /> : <PaymentsPage />;
       case 'insurance':
         return isApiMode ? <ApiInsuranceClaimsPage /> : <InsurancePage />;
       case 'accounting':
-        return isApiMode ? <ApiFinanceOperationsPage initialSection="cashbox" allowedSections={['cashbox', 'expenses']} /> : <AccountingPage />;
+        return isApiMode ? <ApiAccountingPage /> : <AccountingPage />;
       case 'staff':
-        return <StaffPage />;
+        return isApiMode ? <ApiStaffDirectoryPage /> : <StaffPage />;
       case 'inventory':
-        return <InventoryPage />;
+        return isApiMode ? <ApiInventoryPage /> : <InventoryPage />;
       case 'reports':
-        return <ReportsPage />;
+        return isApiMode ? <ApiReportsPage /> : <ReportsPage />;
       case 'documents':
-        return <DocumentsPage />;
+        return isApiMode ? <ApiDocumentsPage /> : <DocumentsPage />;
       case 'settings':
-        return <SettingsPage />;
+        return isApiMode ? <ApiSettingsPage /> : <SettingsPage />;
       default:
-        return <DashboardPage />;
+        return isApiMode ? <ApiModuleUnavailable moduleName="این بخش" /> : <DashboardPage />;
     }
   };
+
+  const systemNotices: SystemNotice[] = [];
+  if (isApiMode && licenseStatus) {
+    const canRenew = currentUser.apiPermissionCodes?.includes('settings.manage');
+    const renewal = canRenew ? licenseStatus.requestRenewal : undefined;
+    if (licenseStatus.read_only === true) {
+      systemNotices.push({id:'license-read-only',title:'حالت فقط‌خواندنی',message:'اعتبار آفلاین پایان یافته است. ثبت و تغییر اطلاعات در Host مسدود است.',critical:true,action:renewal,actionLabel:'تمدید اعتبار'});
+    } else if (canRenew && licenseStatus.licensed && typeof licenseStatus.days_remaining === 'number' && licenseStatus.days_remaining <= 30) {
+      systemNotices.push({id:'license-renewal',title:'تمدید اعتبار آفلاین',message:licenseStatus.days_remaining.toLocaleString('fa-IR')+' روز تا پایان اعتبارسنجی باقی مانده است. نیازی به خرید دوباره نرم‌افزار نیست.',action:renewal,actionLabel:'تمدید اعتبار'});
+    }
+  }
 
   return (
     <div className="app-shell w-screen h-screen flex flex-col bg-[#171821] text-[#F4F3F8] select-none overflow-hidden font-['Vazirmatn_Variable',system-ui,sans-serif]" dir="rtl">
@@ -283,15 +306,10 @@ const AppContent: React.FC = () => {
       <WindowFrame />
 
       {/* 72px Clinic Header */}
-      <Header onOpenWorkDayModal={() => setIsWorkDayModalOpen(true)} />
+      <Header onOpenWorkDayModal={() => setIsWorkDayModalOpen(true)} systemNotices={systemNotices} />
       {storageAlert}
 
-      {isApiMode ? (
-        <div role="status" aria-live="polite" className="mx-5 mt-3 rounded-xl border border-amber-400/40 bg-amber-400/10 px-4 py-3 text-xs leading-6 text-amber-100">
-          <strong className="font-bold">حالت اتصال آزمایشی به بک‌اند فعال است.</strong>
-          <span className="mr-2">ورود، فهرست و اطلاعات هویتی بیماران، چارت دندان، جلسات درمان، ثبت خدمات دستی و تعرفه‌ای و اتصال ارجاع بیمه به خدمت، نوبت‌ها، پزشکان و پرسنل و ثبت و تاریخچه دریافت وجه، صندوق و گردش آن، ثبت هزینه و برگشت هزینه، صورت‌حساب‌های بیمه و تخصیص رسیدهای بیمه و گزارش تفکیک پرداخت‌ها و وضعیت، بستن و بازگشایی روز کاری از Django دریافت می‌شوند؛ عملیات نوشتن فقط با مجوزهای اختصاصی فعال است. سایر بخش‌ها تا زمان اتصال API مربوطه نمایشی‌اند و تغییرات آن‌ها در سرور ذخیره نمی‌شود. اطلاعات واقعی درمانی و مالی را در بخش‌های متصل‌نشده ثبت نکنید.</span>
-        </div>
-      ) : (
+      {!isApiMode && (
         <div role="status" aria-live="polite" className="mx-5 mt-3 rounded-xl border border-sky-400/30 bg-sky-400/10 px-4 py-2.5 text-xs leading-6 text-sky-100">
           <strong className="font-bold">حالت نمایشی (Mock) فعال است.</strong>
           <span className="mr-2">اطلاعات این محیط داده واقعی مطب یا داده دریافت‌شده از سرور نیست.</span>
@@ -327,13 +345,24 @@ const AppContent: React.FC = () => {
 };
 
 export default function App() {
+  useLayoutEffect(() => {
+    // The clinic currently ships with one appearance. Stored user preferences are not modified.
+    document.documentElement.dataset.theme = 'cobalt-clinic';
+  }, []);
+  const ActivationGate = isApiMode ? ApiLicenseActivation : LicenseActivation;
+  const SetupGate = isApiMode ? ApiInitialSetup : React.Fragment;
+  const ConnectionGate = isApiMode ? HostConnectionGate : React.Fragment;
   return (
     <ClinicNavigationProvider>
-      <LicenseActivation>
-        <ClinicProvider>
-          <AppContent />
-        </ClinicProvider>
-      </LicenseActivation>
+      <ActivationGate>
+        <SetupGate>
+        <ConnectionGate>
+          <ClinicProvider>
+            <AppContent />
+          </ClinicProvider>
+        </ConnectionGate>
+        </SetupGate>
+      </ActivationGate>
     </ClinicNavigationProvider>
   );
 }

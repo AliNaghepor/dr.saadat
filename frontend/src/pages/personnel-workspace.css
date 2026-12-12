@@ -1,0 +1,29 @@
+.personnel-header{display:flex;justify-content:space-between;align-items:end;gap:.8rem;flex-wrap:wrap}
+.personnel-header p{margin-block-end:.3rem;opacity:.76;font-size:.73rem}
+.personnel-header h2,.personnel-shift-card h3{display:flex;align-items:center;gap:.5rem;font-weight:800}
+.personnel-header h2{font-size:clamp(1rem,2vw,1.35rem)}
+.personnel-header h2 svg,.personnel-shift-card h3 svg,.personnel-clock svg{color:#7b42df}
+.personnel-tabs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));gap:.5rem}
+.personnel-tabs button,.personnel-primary{display:flex;justify-content:center;align-items:center;gap:.5rem;min-height:2.55rem;padding:.45rem .7rem;border:1px solid #8271a650;border-radius:.65rem;background:#9471cb16;font-size:.8rem;font-weight:750}
+.personnel-tabs button[aria-current=page],.personnel-primary{border-color:#652bd9;background:#652bd9;color:#fff}
+.personnel-workspace :is(button,input,select):focus-visible{outline:2px solid #8255ee;outline-offset:2px}
+.personnel-shift-card{min-width:0;border:1px solid #8474ad50;border-radius:.85rem;padding:.7rem;background:#9471cb0b}
+.personnel-shift-card h3{margin-block-end:.6rem;font-size:.88rem}.personnel-table-scroll{overflow:auto}
+.personnel-shift-card table{width:100%;min-width:44rem;border-collapse:collapse;font-size:.76rem}
+.personnel-shift-card :is(th,td){padding:.55rem;border-bottom:1px solid #8271a638;text-align:start}
+.personnel-shift-card thead th{background:#9471cb25}.personnel-shift-card tbody tr:nth-child(even){background:#9471cb10}
+.personnel-clock{display:inline-flex;white-space:nowrap;align-items:center;gap:.25rem}
+.personnel-attendance{display:inline-block;border-radius:1rem;padding:.1rem .5rem;white-space:nowrap;background:#8b5cf62b}
+.personnel-attendance[data-attendance=present]{background:#22c55e38}
+.personnel-attendance[data-attendance=late]{background:#ff993b3d}
+.personnel-attendance[data-attendance=absent]{background:#ef444434}
+.personnel-header{align-items:center;gap:.6rem}
+.personnel-header h2 svg,.personnel-shift-card h3 svg,.personnel-clock svg{color:var(--primary-action)}
+.personnel-tabs button[aria-current=page],.personnel-primary{background:var(--primary-action);border-color:var(--primary-action)}
+.personnel-primary:disabled,.personnel-secondary:disabled{opacity:.5}
+.personnel-shift-filters{align-items:end;grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr));padding:.55rem .7rem}
+.personnel-shift-filters label{font-size:.81rem}.personnel-shift-filters input,.personnel-shift-filters select{min-height:2.1rem}
+.personnel-shift-card table{font-size:.82rem}
+.personnel-quick-actions{display:flex;gap:.45rem;flex-wrap:wrap}
+.personnel-secondary{padding:.35rem .7rem;border:1px solid var(--border);border-radius:.55rem;font-size:.81rem;font-weight:700}
+.personnel-workspace :is(button,input,select):focus-visible{outline-color:var(--primary-action)}

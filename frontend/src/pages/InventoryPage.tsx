@@ -10,9 +10,6 @@ import {
   ArrowDownRight,
   ArrowUpLeft,
   Plus,
-  History,
-  CheckCircle2,
-  X,
   Search,
   Edit2,
   Trash2,
@@ -483,7 +480,7 @@ export const InventoryPage: React.FC = () => {
                 <label className="block text-[#B9B8C8] mb-1 font-medium">دسته‌بندی</label>
                 <select
                   value={newItemCategory}
-                  onChange={(e) => setNewItemCategory(e.target.value as any)}
+                  onChange={(e) => setNewItemCategory(e.target.value as typeof newItemCategory)}
                   className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
                 >
                   <option value="consumables">مواد مصرفی</option>
