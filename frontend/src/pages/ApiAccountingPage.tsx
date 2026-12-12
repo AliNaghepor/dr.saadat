@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { patientsApi, type ApiPatient } from '../api/patients';
 import { formatApiError } from '../api/client';
 import { useClinic } from '../context/ClinicContext';
+import { useClinicNavigationOptional } from '../context/ClinicNavigationContext';
 import { PatientQuickPicker } from '../components/common/PatientQuickPicker';
 import { formatRial, toPersianDigits } from '../utils/jalali';
 import { ApiFinanceOperationsPage } from './ApiFinanceOperationsPage';
@@ -38,7 +39,8 @@ export function ApiAccountingPage(){
   const {currentUser}=useClinic();
   const grants=currentUser?.apiPermissionCodes??[];
   const has=(...codes:string[])=>codes.every(code=>grants.includes(code));
-  const [tab,setTab]=useState<Tab>('summary');
+  const panel=useClinicNavigationOptional()?.activePanel;
+  const [tab,setTab]=useState<Tab>(panel==='installments'||panel==='debtors'?panel:'summary');
   const [patient,setPatient]=useState<ApiPatient|null>(null);
   const [loading,setLoading]=useState(false);
   const [error,setError]=useState('');

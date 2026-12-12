@@ -43,6 +43,7 @@ import {
   patientFields,
 } from "./catalog";
 import "./theme.css";
+import ManagementDashboard from "./ManagementDashboard";
 const icons = [
   LayoutDashboard,
   Users,
@@ -272,116 +273,6 @@ function Stats({ items }) {
         </Panel>
       ))}
     </div>
-  );
-}
-function Home({ go, pick }) {
-  let [period, setPeriod] = useState(0);
-  return (
-    <>
-      <Stats
-        items={[
-          ["نوبت‌های امروز", "۱۲", CalendarDays, "۵ نوبت باقی‌مانده"],
-          ["درمان تکمیل‌شده", "۸", Activity, "از ۱۱ خدمت امروز"],
-          ["دریافتی امروز", "۷۶٬۰۰۰٬۰۰۰", Wallet, "ریال"],
-          ["پیگیری لابراتوار", "۲", FlaskConical, "گذشته از موعد تحویل"],
-        ]}
-      />
-      <div className="home">
-        <div className="stack">
-          <Panel
-            title="برنامه امروز"
-            action={
-              <button className="link" onClick={() => go(2)}>
-                همه نوبت‌ها <ChevronLeft />
-              </button>
-            }
-          >
-            {range(5).map((i) => (
-              <button key={i} className="visit" onClick={() => pick(i)}>
-                <bdi>{cell("ساعت", i + 7)}</bdi>
-                <Avatar i={i} />
-                <b>
-                  {names[i]}
-                  <small>{cell("خدمت", i)}</small>
-                </b>
-                <small>{docs[i % 3]}</small>
-                <Tag>
-                  {
-                    [
-                      "در حال درمان",
-                      "در انتظار",
-                      "تأیید شده",
-                      "رزرو شده",
-                      "تأیید شده",
-                    ][i]
-                  }
-                </Tag>
-                <ChevronLeft />
-              </button>
-            ))}
-          </Panel>
-          <Panel
-            title="روند دریافتی‌ها"
-            action={
-              <select
-                aria-label="بازه نمودار"
-                value={period}
-                onChange={(e) => setPeriod(+e.target.value)}
-              >
-                <option value="0">هفت روز اخیر</option>
-                <option value="1">سال جاری</option>
-              </select>
-            }
-          >
-            <small>مبالغ به ریال</small>
-            <Trend period={period} />
-          </Panel>
-        </div>
-        <div className="stack">
-          <section className="summary">
-            <small>پذیرش بعدی • ساعت ۱۵:۰۰</small>
-            <h2>آرمان نوری</h2>
-            <p>درمان ریشه ‌ · ‌ دکتر نیک‌فر</p>
-            <button onClick={() => pick(1)}>
-              مشاهده پرونده <ArrowUpLeft />
-            </button>
-            <Tooth />
-          </section>
-          <Panel title="دسترسی سریع">
-            <div className="quick">
-              {[
-                [1, "پرونده جدید", UserRound],
-                [3, "ثبت درمان", Stethoscope],
-                [5, "دریافت وجه", Wallet],
-                [4, "ارسال به لابراتوار", FlaskConical],
-              ].map(([m, t, I], i) => (
-                <button key={m} onClick={() => go(m, 0, i === 0)}>
-                  <I />
-                  {t}
-                </button>
-              ))}
-            </div>
-          </Panel>
-          <Panel title="نیاز به پیگیری">
-            {[
-              [4, 1, "۲ سفارش با تأخیر", "red"],
-              [5, 4, "۳ قسط سررسید امروز", "amber"],
-              [9, 0, "۴ کالا زیر حداقل موجودی", "blue"],
-            ].map(([m, t, l, c]) => (
-              <button
-                key={m}
-                className={"notice " + c}
-                onClick={() => go(m, t)}
-              >
-                <i />
-                {l}
-                <ChevronLeft />
-              </button>
-            ))}
-          </Panel>
-        </div>
-      </div>
-    </>
   );
 }
 function Calendar({ day, setDay, week }) {
@@ -822,7 +713,8 @@ function Studio() {
     [day, D] = useState(21),
     [query, Q] = useState(""),
     [toast, T] = useState(""),
-    [period, P] = useState(0);
+    [period, P] = useState(0),
+    [dashboardTheme, setDashboardTheme] = useState("royal");
   let [m, t] = route,
     key = m + "." + t,
     { title, tabs } = sections[m],
@@ -895,7 +787,7 @@ function Studio() {
   const table = <List {...{ m, t, index, pick, open, day }} key={key + day} />;
   const patient = <Patient {...{ index, pick, go }} />;
   function body() {
-    if (!m) return <Home {...{ go, pick }} />;
+    if (!m) return <ManagementDashboard go={go} />;
     if (m === 1 && t === 1)
       return (
         <>
@@ -1247,7 +1139,7 @@ function Studio() {
     );
   }
   return (
-    <div className={collapsed ? "app slim" : "app"}>
+    <div className={collapsed ? "app slim" : "app"} data-dashboard-theme={!m ? dashboardTheme : undefined}>
       <aside>
         <div className="brand">
           <Tooth />
@@ -1255,7 +1147,7 @@ function Studio() {
             دکتر سعادت<small>مدیریت مطب دندان‌پزشکی</small>
           </div>
         </div>
-        <nav>
+        <nav aria-label="منوی اصلی">
           {sections.map(({ title }, i) => {
             let Icon = icons[i];
             return (
@@ -1317,9 +1209,15 @@ function Studio() {
               <small>
                 {!m ? "خوش آمدید، دکتر سعادت" : title + " ‌ / ‌ " + tab}
               </small>
-              <h1>{m ? title : "نمای امروز مطب"}</h1>
+              <h1>{m ? title : "داشبورد مدیریتی"}</h1>
             </div>
-            {actions[m] && (
+            {!m && (
+              <div className="md-theme-switch" aria-label="تم داشبورد">
+                <button aria-pressed={dashboardTheme === "royal"} onClick={() => setDashboardTheme("royal")}>بنفش سلطنتی</button>
+                <button aria-pressed={dashboardTheme === "midnight"} onClick={() => setDashboardTheme("midnight")}>تیره</button>
+              </div>
+            )}
+            {m !== 0 && actions[m] && (
               <button className="primary" onClick={action}>
                 {m === 10 || m === 11 ? <Printer /> : <Plus />}
                 {actions[m]}

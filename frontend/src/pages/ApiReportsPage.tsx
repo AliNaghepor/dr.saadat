@@ -8,6 +8,7 @@ import { ApiOrganizationInstallmentDues } from './ApiOrganizationInstallmentDues
 import { BarChart3 } from 'lucide-react';
 import { ReviewWorkspaceHeader, ReviewWorkspaceNav } from './ReportsDocumentsLayout';
 import { useClinic } from '../context/ClinicContext';
+import { useClinicNavigationOptional } from '../context/ClinicNavigationContext';
 
 type Tab='daily'|'doctor'|'debtors'|'claims'|'range'|'organizations'|'payments';
 
@@ -15,7 +16,8 @@ export function ApiReportsPage(){
   const {currentUser}=useClinic();
   const grants=currentUser?.apiPermissionCodes??[];
   const has=(...codes:string[])=>codes.every(code=>grants.includes(code));
-  const [tab,setTab]=useState<Tab>('daily');
+  const panel=useClinicNavigationOptional()?.activePanel;
+  const [tab,setTab]=useState<Tab>(()=>panel==='doctor'||panel==='payments'||panel==='organizations'?panel:'daily');
   if(currentUser?.role==='receptionist'||!has('finance.reports'))return <p role="alert">مجوز مشاهده گزارش‌های مالی برای این حساب فعال نیست.</p>;
   const canDoctor=(has('doctors.read')||has('workforce.manage'))&&(has('patients.read','treatments.read')||has('payroll.doctor_commission.view'));
   const all:{id:Tab;label:string;available:boolean}[]=[
