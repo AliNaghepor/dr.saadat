@@ -1,39 +1,48 @@
 import React from 'react';
-import { toPersianDigits } from '../../utils/jalali';
+import { toEnglishDigits, toPersianDigits } from '../../utils/jalali';
 import type { ToothNumberDisplay as ToothNumberDisplayMode } from '../../types';
-import { getPalmerToothPosition } from '../../utils/toothNotation';
+import { formatPalmerCode, getPalmerToothPosition } from '../../utils/toothNotation';
 
 interface Props {
-  toothNumber: number;
+  toothNumber: string | number;
   notation?: ToothNumberDisplayMode;
   className?: string;
   compact?: boolean;
 }
 
-const quadrantBorders: Record<NonNullable<ReturnType<typeof getPalmerToothPosition>>['quadrant'], string> = {
-  'upper-right': 'border-r-2 border-b-2 rounded-br-[2px]',
-  'upper-left': 'border-l-2 border-b-2 rounded-bl-[2px]',
-  'lower-left': 'border-l-2 border-t-2 rounded-tl-[2px]',
-  'lower-right': 'border-r-2 border-t-2 rounded-tr-[2px]',
+const quadrantNames = {
+  'upper-right': 'بالا راست', 'upper-left': 'بالا چپ',
+  'lower-left': 'پایین چپ', 'lower-right': 'پایین راست',
 };
 
 export const ToothNumberDisplay: React.FC<Props> = ({
   toothNumber, notation = 'fdi', className = '', compact = false,
 }) => {
+  const code = toEnglishDigits(String(toothNumber)).trim();
+  const number = /^\d{2}$/.test(code) ? Number(code) : NaN;
+  const position = getPalmerToothPosition(number);
+  if (!position) return <span className={className}>—</span>;
   if (notation === 'palmer') {
-    const tooth = getPalmerToothPosition(toothNumber);
-    if (tooth) {
-      return (
-        <span
-          className={`inline-flex shrink-0 items-center justify-center align-middle border-current font-bold leading-none ${quadrantBorders[tooth.quadrant]} ${compact ? 'w-6 h-5 text-[10px]' : 'w-8 h-7 text-xs'} ${className}`}
-          title={`Palmer ${tooth.quadrant} ${tooth.position} · FDI ${toothNumber}`}
-          aria-label={`دندان ${tooth.position}، ${tooth.quadrant}`}
-        >
-          {toPersianDigits(tooth.position)}
-        </span>
-      );
-    }
+    const palmer = formatPalmerCode(number, toPersianDigits);
+    const label = number >= 51 ? 'ABCDE'[position.position-1] : toPersianDigits(position.position);
+    return <bdi dir="ltr"
+      className={`inline-grid place-items-center whitespace-nowrap align-middle font-semibold leading-none tabular-nums ${compact ? 'text-xs' : ''} ${className}`}
+      title={`Palmer ${position.quadrant} ${label} · FDI ${number}`}
+      aria-label={`پالمر ${label}، ${quadrantNames[position.quadrant]}`}>
+      <span className="sr-only">{palmer}</span>
+      <span aria-hidden="true" data-quadrant={position.quadrant} data-label={label}
+        className={`grid h-[1.12em] w-[1.16em] place-items-center border-solid border-current before:content-[attr(data-label)] ${position.quadrant.startsWith('upper') ? 'border-b-[max(1px,0.095em)] pb-[0.08em]' : 'border-t-[max(1px,0.095em)] pt-[0.08em]'} ${position.quadrant.endsWith('right') ? 'border-r-[max(1px,0.095em)]' : 'border-l-[max(1px,0.095em)]'}`}/>
+    </bdi>;
   }
-
-  return <span className={`tabular-nums ${className}`} title={`FDI ${toothNumber}`}>{toPersianDigits(toothNumber)}</span>;
+  return <bdi dir="ltr" className={`whitespace-nowrap tabular-nums ${className}`} title={`FDI ${number}`}>{toPersianDigits(number)}</bdi>;
 };
+
+export function ToothNumberList({toothNumbers, notation}: {
+  toothNumbers: readonly (string | number)[];
+  notation?: ToothNumberDisplayMode;
+}) {
+  const codes = [...new Set(toothNumbers.map(value=>toEnglishDigits(String(value)).trim()))];
+  return codes.length ? <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
+    {codes.map(code=><ToothNumberDisplay key={code} toothNumber={code} notation={notation} compact/>)}
+  </span> : <span>—</span>;
+}

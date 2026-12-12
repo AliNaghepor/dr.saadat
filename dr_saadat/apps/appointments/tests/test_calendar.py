@@ -5,7 +5,7 @@ import hashlib
 import io
 import json
 import zipfile
-from datetime import date, time, timedelta
+from datetime import date, timedelta
 from typing import Any
 from unittest.mock import patch
 
@@ -22,7 +22,6 @@ from dr_saadat.apps.appointments.models import (
     CalendarDay,
     CalendarPackage,
     DoctorScheduleException,
-    DoctorWeeklySchedule,
 )
 from dr_saadat.apps.audit.models import AuditEvent
 from dr_saadat.apps.workforce.models import Doctor
@@ -244,7 +243,7 @@ def test_calendar_package_import_requires_a_provisioned_trust_anchor() -> None:
 
 
 @pytest.mark.django_db
-def test_official_holiday_blocks_booking_until_date_exception_opens_it() -> None:
+def test_official_holiday_requires_clinic_override_and_ignores_legacy_exception() -> None:
     client, admin = _client()
     private_key = Ed25519PrivateKey.generate()
     public_key = private_key.public_key().public_bytes(
@@ -275,19 +274,6 @@ def test_official_holiday_blocks_booking_until_date_exception_opens_it() -> None
         created_by=admin,
         updated_by=admin,
     )
-    DoctorWeeklySchedule.objects.bulk_create(
-        [
-            DoctorWeeklySchedule(
-                doctor_id=doctor.pk,
-                weekday=weekday,
-                is_working=True,
-                start_time="00:00",
-                end_time="23:59",
-                updated_by=admin,
-            )
-            for weekday in range(7)
-        ]
-    )
     payload = {
         "doctor_id": str(doctor.pk),
         "appointment_date": holiday.date.isoformat(),
@@ -308,6 +294,15 @@ def test_official_holiday_blocks_booking_until_date_exception_opens_it() -> None
         updated_by=admin,
         reason="Special opening",
     )
+    still_blocked = client.post("/api/v1/appointments/", payload, format="json")
+    assert still_blocked.status_code == 409
+    assert still_blocked.data["error"]["details"][0]["code"] == "appointment_official_holiday"
+    holiday_policy = client.patch(
+        "/api/v1/appointments/scheduling-policy/",
+        {"allow_on_non_working_days": True},
+        format="json",
+    )
+    assert holiday_policy.status_code == 200
     opened = client.post("/api/v1/appointments/", payload, format="json")
     assert opened.status_code == 201
 
@@ -394,35 +389,14 @@ def test_invalid_configured_public_key_is_reported_as_service_unavailable() -> N
 @pytest.mark.django_db
 def test_booking_serializes_with_calendar_package_activation() -> None:
     from dr_saadat.apps.appointments.application.schedule_rules import (
-        assert_within_doctor_schedule,
+        assert_booking_not_on_official_holiday,
     )
 
-    _, admin = _client()
-    doctor = Doctor.objects.create(
-        first_name="Calendar",
-        last_name="Lock",
-        is_active=True,
-        created_by=admin,
-        updated_by=admin,
-    )
     appointment_date = date(2026, 12, 15)
-    DoctorWeeklySchedule.objects.create(
-        doctor_id=doctor.pk,
-        weekday=appointment_date.weekday(),
-        is_working=True,
-        start_time=time(9, 0),
-        end_time=time(17, 0),
-        updated_by=admin,
-    )
 
     with patch(
         "dr_saadat.apps.appointments.application.schedule_rules.lock_calendar_year"
     ) as calendar_lock:
-        assert_within_doctor_schedule(
-            doctor_id=doctor.pk,
-            appointment_date=appointment_date,
-            start_time=time(10, 0),
-            duration_minutes=30,
-        )
+        assert_booking_not_on_official_holiday(appointment_date)
 
     calendar_lock.assert_called_once_with(1405)

@@ -1,0 +1,88 @@
+import { useEffect, useState } from 'react';
+import { PatientPrint } from './PatientPrint';
+import { financeOperationsApi, patientFinanceApi } from '../api/finance';
+import { formatRial, gregorianToJalali, toPersianDigits } from '../utils/jalali';
+
+type Row = { key: string; date: string; number?: number; amount: number; details: string };
+type Result = { rows: Row[]; more: boolean };
+type Loader = (patientId: string, page: number) => Promise<Result>;
+const statusTitles = { paid: 'پرداخت‌شده', partial: 'پرداخت ناقص', overdue: 'سررسید گذشته', unpaid: 'پرداخت‌نشده' };
+const loads: Record<'payments'|'discounts'|'installments', Loader> = {
+  async payments(patientId, page) {
+    const data = await financeOperationsApi.listPatientPayments({patient_id: patientId, limit: 20, offset: (page-1)*20});
+    return { more: data.next_offset !== null, rows: data.results.map(p=>({
+      key: p.ledger_entry_id, date: p.created_at, number: p.tracking_serial, amount: p.amount_rial,
+      details: [p.cash_amount_rial>0&&'نقدی', p.card_amount_rial>0&&'کارت', p.transfer_amount_rial>0&&'واریز'].filter(Boolean).join('، '),
+    })) };
+  },
+  async discounts(patientId, page) {
+    const result = await patientFinanceApi.listDiscounts(patientId,page);
+    return {more: !!result.next, rows:result.results.map(x=>({key:x.id,date:x.created_at,amount:x.amount_rial,details:x.reason}))};
+  },
+  async installments(patientId, page) {
+    const result = await patientFinanceApi.listInstallments(patientId,page);
+    return {more: !!result.next, rows:result.results.flatMap(plan=>plan.installments.map(x=>({
+      key:x.id,date:x.due_date,amount:x.amount_rial,
+      details:'قسط '+toPersianDigits(x.sequence)+' · '+statusTitles[x.status]+' · مانده '+formatRial(x.remaining_amount_rial)+' ریال',
+    })))};
+  },
+
+};
+
+function dateLabel(date: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(date);
+  if (!match) return '—';
+  const [,y,m,d] = match;
+  const [jy,jm,jd] = gregorianToJalali(Number(y), Number(m), Number(d));
+  return toPersianDigits([jy,String(jm).padStart(2,'0'),String(jd).padStart(2,'0')].join('/'));
+}
+
+function Section({ patientId, title, load, tracking = false, dateTitle = 'تاریخ', printKind }: {
+  patientId: string; title: string; load: Loader; tracking?: boolean; dateTitle?: string; printKind?: 'payment';
+}) {
+  const [page,setPage] = useState(1);
+  const [retry,setRetry] = useState(0);
+  const [received,setReceived] = useState<{ page:number; retry:number; result?:Result }>();
+  useEffect(()=>{
+    let live=true;
+    load(patientId,page).then(
+      result=>{if(live)setReceived({page,retry,result});},
+      ()=>{if(live)setReceived({page,retry});},
+    );
+    return ()=>{live=false;};
+  },[patientId,page,retry,load]);
+  const current = received?.page===page && received.retry===retry ? received : undefined;
+  const rows = current?.result?.rows;
+  return <section aria-label={title} className="min-w-0 overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface-1)]">
+    <h3 className="px-4 py-3 text-sm font-bold text-[var(--text-primary)]">{title}</h3>
+    {!current ? <p role="status" className="px-4 pb-4 text-sm">در حال دریافت…</p> :
+      !rows ? <p role="alert" className="px-4 pb-4 text-sm">دریافت اطلاعات ناموفق بود. <button className="underline" onClick={()=>setRetry(x=>x+1)}>تلاش دوباره</button></p> :
+      !rows.length ? <p className="px-4 pb-4 text-sm text-[var(--text-muted)]">موردی ثبت نشده است.</p> :
+      <div className="overflow-auto"><table className="w-full border-collapse text-right text-sm">
+        <thead className="bg-[var(--surface-2)] text-[var(--text-muted)]"><tr>
+          {tracking && <th scope="col" className="px-4 py-2">شماره پیگیری</th>}
+          <th scope="col" className="px-4 py-2">{dateTitle}</th>
+          <th scope="col" className="px-4 py-2">مبلغ (ریال)</th><th scope="col" className="px-4 py-2">جزئیات</th>{printKind&&<th scope="col" className="px-4 py-2">چاپ</th>}
+        </tr></thead>
+        <tbody className="text-[var(--text-primary)]">{rows.map(row=><tr key={row.key} className="border-t border-[var(--border)]">
+          {tracking && <td className="px-4 py-2 tabular-nums">{row.number == null ? '—' : toPersianDigits(row.number)}</td>}
+          <td className="whitespace-nowrap px-4 py-2"><bdi>{dateLabel(row.date)}</bdi></td>
+          <td className="whitespace-nowrap px-4 py-2 tabular-nums">{formatRial(row.amount)}</td>
+          <td className="break-words px-4 py-2">{row.details||'—'}</td>{printKind&&<td className="px-4 py-2"><PatientPrint patientId={patientId} id={row.key} kind={printKind}/></td>}
+        </tr>)}</tbody>
+      </table></div>}
+    {(page>1 || current?.result?.more) && <nav aria-label={'صفحه‌بندی '+title} className="flex items-center gap-4 border-t border-[var(--border)] px-4 py-2 text-sm">
+      <button onClick={()=>setPage(x=>x-1)} disabled={page<=1} className="disabled:opacity-40">قبلی</button>
+      <span>{toPersianDigits(page)}</span>
+      <button onClick={()=>setPage(x=>x+1)} disabled={!current?.result?.more} className="disabled:opacity-40">بعدی</button>
+    </nav>}
+  </section>;
+}
+
+export function RecordPaymentHistory({patientId,grants}:{patientId:string;grants:readonly string[]}) {
+  return <div dir="rtl" className="grid gap-3" aria-label="سوابق پرداخت بیمار" key={patientId}>
+    {grants.includes('finance.patient_payment.view') && <Section patientId={patientId} title="دریافتی‌های بیمار" load={loads.payments} tracking printKind={grants.includes('finance.patient_payment.print')?'payment':undefined}/>}
+    {grants.includes('finance.apply_patient_discount') && <Section patientId={patientId} title="تخفیف‌ها" load={loads.discounts}/>}
+    {grants.includes('finance.view_installment_plan') && <Section patientId={patientId} title="اقساط" load={loads.installments} dateTitle="سررسید"/>}
+  </div>;
+}

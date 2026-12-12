@@ -139,6 +139,18 @@ def create_claim_batch(*, values: dict[str, Any], actor: Any) -> InsuranceClaimB
             }
             for link in item.tooth_links.all()
         ]
+        # Claim codes come from the historical replacement snapshot, never the
+        # insurer's current tariff. Keep the actual treatment identity separately.
+        claim_code = item.treatment_code_snapshot
+        claim_name = item.treatment_name_snapshot
+        claim_price = str(item.treatment_price_snapshot)
+        replacement = item.insurance_alternative_tariff_snapshot
+        if item.insurance_alternative_tariff_item_id is not None or replacement:
+            if not isinstance(replacement, dict) or not replacement.get("code"):
+                raise ClaimInputInvalid("The historical replacement tariff code is unavailable.")
+            claim_code = replacement["code"]
+            claim_name = str(replacement.get("description", claim_code))
+            claim_price = str(replacement.get("price_rial", ""))
         lines.append(
             InsuranceClaimLine(
                 batch=batch,
@@ -149,6 +161,9 @@ def create_claim_batch(*, values: dict[str, Any], actor: Any) -> InsuranceClaimB
                 service_snapshot={
                     "treatment_name": item.treatment_name_snapshot,
                     "treatment_code": item.treatment_code_snapshot,
+                    "claim_service_code": claim_code,
+                    "claim_service_name": claim_name,
+                    "claim_service_price_rial": claim_price,
                     "treatment_price_rial": str(item.treatment_price_snapshot),
                     "insurance_share_rial": str(item.insurance_share),
                     "insurance_only": item.insurance_only,

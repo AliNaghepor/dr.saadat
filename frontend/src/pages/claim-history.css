@@ -1,0 +1,20 @@
+.claim-history{display:grid;gap:.55rem;min-width:0}
+.claim-history-card,.claim-history-pagination{border:1px solid var(--border,#8474ad50);border-radius:.7rem;background:var(--surface-1,#faf8ff)}
+.claim-history-batch{display:grid;grid-template-columns:repeat(6,minmax(0,1fr)) auto;gap:.45rem;align-items:center;text-align:start;padding:.55rem;width:100%;font-size:.77rem}
+.claim-history-batch>span{display:grid;gap:.2rem;padding-inline:.35rem;border-inline-end:1px solid var(--border,#8474ad50)}
+.claim-history-batch small{display:flex;align-items:center;gap:.25rem;font-size:.68rem;opacity:.78}
+.claim-history-number,.claim-history-totals{background:#9471cb29;border-radius:.42rem;padding:.45rem}
+.claim-history-value{font-weight:800;color:var(--primary-action,#652bd9)}
+.claim-history-batch[aria-expanded=true]>svg{rotate:180deg}
+.claim-history-body{padding:0 .55rem .55rem}
+.claim-history-table{overflow:auto}
+.claim-history-table table{min-width:37rem;width:100%;border-collapse:collapse;font-size:.74rem}
+.claim-history-table :is(th,td){padding:.43rem;text-align:start;border-bottom:1px solid var(--border,#8474ad50)}
+.claim-history-table thead,.claim-history-table tr:nth-child(even){background:#9471cb14}
+.claim-history-table td small{display:block;opacity:.8;margin-block-start:.2rem}
+.claim-history :is(td,footer) button,.claim-history-cta{padding:.35rem .65rem;border:1px solid var(--border,#8474ad50);border-radius:.45rem;font-weight:700}
+.claim-history-table button{margin-block-start:.3rem}
+.claim-history-cta{min-height:2.5rem;display:inline-flex;align-items:center;gap:.35rem;color:#fff;background:var(--primary-action,#652bd9);font-size:.8rem}
+.claim-history-totals,.claim-history-pagination{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.5rem;font-size:.76rem}
+.claim-history-pagination{padding:.55rem}.claim-history-pagination button:disabled{opacity:.5}
+@media(max-width:950px){.claim-history-batch{grid-template-columns:repeat(3,minmax(0,1fr))}.claim-history-batch>svg{grid-column:3;justify-self:end}}

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import calendar
+import re
 from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
@@ -20,6 +20,7 @@ from dr_saadat.apps.finance.application.cashbox import (
     reverse_clinic_expense,
 )
 from dr_saadat.apps.insurance.models import InsuranceReceiptAllocation
+from dr_saadat.apps.patients.domain.jalali import jalali_to_gregorian
 from dr_saadat.apps.treatments.models import TreatmentItem
 from dr_saadat.apps.workforce.models import (
     Doctor,
@@ -33,14 +34,12 @@ MAX_RIAL = 9_223_372_036_854_775_807
 
 
 def _period(value: str) -> str:
-    if not isinstance(value, str) or len(value) != 7:
-        raise ValueError("period_key must use YYYY-MM format.")
-    try:
-        year, month = (int(part) for part in value.split("-"))
-    except (TypeError, ValueError) as exc:
-        raise ValueError("period_key must use YYYY-MM format.") from exc
-    if not 1 <= month <= 12 or year < 1:
-        raise ValueError("period_key must use YYYY-MM format.")
+    """New commission writes require an explicitly Jalali period."""
+    if not isinstance(value, str) or not re.fullmatch(r"J\d{4}-(0[1-9]|1[0-2])", value):
+        raise ValueError("New commission periods must use JYYYY-MM (Jalali).")
+    year = int(value[1:5])
+    if not 1200 <= year < 1600:
+        raise ValueError("Unsupported Jalali commission year.")
     return value
 
 
@@ -70,22 +69,40 @@ def _commission(basis: int, rate: Decimal) -> int:
 
 
 def _month_bounds(key: str) -> tuple[date, date]:
-    year, month = (int(part) for part in key.split("-"))
-    return date(year, month, 1), date(year, month, calendar.monthrange(year, month)[1])
+    year, month = (int(part) for part in _period(key)[1:].split("-"))
+    start = jalali_to_gregorian(year, month, 1)
+    next_year, next_month = (year + 1, 1) if month == 12 else (year, month + 1)
+    end = jalali_to_gregorian(next_year, next_month, 1) - timedelta(days=1)
+    return start, end
 
 
 def _quarter_start(key: str) -> str:
-    year, month = (int(part) for part in key.split("-"))
+    year, month = (int(part) for part in _period(key)[1:].split("-"))
     first = ((month - 1) // 3) * 3 + 1
-    return f"{year:04d}-{first:02d}"
+    return f"J{year:04d}-{first:02d}"
 
 
 def _next_quarter_start(key: str) -> date:
-    year, month = (int(part) for part in key.split("-"))
-    next_month = ((month - 1) // 3) * 3 + 4
-    if next_month > 12:
-        return date(year + 1, 1, 1)
-    return date(year, next_month, 1)
+    year, month = (int(part) for part in _quarter_start(key)[1:].split("-"))
+    return (
+        jalali_to_gregorian(year + 1, 1, 1)
+        if month == 10
+        else jalali_to_gregorian(year, month + 3, 1)
+    )
+
+
+def _require_reconciled_history(doctor_ids: list[UUID]) -> None:
+    # Old accruals used Gregorian periods and different bucket semantics.
+    # Do not silently duplicate, rewrite or settle them under the new policy.
+    if (
+        DoctorCommissionAccrual.objects.filter(doctor_id__in=doctor_ids)
+        .exclude(period_key__startswith="J")
+        .exists()
+        or DoctorCommissionPayment.objects.filter(doctor_id__in=doctor_ids)
+        .exclude(period_key__startswith="J")
+        .exists()
+    ):
+        raise Conflict("Legacy commission history requires reconciliation before new settlement.")
 
 
 @transaction.atomic
@@ -165,8 +182,21 @@ def generate_doctor_commission_accruals(
     if doctor_id is not None:
         treatments = treatments.filter(doctor_id=doctor_id)
 
+    # Serialize generation, rate changes and payment for each affected doctor.
+    doctor_scope = Doctor.objects.filter(pk__in=treatments.order_by().values("doctor_id"))
+    if doctor_id is not None:
+        doctor_scope = Doctor.objects.filter(pk=doctor_id)
+    locked_doctors = list(
+        doctor_scope.order_by("pk").select_for_update().values_list("pk", flat=True)
+    )
+    if doctor_id is not None and not locked_doctors:
+        raise ValueError("Doctor not found.")
+    _require_reconciled_history(locked_doctors)
+    treatments = treatments.filter(doctor_id__in=locked_doctors)
+
     inserted = 0
     skipped = 0
+    missing_rate_count = 0
     totals = {"free": 0, "franchise": 0, "insurance": 0}
     for item in treatments:
         rate = (
@@ -179,36 +209,31 @@ def generate_doctor_commission_accruals(
             .first()
         )
         if rate is None:
+            if start <= item.session.session_date <= end:
+                missing_rate_count += 1
             continue
-        price = Decimal(item.treatment_price_snapshot)
-        discount = Decimal(item.discount_amount)
         patient_share = Decimal(item.patient_share)
         insurance_share = Decimal(item.insurance_share)
         candidates: list[tuple[str, int, Decimal, str, str]] = []
-        service_period = item.session.session_date.strftime("%Y-%m")
-        if service_period == key and price > 0 and discount >= price:
+        in_service_period = start <= item.session.session_date <= end
+        insured = bool(
+            item.insurance_referral_id or item.insurance_letter_id or insurance_share > 0
+        )
+        # Patient share is already net of the recorded treatment discount.
+        # Fully discounted services have no positive patient commission base.
+        if in_service_period and patient_share > 0:
             candidates.append(
                 (
-                    "free",
-                    _rial(price, allow_zero=True),
-                    rate.free_rate,
-                    rate.free_payout_cadence,
-                    f"treatment:{item.pk}:full-discount",
-                )
-            )
-        if service_period == key and patient_share > 0:
-            candidates.append(
-                (
-                    "franchise",
+                    "franchise" if insured else "free",
                     _rial(patient_share),
-                    rate.franchise_rate,
-                    rate.franchise_payout_cadence,
+                    rate.franchise_rate if insured else rate.free_rate,
+                    rate.franchise_payout_cadence if insured else rate.free_payout_cadence,
                     f"treatment:{item.pk}:patient-share",
                 )
             )
         if insurance_share > 0:
             if rate.insurance_basis == DoctorCommissionRate.InsuranceBasis.PERFORMED_VALUE:
-                if service_period == key:
+                if in_service_period:
                     candidates.append(
                         (
                             "insurance",
@@ -241,7 +266,7 @@ def generate_doctor_commission_accruals(
                 raise Conflict("Unsupported insurance commission basis for this clinic ledger.")
 
         for bucket, basis, applied_rate, cadence, source_ref in candidates:
-            source_version = f"commission-v1:{item.pk}:{rate.pk}:{source_ref}"
+            source_version = f"commission-v2:{source_ref}"
             calculated = _commission(basis, applied_rate)
             accrual, created = DoctorCommissionAccrual.objects.get_or_create(
                 doctor_id=item.doctor_id,
@@ -255,6 +280,8 @@ def generate_doctor_commission_accruals(
                     "calculated_amount_rial": calculated,
                     "payout_cadence": cadence,
                     "source_snapshot": {
+                        "calendar": "jalali",
+                        "calculation_policy": "commission-v2",
                         "treatment_name": item.treatment_name_snapshot,
                         "treatment_date": item.session.session_date.isoformat(),
                         "rate_id": str(rate.pk),
@@ -272,6 +299,7 @@ def generate_doctor_commission_accruals(
         "period_key": key,
         "inserted_count": inserted,
         "already_generated_count": skipped,
+        "missing_rate_count": missing_rate_count,
         "totals_rial": totals,
     }
 
@@ -308,6 +336,7 @@ def record_doctor_commission_payment(
     allocation_items: list[dict[str, Any]],
     tracking_reference: str = "",
     payment_channel_id: UUID | None = None,
+    request_id: UUID | None = None,
 ) -> tuple[DoctorCommissionPayment, int]:
     key = _period(period_key)
     amount = _rial(amount_rial)
@@ -323,6 +352,10 @@ def record_doctor_commission_payment(
     doctor = Doctor.objects.select_for_update().filter(pk=doctor_id, is_active=True).first()
     if doctor is None:
         raise ValueError("An active doctor profile is required.")
+    _require_reconciled_history([doctor.pk])
+    payment_id = request_id or uuid4()
+    if DoctorCommissionPayment.objects.filter(pk=payment_id).exists():
+        raise Conflict("Commission request already recorded; refresh payment history.")
     normalized: list[tuple[DoctorCommissionAccrual, int]] = []
     seen: set[UUID] = set()
     total = 0
@@ -342,6 +375,7 @@ def record_doctor_commission_payment(
         )
         if accrual is None:
             raise ValueError("A commission accrual does not belong to this doctor.")
+        _period(accrual.period_key)
         allocation_amount = _rial(entry["amount_rial"])
         if _accrual_paid(accrual) + allocation_amount > accrual.calculated_amount_rial:
             raise Conflict("A commission allocation exceeds its outstanding balance.")
@@ -370,7 +404,13 @@ def record_doctor_commission_payment(
         raise Conflict("A commission payment must contain one bucket and one payout cadence.")
     if total != amount:
         raise ValueError("The sum of allocations must equal amount_rial.")
-    payment_id = uuid4()
+    if DoctorCommissionPayment.objects.filter(
+        doctor=doctor,
+        reverses_payment__isnull=True,
+        period_key__gt=key,
+        allocations__bucket=next(iter(buckets)),
+    ).exists():
+        raise Conflict("An earlier commission period cannot be paid after a later period.")
     try:
         expense, _movement = record_staff_payroll_expense(
             expense_date=payment_date,
@@ -422,6 +462,7 @@ def reverse_doctor_commission_payment(
     amount_rial: Any,
     reason: str,
     allocation_items: list[dict[str, Any]],
+    request_id: UUID | None = None,
 ) -> DoctorCommissionPayment:
     amount = _rial(amount_rial)
     reason = reason.strip()
@@ -435,6 +476,9 @@ def reverse_doctor_commission_payment(
     )
     if original is None:
         raise ValueError("Original commission payment not found.")
+    reversal_id = request_id or uuid4()
+    if DoctorCommissionPayment.objects.filter(pk=reversal_id).exists():
+        raise Conflict("Commission request already recorded; refresh payment history.")
     if reversal_date < original.payment_date:
         raise ValueError("A reversal date cannot precede the original payment.")
     if original.expense_id is None:
@@ -480,9 +524,11 @@ def reverse_doctor_commission_payment(
         amount_rial=amount,
         reason=reason,
         actor=actor,
-        source_key=f"doctor-commission-reversal:{uuid4()}",
+        source_key=f"doctor-commission-reversal:{reversal_id}",
+        commission_reversal=True,
     )
     reversal = DoctorCommissionPayment.objects.create(
+        pk=reversal_id,
         doctor=original.doctor,
         doctor_name_snapshot=original.doctor_name_snapshot,
         period_key=original.period_key,

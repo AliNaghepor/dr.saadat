@@ -232,6 +232,7 @@ class TreatmentItem(models.Model):
     )
     insurance_letter_snapshot = models.JSONField(default=dict, blank=True)
     insurance_only = models.BooleanField(default=False)
+    hidden_from_reception = models.BooleanField(default=False)
     insurance_only_waiver_amount = models.DecimalField(max_digits=14, decimal_places=2, default=0)
     doctor_id = models.UUIDField(db_index=True)
     assistant_user_id = models.PositiveBigIntegerField(null=True, blank=True, db_index=True)
@@ -305,8 +306,21 @@ class TreatmentItem(models.Model):
         return self.treatment_name_snapshot
 
     @property
+    def primary_insurer_tariff_item_id(self) -> str | None:
+        if (
+            isinstance(self.tariff_snapshot, dict)
+            and self.tariff_snapshot.get("source") == "insurer_catalogue"
+        ):
+            return self.tariff_snapshot.get("id")
+        return None
+
+    @property
     def is_manual(self) -> bool:
-        return self.tariff_reference_id is None and self.tariff_id is None
+        return (
+            self.tariff_reference_id is None
+            and self.tariff_id is None
+            and self.primary_insurer_tariff_item_id is None
+        )
 
 
 class TreatmentItemTooth(models.Model):
@@ -469,3 +483,57 @@ class DentalNotationPreference(models.Model):
 
     def __str__(self) -> str:
         return f"{self.user_id}: {self.notation}"
+
+
+class LaboratoryOrder(models.Model):
+    """Patient-linked external laboratory work, without financial postings."""
+
+    class Status(models.TextChoices):
+        SENT = "sent", "Sent"
+        RECEIVED = "received", "Received"
+        CANCELLED = "cancelled", "Cancelled"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    patient_id = models.UUIDField(db_index=True)
+    laboratory_name = models.CharField(max_length=200)
+    work_description = models.CharField(max_length=250)
+    sent_on = models.DateField()
+    expected_on = models.DateField()
+    received_on = models.DateField(null=True, blank=True)
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.SENT)
+    note = models.TextField(blank=True, default="")
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="created_lab_orders",
+    )
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="updated_lab_orders",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("expected_on", "pk")
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(expected_on__gte=F("sent_on")),
+                name="trm_lab_expected_after_sent",
+            ),
+            models.CheckConstraint(
+                condition=Q(
+                    status="received", received_on__gte=F("sent_on"), received_on__isnull=False
+                )
+                | Q(status__in=("sent", "cancelled"), received_on__isnull=True),
+                name="trm_lab_received_state",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=("status", "expected_on"), name="trm_lab_state_due_idx"),
+            models.Index(fields=("patient_id", "expected_on"), name="trm_lab_patient_due_idx"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.laboratory_name}: {self.work_description}"

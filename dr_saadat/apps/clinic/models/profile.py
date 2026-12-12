@@ -11,6 +11,7 @@ class ClinicProfile(models.Model):
         on_delete=models.PROTECT,
         related_name="clinic_profile",
     )
+    logo = models.BinaryField(default=bytes, blank=True)
     name = models.CharField(max_length=200)
     responsible_doctor_name = models.CharField(max_length=200, blank=True)
     address = models.TextField(blank=True)

@@ -1,0 +1,110 @@
+[CmdletBinding()]
+param([string]$PostgresBin = "")
+
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+$repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+Set-Location $repoRoot
+
+function Assert-Native([string]$Step) {
+    if ($LASTEXITCODE -ne 0) { throw "$Step failed (exit $LASTEXITCODE)." }
+}
+function New-TestSecret([int]$Size) {
+    $bytes = New-Object byte[] $Size
+    $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+    try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }
+    return [Convert]::ToBase64String($bytes)
+}
+
+$identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+$principal = New-Object Security.Principal.WindowsPrincipal($identity)
+if ($principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+    throw 'Run this test runner in ordinary, non-elevated PowerShell.'
+}
+& py -3.14 -c "import django, rest_framework, psycopg, pytest, pytest_django, waitress, persiantools, cryptography, drf_spectacular"
+Assert-Native 'Python development dependencies'
+if (-not $PostgresBin) {
+    $installedRuntime = Join-Path $env:ProgramFiles 'SaadatClinic\runtime\postgresql'
+    $standardRuntime = Join-Path $env:ProgramFiles 'PostgreSQL'
+    foreach ($candidate in @($installedRuntime, $standardRuntime)) {
+        if (Test-Path -LiteralPath $candidate) {
+            $found = Get-ChildItem -LiteralPath $candidate -Filter pg_ctl.exe -File -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($found) { $PostgresBin = $found.Directory.FullName; break }
+        }
+    }
+}
+if (-not $PostgresBin) { throw 'PostgreSQL binaries not found; supply -PostgresBin with the bin directory.' }
+$PostgresBin = (Resolve-Path -LiteralPath $PostgresBin).Path
+foreach ($binary in @('initdb.exe','pg_ctl.exe','postgres.exe','psql.exe','pg_dump.exe','pg_restore.exe')) {
+    if (-not (Test-Path -LiteralPath (Join-Path $PostgresBin $binary) -PathType Leaf)) {
+        throw "Missing PostgreSQL binary: $binary"
+    }
+}
+
+# Preserve all relevant process-level environment variables and restore them on exit.
+# No machine/user environment settings, services, production credentials or data are changed.
+$pattern = '^(PG|DR_LICENSE_|DR_INITIAL_SETUP_|DJANGO_|BACKUP_|DOCUMENT_|CLAMD_|APPOINTMENT_CALENDAR_)|^(DATABASE_URL|TEST_DATABASE_URL|PATH)$'
+$saved = @{}
+Get-ChildItem Env: | Where-Object { $_.Name -match $pattern } | ForEach-Object { $saved[$_.Name] = $_.Value }
+$root = Join-Path $env:LOCALAPPDATA ('Saadat-Settings-Test-' + [Guid]::NewGuid().ToString('N'))
+$null = New-Item -ItemType Directory -Path $root
+$data = Join-Path $root 'pgdata'
+$log = Join-Path $root 'postgres.log'
+$passwordFile = Join-Path $root 'init-password.txt'
+$password = (New-TestSecret 32).Replace('+','a').Replace('/','b').TrimEnd('=')
+$startAttempted = $false
+$listener = New-Object System.Net.Sockets.TcpListener([System.Net.IPAddress]::Loopback, 0)
+$listener.Start()
+try { $port = ([System.Net.IPEndPoint]$listener.LocalEndpoint).Port } finally { $listener.Stop() }
+if ($port -eq 5432) { throw 'Refusing default PostgreSQL port.' }
+
+try {
+    Get-ChildItem Env: | Where-Object { $_.Name -match $pattern -and $_.Name -ne 'PATH' } | ForEach-Object {
+        [Environment]::SetEnvironmentVariable($_.Name, $null, 'Process')
+    }
+    $env:PATH = "$PostgresBin;$($saved['PATH'])"
+    $env:DJANGO_SECRET_KEY = (New-TestSecret 64)
+    $env:DJANGO_DEBUG = 'false'
+    $env:DJANGO_SETTINGS_MODULE = 'dr_saadat.config.test_settings'
+    $env:DATABASE_URL = "postgresql://saadat_test:$password@127.0.0.1:$port/saadat_unused"
+    $env:TEST_DATABASE_URL = "postgresql://saadat_test:$password@127.0.0.1:$port/saadat_test_runner"
+    $env:BACKUP_ENCRYPTION_KEY = New-TestSecret 32
+    $env:BACKUP_STORAGE_ROOT = Join-Path $root 'backups'
+    $env:DOCUMENT_STORAGE_ROOT = Join-Path $root 'documents'
+    $env:BACKUP_PG_DUMP_PATH = Join-Path $PostgresBin 'pg_dump.exe'
+    $env:PGPASSWORD = $password
+    $env:PGCONNECT_TIMEOUT = '5'
+    $null = New-Item -ItemType Directory -Path $env:BACKUP_STORAGE_ROOT, $env:DOCUMENT_STORAGE_ROOT
+    [IO.File]::WriteAllText($passwordFile, $password + [Environment]::NewLine, (New-Object Text.UTF8Encoding($false)))
+    Write-Host "Isolated test directory: $root"
+    Write-Host "Isolated loopback port: $port"
+    & (Join-Path $PostgresBin 'initdb.exe') -D $data --username=saadat_test --auth=scram-sha-256 "--pwfile=$passwordFile" --encoding=UTF8 --no-locale
+    Assert-Native 'Isolated initdb'
+    Remove-Item -LiteralPath $passwordFile
+    $startAttempted = $true
+    & (Join-Path $PostgresBin 'pg_ctl.exe') -D $data -l $log -w -t 90 -o "-h 127.0.0.1 -p $port" start
+    Assert-Native 'Isolated PostgreSQL start'
+    & (Join-Path $PostgresBin 'psql.exe') -X -w -h 127.0.0.1 -p $port -U saadat_test -d postgres -v ON_ERROR_STOP=1 -c 'CREATE DATABASE saadat_test_runner'
+    Assert-Native 'Create isolated test-runner database'
+    Write-Host '========== Migration consistency ==========' -ForegroundColor Cyan
+    & py -3.14 -m django makemigrations --check --dry-run --settings=dr_saadat.config.test_settings
+    Assert-Native 'Migration consistency'
+    Write-Host '========== Backend pytest ==========' -ForegroundColor Cyan
+    & py -3.14 -m pytest -q
+    Assert-Native 'Backend pytest'
+    Write-Host 'ISOLATED BACKEND TESTS PASSED' -ForegroundColor Green
+} finally {
+    if (Test-Path -LiteralPath $passwordFile) { Remove-Item -LiteralPath $passwordFile -ErrorAction SilentlyContinue }
+    try {
+        if ($startAttempted -and (Test-Path -LiteralPath (Join-Path $data 'postmaster.pid'))) {
+            & (Join-Path $PostgresBin 'pg_ctl.exe') -D $data -m fast -w -t 60 stop
+            if ($LASTEXITCODE -ne 0) { Write-Warning "Temporary PostgreSQL did not stop; inspect $log" }
+        }
+    } finally {
+        Get-ChildItem Env: | Where-Object { $_.Name -match $pattern } | ForEach-Object {
+            [Environment]::SetEnvironmentVariable($_.Name, $null, 'Process')
+        }
+        foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, $saved[$name], 'Process') }
+        Write-Host "Test files and diagnostics retained: $root"
+    }
+}

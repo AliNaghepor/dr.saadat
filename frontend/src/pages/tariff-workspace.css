@@ -1,0 +1,14 @@
+.tariff-workspace>header h3,.tariff-editor h4{display:flex;align-items:center;gap:.45rem}
+.tariff-workspace>header h3{font-size:clamp(1rem,2vw,1.25rem)}
+.tariff-workspace>header h3 svg,.tariff-editor h4 svg{color:#7b42df}
+.tariff-filters{display:flex;align-items:end;gap:.65rem;flex-wrap:wrap;padding:.65rem;border:1px solid var(--border);border-radius:.7rem;background:#9471cb0b}
+.tariff-filters input{flex:2 1 13rem;width:auto}.tariff-filters label{flex:1 1 8rem;font-size:.75rem}
+.tariff-filters button{display:inline-flex;align-items:center;gap:.35rem}
+.tariff-split{display:grid;grid-template-columns:minmax(0,1fr);align-items:start;gap:.8rem}
+.tariff-editor{background:#9471cb0e}.tariff-editor h4{font-weight:800;font-size:.87rem}
+.tariff-workspace [role=alert]{overflow-wrap:anywhere}
+.tariff-workspace table{min-width:34rem}.tariff-workspace thead{background:#9471cb24}
+.tariff-workspace tbody tr:nth-child(even){background:#9471cb0d}
+.tariff-workspace :is(button,input,select):focus-visible{outline:2px solid #8255ee;outline-offset:2px}
+@media(min-width:1050px){.tariff-split-editor{grid-template-columns:minmax(14rem,1fr) minmax(0,2.1fr)}}.tariff-workspace .insurance-catalog-primary { background:var(--primary-action,#5C38BB); color:#fff; }
+.tariff-workspace .insurance-catalog-primary:hover { background:var(--primary-action-hover,#4D2FA3); }

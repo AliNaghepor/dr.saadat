@@ -136,7 +136,9 @@ def test_payment_channel_api_is_permissioned_audited_and_deactivation_is_non_des
 
 
 @pytest.mark.django_db
-def test_patient_payment_api_records_tender_and_cashbox_movement() -> None:
+def test_patient_payment_api_records_tender_and_cashbox_movement(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     client, actor = _client_with_permissions(
         "finance.payment_channel.manage",
         "finance.patient_payment.record",
@@ -158,6 +160,14 @@ def test_patient_payment_api_records_tender_and_cashbox_movement() -> None:
         format="json",
     )
     assert response.status_code == 201, response.data
+    serial = response.data["tracking_serial"]
+    assert isinstance(serial, int) and serial > 0
+    assert (
+        PatientPaymentTender.objects.get(
+            ledger_entry_id=response.data["ledger_entry_id"]
+        ).tracking_serial
+        == serial
+    )
     assert response.data["amount_rial"] == 10_000
     assert response.data["cash_amount_rial"] == 2_500
     assert response.data["card_amount_rial"] == 7_500
@@ -189,6 +199,18 @@ def test_patient_payment_api_records_tender_and_cashbox_movement() -> None:
         format="json",
     )
     assert duplicate.status_code == 409
+
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    tomorrow = timezone.localdate() + timedelta(days=1)
+    monkeypatch.setattr(timezone, "localdate", lambda: tomorrow)
+    assert client.get("/api/v1/finance/patient-payments/").data["count"] == 0
+    manager, _ = _client_with_permissions(
+        "finance.patient_payment.view", "finance.patient_payment.history"
+    )
+    assert manager.get("/api/v1/finance/patient-payments/").data["count"] == 1
 
 
 @pytest.mark.django_db
@@ -573,3 +595,46 @@ def test_bank_transfer_expense_requires_payment_reference() -> None:
     assert recorded.status_code == 201, recorded.data
     assert recorded.data["payment_reference"] == "BANK-EXPENSE-12000"
     assert recorded.data["cashbox_movement_id"] is None
+
+
+@pytest.mark.django_db
+def test_reception_global_payment_register_is_bounded_before_filters() -> None:
+    manager = User.objects.create_superuser(username="payment-cap-owner")
+    writer = APIClient()
+    writer.force_authenticate(user=manager)
+    patient = _patient(manager)
+    path = "/api/v1/finance/patient-payments/"
+    receipts = []
+    for index in range(12):
+        result = writer.post(
+            path,
+            {
+                "patient_id": str(patient.pk),
+                "cash_amount_rial": 1000,
+                "card_amount_rial": 0,
+                "source_key": f"reception-cap:{index}",
+            },
+            format="json",
+        )
+        assert result.status_code == 201, result.data
+        receipts.append(result.data["ledger_entry_id"])
+    reader, actor = _client_with_permissions(
+        "patients.read", "finance.patient_payment.view", "finance.patient_payment.history"
+    )
+    role, _ = Role.objects.get_or_create(code="receptionist", defaults={"name": "Reception"})
+    actor.identity_profile.roles.add(role)
+    first = reader.get(path, {"limit": 100})
+    assert first.status_code == 200, first.data
+    assert first.data["count"] == 10
+    assert {row["ledger_entry_id"] for row in first.data["results"]} == set(receipts[-10:])
+    assert reader.get(path, {"offset": 10}).data["results"] == []
+    assert (
+        reader.get(
+            path,
+            {
+                key: str(value)
+                for key, value in ({"patient_id": str(patient.pk), "limit": 100}).items()
+            },
+        ).data["count"]
+        == 12
+    )

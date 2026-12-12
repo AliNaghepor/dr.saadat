@@ -1,5 +1,9 @@
+import { ApiOrganizationInstallmentDues } from './ApiOrganizationInstallmentDues';
+import { ApiRecentPaymentsTable } from './ApiRecentPaymentsTable';
+import { CurrencyInput } from '../components/common/CurrencyInput';
+import { formatApiError } from '../api/client';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertCircle, CheckCircle2, Loader2, Plus, RefreshCw, ShieldCheck } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Loader2, Plus, Printer, RefreshCw } from 'lucide-react';
 import {
   financeApi,
   financeOperationsApi,
@@ -11,24 +15,30 @@ import {
   type ApiPatientPaymentListEntry,
 } from '../api/finance';
 import { createRecordId } from '../utils/ids';
-import { formatRial, toPersianDigits } from '../utils/jalali';
+import { printElement } from '../utils/printing';
+import { formatRial, getCurrentJalaliDate, toPersianDigits } from '../utils/jalali';
 import { useClinic } from '../context/ClinicContext';
+import { useClinicNavigationOptional } from '../context/ClinicNavigationContext';
+import { TreatmentPatientLookup } from './TreatmentPatientLookup';
+import { formatPatientPhones } from '../utils/patientDisplay';
+import { patientsApi, type ApiPatient } from '../api/patients';
+import { useApiLicenseStatus } from '../components/auth/ApiLicenseActivation';
+import { ApiPatientPaymentPanel } from './ApiPatientPaymentPanel';
+import { ApiPatientInstallmentsPanel } from './ApiPatientInstallmentsPanel';
+import { JalaliDateControl } from '../components/common/JalaliDateControl';
+import { jalaliDateIso, jalaliDateLabel } from '../utils/jalaliDateIso';
 
 type Section = 'cashbox' | 'receipts' | 'expenses';
-type Props = { initialSection?: Section; allowedSections?: Section[] };
+type Props = { initialSection?: Section; allowedSections?: Section[]; embeddedAccounting?: boolean };
 
-const todayIso = () => {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-};
+const todayIso = () => jalaliDateIso(getCurrentJalaliDate());
 const dateLabel = (value: string) => {
-  if (!value) return '—';
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : toPersianDigits(date.toLocaleDateString('fa-IR'));
+  const local = jalaliDateLabel(value);
+  return local ? toPersianDigits(local) : '—';
 };
 const dateTimeLabel = (value: string) => {
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : toPersianDigits(date.toLocaleString('fa-IR'));
+  return Number.isNaN(date.getTime()) ? value : toPersianDigits(date.toLocaleString('fa-IR', { hourCycle: 'h23' }));
 };
 const paymentMethodLabel: Record<string, string> = {
   cash: 'نقدی', card: 'کارت‌خوان', transfer: 'انتقال بانکی', other: 'سایر',
@@ -41,24 +51,57 @@ const movementLabel: Record<string, string> = {
   opening_balance: 'موجودی افتتاحیه',
 };
 
-export const ApiFinanceOperationsPage: React.FC<Props> = ({ initialSection = 'cashbox', allowedSections = ['cashbox', 'receipts', 'expenses'] }) => {
+export const ApiFinanceOperationsPage: React.FC<Props> = ({ initialSection = 'cashbox', allowedSections = ['cashbox', 'receipts', 'expenses'], embeddedAccounting = false }) => {
   const { currentUser } = useClinic();
+  const navigation = useClinicNavigationOptional();
+  const readOnly = useApiLicenseStatus()?.read_only === true;
   const grants = currentUser?.apiPermissionCodes ?? [];
   const canViewCashbox = grants.includes('finance.cashbox.view');
   const canAdjustCashbox = grants.includes('finance.cashbox.adjust');
   const canViewPayments = grants.includes('finance.patient_payment.view');
+  const canRoutePatient = initialSection === 'receipts' && grants.includes('patients.read');
+  const canReadAccount = !embeddedAccounting && initialSection !== 'receipts' && grants.includes('patients.read') &&
+    (grants.includes('finance.patient_summary.read') || grants.includes('finance.reports'));
+  const [accountOpen,setAccountOpen] = useState(false);
+  const [account,setAccount] = useState<ApiPatient | null>(null);
+  const [accountError,setAccountError] = useState('');
+  const accountRequest = useRef(0);
+  const [accountLoading,setAccountLoading] = useState(false);
+  async function loadAccount(patient: ApiPatient) {
+    const request = ++accountRequest.current;
+    setAccount(null); setAccountError(''); setAccountLoading(true);
+    try {
+      const result = await patientsApi.get(patient.id);
+      if (request === accountRequest.current) setAccount(result);
+    } catch (cause) {
+      if (request === accountRequest.current) setAccountError(formatApiError(cause, 'دریافت حساب بیمار ناموفق بود.'));
+    } finally { if (request === accountRequest.current) setAccountLoading(false); }
+  }
+  const canRecord = canRoutePatient && !readOnly && grants.includes('finance.patient_payment.record');
+  const canUseInstallments = canRoutePatient && (grants.includes('finance.view_installment_plan') || (!readOnly && grants.includes('finance.create_installment_plan')));
+  const canUsePatientWorkflow = canRecord || canUseInstallments;
+  const [paymentPatient, setPaymentPatient] = useState<ApiPatient | null>(null);
+  const [organizationDuesRevision, setOrganizationDuesRevision] = useState(0);
+  const [receiptView, setReceiptView] = useState<'payments'|'due'>('payments');
+  const [duesVisited, setDuesVisited] = useState(false);
+  const canSeeOrganizationDues = initialSection === 'receipts' &&
+    ['finance.reports','finance.view_installment_plan','patients.read'].every(code=>grants.includes(code));
+  const showOrganizationDues = canSeeOrganizationDues && receiptView === 'due';
+  const paymentWorkspace = useRef<HTMLElement>(null);
+  const canReadPaymentAccount = canRoutePatient && (grants.includes('finance.patient_summary.read') || grants.includes('finance.reports'));
   const canViewExpenses = grants.includes('finance.expense.view');
+  const canPrintExpenses = canViewExpenses && grants.includes('finance.reports');
   const canCreateExpenses = grants.includes('finance.expense.create');
   const canReverseExpenses = grants.includes('finance.expense.reverse');
   const canViewChannels = grants.includes('finance.payment_channel.view');
-  const canSeeAny = (allowedSections.includes('cashbox') && (canViewCashbox || canAdjustCashbox)) || (allowedSections.includes('receipts') && canViewPayments) || (allowedSections.includes('expenses') && (canViewExpenses || canCreateExpenses));
+  const canSeeAny = (canUsePatientWorkflow || canReadAccount) || (allowedSections.includes('cashbox') && (canViewCashbox || canAdjustCashbox)) || (allowedSections.includes('receipts') && canViewPayments) || (allowedSections.includes('expenses') && (canViewExpenses || canCreateExpenses));
 
   const sections = useMemo(() => ([
     ...(allowedSections.includes('cashbox') && (canViewCashbox || canAdjustCashbox) ? [{ id: 'cashbox' as const, label: 'صندوق' }] : []),
     ...(allowedSections.includes('receipts') && canViewPayments ? [{ id: 'receipts' as const, label: 'دریافت‌های بیماران' }] : []),
     ...(allowedSections.includes('expenses') && (canViewExpenses || canCreateExpenses) ? [{ id: 'expenses' as const, label: 'هزینه‌های مطب' }] : []),
   ]), [allowedSections, canViewCashbox, canAdjustCashbox, canViewPayments, canViewExpenses, canCreateExpenses]);
-  const [section, setSection] = useState<Section>(sections.some(item => item.id === initialSection) ? initialSection : (sections[0]?.id ?? initialSection));
+  const [section, setSection] = useState<Section>(() => sections.find(item=>item.id===navigation?.activePanel)?.id ?? sections.find(item=>item.id===initialSection)?.id ?? sections[0]?.id ?? initialSection);
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState(todayIso());
   const [balance, setBalance] = useState<ApiCashboxBalance | null>(null);
@@ -77,6 +120,12 @@ export const ApiFinanceOperationsPage: React.FC<Props> = ({ initialSection = 'ca
   const [nextOffset, setNextOffset] = useState<number | null>(null);
   const nextOffsetRef = useRef(0);
   const [count, setCount] = useState(0);
+  const loadRequest = useRef(0);
+  const [expenseLoadKey, setExpenseLoadKey] = useState('');
+  const expenseQueryKey = JSON.stringify([dateFrom, dateTo]);
+  const expensePrintReady = expenseLoadKey === expenseQueryKey && !loading && !loadingMore &&
+    nextOffset === null && count > 0 && expenses.length === count &&
+    new Set(expenses.map(item => item.expense_id)).size === count;
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [expenseModal, setExpenseModal] = useState(false);
@@ -108,11 +157,13 @@ export const ApiFinanceOperationsPage: React.FC<Props> = ({ initialSection = 'ca
       const result = await financeApi.listPaymentChannels();
       setChannels(result.results.filter(item => item.is_active));
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'دریافت کانال‌های پرداخت ناموفق بود.');
+      setError(formatApiError(reason, 'دریافت کانال‌های پرداخت ناموفق بود.'));
     } finally { setChannelsLoading(false); }
   }, [canViewChannels]);
 
   const load = useCallback(async (append = false) => {
+    const request = ++loadRequest.current;
+    if (!append) setExpenseLoadKey('');
     if (!append) { nextOffsetRef.current = 0; setNextOffset(null); }
     setLoading(!append);
     setLoadingMore(append);
@@ -123,6 +174,7 @@ export const ApiFinanceOperationsPage: React.FC<Props> = ({ initialSection = 'ca
           canViewCashbox ? financeOperationsApi.cashboxSummary() : Promise.resolve(null),
           canViewCashbox ? financeOperationsApi.listCashboxMovements({ date_from: dateFrom || undefined, date_to: dateTo || undefined, limit: 50, offset: append ? nextOffsetRef.current : 0 }) : Promise.resolve(null),
         ]);
+        if (request !== loadRequest.current) return;
         if (summary) setBalance(summary);
         if (page) {
           setMovements(previous => append ? [...previous, ...page.results] : page.results);
@@ -132,29 +184,32 @@ export const ApiFinanceOperationsPage: React.FC<Props> = ({ initialSection = 'ca
         }
       } else if (section === 'receipts' && canViewPayments) {
         const page = await financeOperationsApi.listPatientPayments({ date_from: dateFrom || undefined, date_to: dateTo || undefined, limit: 50, offset: append ? nextOffsetRef.current : 0 });
+        if (request !== loadRequest.current) return;
         setPayments(previous => append ? [...previous, ...page.results] : page.results);
         setCount(page.count);
         setNextOffset(page.next_offset);
         nextOffsetRef.current = page.next_offset ?? 0;
       } else if (section === 'expenses' && canViewExpenses) {
         const page: ApiClinicExpensePage = await financeOperationsApi.listExpenses({ date_from: dateFrom || undefined, date_to: dateTo || undefined, limit: 50, offset: append ? nextOffsetRef.current : 0 });
+        if (request !== loadRequest.current) return;
+        setExpenseLoadKey(expenseQueryKey);
         setExpenses(previous => append ? [...previous, ...page.results] : page.results);
         setCount(page.count);
         setNextOffset(page.next_offset);
         nextOffsetRef.current = page.next_offset ?? 0;
       }
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'دریافت اطلاعات مالی ناموفق بود.');
+      if (request !== loadRequest.current) return;
+      setError(formatApiError(reason, 'دریافت اطلاعات مالی ناموفق بود.'));
       if (!append) {
         if (section === 'cashbox') { setBalance(null); setMovements([]); }
         if (section === 'receipts') setPayments([]);
         if (section === 'expenses') setExpenses([]);
       }
     } finally {
-      setLoading(false);
-      setLoadingMore(false);
+      if (request === loadRequest.current) { setLoading(false); setLoadingMore(false); }
     }
-  }, [section, canViewCashbox, canViewPayments, canViewExpenses, dateFrom, dateTo]);
+  }, [section, canViewCashbox, canViewPayments, canViewExpenses, dateFrom, dateTo, expenseQueryKey]);
 
   useEffect(() => { void loadChannels(); }, [loadChannels]);
   useEffect(() => { void load(false); }, [load]);
@@ -166,12 +221,13 @@ export const ApiFinanceOperationsPage: React.FC<Props> = ({ initialSection = 'ca
     setFormError('');
     setSourceKey('');
     try { setSourceKey(createRecordId(kind)); }
-    catch (reason) { setFormError(reason instanceof Error ? reason.message : 'ساخت شناسه امن ممکن نیست.'); }
+    catch (reason) { setFormError(formatApiError(reason, 'ساخت شناسه امن ممکن نیست.')); }
   };
 
   const submitExpense = async (event: React.FormEvent) => {
     event.preventDefault();
     setFormError('');
+    if (!jalaliDateLabel(expenseDate)) { setFormError('تاریخ هزینه را انتخاب کنید.'); return; }
     const amount = Number(expenseAmount);
     if (!Number.isSafeInteger(amount) || amount <= 0) { setFormError('مبلغ باید عدد صحیح مثبت بر حسب ریال باشد.'); return; }
     if (expenseCategory.trim().length < 2 || expenseDescription.trim().length < 2) { setFormError('دسته‌بندی و شرح هزینه الزامی است.'); return; }
@@ -199,7 +255,7 @@ export const ApiFinanceOperationsPage: React.FC<Props> = ({ initialSection = 'ca
       setExpenseMethod('cash'); setExpenseChannelId(''); setExpenseReference('');
       await load(false);
     } catch (reason) {
-      setFormError(reason instanceof Error ? reason.message : 'ثبت هزینه ناموفق بود. در صورت خطای شبکه با همین شناسه دوباره تلاش کنید.');
+      setFormError(formatApiError(reason, 'ثبت هزینه ناموفق بود. در صورت خطای شبکه با همین شناسه دوباره تلاش کنید.'));
     } finally { setSaving(false); }
   };
 
@@ -222,7 +278,7 @@ export const ApiFinanceOperationsPage: React.FC<Props> = ({ initialSection = 'ca
       setAdjustmentAmount(''); setAdjustmentReason(''); setOpeningBalance(false);
       await load(false);
     } catch (reason) {
-      setFormError(reason instanceof Error ? reason.message : 'ثبت تعدیل صندوق ناموفق بود. در صورت خطای شبکه با همان شناسه دوباره تلاش کنید.');
+      setFormError(formatApiError(reason, 'ثبت تعدیل صندوق ناموفق بود. در صورت خطای شبکه با همان شناسه دوباره تلاش کنید.'));
     } finally { setSaving(false); }
   };
 
@@ -230,6 +286,9 @@ export const ApiFinanceOperationsPage: React.FC<Props> = ({ initialSection = 'ca
     event.preventDefault();
     if (!reversalTarget) return;
     setFormError('');
+    if (!jalaliDateLabel(reversalDate) || reversalDate < reversalTarget.expense_date) {
+      setFormError('تاریخ برگشت نباید قبل از تاریخ هزینه باشد.'); return;
+    }
     const amount = Number(reversalAmount);
     if (!Number.isSafeInteger(amount) || amount <= 0 || amount > reversalTarget.net_amount_rial || reversalReason.trim().length < 3 || !sourceKey) {
       setFormError('مبلغ برگشت باید مثبت و حداکثر برابر مانده برگشت‌نخورده باشد؛ دلیل و شناسه امن نیز الزامی است.'); return;
@@ -244,7 +303,7 @@ export const ApiFinanceOperationsPage: React.FC<Props> = ({ initialSection = 'ca
       setReversalAmount(''); setReversalReason('');
       await load(false);
     } catch (reason) {
-      setFormError(reason instanceof Error ? reason.message : 'ثبت برگشت هزینه ناموفق بود. در صورت خطای شبکه با همان شناسه دوباره تلاش کنید.');
+      setFormError(formatApiError(reason, 'ثبت برگشت هزینه ناموفق بود. در صورت خطای شبکه با همان شناسه دوباره تلاش کنید.'));
     } finally { setSaving(false); }
   };
 
@@ -255,19 +314,71 @@ export const ApiFinanceOperationsPage: React.FC<Props> = ({ initialSection = 'ca
   if (!canSeeAny) return <div role="alert" className="rounded-2xl border border-amber-400/30 bg-amber-400/10 p-6 text-sm text-amber-100">هیچ‌یک از مجوزهای مشاهده صندوق، دریافت‌های بیماران یا هزینه‌های مطب برای این حساب فعال نیست.</div>;
 
   return (
-    <section className="space-y-5" dir="rtl">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div><h2 className="text-lg font-bold text-[#F4F3F8]">عملیات مالی متصل به سرور</h2><p className="mt-1 text-xs text-[#A6A7B8]">اسناد مالی از Django خوانده و ثبت می‌شوند؛ مبالغ بر حسب ریال هستند و سوابق ثبت‌شده حذف یا ویرایش نمی‌شوند.</p></div>
-        <span className="inline-flex items-center gap-2 rounded-lg border border-emerald-400/30 bg-emerald-400/10 px-3 py-2 text-xs text-emerald-200"><ShieldCheck size={15}/> اتصال مستقیم به Django</span>
-      </header>
+    <section className={initialSection === 'receipts' ? "payment-receipt-workspace space-y-4" : "space-y-5"} dir="rtl">
+      {initialSection === 'receipts' && <header className="payment-module-heading">
+        <div><p>خانه / امور مالی بیمار</p><h2>{showOrganizationDues ? 'سررسید و پرداخت اقساط' : 'دریافت‌ها و پرداخت‌ها'}</h2></div>
+        {canSeeOrganizationDues && <nav aria-label="صفحات پرداخت و اقساط" className="payment-module-switch">
+          <button type="button" aria-pressed={!showOrganizationDues} onClick={()=>setReceiptView('payments')}>دریافت وجه و سوابق</button>
+          <button type="button" aria-pressed={showOrganizationDues} onClick={()=>{setDuesVisited(true);setReceiptView('due');}}>سررسیدهای سازمانی</button>
+        </nav>}
+      </header>}
+      <div hidden={showOrganizationDues} className="space-y-4">
+      {!embeddedAccounting && (initialSection !== 'receipts' || !paymentPatient) && <header className="payment-receipt-route-heading flex flex-col justify-between gap-4 rounded-2xl border border-[#3D4050] bg-[#242631] p-5 shadow-sm md:flex-row md:items-center">
+        <div><h2 className="text-base font-bold text-[#F4F3F8]">{initialSection === 'receipts' ? 'انتخاب بیمار' : 'حسابداری و مدیریت مالی مطب'}</h2><p className="mt-1 text-xs text-[#B9B8C8]">{initialSection === 'receipts' ? 'دریافت وجه، تخفیف و اقساط بیمار' : 'گردش صندوق، هزینه‌های مطب و حساب بیمار را بررسی کنید.'} همهٔ مبالغ به ریال‌اند.</p></div>
+        {canUsePatientWorkflow&&!paymentPatient&&<TreatmentPatientLookup inline autoSelectExact={false} submitText="بارگذاری مالی" title="انتخاب بیمار برای پرداخت و اقساط" onSelect={patient=>{
+          setPaymentPatient(patient);
+          if(canReadPaymentAccount) void loadAccount(patient);
+        }}/>}
+        {canReadAccount && <button type="button" aria-expanded={accountOpen} onClick={()=>setAccountOpen(value=>!value)} className="rounded-xl bg-[#59A7F5] px-4 py-2.5 text-xs font-bold text-white">جستجوی حساب بیمار</button>}
+      </header>}
 
-      <nav className="flex flex-wrap gap-2">{sections.map(item => <button key={item.id} type="button" onClick={() => setSection(item.id)} className={tabClass(section === item.id)}>{item.label}</button>)}</nav>
+      {canReadAccount && accountOpen && <div className="space-y-3">
+        <TreatmentPatientLookup title="جستجوی حساب بیمار" submitText="جستجوی حساب" autoSelectExact={false} onSelect={patient=>void loadAccount(patient)}/>
+        {accountLoading && <p role="status" className="text-sm">در حال دریافت حساب بیمار…</p>}
+        {accountError && <p role="alert" className="text-sm text-[#EF8B96]">{accountError}</p>}
+        {account && <section className="space-y-2 rounded-xl border border-[#3D4050] bg-[#242631] p-4">
+          <h3 className="font-bold">{account.first_name} {account.last_name} · پروندهٔ {toPersianDigits(account.file_number)}</h3>
+          {account.financial_summary ? <dl className="grid gap-3 sm:grid-cols-2">
+            <div className="rounded-lg border border-[#3D4050] p-3"><dt>ماندهٔ حساب</dt><dd className="font-bold">{money(account.financial_summary.balance_rial)}</dd></div>
+            <div className="rounded-lg border border-[#3D4050] p-3"><dt>ماندهٔ اقساط</dt><dd className="font-bold">{money(account.financial_summary.installment_remaining_rial)}</dd></div>
+          </dl> : <p className="text-sm">خلاصهٔ مالی این پرونده از سرور دریافت نشد.</p>}
+        </section>}
+      </div>}
 
-      <div className="flex flex-wrap items-end gap-3 rounded-xl border border-[#3D4050] bg-[#242631] p-3">
-        <label className="min-w-[180px] flex-1 text-xs text-[#B9B8C8]">از تاریخ (میلادی)<input type="date" value={dateFrom} max={dateTo || undefined} onChange={event => setDateFrom(event.target.value)} className={fieldClass}/></label>
-        <label className="min-w-[180px] flex-1 text-xs text-[#B9B8C8]">تا تاریخ (میلادی)<input type="date" value={dateTo} min={dateFrom || undefined} onChange={event => setDateTo(event.target.value)} className={fieldClass}/></label>
+      {paymentPatient && canUsePatientWorkflow && <section ref={paymentWorkspace} key={paymentPatient.id} tabIndex={-1} aria-label="پرداخت بیمار انتخاب‌شده" className="space-y-3">
+        <header className="payment-receipt-patient flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#3D4050] bg-[#242631] p-4">
+          <div className="payment-patient-identity">
+            <h3 className="font-bold">{paymentPatient.first_name} {paymentPatient.last_name} · پروندهٔ {toPersianDigits(String(paymentPatient.file_number).replace(/^0+(?=\d)/, ''))}</h3>
+            <div className="payment-patient-fields text-xs text-[var(--text-secondary)]">
+              <span>تلفن: <bdi dir="ltr">{formatPatientPhones(paymentPatient.mobile,paymentPatient.landline) || '—'}</bdi></span>
+              <span>پزشک معالج: {paymentPatient.primary_doctor?.full_name || '—'}</span>
+              {canReadPaymentAccount && account?.id===paymentPatient.id && account.financial_summary && <>
+                <span>مانده حساب: <strong>{account.financial_summary.balance_rial===0 ? 'تسویه کامل (صفر)' : money(Math.abs(account.financial_summary.balance_rial)) + (account.financial_summary.balance_rial>0 ? ' بدهکار' : ' بستانکار')}</strong></span>
+                <span>مانده اقساط: <strong>{money(account.financial_summary.installment_remaining_rial)}</strong></span>
+              </>}
+              {canReadPaymentAccount && accountLoading && <span role="status">در حال دریافت مانده حساب…</span>}
+              {canReadPaymentAccount && accountError && <span role="alert">{accountError}</span>}
+            </div>
+          </div>
+          <button className="rounded-lg border border-[#3D4050] px-3 py-2 text-sm" type="button" onClick={()=>setPaymentPatient(null)}>تغییر پرونده</button>
+        </header>
+        {canRecord && <ApiPatientPaymentPanel embedded receiptWorkspace={initialSection === 'receipts'}
+          accountBalanceRial={account?.id===paymentPatient.id ? account.financial_summary?.balance_rial : undefined} patientId={paymentPatient.id} grants={grants} canRecordPayment={canRecord}
+          ordinaryDebtRial={account?.id===paymentPatient.id ? account.financial_summary?.non_installment_debt_rial : undefined}
+          patientName={paymentPatient.first_name+' '+paymentPatient.last_name} canReadChannels={canViewChannels}
+          canPrint={canViewPayments && grants.includes('finance.patient_payment.print')} onRecorded={()=>{if(canViewPayments)void load(false);if(canReadPaymentAccount)void loadAccount(paymentPatient);}} onClose={()=>setPaymentPatient(null)}/>}
+        {canUseInstallments && <ApiPatientInstallmentsPanel patientId={paymentPatient.id}
+          patientName={paymentPatient.first_name+' '+paymentPatient.last_name} grants={readOnly?grants.filter(code=>code==='finance.view_installment_plan'):grants}
+          onRecorded={()=>{setOrganizationDuesRevision(n=>n+1);if(canViewPayments)void load(false);if(canReadPaymentAccount)void loadAccount(paymentPatient);}}/>}
+      </section>}
+      {sections.length>0 && <>
+      {sections.length>1 && <nav aria-label="بخش‌های مالی" className="flex flex-wrap items-center gap-2 border-b border-[#30323E] pb-2 text-xs font-medium">{sections.map(item => <button key={item.id} aria-pressed={section===item.id} type="button" onClick={() => setSection(item.id)} className={tabClass(section === item.id)}>{item.label}</button>)}</nav>}
+
+      {section !== 'receipts' && (<div className="flex flex-wrap items-end gap-3 rounded-xl border border-[#3D4050] bg-[#242631] p-3">
+        <div className="min-w-[180px] flex-1"><JalaliDateControl label="از تاریخ" value={dateFrom} max={dateTo || undefined} optional onChange={setDateFrom}/></div>
+        <div className="min-w-[180px] flex-1"><JalaliDateControl label="تا تاریخ" value={dateTo} min={dateFrom || undefined} optional onChange={setDateTo}/></div>
         <button type="button" onClick={() => void load(false)} disabled={loading} className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#343644] px-4 text-xs font-bold text-white disabled:opacity-50"><RefreshCw size={14} className={loading ? 'animate-spin' : ''}/> به‌روزرسانی</button>
-      </div>
+      </div>)}
 
       {notice && <div role="status" className="flex items-center gap-2 rounded-lg border border-emerald-400/30 bg-emerald-400/10 p-3 text-xs text-emerald-200"><CheckCircle2 size={15}/>{notice}</div>}
       {error && <div role="alert" className="flex items-start gap-2 rounded-lg border border-rose-400/30 bg-rose-400/10 p-3 text-xs text-rose-200"><AlertCircle size={15}/>{error}</div>}
@@ -285,25 +396,56 @@ export const ApiFinanceOperationsPage: React.FC<Props> = ({ initialSection = 'ca
         {canViewCashbox && nextOffset !== null && <div className="text-center"><button type="button" disabled={loadingMore} onClick={() => void load(true)} className="rounded-lg border border-[#3D4050] px-4 py-2 text-xs text-[#B9B8C8] disabled:opacity-40">{loadingMore ? 'در حال دریافت...' : 'دریافت موارد بیشتر'}</button></div>}
       </div>}
 
-      {!loading && section === 'receipts' && <div className="space-y-3">
-        <h3 className="text-sm font-bold text-[#F4F3F8]">دریافت‌های بیماران ({toPersianDigits(count)} سند)</h3>
-        <div className="overflow-x-auto rounded-xl border border-[#3D4050] bg-[#242631]"><table className="w-full min-w-[900px] text-right text-xs"><thead className="bg-[#1D1F29] text-[#85869A]"><tr><th className="p-3">تاریخ</th><th className="p-3">شماره پرونده</th><th className="p-3">مبلغ کل</th><th className="p-3">نقدی</th><th className="p-3">کارت</th><th className="p-3">انتقال</th><th className="p-3">کانال کارت</th><th className="p-3">حساب بانکی</th><th className="p-3">ثبت‌کننده</th></tr></thead><tbody className="divide-y divide-[#3D4050]">{payments.map(item => <tr key={item.ledger_entry_id}><td className="p-3 text-[#B9B8C8]">{dateTimeLabel(item.created_at)}</td><td className="p-3">{toPersianDigits(item.patient_file_number)}</td><td className="p-3 font-bold">{money(item.amount_rial)}</td><td className="p-3">{money(item.cash_amount_rial)}</td><td className="p-3">{money(item.card_amount_rial)}</td><td className="p-3">{money(item.transfer_amount_rial)}</td><td className="p-3 text-[#B9B8C8]">{item.payment_channel_name || '—'}{item.tracking_number ? ' · '+item.tracking_number : ''}</td><td className="p-3 text-[#B9B8C8]">{item.bank_account_name || '—'}{item.payment_reference ? ' · '+item.payment_reference : ''}</td><td className="p-3 text-[#B9B8C8]">{item.created_by}</td></tr>)}{payments.length === 0 && <tr><td colSpan={9} className="p-8 text-center text-[#85869A]">دریافتی در این بازه ثبت نشده است.</td></tr>}</tbody></table></div>
-        {canViewPayments && nextOffset !== null && <div className="text-center"><button type="button" disabled={loadingMore} onClick={() => void load(true)} className="rounded-lg border border-[#3D4050] px-4 py-2 text-xs text-[#B9B8C8] disabled:opacity-40">{loadingMore ? 'در حال دریافت...' : 'دریافت موارد بیشتر'}</button></div>}
+      {section === 'receipts' && canViewPayments && <div className="payment-receipt-history space-y-3">
+        <h3 className="text-sm font-bold text-[#F4F3F8]">تاریخچه پرداخت‌های مطب ({toPersianDigits(count)} سند)</h3>
+        <div className="flex flex-wrap items-end gap-3 payment-receipt-history-filters rounded-xl p-3">
+        <div className="min-w-[180px] flex-1"><JalaliDateControl label="از تاریخ" value={dateFrom} max={dateTo || undefined} optional onChange={setDateFrom}/></div>
+        <div className="min-w-[180px] flex-1"><JalaliDateControl label="تا تاریخ" value={dateTo} min={dateFrom || undefined} optional onChange={setDateTo}/></div>
+        <button type="button" onClick={() => void load(false)} disabled={loading} className="inline-flex h-10 items-center gap-2 rounded-lg payment-history-refresh px-4 text-xs font-bold disabled:opacity-50"><RefreshCw size={14} className={loading ? 'animate-spin' : ''}/> به‌روزرسانی</button>
+      </div>
+        {!loading && <ApiRecentPaymentsTable entries={payments} canPrint={canRoutePatient && canViewPayments && grants.includes('finance.patient_payment.print')}/>}
+        {!loading && nextOffset !== null && <div className="text-center"><button type="button" disabled={loadingMore} onClick={() => void load(true)} className="rounded-lg border border-[#3D4050] px-4 py-2 text-xs text-[#B9B8C8] disabled:opacity-40">{loadingMore ? 'در حال دریافت...' : 'دریافت موارد بیشتر'}</button></div>}
       </div>}
 
       {!loading && section === 'expenses' && <div className="space-y-3">
         {!canViewExpenses && <p className="rounded-lg border border-amber-400/30 bg-amber-400/10 p-3 text-xs text-amber-100">مجوز مشاهده سوابق هزینه فعال نیست؛ فقط امکان ثبت هزینه جدید فراهم است.</p>}
-        <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-sm font-bold text-[#F4F3F8]">هزینه‌های مطب {canViewExpenses ? `(${toPersianDigits(count)} مورد)` : '(فقط ثبت هزینه)'}</h3>{canCreateExpenses && <button type="button" onClick={() => { startForm('expense'); setExpenseModal(true); }} className="inline-flex items-center gap-2 rounded-lg bg-[#59A7F5] px-3 py-2 text-xs font-bold text-white"><Plus size={14}/> ثبت هزینه</button>}</div>
+        <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-sm font-bold text-[#F4F3F8]">هزینه‌های مطب {canViewExpenses ? `(${toPersianDigits(count)} مورد)` : '(فقط ثبت هزینه)'}</h3><div className="flex flex-wrap gap-2">{canPrintExpenses && <button type="button" disabled={!expensePrintReady} aria-describedby={nextOffset !== null ? 'expense-print-help' : undefined} onClick={() => { if (expensePrintReady) printElement('.api-expense-print'); }} className="inline-flex items-center gap-2 rounded-lg border border-[#3D4050] px-3 py-2 text-xs font-bold disabled:opacity-40"><Printer size={14}/> چاپ هزینه‌ها</button>}{canCreateExpenses && <button type="button" onClick={() => { setExpenseDate(todayIso()); startForm('expense'); setExpenseModal(true); }} className="inline-flex items-center gap-2 rounded-lg bg-[#59A7F5] px-3 py-2 text-xs font-bold text-white"><Plus size={14}/> ثبت هزینه</button>}</div></div>
+        {canPrintExpenses && nextOffset !== null && <p id="expense-print-help" className="text-xs text-[#A6A7B8]">برای چاپ کامل، همهٔ ردیف‌های این بازه را بارگیری کنید یا بازه را کوتاه‌تر کنید.</p>}
+        {canPrintExpenses && expensePrintReady && <section dir="rtl" className="print-surface api-expense-print hidden text-sm">
+          <header className="mb-4"><h2 className="text-lg font-bold">گزارش هزینه‌های مطب</h2><p>از {dateFrom ? dateLabel(dateFrom) : 'ابتدا'} تا {dateTo ? dateLabel(dateTo) : 'آخرین ثبت'} · {toPersianDigits(count)} مورد</p><p>ناخالص: {money(expenseTotals.gross)} · برگشت: {money(expenseTotals.reversed)} · خالص: {money(expenseTotals.net)}</p></header>
+          <table><thead><tr>{['تاریخ', 'سرفصل و شرح', 'روش پرداخت', 'ناخالص', 'برگشت', 'خالص', 'ثبت‌کننده'].map(label => <th key={label}>{label}</th>)}</tr></thead>
+          <tbody>{expenses.map(item => <tr key={item.expense_id}><td>{dateLabel(item.expense_date)}</td><td>{item.category} · {item.description}</td><td>{paymentMethodLabel[item.payment_method] || item.payment_method}</td><td>{money(item.amount_rial)}</td><td>{money(item.reversed_amount_rial)}</td><td>{money(item.net_amount_rial)}</td><td>{item.created_by}</td></tr>)}</tbody></table>
+        </section>}
         {canViewExpenses && <div className="grid grid-cols-1 gap-3 sm:grid-cols-3"><div className="rounded-lg border border-[#3D4050] bg-[#242631] p-3 text-xs"><span className="text-[#A6A7B8]">ناخالص موارد بارگذاری‌شده</span><strong className="mt-1 block">{money(expenseTotals.gross)}</strong></div><div className="rounded-lg border border-[#3D4050] bg-[#242631] p-3 text-xs"><span className="text-[#A6A7B8]">برگشت موارد بارگذاری‌شده</span><strong className="mt-1 block">{money(expenseTotals.reversed)}</strong></div><div className="rounded-lg border border-[#3D4050] bg-[#242631] p-3 text-xs"><span className="text-[#A6A7B8]">خالص موارد بارگذاری‌شده</span><strong className="mt-1 block">{money(expenseTotals.net)}</strong></div></div>}
-        {canViewExpenses && <div className="space-y-3">{expenses.map(item => <article key={item.expense_id} className="rounded-xl border border-[#3D4050] bg-[#242631] p-4"><div className="flex flex-wrap items-start justify-between gap-3"><div><h4 className="text-sm font-bold text-[#F4F3F8]">{item.category} · {item.description}</h4><p className="mt-1 text-[11px] text-[#A6A7B8]">{dateLabel(item.expense_date)} · {item.payee || 'بدون پرداخت‌گیرنده'} · {paymentMethodLabel[item.payment_method] || item.payment_method}</p></div><div className="text-left"><strong className="text-sm">{money(item.net_amount_rial)}</strong><p className="text-[10px] text-[#85869A]">خالص از {money(item.amount_rial)}</p></div></div><div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#A6A7B8]"><span>{item.payment_channel || 'بدون کانال پرداخت'}{item.payment_reference ? ' · '+item.payment_reference : ''}</span>{canReverseExpenses && item.net_amount_rial > 0 && <button type="button" onClick={() => { setReversalTarget(item); setReversalAmount(''); setReversalDate(todayIso()); startForm('reversal'); }} className="rounded-lg border border-amber-400/30 px-3 py-1.5 text-amber-200">ثبت برگشت</button>}</div>{item.reversals.length > 0 && <details className="mt-3 rounded-lg bg-[#1D1F29] p-3"><summary className="cursor-pointer text-xs text-[#B9B8C8]">سوابق برگشت ({toPersianDigits(item.reversals.length)})</summary><ul className="mt-2 space-y-2">{item.reversals.map(reversal => <li key={reversal.id} className="text-[11px] text-[#A6A7B8]">{dateLabel(reversal.reversal_date)} · {money(reversal.amount_rial)} · {reversal.reason} · {reversal.created_by}</li>)}</ul></details>}</article>)}{expenses.length === 0 && <div className="rounded-xl border border-[#3D4050] bg-[#242631] p-8 text-center text-sm text-[#85869A]">هزینه‌ای در این بازه ثبت نشده است.</div>}</div>}
+        {canViewExpenses && <div className="space-y-3">{expenses.map(item => <article key={item.expense_id} className="rounded-xl border border-[#3D4050] bg-[#242631] p-4"><div className="flex flex-wrap items-start justify-between gap-3"><div><h4 className="text-sm font-bold text-[#F4F3F8]">{item.category} · {item.description}</h4><p className="mt-1 text-[11px] text-[#A6A7B8]">{dateLabel(item.expense_date)} · {item.payee || 'بدون پرداخت‌گیرنده'} · {paymentMethodLabel[item.payment_method] || item.payment_method}</p></div><div className="text-left"><strong className="text-sm">{money(item.net_amount_rial)}</strong><p className="text-[10px] text-[#85869A]">خالص از {money(item.amount_rial)}</p></div></div><div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#A6A7B8]"><span>{item.payment_channel || 'بدون کانال پرداخت'}{item.payment_reference ? ' · '+item.payment_reference : ''}</span>{canReverseExpenses && item.net_amount_rial > 0 && <button type="button" onClick={() => { setReversalTarget(item); setReversalAmount(''); setReversalDate(item.expense_date > todayIso() ? item.expense_date : todayIso()); startForm('reversal'); }} className="rounded-lg border border-amber-400/30 px-3 py-1.5 text-amber-200">ثبت برگشت</button>}</div>{item.reversals.length > 0 && <details className="mt-3 rounded-lg bg-[#1D1F29] p-3"><summary className="cursor-pointer text-xs text-[#B9B8C8]">سوابق برگشت ({toPersianDigits(item.reversals.length)})</summary><ul className="mt-2 space-y-2">{item.reversals.map(reversal => <li key={reversal.id} className="text-[11px] text-[#A6A7B8]">{dateLabel(reversal.reversal_date)} · {money(reversal.amount_rial)} · {reversal.reason} · {reversal.created_by}</li>)}</ul></details>}</article>)}{expenses.length === 0 && <div className="rounded-xl border border-[#3D4050] bg-[#242631] p-8 text-center text-sm text-[#85869A]">هزینه‌ای در این بازه ثبت نشده است.</div>}</div>}
         {canViewExpenses && nextOffset !== null && <div className="text-center"><button type="button" disabled={loadingMore} onClick={() => void load(true)} className="rounded-lg border border-[#3D4050] px-4 py-2 text-xs text-[#B9B8C8] disabled:opacity-40">{loadingMore ? 'در حال دریافت...' : 'دریافت موارد بیشتر'}</button></div>}
       </div>}
 
-      {expenseModal && <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/75 p-4"><form onSubmit={submitExpense} className="max-h-[90vh] w-full max-w-xl space-y-3 overflow-y-auto rounded-2xl border border-[#3D4050] bg-[#242631] p-5"><h3 className="text-sm font-bold">ثبت هزینه جدید</h3><div className="grid grid-cols-1 gap-3 sm:grid-cols-2"><label className="text-xs text-[#B9B8C8]">تاریخ<input type="date" required value={expenseDate} onChange={e => setExpenseDate(e.target.value)} className={fieldClass}/></label><label className="text-xs text-[#B9B8C8]">مبلغ (ریال)<input type="number" min="1" step="1" required value={expenseAmount} onChange={e => setExpenseAmount(e.target.value)} className={fieldClass}/></label><label className="text-xs text-[#B9B8C8]">دسته‌بندی<input required minLength={2} maxLength={100} value={expenseCategory} onChange={e => setExpenseCategory(e.target.value)} className={fieldClass}/></label><label className="text-xs text-[#B9B8C8]">پرداخت‌گیرنده<input maxLength={160} value={expensePayee} onChange={e => setExpensePayee(e.target.value)} className={fieldClass}/></label><label className="text-xs text-[#B9B8C8] sm:col-span-2">شرح<input required minLength={2} maxLength={500} value={expenseDescription} onChange={e => setExpenseDescription(e.target.value)} className={fieldClass}/></label><label className="text-xs text-[#B9B8C8]">روش پرداخت<select value={expenseMethod} onChange={e => { setExpenseMethod(e.target.value as typeof expenseMethod); setExpenseChannelId(''); }} className={fieldClass}><option value="cash">نقدی</option>{canViewChannels && cardChannels.length > 0 && <option value="card">کارت‌خوان</option>}{canViewChannels && bankChannels.length > 0 && <option value="transfer">انتقال بانکی</option>}<option value="other">سایر</option></select></label>{(expenseMethod === 'card' || expenseMethod === 'transfer') && <label className="text-xs text-[#B9B8C8]">کانال پرداخت<select required value={expenseChannelId} onChange={e => setExpenseChannelId(e.target.value)} className={fieldClass}><option value="">انتخاب کنید</option>{availableExpenseChannels.map(channel => <option key={channel.id} value={channel.id}>{channel.name}{channel.bank_name ? ' · '+channel.bank_name : ''}</option>)}</select></label>}{expenseMethod === 'transfer' && <label className="text-xs text-[#B9B8C8] sm:col-span-2">شناسه پرداخت<input required maxLength={120} value={expenseReference} onChange={e => setExpenseReference(e.target.value)} className={fieldClass}/></label>}</div>{(expenseMethod === 'card' || expenseMethod === 'transfer') && (channelsLoading || !canViewChannels || availableExpenseChannels.length === 0) && <p className="text-xs text-amber-200">برای انتخاب این روش، مجوز مشاهده و کانال پرداخت فعال متناظر لازم است.</p>}{formError && <p role="alert" className="text-xs text-rose-200">{formError}</p>}<div className="flex justify-end gap-2"><button type="button" disabled={saving} onClick={() => setExpenseModal(false)} className="rounded-lg border border-[#3D4050] px-4 py-2 text-xs">انصراف</button><button disabled={saving || !sourceKey} className="rounded-lg bg-[#59A7F5] px-4 py-2 text-xs font-bold text-white disabled:opacity-40">{saving ? 'در حال ثبت...' : 'ثبت هزینه'}</button></div></form></div>}
+      </>}
 
-      {adjustmentModal && <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/75 p-4"><form onSubmit={submitAdjustment} className="w-full max-w-md space-y-3 rounded-2xl border border-[#3D4050] bg-[#242631] p-5"><h3 className="text-sm font-bold">تعدیل صندوق</h3><label className="block text-xs text-[#B9B8C8]">جهت<select value={adjustmentDirection} onChange={e => setAdjustmentDirection(e.target.value as 'in' | 'out')} className={fieldClass}><option value="in">ورودی</option><option value="out">خروجی</option></select></label><label className="block text-xs text-[#B9B8C8]">مبلغ (ریال)<input type="number" min="1" step="1" required value={adjustmentAmount} onChange={e => setAdjustmentAmount(e.target.value)} className={fieldClass}/></label><label className="block text-xs text-[#B9B8C8]">دلیل<input required minLength={3} maxLength={500} value={adjustmentReason} onChange={e => setAdjustmentReason(e.target.value)} className={fieldClass}/></label><label className="flex items-center gap-2 text-xs text-[#B9B8C8]"><input type="checkbox" checked={openingBalance} onChange={e => { setOpeningBalance(e.target.checked); if (e.target.checked) setAdjustmentDirection('in'); }}/> ثبت به‌عنوان موجودی افتتاحیه</label>{formError && <p role="alert" className="text-xs text-rose-200">{formError}</p>}<div className="flex justify-end gap-2"><button type="button" disabled={saving} onClick={() => setAdjustmentModal(false)} className="rounded-lg border border-[#3D4050] px-4 py-2 text-xs">انصراف</button><button disabled={saving || !sourceKey} className="rounded-lg bg-[#59A7F5] px-4 py-2 text-xs font-bold text-white disabled:opacity-40">{saving ? 'در حال ثبت...' : 'ثبت تعدیل'}</button></div></form></div>}
+      {expenseModal && <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/75 p-4" role="dialog" aria-modal="true" aria-labelledby="create-expense-title"><form onSubmit={submitExpense} className="max-h-[90vh] w-full max-w-xl space-y-3 overflow-y-auto rounded-2xl border border-[#3D4050] bg-[#242631] p-5"><h3 id="create-expense-title" className="text-sm font-bold">ثبت هزینه جدید</h3><div className="grid grid-cols-1 gap-3 sm:grid-cols-2"><JalaliDateControl label="تاریخ هزینه" value={expenseDate} onChange={setExpenseDate}/><label className="text-xs text-[#B9B8C8]">مبلغ (ریال)<CurrencyInput min={1} required value={expenseAmount} onValueChange={digits => setExpenseAmount(digits)} className={fieldClass}/></label><label className="text-xs text-[#B9B8C8]">دسته‌بندی<input required minLength={2} maxLength={100} value={expenseCategory} onChange={e => setExpenseCategory(e.target.value)} className={fieldClass}/></label><label className="text-xs text-[#B9B8C8]">پرداخت‌گیرنده<input maxLength={160} value={expensePayee} onChange={e => setExpensePayee(e.target.value)} className={fieldClass}/></label><label className="text-xs text-[#B9B8C8] sm:col-span-2">شرح<input required minLength={2} maxLength={500} value={expenseDescription} onChange={e => setExpenseDescription(e.target.value)} className={fieldClass}/></label><label className="text-xs text-[#B9B8C8]">روش پرداخت<select value={expenseMethod} onChange={e => { setExpenseMethod(e.target.value as typeof expenseMethod); setExpenseChannelId(''); }} className={fieldClass}><option value="cash">نقدی</option>{canViewChannels && cardChannels.length > 0 && <option value="card">کارت‌خوان</option>}{canViewChannels && bankChannels.length > 0 && <option value="transfer">انتقال بانکی</option>}<option value="other">سایر</option></select></label>{(expenseMethod === 'card' || expenseMethod === 'transfer') && <label className="text-xs text-[#B9B8C8]">کانال پرداخت<select required value={expenseChannelId} onChange={e => setExpenseChannelId(e.target.value)} className={fieldClass}><option value="">انتخاب کنید</option>{availableExpenseChannels.map(channel => <option key={channel.id} value={channel.id}>{channel.name}{channel.bank_name ? ' · '+channel.bank_name : ''}</option>)}</select></label>}{expenseMethod === 'transfer' && <label className="text-xs text-[#B9B8C8] sm:col-span-2">شناسه پرداخت<input required maxLength={120} value={expenseReference} onChange={e => setExpenseReference(e.target.value)} className={fieldClass}/></label>}</div>{(expenseMethod === 'card' || expenseMethod === 'transfer') && (channelsLoading || !canViewChannels || availableExpenseChannels.length === 0) && <p className="text-xs text-amber-200">برای انتخاب این روش، مجوز مشاهده و کانال پرداخت فعال متناظر لازم است.</p>}{formError && <p role="alert" className="text-xs text-rose-200">{formError}</p>}<div className="flex justify-end gap-2"><button type="button" disabled={saving} onClick={() => setExpenseModal(false)} className="rounded-lg border border-[#3D4050] px-4 py-2 text-xs">انصراف</button><button disabled={saving || !sourceKey} className="rounded-lg bg-[#59A7F5] px-4 py-2 text-xs font-bold text-white disabled:opacity-40">{saving ? 'در حال ثبت...' : 'ثبت هزینه'}</button></div></form></div>}
 
-      {reversalTarget && <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/75 p-4"><form onSubmit={submitReversal} className="w-full max-w-md space-y-3 rounded-2xl border border-[#3D4050] bg-[#242631] p-5"><h3 className="text-sm font-bold">برگشت هزینه</h3><p className="text-xs text-[#A6A7B8]">مبلغ برگشت‌نخورده: {money(reversalTarget.net_amount_rial)}</p><label className="block text-xs text-[#B9B8C8]">تاریخ برگشت<input type="date" required value={reversalDate} onChange={e => setReversalDate(e.target.value)} className={fieldClass}/></label><label className="block text-xs text-[#B9B8C8]">مبلغ (ریال)<input type="number" min="1" max={reversalTarget.net_amount_rial} step="1" required value={reversalAmount} onChange={e => setReversalAmount(e.target.value)} className={fieldClass}/></label><label className="block text-xs text-[#B9B8C8]">دلیل<input required minLength={3} maxLength={500} value={reversalReason} onChange={e => setReversalReason(e.target.value)} className={fieldClass}/></label>{formError && <p role="alert" className="text-xs text-rose-200">{formError}</p>}<div className="flex justify-end gap-2"><button type="button" disabled={saving} onClick={() => setReversalTarget(null)} className="rounded-lg border border-[#3D4050] px-4 py-2 text-xs">انصراف</button><button disabled={saving || !sourceKey} className="rounded-lg bg-[#59A7F5] px-4 py-2 text-xs font-bold text-white disabled:opacity-40">{saving ? 'در حال ثبت...' : 'ثبت برگشت'}</button></div></form></div>}
+      {adjustmentModal && <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/75 p-4"><form onSubmit={submitAdjustment} className="w-full max-w-md space-y-3 rounded-2xl border border-[#3D4050] bg-[#242631] p-5"><h3 className="text-sm font-bold">تعدیل صندوق</h3><label className="block text-xs text-[#B9B8C8]">جهت<select value={adjustmentDirection} onChange={e => setAdjustmentDirection(e.target.value as 'in' | 'out')} className={fieldClass}><option value="in">ورودی</option><option value="out">خروجی</option></select></label><label className="block text-xs text-[#B9B8C8]">مبلغ (ریال)<CurrencyInput min={1} required value={adjustmentAmount} onValueChange={digits => setAdjustmentAmount(digits)} className={fieldClass}/></label><label className="block text-xs text-[#B9B8C8]">دلیل<input required minLength={3} maxLength={500} value={adjustmentReason} onChange={e => setAdjustmentReason(e.target.value)} className={fieldClass}/></label><label className="flex items-center gap-2 text-xs text-[#B9B8C8]"><input type="checkbox" checked={openingBalance} onChange={e => { setOpeningBalance(e.target.checked); if (e.target.checked) setAdjustmentDirection('in'); }}/> ثبت به‌عنوان موجودی افتتاحیه</label>{formError && <p role="alert" className="text-xs text-rose-200">{formError}</p>}<div className="flex justify-end gap-2"><button type="button" disabled={saving} onClick={() => setAdjustmentModal(false)} className="rounded-lg border border-[#3D4050] px-4 py-2 text-xs">انصراف</button><button disabled={saving || !sourceKey} className="rounded-lg bg-[#59A7F5] px-4 py-2 text-xs font-bold text-white disabled:opacity-40">{saving ? 'در حال ثبت...' : 'ثبت تعدیل'}</button></div></form></div>}
+
+      {reversalTarget && <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/75 p-4" role="dialog" aria-modal="true" aria-labelledby="reverse-expense-title"><form onSubmit={submitReversal} className="w-full max-w-md space-y-3 rounded-2xl border border-[#3D4050] bg-[#242631] p-5"><h3 id="reverse-expense-title" className="text-sm font-bold">برگشت هزینه</h3><p className="text-xs text-[#A6A7B8]">مبلغ برگشت‌نخورده: {money(reversalTarget.net_amount_rial)}</p><JalaliDateControl label="تاریخ برگشت" value={reversalDate} min={reversalTarget.expense_date} onChange={setReversalDate}/><label className="block text-xs text-[#B9B8C8]">مبلغ (ریال)<CurrencyInput min={1} max={reversalTarget.net_amount_rial} required value={reversalAmount} onValueChange={digits => setReversalAmount(digits)} className={fieldClass}/></label><label className="block text-xs text-[#B9B8C8]">دلیل<input required minLength={3} maxLength={500} value={reversalReason} onChange={e => setReversalReason(e.target.value)} className={fieldClass}/></label>{formError && <p role="alert" className="text-xs text-rose-200">{formError}</p>}<div className="flex justify-end gap-2"><button type="button" disabled={saving} onClick={() => setReversalTarget(null)} className="rounded-lg border border-[#3D4050] px-4 py-2 text-xs">انصراف</button><button disabled={saving || !sourceKey} className="rounded-lg bg-[#59A7F5] px-4 py-2 text-xs font-bold text-white disabled:opacity-40">{saving ? 'در حال ثبت...' : 'ثبت برگشت'}</button></div></form></div>}
+      </div>
+      {canSeeOrganizationDues && duesVisited && <div hidden={!showOrganizationDues}>
+        <ApiOrganizationInstallmentDues initiallyOpen refreshKey={organizationDuesRevision} onOpenPatient={canUseInstallments ? async patientId => {
+          if (paymentPatient && paymentPatient.id !== patientId) {
+            throw new Error('ابتدا در صفحهٔ دریافت وجه، کار بیمار فعلی را تمام کنید یا انصراف بزنید.');
+          }
+          if (!paymentPatient) {
+            const selected = await patientsApi.get(patientId);
+            setPaymentPatient(selected);
+            if (canReadPaymentAccount) void loadAccount(selected);
+          }
+          setReceiptView('payments');
+          window.setTimeout(() => {
+            paymentWorkspace.current?.focus({preventScroll:true});
+            paymentWorkspace.current?.scrollIntoView?.({behavior:'smooth',block:'start'});
+          },0);
+        } : undefined}/>
+      </div>}
     </section>
   );
 };

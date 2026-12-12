@@ -27,10 +27,13 @@ export type PatientPaymentCreateInput = {
   payment_reference: string;
   source_key: string;
   description: string;
+  discount_amount_rial?: number;
+  discount_reason?: string;
 };
 
 export type PatientPaymentReceipt = {
-  ledger_entry_id: string;
+  tracking_serial?: number | null;
+  ledger_entry_id: string | null;
   patient_id: string;
   amount_rial: number;
   cash_amount_rial: number;
@@ -42,6 +45,9 @@ export type PatientPaymentReceipt = {
   payment_reference: string;
   cashbox_movement_id: string | null;
   created_at: string;
+  discount_ledger_entry_id?: string | null;
+  discount_amount_rial?: number;
+  zero_receipt_id?: string | null;
 };
 
 export const financeApi = {
@@ -85,9 +91,12 @@ export type ApiOffsetPage<T> = {
 };
 
 export type ApiPatientPaymentListEntry = {
+  tracking_serial?: number;
   ledger_entry_id: string;
   patient_id: string;
   patient_file_number: string;
+  patient_name?: string | null;
+  receipt_discount?: { amount_rial: number; reason: string } | null;
   amount_rial: number;
   cash_amount_rial: number;
   card_amount_rial: number;
@@ -143,6 +152,7 @@ export type ApiCashboxMovementQuery = {
 };
 
 export type ApiPatientPaymentListQuery = {
+  patient_id?: string;
   date_from?: string;
   date_to?: string;
   tender_type?: string;
@@ -283,9 +293,125 @@ function queryString(query: PaymentBreakdownQuery): string {
   return value ? `?${value}` : '';
 }
 
+export type ClinicReportSection = 'patients' | 'appointments' | 'treatments' | 'finance';
+export type ClinicReport = {
+  date_from: string | null;
+  date_to: string | null;
+  sections: {
+    patients?: { created_count: number };
+    appointments?: { total_count: number; by_status: Record<string, number> };
+    treatments?: {
+      session_count: number; item_count: number; completed_item_count: number;
+      items_by_status: Record<string, number>;
+      completed_treatment_price_snapshot_rial: number;
+      completed_discount_snapshot_rial: number;
+      completed_patient_share_snapshot_rial: number;
+      completed_insurance_share_snapshot_rial: number;
+      completed_insurance_only_waiver_snapshot_rial: number;
+      snapshot_allocation_difference_rial: number;
+      is_snapshot_reconciled: boolean;
+      mode_d_included: boolean;
+    };
+    finance?: {
+      payment_breakdown: PaymentBreakdownReport;
+      ledger_reconciliation: {
+        scope: 'all_time_current_projection';
+        ledger_balance_delta_rial: number;
+        account_projection_balance_rial: number;
+        difference_rial: number;
+        ledger_account_count: number;
+        projection_account_count: number;
+        unledgered_nonzero_account_count: number;
+        is_reconciled: boolean;
+      };
+    };
+  };
+};
+
 /** Read-only, permission-protected server financial report. Amounts are Rial. */
 export const financeReportsApi = {
+  clinic(query: PaymentBreakdownQuery & { sections: ClinicReportSection[] }): Promise<ClinicReport> {
+    const params = new URLSearchParams({ sections: query.sections.join(',') });
+    if (query.date_from) params.set('date_from', query.date_from);
+    if (query.date_to) params.set('date_to', query.date_to);
+    return apiRequest('api/v1/finance/reports/clinic/?' + params.toString());
+  },
   paymentBreakdown(query: PaymentBreakdownQuery = {}): Promise<PaymentBreakdownReport> {
     return apiRequest(`api/v1/finance/reports/payment-breakdown/${queryString(query)}`);
+  },
+};
+
+
+export type ApiZeroReceipt = {
+  id: string;
+  cash_amount_rial: number;
+  card_amount_rial: number;
+  net_amount_rial: number;
+  reason: string;
+  created_at: string;
+};
+
+export type ApiPatientDiscount = {
+  id: string;
+  amount_rial: number;
+  reason: string;
+  created_at: string;
+};
+
+export type ApiInstallment = {
+  id: string;
+  sequence: number;
+  due_date: string;
+  amount_rial: number;
+  paid_amount_rial: number;
+  remaining_amount_rial: number;
+  status: 'paid' | 'partial' | 'overdue' | 'unpaid';
+  is_overdue: boolean;
+};
+
+export type ApiInstallmentSchedule = {
+  id: string;
+  plan_id: string;
+  revision_number: number;
+  installment_count: number;
+  installments: ApiInstallment[];
+};
+
+export type ApiEligibleObligation = { id: string; amount_rial: number; created_at: string };
+export type InstallmentPaymentInput = Omit<PatientPaymentCreateInput, 'patient_id'> & {
+  revision_id: string;
+  installment_id?: string | null;
+};
+
+const patientFinancePath = (patientId: string) => 'api/v1/patients/' + encodeURIComponent(patientId) + '/';
+const postJson = <T>(path: string, input: unknown): Promise<T> =>
+  apiRequest(path, { method: 'POST', body: JSON.stringify(input) });
+
+export const patientFinanceApi = {
+  listZeroReceipts(patientId: string, page = 1): Promise<ApiPage<ApiZeroReceipt>> {
+    return apiRequest(patientFinancePath(patientId) + 'zero-receipts/?page_size=20&page=' + page);
+  },
+  createZeroReceipt(patientId: string, input: { reason: string; source_key: string }): Promise<ApiZeroReceipt> {
+    return postJson(patientFinancePath(patientId) + 'zero-receipts/', input);
+  },
+  listDiscounts(patientId: string, page = 1): Promise<ApiPage<ApiPatientDiscount>> {
+    return apiRequest(patientFinancePath(patientId) + 'discounts/?page_size=20&page=' + page);
+  },
+  createDiscount(patientId: string, input: { amount_rial: number; reason: string; source_key: string }): Promise<ApiPatientDiscount> {
+    return postJson(patientFinancePath(patientId) + 'discounts/', input);
+  },
+  listInstallments(patientId: string, page = 1): Promise<ApiPage<ApiInstallmentSchedule>> {
+    return apiRequest(patientFinancePath(patientId) + 'installments/?page_size=20&page=' + page);
+  },
+  listEligibleObligations(patientId: string, page = 1): Promise<ApiPage<ApiEligibleObligation>> {
+    return apiRequest(patientFinancePath(patientId) + 'installments/eligible-obligations/?page_size=20&page=' + page);
+  },
+  createInstallments(patientId: string, input: { obligation_entry_id: string; due_dates: string[]; notes?: string }): Promise<{ plan_id: string }> {
+    return postJson(patientFinancePath(patientId) + 'installments/create/', input);
+  },
+  payInstallment(patientId: string, planId: string, input: InstallmentPaymentInput): Promise<{
+    ledger_entry_id: string; tracking_serial: number; amount_rial: number; mapping_ids: string[];
+  }> {
+    return postJson(patientFinancePath(patientId) + 'installments/' + encodeURIComponent(planId) + '/pay/', input);
   },
 };

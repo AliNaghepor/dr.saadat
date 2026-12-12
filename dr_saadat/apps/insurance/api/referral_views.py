@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from typing import Any
 from uuid import UUID
 
-from django.db import IntegrityError
+from django.db import IntegrityError, transaction
 from django.http import Http404
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
@@ -22,6 +22,7 @@ from dr_saadat.apps.insurance.api.referral_serializers import (
     InsuranceReferralReadSerializer,
     InsuranceReferralSendSerializer,
     InsuranceReferralStatusHistorySerializer,
+    ReferralTermsSerializer,
 )
 from dr_saadat.apps.insurance.application.referrals import (
     ReferralReferenceUnavailable,
@@ -58,7 +59,11 @@ class InsuranceReferralListCreateView(APIView):
             raise ValidationError({"query": f"Unsupported filters: {', '.join(sorted(unknown))}."})
         queryset = InsuranceReferral.objects.select_related("insurer", "contract__insurer").all()
         if request.query_params.get("patient_id"):
-            queryset = queryset.filter(patient_id=request.query_params["patient_id"])
+            try:
+                patient_id = UUID(request.query_params["patient_id"])
+            except ValueError as exc:
+                raise ValidationError({"patient_id": "شناسه بیمار نامعتبر است."}) from exc
+            queryset = queryset.filter(patient_id=patient_id)
         insurer_id = request.query_params.get("insurer_id")
         if insurer_id:
             try:
@@ -73,7 +78,16 @@ class InsuranceReferralListCreateView(APIView):
             except ValueError as exc:
                 raise ValidationError({"contract_id": "Enter a valid UUID."}) from exc
             queryset = queryset.filter(contract_id=contract_uuid)
-        return Response(InsuranceReferralReadSerializer(queryset, many=True).data)
+        rows = InsuranceReferralReadSerializer(queryset, many=True).data
+        if request.query_params.get("patient_id"):
+            from django.utils import timezone
+
+            from dr_saadat.apps.insurance.application.referrals import latest_valid_referral
+
+            latest = latest_valid_referral(patient_id, timezone.localdate())
+            for row in rows:
+                row["available_for_service"] = bool(latest and row["id"] == str(latest.pk))
+        return Response(rows)
 
     @extend_schema(
         operation_id="insurance_referrals_create",
@@ -113,6 +127,8 @@ class InsuranceReferralDetailView(APIView):
         action = self.request.path.rstrip("/").rsplit("/", 1)[-1]
         if self.request.method == "GET":
             self.required_permission = "insurance.referrals.read"
+        elif self.request.method == "PATCH":
+            self.required_permission = "insurance.referrals.update"
         elif action == "revert":
             self.required_permission = "insurance.referrals.revert"
         else:
@@ -139,6 +155,36 @@ class InsuranceReferralDetailView(APIView):
         referral = self._get(referral_id)
         return Response(InsuranceReferralReadSerializer(referral).data)
 
+    @extend_schema(request=ReferralTermsSerializer, responses=InsuranceReferralReadSerializer)
+    @transaction.atomic
+    def patch(self, request: Request, referral_id: UUID) -> Response:
+        if (
+            request.resolver_match is None
+            or request.resolver_match.url_name != "insurance-referral-detail"
+        ):
+            raise Http404
+        if not request.user.has_perms(["patients.read", "insurance.referrals.read"]):
+            raise PermissionDenied()
+        form = ReferralTermsSerializer(data=request.data)
+        form.is_valid(raise_exception=True)
+        referral = InsuranceReferral.objects.select_for_update().filter(pk=referral_id).first()
+        if referral is None:
+            raise Http404
+        if referral.is_sent or referral.updated_at != form.validated_data["updated_at"]:
+            raise Conflict("معرفی‌نامه ارسال شده یا تغییر کرده است.")
+        referral.franchise_percent = form.validated_data["franchise_percent"]
+        referral.save(update_fields=("franchise_percent", "updated_at"))
+        record_event(
+            actor=request.user,
+            action="insurance.referral.updated",
+            module="insurance",
+            object_type="insurance_referral",
+            object_id=str(referral.pk),
+            after_data={"changed_fields": ["franchise_percent"]},
+            request=request._request,
+        )
+        return Response(InsuranceReferralReadSerializer(referral).data)
+
     @extend_schema(
         operation_id="insurance_referrals_submit",
         request=InsuranceReferralSendSerializer,
@@ -147,6 +193,11 @@ class InsuranceReferralDetailView(APIView):
     def post(self, request: Request, referral_id: UUID) -> Response:
         if not request.user.has_perm("patients.read"):
             raise PermissionDenied("You do not have permission to access patient-linked records.")
+        if request.resolver_match is None or request.resolver_match.url_name not in {
+            "insurance-referral-submit",
+            "insurance-referral-revert",
+        }:
+            raise Http404
         serializer = InsuranceReferralSendSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         action = request.path.rstrip("/").rsplit("/", 1)[-1]

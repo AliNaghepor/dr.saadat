@@ -2,7 +2,7 @@ import type { Appointment, InstallmentPlan, PaymentRecord, Permission, Patient, 
 import permissionRegistry from '../../shared/permission-registry.json';
 import permissionPolicy from '../../shared/permission-policy.json';
 
-type PermissionSubject = ({ role: string; permissions: readonly string[]; authorizationSource?: 'api' }) | null | undefined;
+type PermissionSubject = ({ role: string; permissions: readonly string[]; authorizationSource?: 'api'; apiPermissionCodes?: readonly string[] }) | null | undefined;
 
 export function isKnownPermission(permission: string): permission is Permission {
   return Object.prototype.hasOwnProperty.call(permissionRegistry.permissions, permission);
@@ -131,9 +131,15 @@ const MODULE_ACCESS_PERMISSIONS: Record<string, Permission[]> = {
  * The same operation permissions can be reused in nested record sections.
  */
 export function canAccessClinicModule(user: PermissionSubject, module: string): boolean {
+  if (module === 'laboratory') {
+    const grants = user?.authorizationSource === 'api' ? user.apiPermissionCodes ?? [] : [];
+    return grants.includes('patients.read') && (grants.includes('treatments.lab.read') || grants.includes('treatments.lab.create'));
+  }
   if (user?.role === 'manager') return true;
   if (module === 'documents') return canAccessDocumentsModule(user);
   if (module === 'settings') {
+    // Every authenticated Host account has a private preferences panel.
+    if (user?.authorizationSource === 'api') return true;
     return hasPermission(user, 'access_settings_page') ||
       hasPermission(user, 'manage_features');
   }
@@ -418,7 +424,8 @@ export function canManageClinicBackup(user: PermissionSubject): boolean {
 
 /** Remove credentials and patient fields outside the caller's permissions before exposing context data. */
 export function sanitizeUserForClient(user: User, includePermissions = true): Omit<User, 'passwordHash'> {
-  const { passwordHash: _passwordHash, ...safeUser } = user;
+  const safeUser = { ...user };
+  delete safeUser.passwordHash;
   return includePermissions ? safeUser : { ...safeUser, permissions: [] };
 }
 
@@ -442,7 +449,9 @@ export function redactPatientForPermission(user: PermissionSubject, patient: Pat
   const canViewAppointments = hasPermission(user, 'view_appointments') || hasPermission(user, 'create_appointments') || hasPermission(user, 'edit_appointments') ||
     hasPermission(user, 'cancel_appointments') || hasPermission(user, 'delete_appointments') || hasPermission(user, 'approve_appointments');
   const canViewPatientPaymentBalance = hasPermission(user, 'view_patient_payment_balance');
-  const { insuranceNumber: _insuranceNumber, referralLetters: _referralLetters, ...patientRecord } = patient;
+  const patientRecord = { ...patient };
+  delete patientRecord.insuranceNumber;
+  delete patientRecord.referralLetters;
 
   return {
     ...patientRecord,

@@ -7,18 +7,70 @@ import React, { useState, useEffect } from 'react';
 import { Calendar, Clock, Bell, User as UserIcon, LogOut, ShieldCheck, ChevronDown, CheckCircle2, AlertTriangle, KeyRound } from 'lucide-react';
 import { useClinic } from '../../context/ClinicContext';
 import { useClinicNavigation } from '../../context/ClinicNavigationContext';
+import { isApiMode } from '../../api/config';
+import { laboratoryApi, LABORATORY_CHANGED } from '../../api/laboratory';
+import { clinicProfileApi, CLINIC_PROFILE_CHANGED, type ClinicProfile } from '../../api/settings';
 import { toPersianDigits, toEnglishDigits, getCurrentJalaliDate, formatRial } from '../../utils/jalali';
+
+export type SystemNotice = {id:string;title:string;message:string;critical?:boolean;action?:()=>void;actionLabel?:string};
 
 interface HeaderProps {
   onOpenWorkDayModal: () => void;
+  systemNotices?: SystemNotice[];
 }
 
-export const Header: React.FC<HeaderProps> = ({ onOpenWorkDayModal }) => {
+export const Header: React.FC<HeaderProps> = ({ onOpenWorkDayModal, systemNotices = [] }) => {
   const { clinicIdentity, currentUser, logout, workDay, inventory, appointments, installmentPlans, updateOwnToothNumberDisplay } = useClinic();
   const { setActiveModule } = useClinicNavigation();
   const [showNotifications, setShowNotifications] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
+  const [notationBusy,setNotationBusy] = useState(false);
+  const [notationError,setNotationError] = useState(false);
+  async function saveNotation(value: 'fdi' | 'palmer'){
+    setNotationBusy(true);setNotationError(false);
+    try { setNotationError(!(await updateOwnToothNumberDisplay(value))); }
+    finally { setNotationBusy(false); }
+  }
+  const [serverProfile,setServerProfile] = useState<ClinicProfile|null>(null);
+  const currentUserId = currentUser?.id;
+  const canReadLab = isApiMode && Boolean(currentUserId) && ['patients.read','treatments.lab.read'].every(code=>currentUser?.apiPermissionCodes?.includes(code));
+  const [labAlert,setLabAlert]=useState<{owner:typeof currentUserId;count:number|null;failed:boolean}|null>(null);
+  useEffect(()=>{
+    if(!canReadLab){setLabAlert(null);return;}
+    let active=true;
+    let version=0;
+    setLabAlert({owner:currentUserId,count:null,failed:false});
+    const refresh=()=>{
+      const id=++version;
+      void laboratoryApi.list({overdue:true,page:1,page_size:1}).then(result=>{
+        if(active&&id===version)setLabAlert({owner:currentUserId,count:result.count,failed:false});
+      }).catch(()=>{
+        if(active&&id===version)setLabAlert({owner:currentUserId,count:null,failed:true});
+      });
+    };
+    refresh();
+    const timer=window.setInterval(refresh,60000);
+    window.addEventListener('focus',refresh);
+    window.addEventListener(LABORATORY_CHANGED,refresh);
+    return()=>{active=false;window.clearInterval(timer);window.removeEventListener('focus',refresh);window.removeEventListener(LABORATORY_CHANGED,refresh);};
+  },[canReadLab,currentUserId]);
+  const currentLab=canReadLab&&labAlert?.owner===currentUserId?labAlert:null;
+  const labCount=currentLab?.count??0;
+  const labUnverified=canReadLab&&currentLab?.count==null;
+  useEffect(()=>{
+    setServerProfile(null);
+    if(!isApiMode || !currentUserId) return;
+    let active=true;
+    let requestId=0;
+    const refresh=()=>{
+      const id=++requestId;
+      void clinicProfileApi.get().then(profile=>{if(active&&id===requestId)setServerProfile(profile);}).catch(()=>{if(active&&id===requestId)setServerProfile(null);});
+    };
+    refresh();window.addEventListener("focus",refresh);window.addEventListener(CLINIC_PROFILE_CHANGED,refresh);
+    return()=>{active=false;window.removeEventListener("focus",refresh);window.removeEventListener(CLINIC_PROFILE_CHANGED,refresh);};
+  },[currentUserId]);
 
+  const logo = isApiMode ? serverProfile?.logo : clinicIdentity.logoDataUrl;
   // Real-time clock formatted nicely in Persian
   const [currentTime, setCurrentTime] = useState('');
   const [currentDate, setCurrentDate] = useState('');
@@ -48,15 +100,16 @@ export const Header: React.FC<HeaderProps> = ({ onOpenWorkDayModal }) => {
     ? plan.installments.filter((item) => item.status !== 'paid' && item.amount > item.paidAmount && toEnglishDigits(item.dueDateJalali) < todayKey)
       .map((item) => ({ id: item.id, patientName: plan.patientName, fileNumber: plan.fileNumber, dueDate: item.dueDateJalali, remaining: item.amount - item.paidAmount }))
     : []);
-  const alertCount = lowStockItems.length + todaysAppointments.length + overdueInstallments.length;
+  const alertCount = (isApiMode ? 0 : lowStockItems.length + todaysAppointments.length + overdueInstallments.length) + systemNotices.length + (labCount>0?1:0) + (currentLab?.failed?1:0);
+  const isReadOnly = systemNotices.some(notice=>notice.critical);
 
   return (
     <header className="app-header h-[72px] bg-[#20212B] border-b border-[#30323E] flex items-center justify-between px-6 select-none z-40 relative">
       {/* Right Zone: Logo & Clinic Brand */}
       <div className="flex items-center gap-3">
-        <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-[#59A7F5]/30 to-[#263B52] border border-[#59A7F5]/50 flex items-center justify-center text-[#F4F3F8] shadow-sm shadow-[#59A7F5]/20 overflow-hidden">
-          {clinicIdentity.logoDataUrl ? (
-            <img src={clinicIdentity.logoDataUrl} alt="لوگوی مطب" className="w-full h-full object-contain bg-[#20212B]" />
+        <div className="clinic-logo-tile w-11 h-11 rounded-xl border flex shrink-0 items-center justify-center overflow-hidden">
+          {logo ? (
+            <img src={logo} alt="لوگوی مطب" className="w-full h-full object-contain" />
           ) : (
             <svg className="w-6 h-6 text-[#4B96E2]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M12 2C7.5 2 4 4.5 4 8c0 3 1.5 6 2.5 9 1 3 2 5 3.5 5 1.5 0 1.5-3 2-5 .5 2 .5 5 2 5 1.5 0 2.5-2 3.5-5 1-3 2.5-6 2.5-9 0-3.5-3.5-6-8-6z" />
@@ -65,8 +118,8 @@ export const Header: React.FC<HeaderProps> = ({ onOpenWorkDayModal }) => {
           )}
         </div>
         <div>
-          <h1 className="text-lg font-bold text-[#F4F3F8] tracking-tight">{clinicIdentity.name}</h1>
-          <p className="text-xs text-[#B9B8C8]">{clinicIdentity.subtitle}</p>
+          <h1 className="text-lg font-bold text-[#F4F3F8] tracking-tight">{isApiMode ? serverProfile?.name || 'مدیریت مطب' : clinicIdentity.name}</h1>
+          <p className="text-xs text-[#B9B8C8]">{isApiMode ? serverProfile?.responsible_doctor_name || '' : clinicIdentity.subtitle}</p>
         </div>
       </div>
 
@@ -84,6 +137,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenWorkDayModal }) => {
 
       {/* Left Zone: Notifications & User Profile */}
       <div className="flex items-center gap-4">
+        {isReadOnly && <span className="license-readonly-chip" role="status">فقط‌خواندنی</span>}
         {/* Notifications */}
         <div className="relative">
           <button
@@ -92,7 +146,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenWorkDayModal }) => {
               setShowUserMenu(false);
             }}
             className="w-10 h-10 rounded-xl bg-[#242631] border border-[#3D4050] hover:bg-[#2B2D39] text-[#B9B8C8] hover:text-[#F4F3F8] flex items-center justify-center transition-colors relative"
-            title="اعلان‌ها و هشدارها"
+            title="اعلان‌ها و هشدارها" aria-label="اعلان‌ها و هشدارها" aria-expanded={showNotifications}
           >
             <Bell size={18} />
             {alertCount > 0 && (
@@ -104,7 +158,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenWorkDayModal }) => {
 
           {/* Notifications Dropdown */}
           {showNotifications && (
-            <div className="absolute left-0 mt-2 w-[min(26rem,calc(100vw-2rem))] bg-[#242631] border border-[#3D4050] rounded-2xl shadow-2xl p-4 z-50 animate-in fade-in slide-in-from-top-2 duration-150">
+            <div className="app-notification-dropdown absolute left-0 mt-2 w-[min(26rem,calc(100vw-2rem))] bg-[#242631] border border-[#3D4050] rounded-2xl shadow-2xl p-4 z-50 animate-in fade-in slide-in-from-top-2 duration-150">
               <div className="flex items-center justify-between pb-3 border-b border-[#30323E] mb-3">
                 <span className="text-sm font-semibold text-[#F4F3F8]">اعلان‌ها و هشدارهای سیستم</span>
                 <span className="text-xs bg-[#EF5B6B]/20 text-[#EF5B6B] px-2 py-0.5 rounded-md">
@@ -112,7 +166,10 @@ export const Header: React.FC<HeaderProps> = ({ onOpenWorkDayModal }) => {
                 </span>
               </div>
               <div className="space-y-3 max-h-[min(70vh,30rem)] overflow-y-auto pr-0.5">
-                {lowStockItems.length > 0 && <section className="space-y-2">
+                {systemNotices.map(notice=><article key={notice.id} className="system-notice"><h4 className="font-bold text-sm"><AlertTriangle size={16} className="inline ml-2"/>{notice.title}</h4><p className="mt-2 text-sm leading-6">{notice.message}</p>{notice.action&&<button type="button" className="mt-2 underline font-semibold text-sm" onClick={()=>{setShowNotifications(false);notice.action?.();}}>{notice.actionLabel||"مشاهده"}</button>}</article>)}
+                {labCount>0&&<article className="system-notice"><h4 className="font-bold text-sm"><AlertTriangle size={16} className="inline ml-2"/>تأخیر لابراتوار</h4><p className="mt-2 text-sm">{toPersianDigits(labCount)} سفارش هنوز دریافت نشده و از تاریخ تحویل گذشته است.</p><button type="button" className="mt-2 underline text-sm" onClick={()=>{setShowNotifications(false);setActiveModule('treatments');}}>مشاهده درمان‌ها و پیگیری لابراتوار</button></article>}
+                {labUnverified&&<p className="text-sm text-[#B9B8C8]" role="status">{currentLab?.failed?'دریافت وضعیت لابراتوار ناموفق بود؛ تعداد موارد معوق نامشخص است.':'در حال بررسی وضعیت لابراتوار…'}</p>}
+                {!isApiMode && lowStockItems.length > 0 && <section className="space-y-2">
                   <h4 className="text-[11px] font-bold text-[#F5B544]">انبار · نیازمند رسیدگی ({toPersianDigits(lowStockItems.length)})</h4>
                   {lowStockItems.map((item) => (
                     <button type="button" key={item.id} onClick={() => { setShowNotifications(false); setActiveModule('inventory'); }} className="w-full text-right p-3 rounded-xl bg-[#2B2D39] border border-[#3D4050] hover:border-[#F5B544]/50 flex items-start gap-2.5">
@@ -121,7 +178,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenWorkDayModal }) => {
                     </button>
                   ))}
                 </section>}
-                {overdueInstallments.length > 0 && <section className="space-y-2">
+                {!isApiMode && overdueInstallments.length > 0 && <section className="space-y-2">
                   <h4 className="text-[11px] font-bold text-[#EF8B96]">اقساط · سررسید گذشته ({toPersianDigits(overdueInstallments.length)})</h4>
                   {overdueInstallments.map((item) => (
                     <button type="button" key={item.id} onClick={() => { setShowNotifications(false); setActiveModule('payments'); }} className="w-full text-right p-3 rounded-xl bg-[#2B2D39] border border-[#3D4050] hover:border-[#EF5B6B]/50 flex items-start gap-2.5">
@@ -130,7 +187,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenWorkDayModal }) => {
                     </button>
                   ))}
                 </section>}
-                {todaysAppointments.length > 0 && <section className="space-y-2">
+                {!isApiMode && todaysAppointments.length > 0 && <section className="space-y-2">
                   <h4 className="text-[11px] font-bold text-[#59A7F5]">نوبت‌های امروز ({toPersianDigits(todaysAppointments.length)})</h4>
                   {todaysAppointments.map((item) => (
                     <button type="button" key={item.id} onClick={() => { setShowNotifications(false); setActiveModule('appointments'); }} className="w-full text-right p-3 rounded-xl bg-[#2B2D39] border border-[#3D4050] hover:border-[#59A7F5]/50 flex items-start gap-2.5">
@@ -139,7 +196,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenWorkDayModal }) => {
                     </button>
                   ))}
                 </section>}
-                {alertCount === 0 && <div className="rounded-xl border border-[#3D4050] bg-[#2B2D39] p-5 text-center"><CheckCircle2 size={22} className="mx-auto mb-2 text-[#2EC4A6]" /><p className="text-xs font-semibold text-[#F4F3F8]">اعلان فعالی وجود ندارد</p><p className="mt-1 text-[11px] text-[#85869A]">موجودی، نوبت‌های امروز و سررسید اقساط بررسی شدند.</p></div>}
+                {alertCount === 0 && !labUnverified && <div className="rounded-xl border border-[#3D4050] bg-[#2B2D39] p-5 text-center"><CheckCircle2 size={22} className="mx-auto mb-2 text-[#2EC4A6]" /><p className="text-xs font-semibold text-[#F4F3F8]">اعلان فعالی وجود ندارد</p><p className="mt-1 text-[11px] text-[#85869A]">{isApiMode ? "اعلان سیستمی فعالی در این بخش وجود ندارد." : "موجودی، نوبت‌های امروز و سررسید اقساط بررسی شدند."}</p></div>}
               </div>
             </div>
           )}
@@ -175,10 +232,11 @@ export const Header: React.FC<HeaderProps> = ({ onOpenWorkDayModal }) => {
               </div>
               <div className="px-3 py-2 border-b border-[#30323E] mb-1 space-y-2">
                 <label htmlFor="tooth-number-display" className="block text-[11px] font-semibold text-[#B9B8C8]">شیوه نمایش شماره دندان</label>
-                <select id="tooth-number-display" value={currentUser?.toothNumberDisplay || 'fdi'} onChange={(event) => updateOwnToothNumberDisplay(event.target.value as 'fdi' | 'palmer')} className="w-full h-9 rounded-lg bg-[#2B2D39] border border-[#3D4050] px-2 text-xs text-[#F4F3F8] outline-none focus:border-[#59A7F5]">
+                <select id="tooth-number-display" value={currentUser?.toothNumberDisplay || 'fdi'} disabled={notationBusy||isReadOnly} onChange={(event) => void saveNotation(event.target.value as 'fdi' | 'palmer')} className="w-full h-9 rounded-lg bg-[#2B2D39] border border-[#3D4050] px-2 text-xs text-[#F4F3F8] outline-none focus:border-[#59A7F5]">
                   <option value="fdi">FDI · ۲۲، ۱۴، ۳۶</option>
                   <option value="palmer">پالمر · شماره با علامت ربع فک</option>
                 </select>
+                {notationError&&<p role="alert" className="text-xs">تغییر روش نمایش دندان ذخیره نشد. دوباره تلاش کنید.</p>}
               </div>
               <button
                 onClick={() => {

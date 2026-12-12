@@ -3,6 +3,8 @@
 from collections.abc import Iterable
 from uuid import UUID
 
+from django.db.models import QuerySet
+
 from dr_saadat.apps.workforce.models import Doctor
 
 
@@ -45,3 +47,7 @@ def lock_doctor(doctor_id: UUID) -> bool:
     concurrent booking, even after a doctor has been deactivated.
     """
     return Doctor.objects.select_for_update().filter(pk=doctor_id).only("pk").first() is not None
+
+
+def active_doctors_for_patient_assignment() -> QuerySet[Doctor]:
+    return Doctor.objects.filter(is_active=True).only("id", "first_name", "last_name")

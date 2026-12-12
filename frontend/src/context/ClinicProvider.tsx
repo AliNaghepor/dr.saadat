@@ -3,10 +3,12 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import permissionRegistry from '../../shared/permission-registry.json';
-import { bootstrapSession, loginWithPassword, logoutFromServer, toClinicUser } from '../api/auth';
+import { bootstrapSession, changeServerPassword, loginWithPassword, logoutFromServer, toClinicUser } from '../api/auth';
 import { isApiMode } from '../api/config';
+import { formatApiError } from '../api/client';
+import { preferencesApi } from '../api/preferences';
 import permissionPolicy from '../../shared/permission-policy.json';
 import {
   ClinicIdentity,
@@ -36,7 +38,7 @@ import {
   WorkDay,
   ToothNumberDisplay,
 } from '../types';
-import { normalizePersianText, toEnglishDigits, isValidIranianNationalId, getCurrentJalaliDate, getCurrentTehranTime, hashPassword, verifyPassword, needsPasswordRehash, jalaliToGregorian } from '../utils/jalali';
+import { normalizePersianText, toEnglishDigits, isValidIranianNationalId, getCurrentJalaliDate, getCurrentTehranTime, hashPassword, verifyPassword, jalaliToGregorian } from '../utils/jalali';
 import { validatePasswordChange } from '../utils/passwordPolicy';
 import { getNextPatientFileNumber } from '../utils/financialValidation';
 import { getWorkDayForCurrentDate, isWorkDayOpenForDate } from '../utils/workDay';
@@ -46,7 +48,7 @@ import { canTransitionAppointmentStatus, findAppointmentConflict, prepareAppoint
 import { validateExpenseAmounts, validateInstallmentPlanAmounts, validateInstallmentDownpayment, validatePaymentAmounts, validateTariffAmounts, validateTreatmentAmounts, isValidFdiToothNumber, isValidJalaliDate, isDuplicateSubmission, matchesConfiguredPaymentMethod } from '../utils/financialValidation';
 import { hasDuplicateInventoryName } from '../utils/inventoryManagement';
 import { validatePatientRequiredFields } from '../utils/patientValidation';
-import { canAccessPatientRecords, hasPermission, canAssignPermission, normalizePermissionTreeSelection, hasCompletePermissionTreeSelection, canViewHiddenTreatments, canManageHiddenTreatments, filterTreatmentsForUser, canManageInstallments, canRecordInstallmentPayment, canViewAllInstallments, redactInstallmentPlanForRestrictedPayment, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, sanitizeUserForClient, redactPatientForPermission, exposeRecordsToClient, redactTreatmentForPermission, redactStaffForPermission, canReadStaffCollection, filterStaffListForPermission, canReadPayrollShiftData, redactShiftForPayroll, projectPaymentRecordsForPermission, projectAppointmentsForPermission, canViewInsuranceWorklist, canViewInsuranceReferralPatients, canViewInsuranceReceipts } from '../utils/authorization';
+import { hasPermission, canAssignPermission, normalizePermissionTreeSelection, hasCompletePermissionTreeSelection, canViewHiddenTreatments, canManageHiddenTreatments, filterTreatmentsForUser, canManageInstallments, canRecordInstallmentPayment, canViewAllInstallments, redactInstallmentPlanForRestrictedPayment, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, sanitizeUserForClient, redactPatientForPermission, exposeRecordsToClient, redactTreatmentForPermission, redactStaffForPermission, canReadStaffCollection, filterStaffListForPermission, canReadPayrollShiftData, redactShiftForPayroll, projectPaymentRecordsForPermission, projectAppointmentsForPermission, canViewInsuranceWorklist, canViewInsuranceReferralPatients, canViewInsuranceReceipts } from '../utils/authorization';
 import { applyReferralInsuranceCap, calculateCommissionAccrual, calculateInsuranceSettlement, DEFAULT_DOCTOR_COMMISSION_RATE, getInsuranceCommissionBase, getPatientCommissionBase, getReferralInsuranceUsage, sumSafeIntegerAmounts } from '../utils/financialCalculations';
 import { applyBaseDataPackage, createBaseDataPackage, parseBaseDataPackage, type BaseDataImportMode } from '../utils/baseDataPackage';
 import { normalizeAndValidateStaffRecord } from '../utils/staffValidation';
@@ -60,22 +62,9 @@ const permissionAllowedForRole = (permission: string, role: string) => {
 const CURRENT_PERMISSION_SCHEMA_VERSION = permissionRegistry.permissionSchemaVersion;
 import {
   INITIAL_CLINIC_IDENTITY,
-  INITIAL_PATIENTS,
-  INITIAL_APPOINTMENTS,
-  INITIAL_TREATMENTS,
-  INITIAL_PAYMENTS,
-  INITIAL_INSTALLMENT_PLANS,
-  INITIAL_EXPENSES,
-  INITIAL_STAFF,
-  INITIAL_SHIFTS,
-  INITIAL_INVENTORY,
-  INITIAL_INVENTORY_TRANSACTIONS,
   INITIAL_INSURERS,
-  INITIAL_TARIFFS,
-  INITIAL_INSURANCE_CLAIMS,
   INITIAL_CONFIGURABLE_OPTIONS,
   INITIAL_FEATURE_FLAGS,
-  INITIAL_AUDIT_LOGS,
 } from '../data/initialData';
 
 interface DeviceSecurityStatus {
@@ -101,7 +90,7 @@ interface StorageOperationIssue {
   message: string;
 }
 
-interface ClinicContextType {
+export interface ClinicContextType {
   securityStatus: DeviceSecurityStatus | null;
   authBootstrapStatus: AuthBootstrapStatus;
   authBootstrapMessage: string | null;
@@ -111,7 +100,7 @@ interface ClinicContextType {
   storageRecoveryMessage: string | null;
   storageOperationError: StorageOperationIssue | null;
   dismissStorageWarning: () => void;
-  login: (username: string, password: string) => Promise<boolean>;
+  login: (username: string, password: string, onFailure?: (message: string) => void) => Promise<boolean>;
   changeOwnPassword: (currentPassword: string, newPassword: string, confirmPassword: string) => Promise<{ success: boolean; message: string }>;
   logout: () => void;
   users: User[];
@@ -119,7 +108,7 @@ interface ClinicContextType {
   initializeFirstManager: (data: { username: string; fullName: string; password: string }) => Promise<{ success: boolean; message?: string }>;
   addUser: (userData: Omit<User, 'id' | 'passwordHash'> & { password: string }) => Promise<Omit<User, 'passwordHash'> | null>;
   updateUser: (userId: string, updates: Pick<User, 'isActive'>) => boolean;
-  updateOwnToothNumberDisplay: (display: ToothNumberDisplay) => boolean;
+  updateOwnToothNumberDisplay: (display: ToothNumberDisplay) => boolean | Promise<boolean>;
   resetUserPassword: (userId: string, newPassword: string) => Promise<boolean>;
   updateUserPermissions: (userId: string, permissions: User['permissions']) => boolean;
 
@@ -242,7 +231,7 @@ interface ClinicContextType {
   restoreBackup: (backupJson: string, password?: string, manager?: { username: string; password: string }) => Promise<boolean>;
 }
 
-const ClinicContext = createContext<ClinicContextType | undefined>(undefined);
+import { ClinicContext } from './ClinicContextState';
 
 let initialStorageReadError: string | null = null;
 let initialStorageReadMessage: string | null = null;
@@ -270,6 +259,13 @@ declare global {
       }>;
       securityStatus: () => DeviceSecurityStatus;
       unlockDevice: (token: unknown) => Promise<{ ok: boolean }>;
+      getSession: () => User | null;
+      login: (credentials: { username: string; password: string }) => Promise<User | null>;
+      changePassword: (request: { currentPassword: string; newPassword: string; confirmPassword: string }) => Promise<unknown>;
+      logout: () => void;
+      setup: (request: { username: string; fullName: string; password: string }) => Promise<User | null>;
+      createUser: (request: Pick<User, 'username' | 'fullName' | 'role' | 'roleTitle' | 'staffId' | 'permissions'> & { password: string }) => Promise<Omit<User, 'passwordHash'>>;
+      resetUserPassword: (request: { userId: string; newPassword: string }) => Promise<unknown>;
     };
     clinicBranding?: {
       getIdentity: () => Partial<ClinicIdentity> | null;
@@ -303,7 +299,8 @@ function parseStoredValue<T>(serialized: string, fallback: T, key?: string): T {
   }
   const sanitized = key === 'patients' && Array.isArray(parsed)
     ? parsed.map((record) => {
-        const { insuranceNumber: _legacyInsuranceNumber, ...patient } = record as Record<string, unknown>;
+        const patient = { ...record as Record<string, unknown> };
+        delete patient.insuranceNumber;
         return patient;
       })
     : parsed;
@@ -411,8 +408,24 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Section 13.3: First run always starts on Login Screen!
   const [currentUser, setCurrentUser] = useState<User | null>(() => {
-    try { return isPackagedDesktopRuntime() ? ((window as any).clinicAuth?.getSession?.() || null) : null; } catch { return null; }
+    try { return isPackagedDesktopRuntime() ? (window.clinicAuth?.getSession?.() || null) : null; } catch { return null; }
   });
+  const dentalGeneration = useRef(0);
+  const dentalWritePending = useRef(false);
+  const dentalAccount = currentUser?.authorizationSource === 'api' ? currentUser.id : undefined;
+  useEffect(() => {
+    const generation = ++dentalGeneration.current;
+    if (isApiMode && dentalAccount !== undefined) {
+      void preferencesApi.dental().then(({ notation }) => {
+        if (dentalGeneration.current === generation) {
+          setCurrentUser(user => user?.authorizationSource === 'api' && user.id === dentalAccount
+            ? { ...user, toothNumberDisplay: notation } : user);
+        }
+      }).catch(() => { /* Keep the fallback display when the preference is unavailable. */ });
+    }
+    const lifecycleCounter = dentalGeneration; const pendingWrite = dentalWritePending;
+    return () => { lifecycleCounter.current++; pendingWrite.current=false; };
+  },[dentalAccount]);
   const [securityStatus, setSecurityStatus] = useState<DeviceSecurityStatus | null>(() => {
     try { return isPackagedDesktopRuntime() ? (window.clinicAuth?.securityStatus?.() || null) : null; } catch { return null; }
   });
@@ -847,7 +860,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   // Login handler
-  const login = async (username: string, password: string): Promise<boolean> => {
+  const login = async (username: string, password: string, onFailure?: (message: string) => void): Promise<boolean> => {
     if (typeof username !== 'string' || !username.trim() || typeof password !== 'string' || password.length > 128) return false;
     if (isApiMode) {
       try {
@@ -858,13 +871,13 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         setAuthBootstrapStatus('login');
         return true;
       } catch (error) {
-        console.error('Django sign-in failed:', error);
+        onFailure?.(formatApiError(error, 'ورود انجام نشد؛ اتصال به Host را بررسی کنید.'));
         return false;
       }
     }
     if (isPackagedDesktopRuntime()) {
       try {
-        const authenticatedUser = await (window as any).clinicAuth.login({ username, password });
+        const authenticatedUser = await window.clinicAuth!.login({ username, password });
         try { setSecurityStatus(window.clinicAuth?.securityStatus?.() || null); } catch { /* retain last known state */ }
         if (!authenticatedUser) return false;
         // The authenticated reload hydrates the records only after the main process has granted this renderer a session.
@@ -881,11 +894,24 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const changeOwnPassword = async (currentPassword: string, newPassword: string, confirmPassword: string): Promise<{ success: boolean; message: string }> => {
     if (!currentUser) return { success: false, message: 'نشست کاربری معتبر نیست؛ دوباره وارد شوید.' };
+    if (isApiMode) {
+      if (!currentPassword) return {success:false,message:'رمز عبور فعلی را وارد کنید.'};
+      if (newPassword.length < 8 || newPassword.length > 128) return {success:false,message:'رمز جدید باید ۸ تا ۱۲۸ نویسه داشته باشد.'};
+      if (newPassword !== confirmPassword) return {success:false,message:'تکرار رمز جدید با رمز جدید یکسان نیست.'};
+      if (newPassword === currentPassword) return {success:false,message:'رمز جدید باید با رمز فعلی متفاوت باشد.'};
+      try {
+        const updated=await changeServerPassword(currentPassword,newPassword);
+        setCurrentUser(toClinicUser(updated));
+        return {success:true,message:'رمز عبور با موفقیت تغییر کرد.'};
+      } catch (error) {
+        return {success:false,message:formatApiError(error,'تغییر رمز عبور ناموفق بود.')};
+      }
+    }
     const policyError = validatePasswordChange(currentPassword, newPassword, confirmPassword);
     if (policyError) return { success: false, message: policyError };
     if (isPackagedDesktopRuntime()) {
       try {
-        await (window as any).clinicAuth.changePassword({ currentPassword, newPassword, confirmPassword });
+        await window.clinicAuth!.changePassword({ currentPassword, newPassword, confirmPassword });
         // Recreate the renderer state only after the main process has lifted the mandatory-password gate.
         window.location.reload();
         return { success: true, message: 'رمز عبور با موفقیت تغییر کرد.' };
@@ -911,7 +937,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       return;
     }
     if (isPackagedDesktopRuntime()) {
-      (window as any).clinicAuth?.logout?.();
+      window.clinicAuth?.logout?.();
       window.location.reload();
       return;
     }
@@ -937,7 +963,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     firstManagerInitializationInProgress = true;
     try {
       if (isPackagedDesktopRuntime()) {
-        const manager = await (window as any).clinicAuth.setup({ username: data.username, fullName: data.fullName, password: data.password });
+        const manager = await window.clinicAuth!.setup({ username: data.username, fullName: data.fullName, password: data.password });
         if (!manager) return { success: false, message: genericFailure };
         // The main process has already created the account and authenticated this renderer.
         // Keep that session alive instead of reloading and discarding it.
@@ -1001,7 +1027,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
     try {
       if (isPackagedDesktopRuntime()) {
-        const created = await (window as any).clinicAuth.createUser({
+        const created = await window.clinicAuth!.createUser({
           username, fullName, role: userData.role, roleTitle: userData.roleTitle,
           staffId: userData.staffId, permissions: userData.permissions, password: userData.password,
         });
@@ -1034,8 +1060,22 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return true;
   };
 
-  const updateOwnToothNumberDisplay = (display: ToothNumberDisplay): boolean => {
+  const updateOwnToothNumberDisplay = (display: ToothNumberDisplay): boolean | Promise<boolean> => {
     if (!canExposeClinicData || !currentUser || (display !== 'fdi' && display !== 'palmer')) return false;
+    if (isApiMode && currentUser.authorizationSource === 'api') {
+      if (dentalWritePending.current) return false;
+      const owner = currentUser.id;
+      const generation = ++dentalGeneration.current;
+      dentalWritePending.current = true;
+      return preferencesApi.notation(display).then(({ notation }) => {
+        if (dentalGeneration.current !== generation) return false;
+        setCurrentUser(user => user?.authorizationSource === 'api' && user.id === owner
+          ? { ...user, toothNumberDisplay: notation } : user);
+        return true;
+      }).catch(() => false).finally(() => {
+        if (dentalGeneration.current === generation) dentalWritePending.current = false;
+      });
+    }
     const storedUser = users.find((user) => user.id === currentUser.id);
     if (!storedUser) return false;
     if (storedUser.toothNumberDisplay === display) {
@@ -1069,7 +1109,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (!target || target.role === 'manager') return false;
     try {
       if (isPackagedDesktopRuntime()) {
-        await (window as any).clinicAuth.resetUserPassword({ userId, newPassword });
+        await window.clinicAuth!.resetUserPassword({ userId, newPassword });
         setUsers(previous => previous.map(user => user.id === userId ? { ...user, mustChangePassword: true } : user));
       } else {
         const passwordHash = await hashPassword(newPassword);
@@ -1404,7 +1444,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           } satisfies PatientReferralLetter,
         ];
       } else if (Array.isArray(nextLetters) && nextLetters.length === previousLetters.length - 1) {
-        const removedIndex = previousLetters.findIndex((letter, index) =>
+        const removedIndex = previousLetters.findIndex((letter) =>
           !nextLetters.some(nextLetter => nextLetter.id === letter.id)
         );
         const removalIsOnlyChange = removedIndex >= 0 && nextLetters.every((letter, index) =>
@@ -1876,7 +1916,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (!patient) return false;
 
     const changed = Object.keys(updates).filter((key) =>
-      JSON.stringify((existing as any)[key]) !== JSON.stringify((updates as any)[key]));
+      JSON.stringify(existing[key as keyof typeof updates]) !== JSON.stringify(updates[key as keyof typeof updates]));
     if (!changed.length) return true;
     const generalTreatmentFields = new Set(['doctorId', 'assistantId', 'serviceCode', 'serviceName', 'toothNumber', 'dateJalali', 'time', 'notes']);
     if (changed.some(field => generalTreatmentFields.has(field)) &&
@@ -2175,7 +2215,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       const nextStatus: InstallmentItem['status'] = nextPaidAmount >= installment.amount ? 'paid' : nextPaidAmount > 0 ? 'partial' : 'unpaid';
       const nextInstallments = plan.installments.map((item) => {
         if (item.id !== installment.id) return item;
-        const { paidDateJalali: _paidDate, ...withoutPaidDate } = item;
+        const withoutPaidDate = { ...item };
+        delete withoutPaidDate.paidDateJalali;
         return {
           ...withoutPaidDate,
           paidAmount: nextPaidAmount,
@@ -2589,7 +2630,6 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (!target) return false;
     const statusOnlyUpdate = Object.keys(updates).length === 1 && Object.prototype.hasOwnProperty.call(updates, 'isActive');
     if (statusOnlyUpdate) {
-      const permission = updates.isActive === true ? 'approve_insurance_services' : 'delete_insurance_services';
       if (!requireAnyPermission([updates.isActive === true ? 'approve_tariffs' : 'delete_tariffs', 'manage_tariffs'], 'تعرفه‌ها', updates.isActive ? 'فعال‌سازی نسخه تعرفه' : 'غیرفعال‌سازی نسخه تعرفه')) return false;
     } else if (!requireAnyPermission(['edit_tariffs', 'manage_tariffs'], 'تعرفه‌ها', 'ویرایش نسخه تعرفه')) {
       return false;
@@ -3020,7 +3060,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       logAuditEvent('مدیریت پرسنل', 'رد تغییر نام پرسنل متصل به حساب', 'برای جلوگیری از قطع دسترسی حساب کاربری، تغییر نام پرسنل دارای حساب ورود تا زمان فراهم شدن ویرایش هم‌زمان هویت حساب مسدود است.', id, 'failure');
       return false;
     }
-    const { id: _staffId, ...mergedData } = { ...existing, ...updates };
+    const mergedData: Omit<Staff, 'id'> & { id?: string } = { ...existing, ...updates };
+    delete mergedData.id;
     if (existing.role === 'doctor' && (updates.doctorCommissionRates || updates.doctorCommissionRate !== undefined || updates.insuranceCommissionBasis || updates.doctorCommissionSchedules)) {
       const effectiveFrom = toEnglishDigits(getCurrentJalaliDate()).slice(0, 7);
       const priorRates = existing.doctorCommissionRates || { free: existing.doctorCommissionRate ?? DEFAULT_DOCTOR_COMMISSION_RATE, franchise: existing.doctorCommissionRate ?? DEFAULT_DOCTOR_COMMISSION_RATE, insurance: existing.doctorCommissionRate ?? DEFAULT_DOCTOR_COMMISSION_RATE };
@@ -3843,7 +3884,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const persistedCurrentUser = currentUser ? users.find((user) => user.id === currentUser.id) : null;
-  const clientCurrentUser = currentUser ? sanitizeUserForClient({ ...currentUser, toothNumberDisplay: persistedCurrentUser?.toothNumberDisplay || currentUser.toothNumberDisplay || 'fdi' }) : null;
+  const clientCurrentUser = currentUser ? sanitizeUserForClient({ ...currentUser, toothNumberDisplay: (currentUser.authorizationSource === 'api' ? currentUser.toothNumberDisplay : persistedCurrentUser?.toothNumberDisplay || currentUser.toothNumberDisplay) || 'fdi' }) : null;
   const canViewUserDirectory = currentUser?.role === 'manager' || hasPermission(currentUser, 'view_users');
   const canInspectUserPermissions = currentUser?.role === 'manager' || hasPermission(currentUser, 'view_permissions');
   const clientUsers = canExposeClinicData && canViewUserDirectory
@@ -4111,15 +4152,4 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       {children}
     </ClinicContext.Provider>
   );
-};
-
-// Optional context access is required by shell UI shown before ClinicProvider (e.g. license activation).
-export const useClinicOptional = () => useContext(ClinicContext);
-
-export const useClinic = () => {
-  const context = useContext(ClinicContext);
-  if (!context) {
-    throw new Error('useClinic must be used within a ClinicProvider');
-  }
-  return context;
 };

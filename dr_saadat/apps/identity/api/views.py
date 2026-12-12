@@ -1,6 +1,6 @@
 """Session-based authentication endpoints for clinic users."""
 
-from typing import Any, cast
+from typing import Any
 
 from django.contrib.auth import (
     authenticate,
@@ -33,6 +33,7 @@ from dr_saadat.apps.identity.api.serializers import (
     PasswordChangeRequestSerializer,
     PermissionsResponseSerializer,
 )
+from dr_saadat.apps.identity.application_reception import RECEPTION_DENIED, is_reception
 from dr_saadat.apps.identity.infrastructure.login_throttle import (
     clear_login_throttle,
     get_login_throttle_wait,
@@ -57,6 +58,8 @@ def _user_permissions(user: Any) -> list[str]:
         roles__profiles=profile,
         roles__is_active=True,
     )
+    if is_reception(user):
+        codes = codes.exclude(code__in=RECEPTION_DENIED)
     return list(codes.order_by("code").values_list("code", flat=True).distinct())
 
 
@@ -175,25 +178,30 @@ class PasswordChangeView(APIView):
     def post(self, request: Request) -> Response:
         serializer = PasswordChangeRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        user = cast(User, request.user)
+        if request.user.pk is None:
+            raise AuthenticationFailed()
+        user = User.objects.select_for_update().get(pk=request.user.pk)
+        profile = IdentityProfile.objects.select_for_update().filter(user=user).first()
+        if (
+            not user.is_active
+            or user.password != request.user.password
+            or (profile is not None and profile.is_locked)
+        ):
+            raise AuthenticationFailed()
         current_password = serializer.validated_data["current_password"]
         new_password = serializer.validated_data["new_password"]
 
         if not user.check_password(current_password):
-            raise serializers.ValidationError(
-                {"current_password": ["The current password is incorrect."]}
-            )
+            raise serializers.ValidationError({"current_password": ["رمز فعلی صحیح نیست."]})
         if user.check_password(new_password):
             raise serializers.ValidationError(
-                {"new_password": ["The new password must be different from the current password."]}
+                {"new_password": ["رمز جدید باید با رمز فعلی متفاوت باشد."]}
             )
 
         try:
             password_validation.validate_password(new_password, user=user)
         except DjangoValidationError as exc:
             raise serializers.ValidationError({"new_password": list(exc.messages)}) from exc
-
-        profile = IdentityProfile.objects.select_for_update().filter(user=user).first()
 
         user.set_password(new_password)
         user.save(update_fields=["password"])

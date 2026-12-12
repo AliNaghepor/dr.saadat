@@ -30,9 +30,9 @@ from dr_saadat.apps.finance.api.serializers import (
     ClinicExpenseReversalCreateSerializer,
     ClinicExpenseReversalReadSerializer,
     ClinicReportResponseSerializer,
-    PatientPaymentCreateSerializer,
     PatientPaymentListResponseSerializer,
     PatientPaymentReadSerializer,
+    PatientReceiptCreateSerializer,
     PaymentBreakdownReportSerializer,
     PaymentChannelCreateSerializer,
     PaymentChannelListResponseSerializer,
@@ -51,7 +51,6 @@ from dr_saadat.apps.finance.application.cashbox import (
     list_payment_channels,
     record_cashbox_adjustment,
     record_clinic_expense,
-    record_patient_payment,
     reverse_clinic_expense,
 )
 from dr_saadat.apps.finance.application.clinic_reports import (
@@ -65,7 +64,10 @@ from dr_saadat.apps.finance.application.ledger import (
     LedgerDuplicateSource,
     LedgerInputInvalid,
     LedgerReferenceUnavailable,
+    ZeroReceiptDuplicateSource,
+    ZeroReceiptInputInvalid,
 )
+from dr_saadat.apps.finance.application.receipt_settlement import record_patient_receipt
 from dr_saadat.apps.finance.application.reports import (
     FinanceReportInputInvalid,
     get_payment_breakdown_report,
@@ -214,6 +216,7 @@ class PatientPaymentListCreateView(APIView):
     )
     def get(self, request: Request) -> Response:
         allowed = {
+            "patient_id",
             "date_from",
             "date_to",
             "tender_type",
@@ -239,9 +242,13 @@ class PatientPaymentListCreateView(APIView):
             minimum=0,
             maximum=1_000_000,
         )
+        patient_id = _parse_uuid_query(request, name="patient_id")
+        if patient_id is not None and not request.user.has_perm("patients.read"):
+            raise PermissionDenied("You do not have permission to read patient records.")
         try:
             result = list_patient_payment_tenders(
                 actor=request.user,
+                patient_id=patient_id,
                 date_from=_parse_date_query(request, name="date_from"),
                 date_to=_parse_date_query(request, name="date_to"),
                 tender_type=request.query_params.get("tender_type"),
@@ -271,15 +278,17 @@ class PatientPaymentListCreateView(APIView):
 
     @extend_schema(
         operation_id="finance_patient_payments_create",
-        request=PatientPaymentCreateSerializer,
+        request=PatientReceiptCreateSerializer,
         responses={201: PatientPaymentReadSerializer},
     )
     def post(self, request: Request) -> Response:
-        serializer = PatientPaymentCreateSerializer(data=request.data)
+        serializer = PatientReceiptCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         values = serializer.validated_data
         try:
-            entry, tender, movement = record_patient_payment(
+            result = record_patient_receipt(
+                discount_amount_rial=values["discount_amount_rial"],
+                discount_reason=values.get("discount_reason", ""),
                 patient_id=values["patient_id"],
                 cash_amount_rial=values["cash_amount_rial"],
                 card_amount_rial=values["card_amount_rial"],
@@ -293,33 +302,42 @@ class PatientPaymentListCreateView(APIView):
                 actor=request.user,
                 request=request._request,
             )
-        except (CashboxInputInvalid, LedgerInputInvalid) as exc:
+        except (CashboxInputInvalid, LedgerInputInvalid, ZeroReceiptInputInvalid) as exc:
             raise ValidationError({"payment": str(exc)}) from exc
         except CashboxReferenceUnavailable as exc:
             raise ValidationError({"payment_destination": str(exc)}) from exc
         except LedgerReferenceUnavailable as exc:
             raise Http404 from exc
-        except (CashboxDuplicateSource, LedgerDuplicateSource) as exc:
+        except (CashboxDuplicateSource, LedgerDuplicateSource, ZeroReceiptDuplicateSource) as exc:
             raise Conflict(str(exc)) from exc
 
+        entry, tender, movement = result["entry"], result["tender"], result["movement"]
+        zero = result.get("zero")
+        discount = result.get("discount")
+        assert tender is not None or zero is not None
         payload = {
-            "ledger_entry_id": str(entry.pk),
-            "patient_id": str(entry.account.patient_id),
-            "amount_rial": entry.amount_rial,
-            "cash_amount_rial": tender.cash_amount_rial,
-            "card_amount_rial": tender.card_amount_rial,
-            "transfer_amount_rial": tender.transfer_amount_rial,
-            "payment_channel_id": (
-                str(tender.payment_channel_id) if tender.payment_channel_id else None
-            ),
-            "tracking_number": tender.tracking_number,
-            "bank_account_channel_id": (
-                str(tender.bank_account_id) if tender.bank_account_id else None
-            ),
-            "payment_reference": tender.payment_reference,
+            "ledger_entry_id": str(entry.pk) if entry else None,
+            "tracking_serial": tender.tracking_serial if tender else None,
+            "patient_id": values["patient_id"],
+            "amount_rial": entry.amount_rial if entry else 0,
+            "cash_amount_rial": tender.cash_amount_rial if tender else 0,
+            "card_amount_rial": tender.card_amount_rial if tender else 0,
+            "transfer_amount_rial": tender.transfer_amount_rial if tender else 0,
+            "payment_channel_id": tender.payment_channel_id if tender else None,
+            "tracking_number": tender.tracking_number if tender else "",
+            "bank_account_channel_id": tender.bank_account_id if tender else None,
+            "payment_reference": tender.payment_reference if tender else "",
             "cashbox_movement_id": str(movement.pk) if movement else None,
-            "created_at": tender.created_at,
+            "created_at": tender.created_at
+            if tender
+            else (zero.created_at if zero is not None else None),
         }
+        if discount is not None:
+            payload.update(
+                discount_ledger_entry_id=discount.pk, discount_amount_rial=discount.amount_rial
+            )
+        if zero is not None:
+            payload["zero_receipt_id"] = zero.pk
         return Response(
             PatientPaymentReadSerializer(payload).data,
             status=status.HTTP_201_CREATED,

@@ -5,18 +5,12 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  Sparkles,
-  Search,
   Pencil,
   Trash2,
   Check,
   X,
   AlertTriangle,
-  User,
-  Shield,
-  FileText,
   RotateCcw,
-  Plus,
 } from 'lucide-react';
 import { useClinic } from '../context/ClinicContext';
 import { DentalChart } from '../components/dental/DentalChart';

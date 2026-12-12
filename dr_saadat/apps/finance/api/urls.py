@@ -1,5 +1,8 @@
 from django.urls import path
 
+from dr_saadat.apps.finance.api.debtors import DebtorsView
+from dr_saadat.apps.finance.api.doctor_performance import DoctorPerformanceReportView
+from dr_saadat.apps.finance.api.organization_dues import OrganizationInstallmentDuesView
 from dr_saadat.apps.finance.api.views import (
     CashboxAdjustmentCreateView,
     CashboxMovementListView,
@@ -14,6 +17,17 @@ from dr_saadat.apps.finance.api.views import (
 )
 
 urlpatterns = [
+    path("reports/debtors/", DebtorsView.as_view(), name="finance-debtors-report"),
+    path(
+        "installments/organization-dues/",
+        OrganizationInstallmentDuesView.as_view(),
+        name="finance-organization-installment-dues",
+    ),
+    path(
+        "reports/doctor-performance/",
+        DoctorPerformanceReportView.as_view(),
+        name="doctor-performance-report",
+    ),
     path(
         "reports/clinic/",
         ClinicReportView.as_view(),

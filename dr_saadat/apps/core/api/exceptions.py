@@ -37,6 +37,29 @@ _ERROR_MESSAGES = {
 }
 
 
+# Explicitly reviewed domain denials. Never disclose arbitrary exception
+# detail, permission values, account existence or submitted credentials.
+_PUBLIC_PERMISSION_REASONS = {
+    "delegation_scope": "نمی‌توانید دسترسی‌ای را واگذار کنید که خودتان ندارید.",
+    "system_account": "مدیریت حساب سیستمی از داخل مطب مجاز نیست.",
+    "target_scope": "مدیریت این حساب در محدوده مجوزهای شما نیست.",
+    "own_roles": "تغییر نقش حساب خودتان مجاز نیست.",
+    "own_password_reset": "برای حساب خود از تغییر رمز عبور استفاده کنید.",
+    "protected_manager_role": "نقش پایه مدیر مطب از این مسیر قابل تغییر نیست.",
+    "own_role_policy": "تغییر دسترسی نقش متصل به حساب خودتان مجاز نیست.",
+    "last_manager": "حداقل یک مدیر فعال باید باقی بماند.",
+    "administration_access_changed": "دسترسی شما تغییر کرده است. دوباره وارد شوید.",
+}
+
+_PUBLIC_CONFLICT_REASONS = {
+    "appointment_official_holiday": "این تاریخ تعطیل رسمی است. روز دیگری انتخاب کنید.",
+    "appointment_crosses_midnight": "پایان نوبت به روز بعد می‌افتد. ساعت یا مدت را تغییر دهید.",
+    "appointment_doctor_slot_taken": "پزشک در این بازه نوبت دیگری دارد. ساعت دیگری انتخاب کنید.",
+    "appointment_patient_slot_taken": "بیمار در این تاریخ و ساعت نوبت دیگری دارد.",
+    "appointment_workday_closed": "روز کاری بسته است. تاریخ دیگری انتخاب کنید یا از مدیر بخواهید روز را باز کند.",
+}
+
+
 class Conflict(exceptions.APIException):
     """Raise when a command conflicts with the current resource state."""
 
@@ -147,6 +170,30 @@ def api_exception_handler(exc: Exception, context: dict[str, Any]) -> Response:
         if response is not None and isinstance(normalized_exc, exceptions.ValidationError)
         else []
     )
+
+    if isinstance(normalized_exc, exceptions.PermissionDenied):
+        reason = getattr(normalized_exc.detail, "code", None)
+        if isinstance(reason, str) and reason in _PUBLIC_PERMISSION_REASONS:
+            details = [
+                {"field": None, "code": reason, "message": _PUBLIC_PERMISSION_REASONS[reason]}
+            ]
+
+    if isinstance(normalized_exc, Conflict):
+        reason = getattr(normalized_exc.detail, "code", None)
+        if isinstance(reason, str) and reason in _PUBLIC_CONFLICT_REASONS:
+            details = [{"field": None, "code": reason, "message": _PUBLIC_CONFLICT_REASONS[reason]}]
+            logger.info("Public booking conflict reason=%s", reason)
+
+    if isinstance(normalized_exc, exceptions.APIException) and status_code == 503:
+        reason = getattr(normalized_exc.detail, "code", None)
+        if reason == "calendar_signing_key_unconfigured":
+            details = [
+                {
+                    "field": None,
+                    "code": reason,
+                    "message": "کلید عمومی مورد اعتماد بسته تقویم روی سرور تنظیم نشده است.",
+                }
+            ]
 
     payload = {
         "error": {

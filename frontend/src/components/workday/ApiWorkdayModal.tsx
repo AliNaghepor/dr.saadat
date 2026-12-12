@@ -31,7 +31,7 @@ function formatTimestamp(value: string | null): string {
   if (Number.isNaN(date.getTime())) return '—';
   return new Intl.DateTimeFormat('fa-IR', {
     dateStyle: 'short',
-    timeStyle: 'short',
+    timeStyle: 'short', hourCycle: 'h23',
     timeZone: 'Asia/Tehran',
   }).format(date);
 }

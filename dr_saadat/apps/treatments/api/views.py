@@ -20,6 +20,7 @@ from rest_framework.views import APIView
 from dr_saadat.apps.audit.application.record import record_event
 from dr_saadat.apps.core.api.exceptions import Conflict
 from dr_saadat.apps.core.api.pagination import BoundedPageNumberPagination
+from dr_saadat.apps.identity.application_reception import is_reception
 from dr_saadat.apps.patients.application.references import is_visible_patient
 from dr_saadat.apps.treatments.api.serializers import (
     DentalNotationPreferenceSerializer,
@@ -32,12 +33,12 @@ from dr_saadat.apps.treatments.api.serializers import (
     TreatmentItemHistorySerializer,
     TreatmentItemReadSerializer,
     TreatmentItemUpdateSerializer,
-    TreatmentSessionCreateSerializer,
     TreatmentSessionHistoryResponseSerializer,
     TreatmentSessionHistorySerializer,
     TreatmentSessionPageSerializer,
     TreatmentSessionReadSerializer,
     TreatmentSessionUpdateSerializer,
+    TreatmentSessionWithInitialItemSerializer,
 )
 from dr_saadat.apps.treatments.application.commands import (
     TreatmentInputInvalid,
@@ -57,6 +58,8 @@ from dr_saadat.apps.treatments.models import (
     TreatmentItem,
     TreatmentSession,
 )
+from dr_saadat.apps.workdays.application.commands import assert_workday_open
+from dr_saadat.apps.workforce.application.doctors import lock_active_doctor
 
 
 class HasTreatmentPermission(BasePermission):
@@ -83,18 +86,86 @@ def _can_view_insurance_only(request: Request) -> bool:
     return request.user.has_perm("treatments.insurance_only.read")
 
 
+def _create_initial_or_additional_item(
+    request: Request,
+    session_id: UUID,
+    values: dict[str, Any],
+    *,
+    performed: bool = False,
+) -> TreatmentItem:
+    if values.get("insurance_only"):
+        if not request.user.has_perm("treatments.insurance_only.create"):
+            raise PermissionDenied(
+                "You do not have permission to create insurance-only treatments."
+            )
+        if not _can_view_insurance_only(request):
+            raise PermissionDenied("You also need permission to read insurance-only treatments.")
+    try:
+        item = create_treatment_item(
+            session_id, values=dict(values), actor=request.user, performed=performed
+        )
+    except TreatmentReferenceUnavailable as exc:
+        raise ValidationError(str(exc)) from exc
+    except TreatmentInputInvalid as exc:
+        raise ValidationError(str(exc)) from exc
+    except TreatmentStateConflict as exc:
+        raise Conflict(str(exc)) from exc
+    if item is None:
+        raise Http404
+    record_event(
+        actor=request.user,
+        action="treatments.item.created",
+        module="treatments",
+        object_type="treatment_item",
+        object_id=str(item.pk),
+        before_data=None,
+        after_data=_item_audit_data(item),
+        request=request._request,
+    )
+    return item
+
+
 def _visible_sessions(
-    *, include_insurance_only: bool = True, include_item_history: bool = False
+    *,
+    include_insurance_only: bool = True,
+    include_item_history: bool = False,
+    recent_item_ids: Any = None,
+    include_hidden: bool = True,
 ) -> Any:
     """Return sessions with item prefetching scoped to the caller's data permissions."""
-    items = TreatmentItem.objects.prefetch_related("tooth_links__tooth")
+    from django.db.models import OuterRef, Subquery, Value
+    from django.db.models.functions import Concat
+
+    from dr_saadat.apps.workforce.models import Doctor
+
+    doctors = Doctor.objects.filter(pk=OuterRef("doctor_id")).annotate(
+        display=Concat("first_name", Value(" "), "last_name")
+    )
+    items = TreatmentItem.objects.annotate(
+        doctor_name=Subquery(doctors.values("display")[:1])
+    ).prefetch_related("tooth_links__tooth")
     if include_item_history:
         items = items.prefetch_related("history__changed_by")
     if not include_insurance_only:
         items = items.filter(insurance_only=False)
-    return TreatmentSession.objects.select_related("created_by", "updated_by").prefetch_related(
-        Prefetch("items", queryset=items)
-    )
+    if not include_hidden:
+        items = items.filter(hidden_from_reception=False)
+    sessions = TreatmentSession.objects.select_related("created_by", "updated_by")
+    if not include_hidden:
+        from django.db.models import Exists, Q
+
+        all_items = TreatmentItem.objects.filter(session_id=OuterRef("pk"))
+        visible_items = all_items.filter(hidden_from_reception=False, insurance_only=False)
+        sessions = sessions.annotate(
+            has_items=Exists(all_items),
+            has_visible_items=Exists(visible_items),
+        ).filter(Q(has_items=False) | Q(has_visible_items=True))
+    if recent_item_ids is not None:
+        items = items.filter(pk__in=recent_item_ids)
+        sessions = sessions.filter(
+            pk__in=TreatmentItem.objects.filter(pk__in=recent_item_ids).values("session_id")
+        )
+    return sessions.prefetch_related(Prefetch("items", queryset=items))
 
 
 def _get_session(
@@ -102,11 +173,13 @@ def _get_session(
     *,
     include_insurance_only: bool = True,
     include_item_history: bool = False,
+    include_hidden: bool = True,
 ) -> TreatmentSession:
     session = (
         _visible_sessions(
             include_insurance_only=include_insurance_only,
             include_item_history=include_item_history,
+            include_hidden=include_hidden,
         )
         .filter(pk=session_id)
         .first()
@@ -155,8 +228,19 @@ class TreatmentSessionListCreateView(APIView):
                 {"query": f"Unsupported parameters: {', '.join(sorted(unknown))}."}
             )
 
-        sessions = _visible_sessions(include_insurance_only=_can_view_insurance_only(request))
         patient_value = request.query_params.get("patient_id")
+        recent_item_ids = None
+        if is_reception(request.user) and not patient_value:
+            recent_item_ids = (
+                TreatmentItem.objects.filter(insurance_only=False, hidden_from_reception=False)
+                .order_by("-created_at", "-pk")
+                .values("pk")[:10]
+            )
+        sessions = _visible_sessions(
+            include_insurance_only=_can_view_insurance_only(request),
+            recent_item_ids=recent_item_ids,
+            include_hidden=not is_reception(request.user),
+        )
         if patient_value:
             try:
                 patient_id = UUID(patient_value)
@@ -185,25 +269,34 @@ class TreatmentSessionListCreateView(APIView):
         page: list[TreatmentSession] | None = paginator.paginate_queryset(
             sessions, request, view=self
         )
-        serializer = TreatmentSessionReadSerializer(page or [], many=True)
+        serializer = TreatmentSessionReadSerializer(
+            page or [], many=True, context={"request": request}
+        )
         return paginator.get_paginated_response(serializer.data)
 
     @extend_schema(
         operation_id="treatments_create_session",
-        request=TreatmentSessionCreateSerializer,
+        request=TreatmentSessionWithInitialItemSerializer,
         responses={201: TreatmentSessionReadSerializer},
     )
     @transaction.atomic
     def post(self, request: Request) -> Response:
         _require_patient_read(request)
-        serializer = TreatmentSessionCreateSerializer(data=request.data)
+        serializer = TreatmentSessionWithInitialItemSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         values = serializer.validated_data
+        item_values = values.get("initial_item")
+        day = values.get("session_date", timezone.localdate())
         try:
+            if item_values is not None:
+                # Match item creation's lock order (workday, doctor, patient).
+                assert_workday_open(day)
+                if not lock_active_doctor(item_values["doctor_id"]):
+                    raise TreatmentReferenceUnavailable("پزشک معالج پیدا نشد یا غیرفعال است.")
             session = create_treatment_session(
                 patient_id=values["patient_id"],
                 appointment_id=values.get("appointment_id"),
-                session_date=values.get("session_date", timezone.localdate()),
+                session_date=day,
                 note=values.get("note", ""),
                 actor=request.user,
             )
@@ -221,8 +314,10 @@ class TreatmentSessionListCreateView(APIView):
             after_data=after,
             request=request._request,
         )
+        if item_values is not None:
+            _create_initial_or_additional_item(request, session.pk, item_values, performed=True)
         return Response(
-            TreatmentSessionReadSerializer(session).data,
+            TreatmentSessionReadSerializer(session, context={"request": request}).data,
             status=status.HTTP_201_CREATED,
         )
 
@@ -244,8 +339,12 @@ class TreatmentSessionDetailView(APIView):
     )
     def get(self, request: Request, session_id: UUID) -> Response:
         _require_patient_read(request)
-        session = _get_session(session_id, include_insurance_only=_can_view_insurance_only(request))
-        return Response(TreatmentSessionReadSerializer(session).data)
+        session = _get_session(
+            session_id,
+            include_insurance_only=_can_view_insurance_only(request),
+            include_hidden=not is_reception(request.user),
+        )
+        return Response(TreatmentSessionReadSerializer(session, context={"request": request}).data)
 
     @extend_schema(
         operation_id="treatments_update_session",
@@ -255,7 +354,11 @@ class TreatmentSessionDetailView(APIView):
     @transaction.atomic
     def patch(self, request: Request, session_id: UUID) -> Response:
         _require_patient_read(request)
-        session = _get_session(session_id, include_insurance_only=_can_view_insurance_only(request))
+        session = _get_session(
+            session_id,
+            include_insurance_only=_can_view_insurance_only(request),
+            include_hidden=not is_reception(request.user),
+        )
         serializer = TreatmentSessionUpdateSerializer(data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         if serializer.validated_data.get(
@@ -284,9 +387,13 @@ class TreatmentSessionDetailView(APIView):
             request=request._request,
         )
         updated_session = _get_session(
-            updated.pk, include_insurance_only=_can_view_insurance_only(request)
+            updated.pk,
+            include_insurance_only=_can_view_insurance_only(request),
+            include_hidden=not is_reception(request.user),
         )
-        return Response(TreatmentSessionReadSerializer(updated_session).data)
+        return Response(
+            TreatmentSessionReadSerializer(updated_session, context={"request": request}).data
+        )
 
 
 class TreatmentItemListCreateView(APIView):
@@ -306,11 +413,19 @@ class TreatmentItemListCreateView(APIView):
     )
     def get(self, request: Request, session_id: UUID) -> Response:
         _require_patient_read(request)
-        session = _get_session(session_id, include_insurance_only=_can_view_insurance_only(request))
+        session = _get_session(
+            session_id,
+            include_insurance_only=_can_view_insurance_only(request),
+            include_hidden=not is_reception(request.user),
+        )
         items = session.items.select_related("session").prefetch_related("tooth_links__tooth")
         if not _can_view_insurance_only(request):
             items = items.filter(insurance_only=False)
-        return Response(TreatmentItemReadSerializer(items, many=True).data)
+        if is_reception(request.user):
+            items = items.filter(hidden_from_reception=False)
+        return Response(
+            TreatmentItemReadSerializer(items, many=True, context={"request": request}).data
+        )
 
     @extend_schema(
         operation_id="treatments_create_item",
@@ -323,38 +438,11 @@ class TreatmentItemListCreateView(APIView):
         _get_session(session_id)
         serializer = TreatmentItemCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        if serializer.validated_data.get("insurance_only"):
-            if not request.user.has_perm("treatments.insurance_only.create"):
-                raise PermissionDenied(
-                    "You do not have permission to create insurance-only treatments."
-                )
-            if not _can_view_insurance_only(request):
-                raise PermissionDenied(
-                    "You also need permission to read insurance-only treatments."
-                )
-        try:
-            item = create_treatment_item(
-                session_id, values=dict(serializer.validated_data), actor=request.user
-            )
-        except TreatmentReferenceUnavailable as exc:
-            raise ValidationError(str(exc)) from exc
-        except TreatmentInputInvalid as exc:
-            raise ValidationError(str(exc)) from exc
-        except TreatmentStateConflict as exc:
-            raise Conflict(str(exc)) from exc
-        if item is None:
-            raise Http404
-        record_event(
-            actor=request.user,
-            action="treatments.item.created",
-            module="treatments",
-            object_type="treatment_item",
-            object_id=str(item.pk),
-            before_data=None,
-            after_data=_item_audit_data(item),
-            request=request._request,
+        item = _create_initial_or_additional_item(request, session_id, serializer.validated_data)
+        return Response(
+            TreatmentItemReadSerializer(item, context={"request": request}).data,
+            status=status.HTTP_201_CREATED,
         )
-        return Response(TreatmentItemReadSerializer(item).data, status=status.HTTP_201_CREATED)
 
 
 class TreatmentItemDetailView(APIView):
@@ -374,10 +462,16 @@ class TreatmentItemDetailView(APIView):
         )
         if not _can_view_insurance_only(request):
             items = items.filter(insurance_only=False)
+        if is_reception(request.user):
+            items = items.filter(hidden_from_reception=False)
         item = items.filter(pk=item_id).first()
         if item is None:
             raise Http404
-        _get_session(item.session_id, include_insurance_only=_can_view_insurance_only(request))
+        _get_session(
+            item.session_id,
+            include_insurance_only=_can_view_insurance_only(request),
+            include_hidden=not is_reception(request.user),
+        )
         serializer = TreatmentItemUpdateSerializer(instance=item, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         if serializer.validated_data.get("insurance_only") is True:
@@ -414,7 +508,7 @@ class TreatmentItemDetailView(APIView):
             after_data=_item_audit_data(updated),
             request=request._request,
         )
-        return Response(TreatmentItemReadSerializer(updated).data)
+        return Response(TreatmentItemReadSerializer(updated, context={"request": request}).data)
 
 
 class TreatmentSessionHistoryView(APIView):
@@ -433,6 +527,7 @@ class TreatmentSessionHistoryView(APIView):
             session_id,
             include_insurance_only=can_view_insurance_only,
             include_item_history=True,
+            include_hidden=not is_reception(request.user),
         )
         session_history = TreatmentSessionHistorySerializer(
             session.history.select_related("changed_by"), many=True
@@ -473,12 +568,22 @@ class DentalNotationPreferenceView(APIView):
     def get(self, request: Request) -> Response:
         return Response({"notation": _notation_for(request.user)})
 
+    @transaction.atomic
     def put(self, request: Request) -> Response:
         serializer = DentalNotationPreferenceSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         preference, _ = DentalNotationPreference.objects.update_or_create(
             user=cast(Any, request.user),
             defaults={"notation": serializer.validated_data["notation"]},
+        )
+        record_event(
+            actor=request.user,
+            action="identity.dental_notation.updated",
+            module="identity",
+            object_type="user",
+            object_id=str(request.user.pk),
+            after_data={"notation": preference.notation},
+            request=request._request,
         )
         return Response({"notation": preference.notation})
 

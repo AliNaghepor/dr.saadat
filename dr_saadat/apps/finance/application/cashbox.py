@@ -9,20 +9,24 @@ from uuid import UUID
 from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
 from django.db.models import Q, QuerySet, Sum
+from django.utils import timezone
 
 from dr_saadat.apps.audit.application.record import record_event
 from dr_saadat.apps.finance.application.ledger import (
     LedgerDuplicateSource,
     post_patient_entry,
 )
+from dr_saadat.apps.finance.application.patient_summary import patient_summary
 from dr_saadat.apps.finance.models import (
     CashboxMovement,
     ClinicExpense,
     ClinicExpenseReversal,
+    PatientAccount,
     PatientLedgerEntry,
     PatientPaymentTender,
     PaymentChannel,
 )
+from dr_saadat.apps.identity.application_reception import is_reception
 from dr_saadat.apps.identity.models import IdentityProfile
 from dr_saadat.apps.workdays.application.commands import assert_workday_open
 
@@ -240,6 +244,7 @@ def record_patient_payment(
     payment_reference: str = "",
     description: str = "Patient payment",
     request: Any = None,
+    installment_payment: bool = False,
 ) -> tuple[PatientLedgerEntry, PatientPaymentTender, CashboxMovement | None]:
     """Post one patient receipt and its tender/cashbox facts in the same transaction."""
     _require_permission(actor, "finance.patient_payment.record")
@@ -301,6 +306,14 @@ def record_patient_payment(
 
     if PatientLedgerEntry.objects.filter(source_key=normalized_source).exists():
         raise LedgerDuplicateSource("This patient payment source has already been posted.")
+
+    # Ordinary receipts must not silently settle debt reserved for installments.
+    # The installment command posts and maps its receipt in one outer transaction.
+    account = PatientAccount.objects.select_for_update().filter(patient_id=patient_id).first()
+    if account is not None and not installment_payment:
+        reserved = patient_summary(patient_id)["installment_remaining_rial"]
+        if reserved and total_amount > max(0, account.balance_rial - reserved):
+            raise CashboxInputInvalid("Use the installment payment workflow for scheduled debt.")
 
     entry = post_patient_entry(
         patient_id=patient_id,
@@ -369,6 +382,7 @@ def record_patient_payment(
 def list_patient_payment_tenders(
     *,
     actor: Any,
+    patient_id: UUID | None = None,
     date_from: date | None = None,
     date_to: date | None = None,
     tender_type: str | None = None,
@@ -396,6 +410,16 @@ def list_patient_payment_tenders(
         "bank_account",
         "created_by",
     )
+    reception = is_reception(actor)
+    if reception or not actor.has_perm("finance.patient_payment.history"):
+        queryset = queryset.filter(created_at__date=timezone.localdate())
+    if reception and patient_id is None:
+        # Freeze the visible universe before filtering or pagination.
+        recent = queryset.order_by("-created_at", "-pk").values("pk")[:10]
+        queryset = queryset.filter(pk__in=recent)
+    if patient_id is not None:
+        _require_permission(actor, "patients.read")
+        queryset = queryset.filter(ledger_entry__account__patient_id=patient_id)
     if date_from is not None:
         queryset = queryset.filter(created_at__date__gte=date_from)
     if date_to is not None:
@@ -422,12 +446,35 @@ def list_patient_payment_tenders(
 
     total_count = queryset.count()
     rows = list(queryset.order_by("-created_at", "-pk")[offset : offset + limit])
+    can_show_patient_name = actor.has_perm("patients.read")
+    discounts = {}
+    if rows and actor.has_perm("finance.apply_patient_discount"):
+        ledger_ids = [str(row.ledger_entry_id) for row in rows]
+        linked_discounts = PatientLedgerEntry.objects.filter(
+            account_id__in={row.ledger_entry.account_id for row in rows},
+            entry_type=PatientLedgerEntry.EntryType.DISCOUNT,
+            metadata__payment_ledger_entry_id__in=ledger_ids,
+        ).values("account_id", "amount_rial", "reason", "metadata")
+        discounts = {
+            (row["account_id"], row["metadata"]["payment_ledger_entry_id"]): row
+            for row in linked_discounts
+        }
     entries = [
         {
             "ledger_entry_id": str(tender.ledger_entry_id),
+            "tracking_serial": tender.tracking_serial,
             "patient_id": str(tender.ledger_entry.account.patient_id),
             "patient_file_number": tender.ledger_entry.account.patient.file_number,
+            "patient_name": (
+                f"{tender.ledger_entry.account.patient.first_name} "
+                f"{tender.ledger_entry.account.patient.last_name}".strip()
+                if can_show_patient_name
+                else None
+            ),
             "amount_rial": tender.ledger_entry.amount_rial,
+            "receipt_discount": discounts.get(
+                (tender.ledger_entry.account_id, str(tender.ledger_entry_id))
+            ),
             "cash_amount_rial": tender.cash_amount_rial,
             "card_amount_rial": tender.card_amount_rial,
             "transfer_amount_rial": tender.transfer_amount_rial,
@@ -676,6 +723,7 @@ def reverse_clinic_expense(
     actor: Any,
     source_key: str,
     request: Any = None,
+    commission_reversal: bool = False,
 ) -> tuple[ClinicExpenseReversal, CashboxMovement | None]:
     """Record a permission-controlled partial/full reversal without mutating the expense."""
     _require_manager(actor)
@@ -690,6 +738,12 @@ def reverse_clinic_expense(
     expense = ClinicExpense.objects.select_for_update().filter(pk=expense_id).first()
     if expense is None:
         raise CashboxReferenceUnavailable("The clinic expense does not exist.")
+    if expense.source_key.startswith(("staff-advance:", "staff-payroll-payment:")):
+        raise CashboxInputInvalid(
+            "Workforce-linked expenses require their own correction workflow."
+        )
+    if expense.source_key.startswith("doctor-commission-payment:") and not commission_reversal:
+        raise CashboxInputInvalid("Use the doctor commission reversal workflow.")
     if normalized_date < expense.expense_date:
         raise CashboxInputInvalid("An expense reversal date cannot precede the original expense.")
 

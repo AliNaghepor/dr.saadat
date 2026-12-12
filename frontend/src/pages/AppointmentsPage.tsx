@@ -11,16 +11,12 @@ import {
   Calendar as CalendarIcon,
   CalendarPlus,
   Printer,
-  ChevronLeft,
-  ChevronRight,
-  Eye,
   Edit2,
   Trash2,
   Clock,
   User,
   AlertTriangle,
   X,
-  Check,
 } from 'lucide-react';
 import { useClinic } from '../context/ClinicContext';
 import { hasPermission } from '../utils/authorization';
@@ -34,7 +30,6 @@ import {
   generateJalaliMonthDays,
   toEnglishDigits,
   toPersianDigits,
-  formatRial,
   JALALI_WEEKDAY_NAMES,
   JALALI_MONTH_NAMES,
   getCurrentJalaliDate,
