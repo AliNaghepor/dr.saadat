@@ -1,0 +1,12 @@
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Known non-secret local and test placeholders only"
+regexTarget = "match"
+regexes = [
+  '''Strong-test-password-123''',
+  '''local-dev-only''',
+  '''replace-with-a-random-secret-of-at-least-50-characters''',
+  '''GENERATE_WITH_dev-setup\.ps1''',
+]

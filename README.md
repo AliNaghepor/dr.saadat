@@ -30,11 +30,12 @@ From PowerShell at the repository root:
     .\scripts\dev-up.ps1
     .\scripts\test-backend.ps1
     .\scripts\verify.ps1
+    .\scripts\scan-secrets.ps1
     .\scripts\dev-down.ps1
 
 The API listens at http://127.0.0.1:8000. PostgreSQL is available to host tools at 127.0.0.1:5433 and inside Compose at db:5432. Closing PowerShell does not stop detached containers; rerun dev-up.ps1 when Docker Desktop is running again. The database and document volumes survive dev-down.ps1.
 
-The setup script creates a git-ignored .env.docker with a fresh random Django signing key, leaving any existing .env untouched. The Compose PostgreSQL credential is development-only. Tests use a separate PostgreSQL test database; they do not write to the development database. No migrations are applied automatically. Read docs/development/DOCKER_DEVELOPMENT.md before using this workflow.
+The setup script creates a git-ignored .env.docker with a fresh random Django signing key, leaving any existing .env untouched. Before release review, install Gitleaks 8.19.0 or newer and run .\scripts\scan-secrets.ps1 to scan Git history and the current non-ignored working tree; pass -ImageName <tag> to scan a built image and every saved layer. The Compose PostgreSQL credential is development-only. Tests use a separate PostgreSQL test database; they do not write to the development database. No migrations are applied automatically. Read docs/development/DOCKER_DEVELOPMENT.md before using this workflow.
 
 ## Development environment
 
