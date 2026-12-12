@@ -638,3 +638,101 @@ def test_reception_global_payment_register_is_bounded_before_filters() -> None:
         ).data["count"]
         == 12
     )
+
+
+@pytest.mark.django_db
+def test_patient_salary_payment_api_without_bank_reference_and_installment_allocation() -> None:
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from dr_saadat.apps.finance.application.ledger import post_patient_entry
+
+    client, actor = _client_with_permissions(
+        "patients.read",
+        "finance.patient_payment.record",
+        "finance.patient_payment.view",
+        "finance.create_installment_plan",
+        "finance.view_installment_plan",
+        "finance.allocate_installment_payment",
+    )
+    patient = _patient(actor)
+    endpoint = "/api/v1/finance/patient-payments/"
+    patient_url = f"/api/v1/patients/{patient.pk}"
+    post_patient_entry(
+        patient_id=patient.pk,
+        entry_type=PatientLedgerEntry.EntryType.OBLIGATION,
+        amount_rial=500,
+        actor=actor,
+        source_key="salary-example-ordinary-charge",
+    )
+    obligation = post_patient_entry(
+        patient_id=patient.pk,
+        entry_type=PatientLedgerEntry.EntryType.OBLIGATION,
+        amount_rial=1_500,
+        actor=actor,
+        source_key="salary-example-charge",
+    )
+    tender = {"cash_amount_rial": 0, "card_amount_rial": 0, "salary_amount_rial": 500}
+    receipt = client.post(
+        endpoint,
+        {**tender, "patient_id": str(patient.pk), "source_key": "salary-one"},
+        format="json",
+    )
+    assert receipt.status_code == 201, receipt.data
+    assert receipt.data["amount_rial"] == receipt.data["salary_amount_rial"] == 500
+    assert receipt.data["tracking_serial"] > 0
+    assert receipt.data["tracking_number"] == receipt.data["payment_reference"] == ""
+    assert receipt.data["cashbox_movement_id"] is None
+    assert PatientAccount.objects.get(patient=patient).balance_rial == 1_500
+    assert (
+        client.post(
+            endpoint,
+            {
+                **tender,
+                "patient_id": str(patient.pk),
+                "source_key": "salary-invalid",
+                "tracking_number": "NOT-A-BANK-PAYMENT",
+            },
+            format="json",
+        ).status_code
+        == 400
+    )
+    listing = client.get(endpoint, {"patient_id": str(patient.pk), "tender_type": "salary"})
+    assert listing.status_code == 200, listing.data
+    assert listing.data["results"][0]["salary_amount_rial"] == 500
+
+    plan = client.post(
+        f"{patient_url}/installments/create/",
+        {
+            "obligation_entry_id": str(obligation.pk),
+            "due_dates": [
+                (timezone.localdate() + timedelta(days=offset)).isoformat() for offset in (30, 60)
+            ],
+        },
+        format="json",
+    )
+    assert plan.status_code == 201, plan.data
+    schedules = client.get(f"{patient_url}/installments/")
+    assert schedules.status_code == 200, schedules.data
+    revision = schedules.data["results"][0]
+    row = revision["installments"][0]
+    paid = client.post(
+        f"{patient_url}/installments/{plan.data['plan_id']}/pay/",
+        {
+            **tender,
+            "revision_id": revision["id"],
+            "installment_id": row["id"],
+            "source_key": "salary-installment",
+        },
+        format="json",
+    )
+    assert paid.status_code == 201, paid.data
+    assert (
+        PatientPaymentTender.objects.get(
+            ledger_entry_id=paid.data["ledger_entry_id"]
+        ).salary_amount_rial
+        == 500
+    )
+    assert PatientAccount.objects.get(patient=patient).balance_rial == 1_000
+    assert not CashboxMovement.objects.exists()

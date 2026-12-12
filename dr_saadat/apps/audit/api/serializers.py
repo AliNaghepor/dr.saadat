@@ -11,6 +11,7 @@ class AuditEventSerializer(serializers.ModelSerializer):
         model = AuditEvent
         fields = [
             "event_id",
+            "tracking_code",
             "actor_id",
             "actor_username",
             "action",

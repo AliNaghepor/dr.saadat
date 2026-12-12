@@ -342,10 +342,12 @@ def capture_workday_totals(business_date: date) -> dict[str, int | str]:
         "patient_payment_cash_rial": int(_sum(tenders, "cash_amount_rial")),
         "patient_payment_card_rial": int(_sum(tenders, "card_amount_rial")),
         "patient_payment_transfer_rial": int(_sum(tenders, "transfer_amount_rial")),
+        "patient_payment_salary_rial": int(_sum(tenders, "salary_amount_rial")),
         "patient_payment_amount_rial": int(
             _sum(tenders, "cash_amount_rial")
             + _sum(tenders, "card_amount_rial")
             + _sum(tenders, "transfer_amount_rial")
+            + _sum(tenders, "salary_amount_rial")
         ),
         "cashbox_in_rial": int(
             _sum(cashbox.filter(direction=CashboxMovement.Direction.IN), "amount_rial")

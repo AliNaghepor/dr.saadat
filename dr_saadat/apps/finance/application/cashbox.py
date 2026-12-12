@@ -238,6 +238,7 @@ def record_patient_payment(
     actor: Any,
     source_key: str,
     transfer_amount_rial: int = 0,
+    salary_amount_rial: int = 0,
     payment_channel_id: UUID | None = None,
     tracking_number: str = "",
     bank_account_channel_id: UUID | None = None,
@@ -252,12 +253,13 @@ def record_patient_payment(
     card_amount = _nonnegative_rial(card_amount_rial)
     transfer_amount = _nonnegative_rial(transfer_amount_rial)
     assert_workday_open()
-    total_amount = cash_amount + card_amount + transfer_amount
+    salary_amount = _nonnegative_rial(salary_amount_rial)
+    total_amount = cash_amount + card_amount + transfer_amount + salary_amount
     if total_amount > MAX_RIAL:
         raise CashboxInputInvalid("The combined patient payment exceeds the maximum Rial amount.")
     if total_amount <= 0:
         raise CashboxInputInvalid(
-            "A patient payment must contain a positive cash, card or transfer amount."
+            "A patient payment must contain a positive cash, card, bank transfer or salary amount."
         )
     normalized_source = _source_key(source_key)
     normalized_description = _required_text(
@@ -326,6 +328,7 @@ def record_patient_payment(
             "cash_amount_rial": cash_amount,
             "card_amount_rial": card_amount,
             "transfer_amount_rial": transfer_amount,
+            "salary_amount_rial": salary_amount,
             "payment_channel_id": str(channel.pk) if channel else None,
             "bank_account_id": str(bank_account.pk) if bank_account else None,
         },
@@ -336,6 +339,7 @@ def record_patient_payment(
             cash_amount_rial=cash_amount,
             card_amount_rial=card_amount,
             transfer_amount_rial=transfer_amount,
+            salary_amount_rial=salary_amount,
             payment_channel=channel,
             tracking_number=normalized_tracking,
             bank_account=bank_account,
@@ -371,6 +375,7 @@ def record_patient_payment(
             "cash_amount_rial": cash_amount,
             "card_amount_rial": card_amount,
             "transfer_amount_rial": transfer_amount,
+            "salary_amount_rial": salary_amount,
             "payment_channel_id": str(channel.pk) if channel else None,
             "bank_account_id": str(bank_account.pk) if bank_account else None,
             "total_amount_rial": total_amount,
@@ -431,11 +436,21 @@ def list_patient_payment_tenders(
             queryset = queryset.filter(card_amount_rial__gt=0)
         elif tender_type == "transfer":
             queryset = queryset.filter(transfer_amount_rial__gt=0)
+        elif tender_type == "salary":
+            queryset = queryset.filter(salary_amount_rial__gt=0)
         elif tender_type == "mixed":
             queryset = queryset.filter(
                 Q(cash_amount_rial__gt=0, card_amount_rial__gt=0)
                 | Q(cash_amount_rial__gt=0, transfer_amount_rial__gt=0)
                 | Q(card_amount_rial__gt=0, transfer_amount_rial__gt=0)
+                | (
+                    Q(salary_amount_rial__gt=0)
+                    & (
+                        Q(cash_amount_rial__gt=0)
+                        | Q(card_amount_rial__gt=0)
+                        | Q(transfer_amount_rial__gt=0)
+                    )
+                )
             )
         else:
             raise CashboxInputInvalid("Unsupported patient payment tender filter.")
@@ -478,6 +493,7 @@ def list_patient_payment_tenders(
             "cash_amount_rial": tender.cash_amount_rial,
             "card_amount_rial": tender.card_amount_rial,
             "transfer_amount_rial": tender.transfer_amount_rial,
+            "salary_amount_rial": tender.salary_amount_rial,
             "payment_channel_id": (
                 str(tender.payment_channel_id) if tender.payment_channel_id else None
             ),

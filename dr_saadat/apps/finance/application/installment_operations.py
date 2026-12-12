@@ -128,6 +128,7 @@ def pay_patient_installment_plan(
             "cash_amount_rial",
             "card_amount_rial",
             "transfer_amount_rial",
+            "salary_amount_rial",
         )
     )
     if total <= 0 or total > due or (installment_id is None and total != due):

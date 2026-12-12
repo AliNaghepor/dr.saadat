@@ -1,3 +1,5 @@
+import { PhysicalReceiptFields, type PhysicalReceipts } from '../components/common/PhysicalReceiptFields';
+import { useOperationNotice } from '../context/operationNotice';
 import { CurrencyInput } from '../components/common/CurrencyInput';
 import React, { useCallback, useEffect, useState } from 'react';
 import { PatientPrint } from './PatientPrint';
@@ -7,7 +9,7 @@ import { RecordPaymentHistory } from './RecordPaymentHistory';
 import { canReadRecordPayments } from '../utils/recordPaymentPermissions';
 import { medicalTextGroups } from '../utils/patientMedicalText';
 import { ArrowRight, UserRound, Pencil, FileText, Wallet, Coins, CalendarDays, ClipboardList, CreditCard, ShieldCheck, History, Home, Users as UsersIcon, IdCard, Pill, HeartPulse, Image, Phone, BriefcaseMedical } from 'lucide-react';
-import { patientsApi, patientOptionsApi, type ApiPatient, type ApiPatientMedical, type PatientMedicalWriteInput, type PatientOption } from '../api/patients';
+import { patientsApi, patientOptionsApi, type ApiPatient, type ApiPatientMedical, type PatientChange, type PatientMedicalWriteInput, type PatientOption } from '../api/patients';
 import { appointmentsApi, type ApiAppointment } from '../api/appointments';
 import { insuranceApi, insuranceClaimsApi, type ApiInsurer, type ApiInsuranceReferral } from '../api/insurance';
 import { apiRequest, formatApiError } from '../api/client';
@@ -45,33 +47,31 @@ function RecordList<T>({load,renderRow,columns}:{columns?:string[];load:(page:nu
     {(more||page>1)&&<div className="flex justify-between gap-2"><button disabled={busy||page===1} onClick={()=>setPage(v=>v-1)} className={button}>قبلی</button><span>صفحه {toPersianDigits(page)}</span><button disabled={busy||!more} onClick={()=>setPage(v=>v+1)} className={button}>بعدی</button></div>}
   </section>;
 }
-type MedicalDraft={confirmed_absent:string[];has_opg:boolean;allergies:NonNullable<PatientMedicalWriteInput['allergies']>;conditions:NonNullable<PatientMedicalWriteInput['conditions']>;medications:NonNullable<PatientMedicalWriteInput['medications']>};
+type MedicalDraft={confirmed_absent:string[];has_opg:boolean;physical_pre_treatment_photo_received?:boolean;physical_post_treatment_photo_received?:boolean;physical_cbct_received?:boolean;allergies:NonNullable<PatientMedicalWriteInput['allergies']>;conditions:NonNullable<PatientMedicalWriteInput['conditions']>;medications:NonNullable<PatientMedicalWriteInput['medications']>};
 function toMedicalDraft(data:ApiPatientMedical):MedicalDraft {
-  return {confirmed_absent:data.confirmed_absent||[],has_opg:data.has_opg,
+  return {confirmed_absent:data.confirmed_absent||[],has_opg:data.has_opg,physical_pre_treatment_photo_received:data.physical_pre_treatment_photo_received,physical_post_treatment_photo_received:data.physical_post_treatment_photo_received,physical_cbct_received:data.physical_cbct_received,
     allergies:data.allergies.map(({substance,reaction,severity,notes})=>({substance,reaction,severity,notes})),
     conditions:data.conditions.map(({name,description,diagnosed_on})=>({name,description,diagnosed_on})),
     medications:data.medications.map(({name,dose,frequency,notes})=>({name,dose,frequency,notes}))};
 }
-function MedicalPanel({id,canEdit}:{id:string;canEdit:boolean}) {
-  const [version,setVersion]=useState<string>();
-  const [draft,setDraft]=useState<MedicalDraft|null>(null);
+function MedicalPanel({id,canEdit,medical,loadError,onRetry,onSaved}:{
+  id:string; canEdit:boolean; medical?:ApiPatientMedical; loadError:string;
+  onRetry:()=>void; onSaved:(data:ApiPatientMedical)=>void;
+}) {
+  const notify=useOperationNotice();
+  const draft=medical ? toMedicalDraft(medical) : null;
   const [editing,setEditing]=useState(false);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
   const [notice,setNotice]=useState('');
-  const [revision,setRevision]=useState(0);
-  useEffect(()=>{let active=true;setDraft(null);setError('');
-    void patientsApi.getMedical(id).then(data=>{if(active){setVersion(data.version);setDraft(toMedicalDraft(data));}}).catch(cause=>{if(active)setError(formatApiError(cause,'دریافت سوابق پزشکی ناموفق بود.'));});
-    return ()=>{active=false;};
-  },[id,revision]);
   async function save(input:PatientMedicalWriteInput){
     if(!draft||!canEdit||busy)return;
     setBusy(true);setError('');setNotice('');
-    try{const saved=await patientsApi.updateMedical(id,input,version);setVersion(saved.version);setDraft(toMedicalDraft(saved));setEditing(false);setNotice('سوابق پزشکی ذخیره شد.');}
+    try{const saved=await patientsApi.updateMedical(id,input,medical?.version);onSaved(saved);setEditing(false);setNotice('سوابق پزشکی ذخیره شد.');const code=saved.tracking_code;if(code)notify({title:'سوابق پزشکی ذخیره شد',referenceLabel:'شمارهٔ پیگیری',reference:code});}
     catch(cause){setError(formatApiError(cause,'ذخیره سوابق پزشکی ناموفق بود.'));}
     finally{setBusy(false);}
   }
-  if(!draft)return <section className={card}>{error?<p role="alert">{error} <button onClick={()=>setRevision(v=>v+1)} className="underline">تلاش مجدد</button></p>:<p role="status">در حال دریافت سوابق پزشکی…</p>}</section>;
+  if(!draft)return <section className={card}>{loadError?<p role="alert">{loadError} <button onClick={onRetry} className="underline">تلاش مجدد</button></p>:<p role="status">در حال دریافت سوابق پزشکی…</p>}</section>;
   if(!editing) {
     const display = [
       {label:medicalTextGroups[0].label,key:'allergies',icon:Pill,names:draft.allergies.map(v=>v.substance)},
@@ -79,10 +79,14 @@ function MedicalPanel({id,canEdit}:{id:string;canEdit:boolean}) {
       {label:medicalTextGroups[2].label,key:'medications',icon:Pill,names:draft.medications.map(v=>v.name)},
     ];
     return <section className={card+' record-medical'}>
-      <header><h3><ClipboardList size={18}/>سوابق پزشکی بیمار</h3>{canEdit&&<button type="button" className="record-button" onClick={()=>{setEditing(true);setNotice('');}}>ویرایش سوابق</button>}</header>
+      <header><h3><ClipboardList size={18}/>سوابق پزشکی بیمار</h3>{canEdit&&<button type="button" className="record-button" onClick={()=>{setEditing(true);setNotice('');}}>ویرایش سوابق پزشکی</button>}</header>
       {notice&&<p role="status">{notice}</p>}
       <dl>{display.map(({label,key,icon:Icon,names})=><div key={key}><dt><Icon size={16}/>{label}</dt><dd className={names.length?'record-medical-present':undefined}>{names.length?names.join('، '):draft.confirmed_absent.includes(key)?'ندارد (طبق اظهار بیمار)':'ثبت نشده'}</dd></div>)}
-      <div><dt><Image size={16}/>وضعیت تصویر OPG</dt><dd className={draft.has_opg?'record-positive':undefined}>{draft.has_opg?'تصویر OPG تحویل شده است':'تحویل تصویر ثبت نشده'}</dd></div></dl>
+      <div><dt><Image size={16}/>وضعیت تصویر OPG</dt><dd className={draft.has_opg?'record-positive':undefined}>{draft.has_opg?'تصویر OPG تحویل شده است':'تحویل تصویر ثبت نشده'}</dd></div>
+      <div><dt>عکس فیزیکی قبل از کار</dt><dd className={draft.physical_pre_treatment_photo_received?'record-positive':undefined}>{draft.physical_pre_treatment_photo_received?'تحویل شد':'تحویل ثبت نشده'}</dd></div>
+      <div><dt>عکس فیزیکی پایان کار</dt><dd className={draft.physical_post_treatment_photo_received?'record-positive':undefined}>{draft.physical_post_treatment_photo_received?'تحویل شد':'تحویل ثبت نشده'}</dd></div>
+      <div><dt>CBCT فیزیکی</dt><dd className={draft.physical_cbct_received?'record-positive':undefined}>{draft.physical_cbct_received?'تحویل شد':'تحویل ثبت نشده'}</dd></div>
+      </dl>
     </section>;
   }
   return <section className={card+' record-medical'}>
@@ -95,6 +99,7 @@ function MedicalPanel({id,canEdit}:{id:string;canEdit:boolean}) {
 type HistoryRow={organization_name?:string;doctor_name?:string;assigned_at:string;ended_at:string|null;changed_by_id:number|null};
 type DocumentRow={id:string;original_filename:string;category:string;size_bytes:number;uploaded_at:string;scan_status:string};
 export function PatientDocumentsPanel({id,canCreate}:{id:string;canCreate:boolean}){
+  const notify=useOperationNotice();
   const [revision,setRevision]=useState(0);
   const [file,setFile]=useState<File|null>(null);
   const [category,setCategory]=useState('other');
@@ -103,16 +108,119 @@ export function PatientDocumentsPanel({id,canCreate}:{id:string;canCreate:boolea
   const [notice,setNotice]=useState('');
   const loadDocuments=useCallback(async (page:number)=>{const r=await apiRequest<{results:DocumentRow[];next:string|null}>('api/v1/patients/'+encodeURIComponent(id)+'/documents/?page_size=20&page='+page);return {rows:r.results,more:Boolean(r.next)};},[id]);
   async function upload(){if(!canCreate||!file||busy)return;setBusy(true);setError('');setNotice('');
-    try{const body=new FormData();body.set('file',file);body.set('category',category);body.set('source_type','patient');await apiRequest('api/v1/patients/'+encodeURIComponent(id)+'/documents/',{method:'POST',body});setFile(null);setNotice('سند ثبت شد.');setRevision(v=>v+1);}
+    try{const body=new FormData();body.set('file',file);body.set('category',category);body.set('source_type','patient');const saved=await apiRequest<{tracking_code?:string}>('api/v1/patients/'+encodeURIComponent(id)+'/documents/',{method:'POST',body});if(saved.tracking_code)notify({title:'پیوست ثبت شد',referenceLabel:'شمارهٔ پیگیری',reference:saved.tracking_code});setFile(null);setNotice('سند ثبت شد.');setRevision(v=>v+1);}
     catch(cause){setError(formatApiError(cause,'ثبت سند ناموفق بود.'));}
     finally{setBusy(false);}
   }
   return <div className="space-y-4">{canCreate&&<section className={card}><h3 className="font-bold">افزودن سند به پرونده</h3><select aria-label="نوع سند" value={category} onChange={event=>setCategory(event.target.value)} disabled={busy} className={field}><option value="other">سایر</option><option value="radiograph">رادیوگرافی</option><option value="clinical_photo">تصویر بالینی</option><option value="consent">رضایت‌نامه</option></select><input key={revision} aria-label="فایل سند" type="file" disabled={busy} onChange={event=>setFile(event.target.files?.[0]||null)}/><button disabled={!file||busy} onClick={()=>void upload()} className={button}>ثبت سند</button>{error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}</section>}
   <RecordList<DocumentRow> key={revision} load={loadDocuments} renderRow={row=><div key={row.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-[#3D4050] pb-3"><span><FileText size={15} className="inline ml-2"/>{row.original_filename}</span><span className="text-xs">{dateLabel(row.uploaded_at)} · {toPersianDigits(row.size_bytes)} بایت · {row.scan_status==='clean'?'اسکن پاک':'اسکن نشده'}</span></div>}/></div>;
 }
+function PhysicalDocumentsPanel({values,onSave}:{values:PhysicalReceipts;onSave:(values:PhysicalReceipts)=>Promise<void>}) {
+  const [draft,setDraft]=useState<PhysicalReceipts>(values);
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState('');
+  async function save(){
+    if(busy)return;
+    setBusy(true);setError('');
+    try{await onSave(draft);}catch(cause){setError(formatApiError(cause,'ثبت تحویل نسخهٔ فیزیکی ناموفق بود.'));}
+    finally{setBusy(false);}
+  }
+  return <section className={card}>
+    <PhysicalReceiptFields values={draft} onChange={setDraft} disabled={busy}/>
+    {error&&<p role="alert">{error}</p>}
+    <button type="button" className="record-button record-primary mt-2" onClick={()=>void save()} disabled={busy}>ذخیره وضعیت تحویل فیزیکی</button>
+  </section>;
+}
+const changeFieldLabels: Record<string,string> = {
+  document_uploaded:'ثبت فایل پیوست',
+  first_name:'نام',last_name:'نام خانوادگی',father_name:'نام پدر',national_id:'کد ملی',alternate_identifier:'شناسهٔ اتباع',
+  birth_date_jalali:'تاریخ تولد',gender:'جنسیت',mobile:'تلفن همراه',landline:'تلفن ثابت',address:'نشانی',
+  marital_status:'وضعیت تأهل',education:'تحصیلات',occupation:'شغل',referral_source:'نحوه آشنایی',
+  primary_doctor_id:'پزشک معالج',organization_id:'سازمان بالادستی',allergies:'حساسیت‌ها',conditions:'بیماری‌های زمینه‌ای',
+  medications:'داروهای مصرفی',confirmed_absent:'موارد تأییدشدهٔ بدون سابقه',has_opg:'تصویر OPG',
+  physical_pre_treatment_photo_received:'عکس قبل از کار',physical_post_treatment_photo_received:'عکس پایان کار',physical_cbct_received:'CBCT',
+};
+function PatientChangePanel({id}:{id:string}) {
+  const [draft,setDraft]=useState('');
+  const [code,setCode]=useState('');
+  const [result,setResult]=useState<{code:string;row?:PatientChange;error?:string}>();
+  useEffect(()=>{
+    if(!code)return;
+    let active=true;
+    void patientsApi.getChange(id,code).then(row=>{if(active)setResult({code,row});})
+      .catch(()=>{if(active)setResult({code,error:'تغییری با این کد در این پرونده پیدا نشد یا اجازهٔ مشاهدهٔ آن را ندارید.'});});
+    return ()=>{active=false;};
+  },[id,code]);
+  const current=result?.code===code?result:undefined;
+  const row=current?.row;
+  const time=row?new Intl.DateTimeFormat('fa-IR',{dateStyle:'short',timeStyle:'short',hourCycle:'h23',timeZone:'Asia/Tehran'}).format(new Date(row.occurred_at)):'';
+  return <section className={card} aria-label="یافتن تغییر ثبت‌شده">
+    <h3 className="font-bold">یافتن تغییر با شمارهٔ پیگیری</h3>
+    <form className="flex flex-wrap gap-2" onSubmit={event=>{event.preventDefault();setCode(draft.trim());}}>
+      <input className="min-w-[220px] flex-1 rounded-lg border p-2" aria-label="شمارهٔ پیگیری" dir="ltr" required value={draft} maxLength={24} placeholder="PAT-1"
+        pattern="([Pp][Aa][Tt]|[Dd][Oo][Cc])-[1-9][0-9]*" onChange={event=>setDraft(event.target.value)}/>
+      <button type="submit" className="record-button">جست‌وجو</button>
+    </form>
+    {code&&!current&&<p role="status">در حال یافتن تغییر…</p>}
+    {current?.error&&<p role="alert">{current.error}</p>}
+    {row&&<dl className="grid gap-2 text-sm sm:grid-cols-2">
+      <div><dt>شمارهٔ پیگیری</dt><dd><bdi dir="ltr">{row.tracking_code||"—"}</bdi></dd></div>
+      <div><dt>بخش</dt><dd>{row.section==='profile_and_medical'?'مشخصات پرونده و سوابق پزشکی':row.section==='medical'?'سوابق پزشکی':row.section==='documents'?'پیوست‌ها':'مشخصات پرونده'}</dd></div>
+      <div><dt>زمان</dt><dd>{time}</dd></div>
+      <div><dt>ثبت‌کننده</dt><dd>{row.actor||'—'}</dd></div>
+      <div className="sm:col-span-2"><dt>فیلدهای ثبت‌شده در تغییر</dt><dd>{row.fields.map(field=>changeFieldLabels[field]??field).join('، ')||'—'}</dd></div>
+    </dl>}
+  </section>;
+}
 export function PatientRecordWorkspace({patient,grants,tab,onTab,onBack,onEdit,notice,error}:Props) {
   const can=(permission:string)=>grants.includes(permission);
   const id=patient.id;
+  const notify=useOperationNotice();
+  const [material,setMaterial]=useState<{values:PhysicalReceipts;version?:string}|null>(null);
+  const physical={
+    physical_pre_treatment_photo_received:material?.values.physical_pre_treatment_photo_received ?? patient.physical_pre_treatment_photo_received,
+    physical_post_treatment_photo_received:material?.values.physical_post_treatment_photo_received ?? patient.physical_post_treatment_photo_received,
+    physical_cbct_received:material?.values.physical_cbct_received ?? patient.physical_cbct_received,
+  };
+  const canReadMedical=can('clinical.confidential.read');
+  const [medical,setMedical]=useState<ApiPatientMedical>();
+  const [medicalError,setMedicalError]=useState('');
+  const [medicalRevision,setMedicalRevision]=useState(0);
+  useEffect(()=>{
+    if(!canReadMedical)return;
+    let active=true;
+    void patientsApi.getMedical(id).then(data=>{
+      if(active){setMedical(data);setMedicalError('');}
+    }).catch(cause=>{if(active)setMedicalError(formatApiError(cause,'دریافت سوابق پزشکی ناموفق بود.'));});
+    return()=>{active=false;};
+  },[id,canReadMedical,medicalRevision]);
+  const visibleMedical=canReadMedical?medical:undefined;
+  const importantNotes=[
+    ...[
+      ['عکس فیزیکی قبل از کار تحویل شد',physical.physical_pre_treatment_photo_received],
+      ['عکس فیزیکی پایان کار تحویل شد',physical.physical_post_treatment_photo_received],
+      ['CBCT فیزیکی تحویل شد',physical.physical_cbct_received],
+      ['تصویر OPG تحویل شد',visibleMedical?.has_opg],
+    ].filter(([,present])=>present).map(([label])=>({text:String(label),tone:'positive'})),
+    ...[
+      ['حساسیت',visibleMedical?.allergies.map(row=>row.substance)],
+      ['بیماری زمینه‌ای',visibleMedical?.conditions.map(row=>row.name)],
+      ['داروی مصرفی',visibleMedical?.medications.map(row=>row.name)],
+    ].flatMap(([label,entries])=>Array.isArray(entries)&&entries.length
+      ?[{text:label+': '+entries.join('، '),tone:'medical-present'}]:[]),
+  ];
+  function onMaterialSaved(values:PhysicalReceipts,version?:string){
+    setMaterial({values:{physical_pre_treatment_photo_received:values.physical_pre_treatment_photo_received,physical_post_treatment_photo_received:values.physical_post_treatment_photo_received,physical_cbct_received:values.physical_cbct_received},version});
+  }
+  async function savePhysical(values:PhysicalReceipts){
+    const saved=await patientsApi.update(id,values,material?.version??patient.updated_at);
+    onMaterialSaved(saved,saved.updated_at);
+    setMedical(current=>current ? {...current,...values} : current);
+    setMedicalRevision(value=>value+1);
+    const change=saved.tracking_code;
+    if(change)notify({title:'تحویل نسخهٔ فیزیکی ثبت شد',referenceLabel:'شمارهٔ پیگیری',reference:change});
+  }
+
   const loadAppointments=useCallback(async (page:number)=>{const r=await appointmentsApi.list({patient_id:id,page,page_size:20});return {rows:r.results,more:!!r.next};},[id]);
   const loadOrganizationHistory=useCallback(async()=>({rows:await apiRequest<HistoryRow[]>('api/v1/patients/'+encodeURIComponent(id)+'/organization-history/'),more:false}),[id]);
   const loadDoctorHistory=useCallback(async()=>({rows:await apiRequest<HistoryRow[]>('api/v1/patients/'+encodeURIComponent(id)+'/primary-doctor-history/'),more:false}),[id]);
@@ -122,13 +230,17 @@ export function PatientRecordWorkspace({patient,grants,tab,onTab,onBack,onEdit,n
   const tabs:Array<{key:Exclude<PatientRecordTab,'dental'>;name:string;allowed:boolean}>=[
     {key:'summary',name:'خلاصه و وضعیت سلامت',allowed:true},
     {key:'appointments',name:'نوبت‌ها',allowed:can('appointments.read')},
-    {key:'treatments',name:'سوابق درمان',allowed:can('treatments.read')},{key:'payments',name:'سوابق پرداخت',allowed:canReadRecordPayments(grants)},
+    {key:'treatments',name:'سوابق درمان',allowed:can('treatments.read')},{key:'payments',name:'سوابق پرداخت',allowed:canReadRecordPayments(grants)||can('finance.patient_payment.record')},
     {key:'insurance',name:'معرفی‌نامه‌ها',allowed:can('insurance.referrals.read')},
-    {key:'documents',name:'اسناد',allowed:can('documents.read')},{key:'history',name:'تاریخچه انتساب',allowed:true}];
+    {key:'documents',name:'پیوست‌ها',allowed:can('documents.read')||can('patients.update')},{key:'history',name:'تاریخچهٔ تغییرات',allowed:true}];
   const requested=tab==='installments'||tab==='adjustments'?'payments':tab;
   const active=tabs.some(x=>x.key===requested&&x.allowed)?requested:'summary';
   const recordNavTabs=tabs.filter(x=>x.key!=='insurance'&&x.allowed);
-  const finance=(can('finance.patient_summary.read')||can('finance.reports'))?patient.financial_summary:undefined;
+  const canOpenPayments=tabs.some(item=>item.key==='payments'&&item.allowed);
+  const FinanceCard=canOpenPayments?'button':'div';
+  const [refreshedFinance,setRefreshedFinance]=useState<{data:ApiPatient['financial_summary']}>();
+  const finance=(can('finance.patient_summary.read')||can('finance.reports'))?(refreshedFinance?refreshedFinance.data:patient.financial_summary):undefined;
+  const paymentShortcut=canOpenPayments?{type:'button' as const,onClick:()=>onTab('payments')}:{};
   const [year,month,day]=toEnglishDigits(getCurrentJalaliDate()).split('/').map(Number);
   const [by,bm,bd]=toEnglishDigits(patient.birth_date_jalali||'').split('/').map(Number);
   const age=year-by-Number(month<bm||(month===bm&&day<bd));
@@ -144,8 +256,11 @@ export function PatientRecordWorkspace({patient,grants,tab,onTab,onBack,onEdit,n
     ['تحصیلات',option('education',patient.education)],['آدرس',patient.address],
     ['منبع معرفی',option('referral_source',patient.referral_source)],['سازمان / بیمهٔ اصلی',patient.organization_name],
     ['پزشک معالج',patient.primary_doctor?.full_name],['تاریخ ایجاد پرونده',dateLabel(patient.created_at)],
+    ['عکس فیزیکی قبل از کار',physical.physical_pre_treatment_photo_received?'تحویل شد':'تحویل ثبت نشده'],
+    ['عکس فیزیکی پایان کار',physical.physical_post_treatment_photo_received?'تحویل شد':'تحویل ثبت نشده'],
+    ['CBCT فیزیکی',physical.physical_cbct_received?'تحویل شد':'تحویل ثبت نشده'],
   ];
-  const fieldIcons=[UserRound,UsersIcon,UserRound,CalendarDays,IdCard,Phone,Phone,UserRound,BriefcaseMedical,ClipboardList,Home,ArrowRight,ShieldCheck,UserRound,CalendarDays];
+  const fieldIcons=[UserRound,UsersIcon,UserRound,CalendarDays,IdCard,Phone,Phone,UserRound,BriefcaseMedical,ClipboardList,Home,ArrowRight,ShieldCheck,UserRound,CalendarDays,Image,Image,Image];
   const tabIcons={summary:Home,medical:HeartPulse,appointments:CalendarDays,treatments:ClipboardList,payments:CreditCard,insurance:ShieldCheck,documents:FileText,history:History,adjustments:Wallet,installments:Coins};
   const credit=finance?(finance.credit_rial ?? Math.max(0,-finance.balance_rial)):0;
   const hasCredit=credit>0;
@@ -167,11 +282,15 @@ export function PatientRecordWorkspace({patient,grants,tab,onTab,onBack,onEdit,n
         <div><dt><UserRound size={14}/> پزشک معالج</dt><dd>{patient.primary_doctor?.full_name||'—'}</dd></div>
       </dl>
       {finance&&<div className="record-finance" aria-label="خلاصه مالی پرونده">
-        <div className={hasCredit ? "record-credit" : undefined}><Wallet size={19}/><span>{hasCredit ? "بستانکاری بیمار" : "بدهی بیمار"}</span><strong>{formatRial(hasCredit ? credit : Math.max(0,finance.balance_rial))}</strong><small>ریال</small></div>
-        <div><Coins size={19}/><span>مانده اقساط</span><strong>{formatRial(finance.installment_remaining_rial)}</strong><small>ریال</small></div>
+        <FinanceCard {...paymentShortcut} className={hasCredit ? "record-credit" : undefined}><Wallet size={19}/><span>{hasCredit ? "بستانکاری بیمار" : "بدهی بیمار"}</span><strong>{formatRial(hasCredit ? credit : Math.max(0,finance.balance_rial))}</strong><small>ریال</small></FinanceCard>
+        <FinanceCard {...paymentShortcut}><Coins size={19}/><span>مانده اقساط</span><strong>{formatRial(finance.installment_remaining_rial)}</strong><small>ریال</small></FinanceCard>
       </div>}
       <span className="record-reference-tooth" aria-hidden="true"/>
     </header>
+    {importantNotes.length>0&&<section aria-label="نکات مهم" className="record-important">
+      <strong><HeartPulse aria-hidden="true" size={17}/> نکات مهم</strong>
+      {importantNotes.map(({text,tone})=><span key={text} className={'record-'+tone}>{text}</span>)}
+    </section>}
     <nav data-nav="record" aria-label="بخش‌های پرونده" className="record-tabs">{recordNavTabs.map(item=>{const Icon=tabIcons[item.key];return <button type="button" key={item.key}
       aria-current={active===item.key?'page':undefined} onClick={()=>onTab(item.key)}><Icon aria-hidden="true" size={16}/>{item.name}</button>;})}</nav>
     {notice&&<p role="status" className="text-emerald-500">{notice}</p>}
@@ -179,9 +298,10 @@ export function PatientRecordWorkspace({patient,grants,tab,onTab,onBack,onEdit,n
     {active==='summary'&&<>
       <div className="record-columns" data-medical={can('clinical.confidential.read')}>
         <section className={card+' record-general'}><header><h3><IdCard size={18}/>مشخصات عمومی پرونده</h3></header>
-          <dl>{values.map(([label,value,ltr],index)=>{const Icon=fieldIcons[index];return <div key={label}><dt><Icon aria-hidden="true" size={14}/>{label}</dt><dd><bdi dir={ltr?'ltr':undefined}>{value||'—'}</bdi></dd></div>;})}</dl>
+          <dl>{values.map(([label,value,ltr],index)=>{const Icon=fieldIcons[index];return <div key={label}><dt><Icon aria-hidden="true" size={14}/>{label}</dt><dd className={(label==='عکس فیزیکی قبل از کار'&&physical.physical_pre_treatment_photo_received)||(label==='عکس فیزیکی پایان کار'&&physical.physical_post_treatment_photo_received)||(label==='CBCT فیزیکی'&&physical.physical_cbct_received)?'record-positive':undefined}><bdi dir={ltr?'ltr':undefined}>{value||'—'}</bdi></dd></div>;})}</dl>
         </section>
-        {can('clinical.confidential.read')&&<MedicalPanel id={id} canEdit={can('patients.update')}/>}
+        {canReadMedical&&<MedicalPanel id={id} medical={visibleMedical} loadError={medicalError}
+          onRetry={()=>setMedicalRevision(value=>value+1)} onSaved={saved=>{setMedical(saved);onMaterialSaved(saved,saved.version);}} canEdit={can('patients.update')}/>}
       </div>
       {can('insurance.referrals.read')&&<div className="record-referrals"><PatientReferralsPanel id={id} canPrint={can('insurance.referrals.print')} canUpdate={false} canCreate={can('insurance.referrals.create')&&can('insurance.insurers.read')}/></div>}
       {finance&&(finance.installment_reconciliation_gap_rial ?? Math.max(0,finance.installment_remaining_rial-Math.max(0,finance.balance_rial)))>0&&<p role="alert">اختلاف بدهی و مانده اقساط نیازمند بررسی است.</p>}
@@ -193,9 +313,14 @@ export function PatientRecordWorkspace({patient,grants,tab,onTab,onBack,onEdit,n
       <td>{row.doctor?.full_name||'—'}</td><td>{row.reason||'—'}</td>
       <td>{{not_contacted:'تماس گرفته نشده',contacted:'تماس گرفته شد',no_answer:'بی‌پاسخ',waiting_patient:'در انتظار بیمار',confirmed:'تأیید شده',needs_follow_up:'نیاز به پیگیری'}[row.followup_status]}</td>
       <td>{{scheduled:'ثبت شده',confirmed:'تأیید شده',attended:'مراجعه کرده',no_show:'عدم مراجعه',cancelled:'لغو شده',rescheduled:'جابجا شده'}[row.status]}</td>{can('appointments.print')&&<td><PatientPrint patientId={id} kind="appointment" id={row.id}/></td>}</tr>}/>}
-    {active==='payments'&&<RecordPaymentHistory key={id} patientId={id} grants={grants}/>}
-    {active==='documents'&&<PatientDocumentsPanel id={id} canCreate={false}/>}
-    {active==='history'&&<div className="space-y-4"><h3 className="font-bold">تاریخچه سازمان</h3><RecordList<HistoryRow> key={id+'organization'} load={loadOrganizationHistory} renderRow={(row,index)=><p key={index}>{row.organization_name} · {dateLabel(row.assigned_at)} تا {row.ended_at?dateLabel(row.ended_at):'اکنون'}</p>}/>{can('doctors.read')&&<><h3 className="font-bold">تاریخچه پزشک معالج</h3><RecordList<HistoryRow> key={id+'doctor'} load={loadDoctorHistory} renderRow={(row,index)=><p key={index}>{row.doctor_name} · {dateLabel(row.assigned_at)} تا {row.ended_at?dateLabel(row.ended_at):'اکنون'}</p>}/></>}</div>}
+    {active==='payments'&&<RecordPaymentHistory key={id} patientId={id} patientName={fullName} grants={grants}
+      ordinaryDebtRial={finance?.non_installment_debt_rial ?? (finance ? Math.max(0,finance.balance_rial-finance.installment_remaining_rial):undefined)}
+      onRecorded={()=>{if(finance)void patientsApi.get(id).then(saved=>setRefreshedFinance({data:saved.financial_summary})).catch(()=>{});}}/>}
+    {active==='documents'&&<div className="space-y-3">
+      {can('patients.update')&&<PhysicalDocumentsPanel key={material?.version??patient.updated_at} values={physical} onSave={savePhysical}/>}
+      {can('documents.read')&&<PatientDocumentsPanel id={id} canCreate={can('documents.create')}/>}
+    </div>}
+    {active==='history'&&<div className="space-y-4">{can('audit.read')&&<PatientChangePanel id={id}/>}<h3 className="font-bold">تاریخچه سازمان</h3><RecordList<HistoryRow> key={id+'organization'} load={loadOrganizationHistory} renderRow={(row,index)=><p key={index}>{row.organization_name} · {dateLabel(row.assigned_at)} تا {row.ended_at?dateLabel(row.ended_at):'اکنون'}</p>}/>{can('doctors.read')&&<><h3 className="font-bold">تاریخچه پزشک معالج</h3><RecordList<HistoryRow> key={id+'doctor'} load={loadDoctorHistory} renderRow={(row,index)=><p key={index}>{row.doctor_name} · {dateLabel(row.assigned_at)} تا {row.ended_at?dateLabel(row.ended_at):'اکنون'}</p>}/></>}</div>}
   </section>;
 }
 

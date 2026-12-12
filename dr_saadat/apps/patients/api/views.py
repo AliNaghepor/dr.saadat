@@ -21,6 +21,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from dr_saadat.apps.audit.application.record import record_event
+from dr_saadat.apps.audit.models import AuditEvent
 from dr_saadat.apps.core.api.exceptions import Conflict
 from dr_saadat.apps.core.api.pagination import BoundedPageNumberPagination
 from dr_saadat.apps.identity.application_reception import is_reception
@@ -38,7 +39,7 @@ from dr_saadat.apps.patients.api.serializers import (
     PatientMedicationReadSerializer,
     PatientOptionSerializer,
     PatientReadSerializer,
-    PatientWriteSerializer,
+    PatientUpdateSerializer,
 )
 from dr_saadat.apps.patients.application.patient_numbers import create_patient
 from dr_saadat.apps.patients.application.primary_doctor import (
@@ -279,10 +280,15 @@ class PatientDetailView(APIView):
 
     @extend_schema(
         operation_id="patients_update",
-        request=PatientWriteSerializer,
+        request=PatientUpdateSerializer,
         responses=PatientReadSerializer,
     )
     def patch(self, request: Request, patient_id: UUID) -> Response:
+        event = None
+        if isinstance(request.data, Mapping) and "medical_update" in request.data and not (
+            request.user.has_perm("clinical.confidential.read") and request.user.has_perm("patients.read")
+        ):
+            raise PermissionDenied("You do not have permission to enter medical history.")
         try:
             with transaction.atomic():
                 patient = _patient_queryset().select_for_update().filter(pk=patient_id).first()
@@ -291,14 +297,15 @@ class PatientDetailView(APIView):
                 expected_version = request.headers.get("X-DR-Patient-Version")
                 if (
                     expected_version is not None
-                    and expected_version != PatientReadSerializer(patient).data["updated_at"]
+                    and expected_version not in {PatientReadSerializer(patient).data["updated_at"], patient.updated_at.isoformat()}
                 ):
                     raise Conflict(
                         "اطلاعات پرونده توسط کاربر دیگری تغییر کرده است. فرم را دوباره باز کنید."
                     )
                 previous_organization_id = patient.organization_id
                 previous_doctor_id = patient.primary_doctor_id
-                serializer = PatientWriteSerializer(patient, data=request.data, partial=True)
+                before_values = PatientReadSerializer(patient).data
+                serializer = PatientUpdateSerializer(patient, data=request.data, partial=True)
                 serializer.is_valid(raise_exception=True)
                 request_fields = request.data.keys() if isinstance(request.data, dict) else ()
                 changed_fields = sorted(set(request_fields) & set(serializer.fields.keys()))
@@ -312,7 +319,9 @@ class PatientDetailView(APIView):
                     "organization_id",
                 }:
                     raise Conflict("برای ویرایش مشخصات، نسخه پرونده را دوباره دریافت کنید.")
-                patient = serializer.save(updated_by=cast(Any, request.user))
+                values = dict(serializer.validated_data)
+                medical = values.pop("medical_update", None)
+                patient = serializer.update(patient, {**values, "updated_by": cast(Any, request.user)})
                 synchronize_patient_organization(
                     patient=patient,
                     actor=request.user,
@@ -321,10 +330,20 @@ class PatientDetailView(APIView):
                 synchronize_primary_doctor(
                     patient=patient, actor=request.user, previous_doctor_id=previous_doctor_id
                 )
-                if changed_fields:
-                    record_event(
+                updated_values = PatientReadSerializer(patient).data
+                changed_fields = [
+                    field for field in changed_fields
+                    if field != "medical_update" and before_values.get(field) != updated_values.get(field)
+                ]
+                if changed_fields and not medical:
+                    event = record_event(
                         actor=request.user,
                         action="patients.patient.updated",
+                        tracking_prefix="DOC" if set(changed_fields) <= {
+                            "physical_pre_treatment_photo_received",
+                            "physical_post_treatment_photo_received",
+                            "physical_cbct_received",
+                        } else "PAT",
                         module="patients",
                         object_type="patient",
                         object_id=str(patient.pk),
@@ -345,16 +364,28 @@ class PatientDetailView(APIView):
                         },
                         request=request._request,
                     )
+                if medical:
+                    event = _save_patient_medical(
+                        patient, medical, request, profile_fields=changed_fields
+                    )
         except PrimaryDoctorUnavailable as exc:
             raise ValidationError(
                 {"primary_doctor_id": "The selected doctor is no longer active."}
             ) from exc
         except IntegrityError as exc:
             raise Conflict("The patient identity already exists.") from exc
-        return Response(PatientReadSerializer(patient).data)
+        data = PatientReadSerializer(patient).data
+        if event is not None:
+            data["operation_id"] = str(event.event_id)
+            data["tracking_code"] = event.tracking_code
+        return Response(data)
 
 
-def _save_patient_medical(patient: Patient, values: dict[str, Any], request: Request) -> None:
+
+def _save_patient_medical(
+    patient: Patient, values: dict[str, Any], request: Request,
+    *, profile_fields: list[str] | None = None,
+) -> AuditEvent | None:
     """Apply validated medical sections inside the caller's transaction."""
     actor = cast(Any, request.user)
     counts: dict[str, int] = {}
@@ -374,13 +405,19 @@ def _save_patient_medical(patient: Patient, values: dict[str, Any], request: Req
         ):
             raise ValidationError({key: "وجود سابقه با گزینه ندارد سازگار نیست."})
     patient.confirmed_absent = sorted(absent)
-    if "has_opg" in values:
-        patient.has_opg = values["has_opg"]
+    receipt_fields = (
+        "has_opg",
+        "physical_pre_treatment_photo_received",
+        "physical_post_treatment_photo_received",
+        "physical_cbct_received",
+    )
     if values:
         patient.updated_by = actor
         update_fields = ["updated_by", "updated_at", "confirmed_absent"]
-        if "has_opg" in values:
-            update_fields.append("has_opg")
+        for field in receipt_fields:
+            if field in values:
+                setattr(patient, field, values[field])
+                update_fields.append(field)
         patient.save(update_fields=update_fields)
 
     if "allergies" in values:
@@ -408,15 +445,21 @@ def _save_patient_medical(patient: Patient, values: dict[str, Any], request: Req
         counts["medications"] = len(values["medications"])
 
     if values:
-        record_event(
+        return record_event(
             actor=request.user,
             action="patients.medical.updated",
+            tracking_prefix="PAT",
             module="patients",
             object_type="patient",
             object_id=str(patient.pk),
-            after_data={"updated_sections": sorted(values.keys()), "active_counts": counts},
+            after_data={
+                "updated_sections": sorted(values.keys()),
+                "active_counts": counts,
+                **({"profile_changed_fields": profile_fields} if profile_fields else {}),
+            },
             request=request._request,
         )
+    return None
 
 
 class PatientMedicalView(APIView):
@@ -437,6 +480,9 @@ class PatientMedicalView(APIView):
         return Response(
             {
                 "has_opg": patient.has_opg,
+                "physical_pre_treatment_photo_received": patient.physical_pre_treatment_photo_received,
+                "physical_post_treatment_photo_received": patient.physical_post_treatment_photo_received,
+                "physical_cbct_received": patient.physical_cbct_received,
                 "confirmed_absent": patient.confirmed_absent,
                 "version": patient.updated_at.isoformat(),
                 "allergies": PatientAllergyReadSerializer(
@@ -465,8 +511,75 @@ class PatientMedicalView(APIView):
                 "سوابق بیمار تغییر کرده است یا نسخه پرونده ارسال نشده است. پرونده را دوباره باز کنید."
             )
         values = cast(dict[str, Any], serializer.validated_data)
-        _save_patient_medical(patient, values, request)
-        return self.get(request, patient_id)
+        event = _save_patient_medical(patient, values, request)
+        response = self.get(request, patient_id)
+        if event is not None:
+            response.data["operation_id"] = str(event.event_id)
+            response.data["tracking_code"] = event.tracking_code
+        return response
+
+
+class PatientChangeLookupView(APIView):
+    permission_classes = [IsAuthenticated, HasPatientPermissions]
+    required_permissions = ("patients.read", "audit.read")
+
+    @extend_schema(operation_id="patients_change_lookup")
+    def get(self, request: Request, patient_id: UUID, operation_id: str) -> Response:
+        reference = operation_id.strip().upper()
+        if reference.startswith(("PAT-", "DOC-")):
+            criteria = {"tracking_code": reference}
+        else:
+            try:
+                criteria = {"event_id": UUID(reference)}
+            except ValueError as exc:
+                raise Http404 from exc
+        events = AuditEvent.objects.select_related("actor").filter(
+            **criteria,
+            object_type="patient",
+            object_id=str(patient_id),
+            module="patients",
+            outcome=AuditEvent.Outcome.SUCCESS,
+        )
+        allowed = ["patients.patient.updated"]
+        if request.user.has_perm("clinical.confidential.read"):
+            allowed.append("patients.medical.updated")
+        if is_reception(request.user):
+            raise Http404
+        event = events.filter(action__in=allowed).first()
+        if event is None and reference.startswith("DOC-") and request.user.has_perm("documents.read"):
+            event = AuditEvent.objects.select_related("actor").filter(
+                tracking_code=reference,
+                action="documents.patient_document.uploaded",
+                object_type="patient_document",
+                module="documents",
+                outcome=AuditEvent.Outcome.SUCCESS,
+                after_data__patient_id=str(patient_id),
+                after_data__source_type="patient",
+            ).first()
+        if event is None:
+            raise Http404
+        details = event.after_data or {}
+        fields = details.get(
+            "updated_sections" if event.action == "patients.medical.updated" else "changed_fields",
+            [],
+        )
+        profile_fields = details.get("profile_changed_fields", [])
+        section = "medical" if event.action == "patients.medical.updated" else "profile"
+        if section == "medical" and profile_fields:
+            section = "profile_and_medical"
+            fields = [*profile_fields, *fields]
+        if (event.tracking_code or "").startswith("DOC-"):
+            section = "documents"
+            if event.action == "documents.patient_document.uploaded":
+                fields = ["document_uploaded"]
+        return Response({
+            "operation_id": str(event.event_id),
+            "tracking_code": event.tracking_code,
+            "section": section,
+            "occurred_at": event.occurred_at.isoformat(),
+            "actor": event.actor.get_username() if event.actor else None,
+            "fields": fields,
+        })
 
 
 class PatientOptionListCreateView(APIView):

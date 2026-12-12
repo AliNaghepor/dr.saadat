@@ -103,6 +103,7 @@ def get_payment_breakdown_report(
         cash=Sum("cash_amount_rial"),
         card=Sum("card_amount_rial"),
         transfer=Sum("transfer_amount_rial"),
+        salary=Sum("salary_amount_rial"),
     )
     ledger_discount_totals = ledger_discounts.aggregate(
         count=Count("pk"),
@@ -134,6 +135,7 @@ def get_payment_breakdown_report(
     cash_amount = tender_totals["cash"] or 0
     card_amount = tender_totals["card"] or 0
     transfer_amount = tender_totals["transfer"] or 0
+    salary_amount = tender_totals["salary"] or 0
     unclassified_receipt_count = unclassified_receipt_totals["count"]
     unclassified_receipt_amount = unclassified_receipt_totals["amount"] or 0
     receipt_amount = receipt_totals["amount"] or 0
@@ -155,10 +157,15 @@ def get_payment_breakdown_report(
             "cash_amount_rial": cash_amount,
             "card_amount_rial": card_amount,
             "bank_transfer_amount_rial": transfer_amount,
+            "salary_amount_rial": salary_amount,
             "unclassified_count": unclassified_receipt_count,
             "unclassified_amount_rial": unclassified_receipt_amount,
             "total_amount_rial": (
-                cash_amount + card_amount + transfer_amount + unclassified_receipt_amount
+                cash_amount
+                + card_amount
+                + transfer_amount
+                + salary_amount
+                + unclassified_receipt_amount
             ),
         },
         "discounts": {

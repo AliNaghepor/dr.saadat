@@ -21,6 +21,7 @@ export type PatientPaymentCreateInput = {
   cash_amount_rial: number;
   card_amount_rial: number;
   transfer_amount_rial: number;
+  salary_amount_rial?: number;
   payment_channel_id: string | null;
   tracking_number: string;
   bank_account_channel_id: string | null;
@@ -39,6 +40,7 @@ export type PatientPaymentReceipt = {
   cash_amount_rial: number;
   card_amount_rial: number;
   transfer_amount_rial: number;
+  salary_amount_rial?: number;
   payment_channel_id: string | null;
   tracking_number: string;
   bank_account_channel_id: string | null;
@@ -101,6 +103,7 @@ export type ApiPatientPaymentListEntry = {
   cash_amount_rial: number;
   card_amount_rial: number;
   transfer_amount_rial: number;
+  salary_amount_rial?: number;
   payment_channel_id: string | null;
   payment_channel_name: string | null;
   tracking_number: string;
@@ -257,6 +260,7 @@ export type PaymentBreakdownReport = {
     cash_amount_rial: number;
     card_amount_rial: number;
     bank_transfer_amount_rial: number;
+    salary_amount_rial?: number;
     unclassified_count: number;
     unclassified_amount_rial: number;
     total_amount_rial: number;
@@ -352,6 +356,7 @@ export type ApiZeroReceipt = {
 };
 
 export type ApiPatientDiscount = {
+  tracking_code?: string|null;
   id: string;
   amount_rial: number;
   reason: string;

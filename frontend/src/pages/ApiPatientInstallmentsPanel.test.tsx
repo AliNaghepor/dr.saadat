@@ -1,3 +1,4 @@
+import { OperationNoticeContext, type OperationNotice } from '../context/operationNotice';
 import test, { afterEach, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -35,7 +36,7 @@ mock.module('../api/finance', {
       },
       payInstallment: async (patientId: string, planId: string, input: Record<string, unknown>) => {
         payCalls.push({ patientId, planId, input });
-        return { ledger_entry_id: 'ledger-1', tracking_serial: 42, amount_rial: input.cash_amount_rial, mapping_ids: ['mapping-1'] };
+        return { ledger_entry_id: 'ledger-1', tracking_serial: 42, amount_rial: Number(input.cash_amount_rial) + Number(input.salary_amount_rial ?? 0), mapping_ids: ['mapping-1'] };
       },
     },
   },
@@ -98,9 +99,11 @@ for (const [label, expectedRow, amount] of [
 ] as const) {
   test('uses the installment payment API for ' + label, async () => {
     let refreshed = 0;
-    render(<ApiPatientInstallmentsPanel patientId="patient-a" patientName="بیمار" grants={[read, ...pay]} onRecorded={() => { refreshed++; }}/>);
+    const notices: OperationNotice[]=[];
+    render(<OperationNoticeContext.Provider value={notice=>notices.push(notice)}><ApiPatientInstallmentsPanel patientId="patient-a" patientName="بیمار" grants={[read, ...pay]} onRecorded={() => { refreshed++; }}/></OperationNoticeContext.Provider>);
     fireEvent.click(await screen.findByRole('button', { name: label }));
     await waitFor(() => assert.equal((screen.getByRole('button', { name: 'ثبت دریافت وجه' }) as HTMLButtonElement).disabled, false));
+    assert.deepEqual(notices,[]);
     fireEvent.click(screen.getByRole('button', { name: 'ثبت دریافت وجه' }));
     await screen.findByText('دریافت وجه با موفقیت در سرور ثبت شد.');
     assert.ok(await screen.findByText('\u06f4\u06f2', { exact: true }));
@@ -113,6 +116,7 @@ for (const [label, expectedRow, amount] of [
     assert.ok(payCalls[0].input.source_key);
     assert.equal('patient_id' in payCalls[0].input, false);
     assert.equal(refreshed, 1);
+    assert.deepEqual(notices,[{title:"پرداخت قسط ثبت شد",referenceLabel:"شمارهٔ پیگیری",reference:"PAY-42"}]);
   });
 }
 
@@ -146,4 +150,18 @@ test('the same field can apply a smaller discount without recording payment', as
   await screen.findByText('تخفیف با موفقیت ثبت شد.');
   assert.equal(discountCalls.length, 1);
   assert.equal(discountCalls[0].input.amount_rial, 3000);
+});
+
+test('can pay an installment from salary without entering bank tracking', async () => {
+  render(<ApiPatientInstallmentsPanel patientId="patient-a" patientName="بیمار" grants={[read,...pay]}/>);
+  fireEvent.click(await screen.findByRole('button', {name:'پرداخت قسط ۱'}));
+  fireEvent.change(screen.getByLabelText('نقدی (ریال)'), {target:{value:'0'}});
+  fireEvent.change(screen.getByLabelText('از حقوق (ریال)'), {target:{value:'۲۰۰۰'}});
+  assert.equal(screen.queryByLabelText(/پیگیری کارت‌خوان|پیگیری واریز/),null);
+  fireEvent.click(screen.getByRole('button',{name:'ثبت دریافت وجه'}));
+  await screen.findByText('دریافت وجه با موفقیت در سرور ثبت شد.');
+  assert.equal(payCalls[0].input.salary_amount_rial,2000);
+  assert.equal(payCalls[0].input.cash_amount_rial,0);
+  assert.equal(payCalls[0].input.tracking_number,'');
+  assert.equal(payCalls[0].input.payment_reference,'');
 });

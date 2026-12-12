@@ -24,7 +24,9 @@ let financialSummary: PatientFinancialSummary|undefined;
 let createCalls: Array<Record<string, unknown>> = [];
 let listCalls: Array<Record<string, unknown>> = [];
 let medicalCalls = 0;
+let importantHistory = false;
 let failCreate = false;
+let allowedUpdates: Array<Record<string,unknown>>|null = null;
 
 const patientsApi = {
   listAssignmentDoctors: async () => ({results:[{id:'new',full_name:'پزشک فعال'}],next:null}),
@@ -33,15 +35,19 @@ const patientsApi = {
     if (listError) throw listError;
     return listResult;
   },
-  get: async (id:string) => ({...listResult.results[0],id,financial_summary:financialSummary,primary_doctor_id:'old',primary_doctor:{full_name:'پزشک قبلی'},organization_id:2,organization_name:'سازمان قبلی',marital_status:'former',birth_date_jalali:'1375/01/15',address:'آدرس تست'}),
+  get: async (id:string) => ({...listResult.results[0],id,financial_summary:financialSummary,physical_cbct_received:importantHistory,primary_doctor_id:'old',primary_doctor:{full_name:'پزشک قبلی'},organization_id:2,organization_name:'سازمان قبلی',marital_status:'former',birth_date_jalali:'1375/01/15',address:'آدرس تست'}),
   create: async (payload: Record<string, unknown>) => {
     createCalls.push(payload);
     if(failCreate) throw Error('Temporary error');
     return {id: 'patient-new', file_number: 124};
   },
-  getMedical: async () => ({ version:'v1', has_opg:false, allergies:[], conditions:[], medications:[] }),
+  getMedical: async () => ({ version:'v1', has_opg:importantHistory, allergies:importantHistory?[{substance:"حساسیت نمونه"}]:[], conditions:[], medications:[] }),
   updateMedical: async () => {medicalCalls += 1;},
-  update: async () => { throw new Error('Unexpected patientsApi.update call'); },
+  update: async (id:string,payload:Record<string,unknown>) => {
+    if(!allowedUpdates)throw new Error('Unexpected patientsApi.update call');
+    allowedUpdates.push(payload);
+    return {...listResult.results[0],id,operation_id:'test-op',tracking_code:'PAT-1'};
+  },
 };
 
 mock.module('../api/patients', {
@@ -80,7 +86,9 @@ afterEach(() => {
   listCalls = [];
   createCalls = [];
   medicalCalls = 0;
+  importantHistory = false;
   failCreate = false;
+  allowedUpdates = null;
   listResult = {
     count: 1,
     next: null,
@@ -262,6 +270,7 @@ test('sends medical text in the single create request and keeps the form on fail
   assert.deepEqual(createCalls[0].initial_medical,{allergies:[],conditions:[],medications:[{name:'داروی فرضی'}]});
   assert.equal(medicalCalls,0);
   failCreate = false;
+  allowedUpdates = null;
   fireEvent.submit(form);
   await screen.findByText(/پرونده و سابقهٔ پزشکی ذخیره شد/);
   assert.equal(createCalls.length,2);
@@ -307,4 +316,51 @@ test('shows overpayment as credit in the record header', async () => {
   assert.ok(card?.closest('.record-finance'));
   assert.match(card?.textContent ?? '', /[۲2][۵5][۰0][٬,][۰0]{3}/);
   assert.equal(screen.queryByText('بدهی بیمار',{exact:true}),null);
+});
+
+
+test('a permitted manager can choose a different active doctor in the shared editor',async()=>{
+  permissions=['patients.read','patients.update','patients.assign_primary_doctor'];
+  allowedUpdates=[];
+  render(<ApiPatientsPage/>);
+  fireEvent.click(screen.getByRole('button',{name:'نمایش همه بیماران'}));
+  await screen.findByText('آزمایشی بیمار');
+  fireEvent.click(screen.getByRole('button',{name:'ویرایش'}));
+  const select=await screen.findByRole('combobox',{name:'پزشک معالج اصلی'});
+  await screen.findByRole('option',{name:'پزشک فعال'});
+  fireEvent.change(select,{target:{value:'new'}});
+  fireEvent.change(screen.getByLabelText('جنسیت',{exact:true}),{target:{value:'male'}});
+  fireEvent.click(screen.getByRole('button',{name:'ذخیره تغییرات'}));
+  await waitFor(()=>assert.equal(allowedUpdates?.[0]?.primary_doctor_id,'new'));
+});
+
+test('a user without doctor reassignment permission sees the doctor but cannot change it',async()=>{
+  permissions=['patients.read','patients.update'];
+  render(<ApiPatientsPage/>);
+  fireEvent.click(screen.getByRole('button',{name:'نمایش همه بیماران'}));
+  await screen.findByText('آزمایشی بیمار');
+  fireEvent.click(screen.getByRole('button',{name:'ویرایش'}));
+  const select=await screen.findByRole('combobox',{name:'پزشک معالج اصلی'}) as HTMLSelectElement;
+  assert.equal(select.disabled,true);
+  assert.equal(select.selectedOptions[0].textContent,'پزشک قبلی');
+});
+
+test('shows only flagged notes and opens payment history via both finance cards', async()=>{
+  permissions=['patients.read','clinical.confidential.read','finance.patient_summary.read','finance.patient_payment.record'];
+  importantHistory=true;
+  financialSummary={balance_rial:18000,installment_remaining_rial:6000};
+  render(<ApiPatientsPage/>);
+  fireEvent.click(screen.getByRole('button',{name:'نمایش همه بیماران'}));
+  fireEvent.click(await screen.findByRole('button',{name:'آزمایشی بیمار'}));
+  const summary=await screen.findByRole('region',{name:'نکات مهم'});
+  await waitFor(()=>assert.match(summary.textContent??'',/حساسیت نمونه/));
+  assert.match(summary.textContent??'',/CBCT فیزیکی تحویل شد/);
+  assert.match(summary.textContent??'',/تصویر OPG تحویل شد/);
+  assert.doesNotMatch(summary.textContent??'',/داروی مصرفی|تحویل ثبت نشده/);
+  fireEvent.click(screen.getByRole('button',{name:/بدهی بیمار/}));
+  assert.equal(screen.getByRole('button',{name:'سوابق پرداخت'}).getAttribute('aria-current'),'page');
+  assert.ok(screen.getByRole('button',{name:'ثبت پرداخت جدید'}));
+  fireEvent.click(screen.getByRole('button',{name:'خلاصه و وضعیت سلامت'}));
+  fireEvent.click(screen.getByRole('button',{name:/مانده اقساط/}));
+  assert.equal(screen.getByRole('button',{name:'سوابق پرداخت'}).getAttribute('aria-current'),'page');
 });

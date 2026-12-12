@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./components/common/patient-intake-layout.css";
 @custom-variant dark (&:where(.dark, .dark *));
 
 @layer base {
@@ -1607,4 +1608,17 @@ button:is(
   .appointment-day-print .appointment-print-header p { margin: 0; }
   .appointment-day-print :is(th, td) { border: 1px solid #777; padding: 2mm 2.5mm; text-align: start; }
   .appointment-day-print th { font-weight: 700; }
+}
+
+.patient-record-edit-grid { display:grid; gap: .75rem; align-items:start; }
+.patient-record-edit-mode > header { border-block-end: 1px solid var(--border); padding-block-end:.875rem; }
+.patient-record-edit-grid > section { min-width:0; }
+.patient-record-editor .patient-form-fields {
+  grid-template-columns:minmax(0,1fr);
+  max-width:38rem;
+}
+.patient-record-editor .physical-receipts { max-width:760px; }
+.reference-record dd.record-positive { color:#b0f3d9; background:#153d31; border-radius:6px; padding:2px 6px; }
+:root:is([data-theme='cobalt-clinic'],[data-theme='royal-navy'],[data-theme='cream-silver'],[data-theme='arctic-silver'],[data-theme='graphite'],[data-theme='sage'],[data-theme='lavender'],[data-theme='rose']) .reference-record dd.record-positive {
+  color:#15563e; background:#e2f5e9;
 }

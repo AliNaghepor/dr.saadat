@@ -118,7 +118,8 @@ class PatientDiscountCreateView(APIView):
             raise Conflict(str(exc)) from exc
         except LedgerInputInvalid as exc:
             raise ValidationError({"discount": str(exc)}) from exc
-        record_event(
+        event = record_event(
+            tracking_prefix="DSC",
             action="patient_discount.recorded",
             module="finance",
             actor=request.user,
@@ -127,7 +128,9 @@ class PatientDiscountCreateView(APIView):
             request=request._request,
             after_data={"patient_id": str(patient_id), "amount_rial": entry.amount_rial},
         )
-        return Response(PatientDiscountReadSerializer(entry).data, status=status.HTTP_201_CREATED)
+        data = PatientDiscountReadSerializer(entry).data
+        data["tracking_code"] = event.tracking_code
+        return Response(data, status=status.HTTP_201_CREATED)
 
 
 class PatientZeroReceiptListCreateView(APIView):

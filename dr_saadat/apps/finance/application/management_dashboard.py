@@ -48,6 +48,7 @@ def management_dashboard(actor: Any, start: date, end: date) -> dict[str, Any]:
     cards["payment_mix"] = {
         "card": patient["card_amount_rial"],
         "bank": patient["bank_transfer_amount_rial"],
+        "salary": patient["salary_amount_rial"],
         "cash": patient["cash_amount_rial"],
         "unclassified": patient["unclassified_amount_rial"],
         "discounts": payment["discounts"]["total_amount_rial"],
@@ -60,6 +61,7 @@ def management_dashboard(actor: Any, start: date, end: date) -> dict[str, Any]:
                 dashboard_amount=F("cash_amount_rial")
                 + F("card_amount_rial")
                 + F("transfer_amount_rial")
+                + F("salary_amount_rial")
             ),
             "created_at__date",
             "dashboard_amount",

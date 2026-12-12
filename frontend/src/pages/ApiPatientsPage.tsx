@@ -1,3 +1,5 @@
+import { PhysicalReceiptFields, type PhysicalReceipts } from '../components/common/PhysicalReceiptFields';
+import { useOperationNotice } from '../context/operationNotice';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowRight, ChevronLeft, ChevronRight, Pencil, Plus, RefreshCw, Search, UserRound, FolderOpen, SlidersHorizontal, Save, IdCard, Phone, MapPin } from 'lucide-react';
 import { patientsApi, patientOptionsApi, listPatientOrganizations, type PatientOption, type PatientOptionCategory, type PatientOrganization, type ApiPatient, type PatientWriteInput, type PatientMedicalWriteInput } from '../api/patients';
@@ -11,6 +13,7 @@ import { useClinicNavigationOptional } from '../context/ClinicNavigationContext'
 import { toPersianDigits, toEnglishDigits, isValidIranianNationalId, jalaliToGregorian, getCurrentJalaliDate, getDaysInJalaliMonth, JALALI_MONTH_NAMES } from '../utils/jalali';
 import { PatientRecordWorkspace, type PatientRecordTab } from './PatientRecordWorkspace';
 import { formatPatientPhones } from '../utils/patientDisplay';
+import { medicalTextPayload, medicalTextValues } from '../utils/patientMedicalText';
 
 type PatientDraft = {
   first_name: string;
@@ -77,8 +80,8 @@ export const ApiPatientsPage: React.FC = () => {
   const canCreate = grants.includes('patients.create');
   const canUpdate = grants.includes('patients.update') && canRead;
   const canManageOptions = grants.includes('settings.manage');
-  const canWriteInitialMedical = canCreate && canUpdate && grants.includes('clinical.confidential.read');
-  const canReassignDoctor = canUpdate && grants.includes('patients.assign_primary_doctor');
+  const canWriteMedical = canUpdate && grants.includes('clinical.confidential.read');
+  const canReassignDoctor = canUpdate && currentUser?.role!=='receptionist' && grants.includes('patients.assign_primary_doctor');
   const [record, setRecord] = useState<ApiPatient | null>(null);
   const [recordTab, setRecordTab] = useState<PatientRecordTab>('summary');
   const [recordError, setRecordError] = useState('');
@@ -93,6 +96,7 @@ export const ApiPatientsPage: React.FC = () => {
   const [count, setCount] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<ApiRequestFailure | null>(null);
+  const notify=useOperationNotice();
   const [editorOpen, setEditorOpen] = useState(() => canCreate && navigation?.activePanel === 'new-patient');
   const editorHeading = useRef<HTMLHeadingElement>(null);
   useEffect(() => { if (editorOpen) editorHeading.current?.focus(); }, [editorOpen]);
@@ -106,6 +110,9 @@ export const ApiPatientsPage: React.FC = () => {
   const [organizations, setOrganizations] = useState<PatientOrganization[]>([]);
   const [catalogLoading, setCatalogLoading] = useState(false);
   const [catalogError, setCatalogError] = useState('');
+  const [physical,setPhysical]=useState<PhysicalReceipts>({});
+  const [editMedicalDraft,setEditMedicalDraft]=useState<PatientMedicalWriteInput|null>(null);
+  const [editMedicalError,setEditMedicalError]=useState('');
   const [initialMedical, setInitialMedical] = useState<MedicalText>(emptyMedicalText);
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<keyof PatientDraft, string>>>({});
   const optionLabels: Record<PatientOptionCategory, string> = {
@@ -170,8 +177,10 @@ export const ApiPatientsPage: React.FC = () => {
     setEditingId(null);
     setDraft(emptyDraft());
     setOriginal(null);
+    setPhysical({});
     setFieldErrors({});
     setInitialMedical(emptyMedicalText());
+    setEditMedicalDraft(null);setEditMedicalError("");
     setSaveError(null);
     setSuccess('');
     setEditorOpen(true);
@@ -196,8 +205,24 @@ export const ApiPatientsPage: React.FC = () => {
       setEditingId(detail.id);
       setDraft(fromPatient(detail));
       setOriginal(detail);
+      setPhysical({physical_pre_treatment_photo_received:detail.physical_pre_treatment_photo_received,physical_post_treatment_photo_received:detail.physical_post_treatment_photo_received,physical_cbct_received:detail.physical_cbct_received});
       setFieldErrors({});
       setInitialMedical(emptyMedicalText());
+    setEditMedicalDraft(null);setEditMedicalError("");
+      if(canWriteMedical) {
+        try {
+          const saved=await patientsApi.getMedical(detail.id);
+          const safe:PatientMedicalWriteInput={
+            allergies:saved.allergies.map(({substance,reaction,severity,notes})=>({substance,reaction,severity,notes})),
+            conditions:saved.conditions.map(({name,description,diagnosed_on})=>({name,description,diagnosed_on})),
+            medications:saved.medications.map(({name,dose,frequency,notes})=>({name,dose,frequency,notes})),
+          };
+          setEditMedicalDraft(safe);
+          setInitialMedical(medicalTextValues(safe));
+        }catch(reason){
+          setEditMedicalError(formatApiError(reason,'سوابق پزشکی بارگذاری نشد؛ تغییرات این بخش قابل ثبت نیست.'));
+        }
+      }
       setEditorOpen(true);
     } catch (reason) {
       if (record) setRecordError(formatApiError(reason, 'دریافت اطلاعات بیمار ناموفق بود.'));
@@ -274,7 +299,7 @@ export const ApiPatientsPage: React.FC = () => {
     };
     if (draft.mobile.trim() && !/^(09\d{9}|\+[1-9]\d{7,14})$/.test(phone(draft.mobile))) errors.mobile='شماره همراه را با ۰۹ و ۱۱ رقم یا با پیش‌شماره بین‌المللی وارد کنید.';
     if (draft.landline.trim() && !/^(0\d{9,10}|\+[1-9]\d{7,14})$/.test(phone(draft.landline))) errors.landline='تلفن ثابت را با کد شهر یا پیش‌شماره بین‌المللی وارد کنید.';
-    if (!editingId || original?.national_id) {
+    {
       const national = toEnglishDigits(draft.national_id.trim());
       const alternate = draft.alternate_identifier.trim();
       if (!national && !alternate) errors.national_id = 'کد ملی معتبر یا شناسه رسمی اتباع الزامی است.';
@@ -303,8 +328,14 @@ export const ApiPatientsPage: React.FC = () => {
       education: draft.education.trim(),
       marital_status: draft.marital_status.trim(),
       referral_source: draft.referral_source.trim(),
+      ...physical,
     };
-    if (editingId && original?.national_id && toEnglishDigits(draft.national_id.trim())!==original.national_id) payload.national_id=toEnglishDigits(draft.national_id.trim());
+    if (editingId && original) {
+      const national=toEnglishDigits(draft.national_id.trim());
+      const alternate=draft.alternate_identifier.trim();
+      if(national!==original.national_id)payload.national_id=national;
+      if(alternate!==original.alternate_identifier)payload.alternate_identifier=alternate;
+    }
     if (!editingId) {
       if (draft.national_id.trim()) payload.national_id = toEnglishDigits(draft.national_id.trim());
       else if (draft.alternate_identifier.trim()) payload.alternate_identifier = draft.alternate_identifier.trim();
@@ -317,7 +348,7 @@ export const ApiPatientsPage: React.FC = () => {
     if (draft.organization_id !== (original?.organization_id == null ? '' : String(original.organization_id))) payload.organization_id = draft.organization_id ? Number(draft.organization_id) : null;
     const rowsFor = (key: keyof MedicalText) => initialMedical[key].split(/\r?\n/).map(line=>line.trim()).filter(Boolean);
     let initialHistory: PatientMedicalWriteInput | null = null;
-    if (!editingId && canWriteInitialMedical) {
+    if (canWriteMedical && (!editingId || editMedicalDraft)) {
       const tooMany = medicalTextFields.find(({key})=>rowsFor(key).length>100);
       if (tooMany) {
         setSaveError({status:'validation',message:tooMany.label+': حداکثر ۱۰۰ مورد در هر بخش وارد کنید.'});
@@ -334,15 +365,28 @@ export const ApiPatientsPage: React.FC = () => {
         medications: rowsFor('medications').map(name => ({name})),
       };
       if (!initialHistory.allergies?.length && !initialHistory.conditions?.length && !initialHistory.medications?.length) initialHistory = null;
+      if(editingId && editMedicalDraft){
+        const previous=medicalTextValues(editMedicalDraft);
+        const changed=medicalTextPayload(editMedicalDraft,initialMedical);
+        const delta:PatientWriteInput['medical_update']={};
+        if(initialMedical.allergies!==previous.allergies)delta.allergies=changed.allergies;
+        if(initialMedical.conditions!==previous.conditions)delta.conditions=changed.conditions;
+        if(initialMedical.medications!==previous.medications)delta.medications=changed.medications;
+        if(Object.keys(delta).length)payload.medical_update=delta;
+        initialHistory=null;
+      }
     }
     setSaving(true);
     try {
       if (editingId) {
         const updated = await patientsApi.update(editingId, payload, original?.updated_at);
         if (record?.id === editingId) setRecord({...updated,financial_summary:record.financial_summary});
-        setSuccess('اطلاعات پرونده بیمار با موفقیت به‌روزرسانی شد.');
+        const code=updated.tracking_code;
+        if(code)notify({title:"تغییرات پرونده ذخیره شد",referenceLabel:"شمارهٔ پیگیری",reference:code});
+        setSuccess(updated.operation_id?'اطلاعات پرونده بیمار با موفقیت به‌روزرسانی شد.':'تغییر تازه‌ای برای ثبت وجود نداشت.');
       } else {
         const created = await patientsApi.create(initialHistory ? {...payload, initial_medical: initialHistory} : payload);
+        notify({title:"پرونده تشکیل شد",referenceLabel:"شمارهٔ پرونده",reference:created.file_number});
         setSuccess((initialHistory ? 'پرونده و سابقهٔ پزشکی ذخیره شد. شماره پرونده: ' : 'پرونده بیمار با موفقیت ایجاد شد. شماره پرونده: ') + toPersianDigits(created.file_number));
       }
       setEditorOpen(false);
@@ -379,7 +423,7 @@ export const ApiPatientsPage: React.FC = () => {
       setSaveError(null);
     };
     return (
-      <section dir="rtl" className="patient-record-editor mx-auto w-full max-w-[1240px] space-y-3">
+      <section dir="rtl" className={"patient-record-editor patient-intake-reference mx-auto w-full space-y-3"+(editingId?" patient-record-edit-mode":"")}>
         <header className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#352746] text-[#8B5CF6]"><UserRound size={23}/></div>
@@ -395,22 +439,19 @@ export const ApiPatientsPage: React.FC = () => {
         {catalogLoading && <p role="status" className="text-sm text-[#B9B8C8]">در حال دریافت فهرست‌های مطب…</p>}
         {catalogError && <div role="alert" className="rounded-xl border border-rose-300 p-3 text-sm text-rose-600">{catalogError} <button type="button" onClick={()=>void loadCatalog()} className="underline">تلاش مجدد</button></div>}
         <form aria-label={editingId ? 'ویرایش پرونده بیمار' : 'ایجاد پرونده بیمار'} aria-busy={saving} noValidate onSubmit={save} className="space-y-3">
-          <fieldset disabled={saving} className="min-w-0 space-y-3">
-            <section aria-labelledby="patient-identity-title" className="rounded-2xl border border-[#3D4050] bg-[#242631] p-3 lg:p-4">
+          <fieldset disabled={saving} className="min-w-0 patient-record-edit-grid">
+            <section aria-labelledby="patient-identity-title" className="patient-intake-card rounded-2xl border border-[#3D4050] bg-[#242631] p-3 lg:p-4">
               <div className="mb-3 flex items-center gap-2 border-b border-[#30323E] pb-2">
                 <IdCard size={19} className="text-[#8B5CF6]"/><h3 id="patient-identity-title" className="text-base font-bold text-[#F4F3F8]">اطلاعات هویتی</h3>
               </div>
-              {editingId && original?.national_id && <label className={labelClass}>کد ملی *
-                <input dir="ltr" required maxLength={10} value={draft.national_id} aria-invalid={!!fieldErrors.national_id} onChange={e=>change('national_id',e.target.value)} className={inputClass}/>
-                {fieldHint("national_id")}</label>}
-              {!editingId && <div className="mb-3 rounded-xl border border-[#30323E] bg-[#2B2D39] p-4">
-                <p className="mb-3 text-xs leading-6 text-[#B9B8C8]">برای تشکیل پرونده، کد ملی معتبر یا در صورت نداشتن کد ملی، شناسه جایگزین وارد کنید. شماره پرونده پس از ثبت اختصاص داده می‌شود.</p>
-                <div className="grid gap-4 sm:grid-cols-2">
+              <div className="mb-3 rounded-xl border border-[#30323E] bg-[#2B2D39] p-4">
+                <p className="mb-3 text-xs leading-6 text-[#B9B8C8]">{editingId?"یک شناسهٔ معتبر نگه دارید: کد ملی یا شناسهٔ اتباع.":"برای تشکیل پرونده، کد ملی معتبر یا در صورت نداشتن کد ملی، شناسه جایگزین وارد کنید. شماره پرونده پس از ثبت اختصاص داده می‌شود."}</p>
+                <div className="patient-form-fields intake-two grid gap-3">
                   <label className={labelClass}>کد ملی<input aria-label="کد ملی" aria-invalid={Boolean(fieldErrors.national_id)} maxLength={10} value={draft.national_id} onChange={event => change('national_id', event.target.value)} className={inputClass} inputMode="numeric" dir="ltr" placeholder="کد ملی ۱۰ رقمی"/>{fieldHint("national_id")}</label>
-                  <label className={labelClass}>شناسه جایگزین<input aria-label="شناسه جایگزین" aria-invalid={Boolean(fieldErrors.alternate_identifier)} maxLength={64} value={draft.alternate_identifier} onChange={event => change('alternate_identifier', event.target.value)} className={inputClass} placeholder="شناسه رسمی اتباع"/>{fieldHint("alternate_identifier")}</label>
+                  <label className={labelClass}>شناسه جایگزین<input aria-label={editingId?"شناسهٔ اتباع":"شناسه جایگزین"} aria-invalid={Boolean(fieldErrors.alternate_identifier)} maxLength={64} value={draft.alternate_identifier} onChange={event => change('alternate_identifier', event.target.value)} className={inputClass} placeholder="شناسه رسمی اتباع"/>{fieldHint("alternate_identifier")}</label>
                 </div>
-              </div>}
-              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              </div>
+              <div className="patient-form-fields intake-identity-fields grid gap-3">
                 <label className={labelClass}>نام *<input aria-label="نام" aria-invalid={Boolean(fieldErrors.first_name)} required maxLength={100} value={draft.first_name} onChange={event => change('first_name', event.target.value)} className={inputClass}/>{fieldHint("first_name")}</label>
                 <label className={labelClass}>نام خانوادگی *<input aria-label="نام خانوادگی" aria-invalid={Boolean(fieldErrors.last_name)} required maxLength={100} value={draft.last_name} onChange={event => change('last_name', event.target.value)} className={inputClass}/>{fieldHint("last_name")}</label>
                 <label className={labelClass}>نام پدر<input maxLength={100} value={draft.father_name} onChange={event => change('father_name', event.target.value)} className={inputClass}/>{fieldHint('father_name')}</label>
@@ -425,47 +466,47 @@ export const ApiPatientsPage: React.FC = () => {
                   </div>
                   {fieldHint("birth_date_jalali")}
                 </div>
-                {optionSelect("marital_status")}
               </div>
             </section>
 
-            <section aria-labelledby="patient-contact-title" className="rounded-2xl border border-[#3D4050] bg-[#242631] p-3 lg:p-4">
+            <section aria-labelledby="patient-contact-title" className="patient-intake-card rounded-2xl border border-[#3D4050] bg-[#242631] p-3 lg:p-4">
               <div className="mb-3 flex items-center gap-2 border-b border-[#30323E] pb-2"><Phone size={18} className="text-[#8B5CF6]"/><h3 id="patient-contact-title" className="text-base font-bold text-[#F4F3F8]">اطلاعات تماس و نشانی</h3></div>
-              <div className="grid gap-4 sm:grid-cols-2">
+              <div className="patient-form-fields intake-contact-fields grid gap-3">
                 <label className={labelClass}>تلفن همراه *<input aria-label="تلفن همراه" required aria-invalid={Boolean(fieldErrors.mobile)} maxLength={24} value={draft.mobile} onChange={event => change('mobile', event.target.value)} inputMode="tel" dir="ltr" className={inputClass}/>{fieldHint("mobile")}</label>
                 <label className={labelClass}>تلفن ثابت *<input aria-label="تلفن ثابت" required aria-invalid={Boolean(fieldErrors.landline)} maxLength={24} value={draft.landline} onChange={event => change('landline', event.target.value)} inputMode="tel" dir="ltr" className={inputClass}/>{fieldHint("landline")}</label>
-                <label className={labelClass + ' sm:col-span-2'}>نشانی *<textarea aria-label="نشانی" required aria-invalid={Boolean(fieldErrors.address)} value={draft.address} onChange={event => change('address', event.target.value)} rows={2} className="mt-2 w-full resize-y rounded-xl border border-[#3D4050] bg-[#171821] p-3 text-sm text-[#F4F3F8]"/>{fieldHint("address")}</label>
+                <label className={labelClass}>نشانی *<textarea aria-label="نشانی" required aria-invalid={Boolean(fieldErrors.address)} value={draft.address} onChange={event => change('address', event.target.value)} rows={2} className="mt-2 w-full resize-y rounded-xl border border-[#3D4050] bg-[#171821] p-3 text-sm text-[#F4F3F8]"/>{fieldHint("address")}</label>
               </div>
             </section>
 
-            <section aria-labelledby="patient-extra-title" className="rounded-2xl border border-[#3D4050] bg-[#242631] p-3 lg:p-4">
+            <section aria-labelledby="patient-extra-title" className="patient-intake-card rounded-2xl border border-[#3D4050] bg-[#242631] p-3 lg:p-4">
               <div className="mb-3 flex items-center gap-2 border-b border-[#30323E] pb-2"><MapPin size={18} className="text-[#8B5CF6]"/><h3 id="patient-extra-title" className="text-base font-bold text-[#F4F3F8]">اطلاعات تکمیلی</h3></div>
-              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              <div className="patient-form-fields intake-three grid gap-3">
+                <label className={labelClass}>جستجوی سازمان<input type="search" value={orgSearch} onChange={e=>setOrgSearch(e.target.value)} className={inputClass}/></label>
+                <label className={labelClass}>سازمان بالادستی<select aria-invalid={Boolean(fieldErrors.organization_id)} value={draft.organization_id} onChange={event=>change('organization_id',event.target.value)} disabled={catalogLoading} className={inputClass}><option value="">بدون سازمان</option>{original?.organization_id!=null && !organizations.some(item=>item.is_active && String(item.id)===String(original.organization_id)) && <option disabled value={String(original.organization_id)}>{original.organization_name || 'سازمان قبلی'}</option>}{organizations.filter(item=>item.is_active&&(String(item.id)===draft.organization_id||item.name.includes(orgSearch.trim()))).map(item=><option key={item.id} value={String(item.id)}>{item.name}</option>)}</select>{fieldHint("organization_id")}</label>
+                {canChooseDoctor ? <label className={labelClass}>پزشک معالج اصلی{!editingId&&' *'}<select required={!editingId} aria-invalid={Boolean(fieldErrors.primary_doctor_id)} value={draft.primary_doctor_id} onChange={event=>change('primary_doctor_id',event.target.value)} disabled={catalogLoading} aria-label="پزشک معالج اصلی" className={inputClass}><option value="">انتخاب پزشک معالج</option>{original?.primary_doctor_id && !doctors.some(item=>item.id===original.primary_doctor_id) && <option disabled value={original.primary_doctor_id}>{original.primary_doctor?.full_name || 'پزشک قبلی'}</option>}{doctors.map(item=><option key={item.id} value={item.id}>{item.full_name}</option>)}</select>{fieldHint("primary_doctor_id")}</label> : <label className={labelClass}>پزشک معالج اصلی
+                  <select aria-label="پزشک معالج اصلی" disabled value="current" className={inputClass}><option value="current">{original?.primary_doctor?.full_name||'تعیین نشده'}</option></select>
+                  <small>برای تغییر پزشک، مجوز مربوطه لازم است.</small>
+                </label>}
+                {optionSelect("marital_status")}
                 {optionSelect("occupation")}
                 {optionSelect("education")}
                 {optionSelect("referral_source")}
               </div>
             </section>
-            <section className="rounded-2xl border border-[#3D4050] bg-[#242631] p-5 space-y-4">
-              <h3 className="font-bold text-[#F4F3F8]">سازمان و پزشک معالج</h3>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <label className={labelClass}>جستجوی سازمان<input type="search" value={orgSearch} onChange={e=>setOrgSearch(e.target.value)} className={inputClass}/></label>
-                <label className={labelClass}>سازمان بالادستی<select aria-invalid={Boolean(fieldErrors.organization_id)} value={draft.organization_id} onChange={event=>change('organization_id',event.target.value)} disabled={catalogLoading} className={inputClass}><option value="">بدون سازمان</option>{original?.organization_id!=null && !organizations.some(item=>item.is_active && String(item.id)===String(original.organization_id)) && <option disabled value={String(original.organization_id)}>{original.organization_name || 'سازمان قبلی'}</option>}{organizations.filter(item=>item.is_active&&(String(item.id)===draft.organization_id||item.name.includes(orgSearch.trim()))).map(item=><option key={item.id} value={String(item.id)}>{item.name}</option>)}</select>{fieldHint("organization_id")}</label>
-                {canChooseDoctor ? <label className={labelClass}>پزشک معالج اصلی{!editingId&&' *'}<select required={!editingId} aria-invalid={Boolean(fieldErrors.primary_doctor_id)} value={draft.primary_doctor_id} onChange={event=>change('primary_doctor_id',event.target.value)} disabled={catalogLoading} className={inputClass}><option value="">انتخاب پزشک معالج</option>{original?.primary_doctor_id && !doctors.some(item=>item.id===original.primary_doctor_id) && <option disabled value={original.primary_doctor_id}>{original.primary_doctor?.full_name || 'پزشک قبلی'}</option>}{doctors.map(item=><option key={item.id} value={item.id}>{item.full_name}</option>)}</select>{fieldHint("primary_doctor_id")}</label> : <p className="text-sm text-[#B9B8C8]">پزشک معالج: {original?.primary_doctor?.full_name || 'تعیین پزشک نیازمند مجوز مربوطه است.'}</p>}
-              </div>
-            </section>
           </fieldset>
-          {!editingId && canWriteInitialMedical && <section aria-labelledby="patient-medical-title" className="rounded-2xl border border-[#3D4050] bg-[#242631] p-4">
+          {(canWriteMedical && (!editingId || editMedicalDraft)) ? <section aria-labelledby="patient-medical-title" className="patient-intake-card rounded-2xl border border-[#3D4050] bg-[#242631] p-4">
             <h3 id="patient-medical-title" className="text-base font-bold text-[#F4F3F8]">سابقهٔ پزشکی</h3>
             <p className="mb-3 mt-1 text-xs text-[#B9B8C8]">اختیاری است؛ هر مورد را در یک خط بنویسید.</p>
-            <div className="grid gap-3 md:grid-cols-3">
+            <div className="patient-form-fields intake-three grid gap-3">
               {medicalTextFields.map(({key,label})=><label key={key} className={labelClass}>{label}
                 <textarea rows={3} maxLength={1500} disabled={saving} value={initialMedical[key]} onChange={event=>setInitialMedical(old=>({...old,[key]:event.target.value}))}
                   className="mt-2 w-full resize-y rounded-xl border border-[#3D4050] bg-[#171821] p-3 text-sm text-[#F4F3F8]"/>
               </label>)}
             </div>
-          </section>}
+            <PhysicalReceiptFields values={physical} onChange={setPhysical} disabled={saving} compact/>
+          </section>:<PhysicalReceiptFields values={physical} onChange={setPhysical} disabled={saving} compact/>}
 
+          {editMedicalError&&<p role="alert" className="text-sm text-rose-600">{editMedicalError}</p>}
           <ApiRequestState status={saveError?.status ?? 'idle'} message={saveError?.message}/>
           <footer className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#3D4050] bg-[#242631] p-4">
             <p className="text-xs text-[#B9B8C8]">اطلاعات پس از تأیید سرویس مطب ذخیره می‌شوند.</p>

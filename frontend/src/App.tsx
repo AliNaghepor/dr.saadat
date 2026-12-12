@@ -1,3 +1,4 @@
+import { OperationNoticeProvider } from './components/common/OperationNoticeProvider';
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
@@ -358,7 +359,7 @@ export default function App() {
         <SetupGate>
         <ConnectionGate>
           <ClinicProvider>
-            <AppContent />
+            <OperationNoticeProvider><AppContent /></OperationNoticeProvider>
           </ClinicProvider>
         </ConnectionGate>
         </SetupGate>

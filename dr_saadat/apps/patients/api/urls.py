@@ -13,6 +13,7 @@ from dr_saadat.apps.finance.api.patient_adjustment_views import (
 from dr_saadat.apps.patients.api.printing import PatientPrintView
 from dr_saadat.apps.patients.api.views import (
     PatientAssignmentDoctorListView,
+    PatientChangeLookupView,
     PatientDetailView,
     PatientListCreateView,
     PatientMedicalView,
@@ -78,5 +79,10 @@ urlpatterns = [
         name="patient-organization-history",
     ),
     path("<uuid:patient_id>/", PatientDetailView.as_view(), name="patient-detail"),
+    path(
+        "<uuid:patient_id>/changes/<str:operation_id>/",
+        PatientChangeLookupView.as_view(),
+        name="patient-change-lookup",
+    ),
     path("<uuid:patient_id>/medical/", PatientMedicalView.as_view(), name="patient-medical"),
 ]

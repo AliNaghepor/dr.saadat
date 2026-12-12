@@ -22,6 +22,8 @@ export type PatientFinancialSummary = {
 
 export type ApiPatient = {
   id: string;
+  operation_id?: string;
+  tracking_code?: string|null;
   file_number: number | string;
   last_visit?: string|null;
   insurer_name?: string|null;
@@ -41,6 +43,9 @@ export type ApiPatient = {
   education: string;
   marital_status: string;
   referral_source: string;
+  physical_pre_treatment_photo_received?: boolean;
+  physical_post_treatment_photo_received?: boolean;
+  physical_cbct_received?: boolean;
   organization_id: number | null;
   organization_name: string | null;
   primary_doctor_id: string | null;
@@ -51,9 +56,14 @@ export type ApiPatient = {
 
 
 export type ApiPatientMedical = {
+  operation_id?: string;
+  tracking_code?: string|null;
   version?: string;
   confirmed_absent?: string[];
   has_opg: boolean;
+  physical_pre_treatment_photo_received?: boolean;
+  physical_post_treatment_photo_received?: boolean;
+  physical_cbct_received?: boolean;
   allergies: Array<{ id: number; substance: string; reaction: string; severity: string; notes: string; created_at: string }>;
   conditions: Array<{ id: number; name: string; description: string; diagnosed_on: string | null; created_at: string }>;
   medications: Array<{ id: number; name: string; dose: string; frequency: string; notes: string; created_at: string }>;
@@ -62,6 +72,9 @@ export type ApiPatientMedical = {
 export type PatientMedicalWriteInput = {
   confirmed_absent?: string[];
   has_opg?: boolean;
+  physical_pre_treatment_photo_received?: boolean;
+  physical_post_treatment_photo_received?: boolean;
+  physical_cbct_received?: boolean;
   allergies?: Array<{ substance: string; reaction?: string; severity?: string; notes?: string }>;
   conditions?: Array<{ name: string; description?: string; diagnosed_on?: string | null }>;
   medications?: Array<{ name: string; dose?: string; frequency?: string; notes?: string }>;
@@ -82,8 +95,16 @@ export type PatientWriteInput = {
   education?: string;
   marital_status?: string;
   referral_source?: string;
+  physical_pre_treatment_photo_received?: boolean;
+  physical_post_treatment_photo_received?: boolean;
+  physical_cbct_received?: boolean;
   organization_id?: number | null;
   primary_doctor_id?: string | null;
+  medical_update?: Pick<PatientMedicalWriteInput,'allergies'|'conditions'|'medications'>;
+};
+
+export type PatientChange = {
+  operation_id:string; tracking_code?:string|null; section:'medical'|'profile'|'profile_and_medical'|'documents'; occurred_at:string; actor:string|null; fields:string[];
 };
 
 export type PatientListQuery = {
@@ -120,6 +141,9 @@ export const patientsApi = {
   },
   getMedical(patientId: string): Promise<ApiPatientMedical> {
     return apiRequest(`api/v1/patients/${encodeURIComponent(patientId)}/medical/`);
+  },
+  getChange(patientId:string, operationId:string):Promise<PatientChange> {
+    return apiRequest('api/v1/patients/'+encodeURIComponent(patientId)+'/changes/'+encodeURIComponent(operationId)+'/');
   },
   updateMedical(patientId: string, input: PatientMedicalWriteInput, version?:string): Promise<ApiPatientMedical> {
     return apiRequest(`api/v1/patients/${encodeURIComponent(patientId)}/medical/`, {

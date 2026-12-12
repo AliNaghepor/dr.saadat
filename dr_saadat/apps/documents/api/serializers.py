@@ -31,6 +31,13 @@ class PatientDocumentReadSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
+class PatientDocumentUploadResultSerializer(PatientDocumentReadSerializer):
+    tracking_code = serializers.CharField(read_only=True)
+
+    class Meta(PatientDocumentReadSerializer.Meta):
+        fields = (*PatientDocumentReadSerializer.Meta.fields, "tracking_code")
+
+
 class PatientDocumentPageSerializer(serializers.Serializer):
     count = serializers.IntegerField()
     next = serializers.URLField(allow_null=True)

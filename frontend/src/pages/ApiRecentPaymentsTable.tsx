@@ -26,6 +26,7 @@ export function ApiRecentPaymentsTable({ entries, canPrint }: {
           { amount:item.card_amount_rial, label:'کارت‌خوان', channel:item.payment_channel_name },
           { amount:item.cash_amount_rial, label:'نقدی' },
           { amount:item.transfer_amount_rial, label:'واریز بانکی', channel:item.bank_account_name },
+          { amount:item.salary_amount_rial ?? 0, label:'از حقوق', channel:null },
         ].filter(method => method.amount > 0);
         const references = [...new Set([item.tracking_number,item.payment_reference].filter(Boolean))];
         return <tr className="border-t border-[var(--border)] align-top" key={item.ledger_entry_id}>

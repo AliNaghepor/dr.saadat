@@ -13,6 +13,7 @@ class AuditEvent(models.Model):
         FAILURE = "failure", "Failure"
 
     event_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    tracking_code = models.CharField(max_length=24, unique=True, null=True, editable=False)
     actor = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
@@ -44,3 +45,8 @@ class AuditEvent(models.Model):
 
     def __str__(self) -> str:
         return f"{self.action} ({self.event_id})"
+
+
+class AuditTrackingSequence(models.Model):
+    prefix = models.CharField(max_length=3, primary_key=True)
+    last_number = models.PositiveBigIntegerField(default=0)

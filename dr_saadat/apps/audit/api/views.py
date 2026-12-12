@@ -46,6 +46,7 @@ class AuditEventListView(APIView):
             "module",
             "record_type",
             "record_id",
+            "tracking_code",
             "from",
             "to",
         }
@@ -75,6 +76,7 @@ class AuditEventListView(APIView):
             ("module", "module"),
             ("record_type", "object_type"),
             ("record_id", "object_id"),
+            ("tracking_code", "tracking_code"),
         ):
             value = request.query_params.get(parameter)
             if value:

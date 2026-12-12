@@ -119,6 +119,7 @@ class PatientPrintView(APIView):
                     "نقدی (ریال)": f"{tender.cash_amount_rial:,}",
                     "کارت (ریال)": f"{tender.card_amount_rial:,}",
                     "واریز بانکی (ریال)": f"{tender.transfer_amount_rial:,}",
+                    "از حقوق (ریال)": f"{tender.salary_amount_rial:,}",
                     "پیگیری کارت": tender.tracking_number,
                     "پیگیری واریز": tender.payment_reference,
                 }
