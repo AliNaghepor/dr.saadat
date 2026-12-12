@@ -7,14 +7,14 @@ const p={id:'a',first_name:'علی',last_name:'آزمایشی',file_number:'12',
 const all=['patients.read','finance.patient_payment.record','finance.view_installment_plan','finance.view_zero_receipt'];
 let grants=all;
 afterEach(()=>{cleanup();grants=all;});
-mock.module('../context/ClinicContext',{exports:{useClinic:()=>({currentUser:{apiPermissionCodes:grants}})}});
-mock.module('../context/ClinicNavigationContext',{exports:{useClinicNavigationOptional:()=>undefined}});
-mock.module('../components/auth/ApiLicenseActivation',{exports:{useApiLicenseStatus:()=>null}});
-mock.module('./TreatmentPatientLookup',{exports:{TreatmentPatientLookup:({onSelect}:{onSelect:(patient:typeof p)=>void})=><button onClick={()=>onSelect(p)}>انتخاب نمونه</button>}});
-mock.module('./ApiPatientPaymentPanel',{exports:{ApiPatientPaymentPanel:()=><div><h3>فرم پرداخت آزمایشی</h3><input aria-label="پیش‌نویس آزمایشی"/></div>}});
-mock.module('./ApiPatientInstallmentsPanel',{exports:{ApiPatientInstallmentsPanel:()=><h3>اقساط آزمایشی</h3>}});
-mock.module('./ApiPatientAdjustmentsPanel',{exports:{ApiPatientAdjustmentsPanel:()=><h3>تخفیف و رسید آزمایشی</h3>}});
-mock.module('./ApiOrganizationInstallmentDues',{exports:{ApiOrganizationInstallmentDues:()=><h3>سررسیدهای آزمایشی</h3>}});
+mock.module('../context/ClinicContext',{namedExports:{useClinic:()=>({currentUser:{apiPermissionCodes:grants}})}});
+mock.module('../context/ClinicNavigationContext',{namedExports:{useClinicNavigationOptional:()=>undefined}});
+mock.module('../components/auth/ApiLicenseActivation',{namedExports:{useApiLicenseStatus:()=>null}});
+mock.module('./TreatmentPatientLookup',{namedExports:{TreatmentPatientLookup:({onSelect}:{onSelect:(patient:typeof p)=>void})=><button onClick={()=>onSelect(p)}>انتخاب نمونه</button>}});
+mock.module('./ApiPatientPaymentPanel',{namedExports:{ApiPatientPaymentPanel:()=><div><h3>فرم پرداخت آزمایشی</h3><input aria-label="پیش‌نویس آزمایشی"/></div>}});
+mock.module('./ApiPatientInstallmentsPanel',{namedExports:{ApiPatientInstallmentsPanel:()=><h3>اقساط آزمایشی</h3>}});
+mock.module('./ApiPatientAdjustmentsPanel',{namedExports:{ApiPatientAdjustmentsPanel:()=><h3>تخفیف و رسید آزمایشی</h3>}});
+mock.module('./ApiOrganizationInstallmentDues',{namedExports:{ApiOrganizationInstallmentDues:()=><h3>سررسیدهای آزمایشی</h3>}});
 const {ApiFinanceOperationsPage}=await import('./ApiFinanceOperationsPage');
 
 test('payment selection mounts all allowed sections in one view without workflow tabs', async()=>{

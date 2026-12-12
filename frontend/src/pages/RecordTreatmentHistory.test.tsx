@@ -9,11 +9,11 @@ const item = {
   insurance_alternative_tariff_snapshot:{description:'تعرفه آزمایشی',code:'ALT1',price_rial:'8000'},
   insurance_letter_snapshot:{insurance_base_amount_rial:'8000',franchise_amount_rial:'800'},
 };
-mock.module('../api/treatments',{exports:{treatmentsApi:{listSessions:async()=>({results:[
+mock.module('../api/treatments',{namedExports:{treatmentsApi:{listSessions:async()=>({results:[
   {patient_id:'p1',session_date:'2026-12-11',items:[item]},
   {patient_id:'p2',session_date:'2026-12-11',items:[{...item,id:'r2',treatment_name_snapshot:'پرونده دیگر'}]},
 ],next:null})}}});
-mock.module('../context/ClinicContext',{exports:{useClinic:()=>({currentUser:{toothNumberDisplay:'palmer'}})}});
+mock.module('../context/ClinicContext',{namedExports:{useClinic:()=>({currentUser:{toothNumberDisplay:'palmer'}})}});
 const {RecordTreatmentHistory}=await import('./RecordTreatmentHistory');
 afterEach(cleanup);
 

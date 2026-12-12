@@ -9,9 +9,9 @@ const item={id:7,code:'GLOVE',name:'دستکش',is_active:true};
 const receipt={id:'mov-1',item:7,item_code:'GLOVE',item_name:'دستکش',warehouse:8,warehouse_code:'MAIN',kind:'inbound',signed_quantity:'10',movement_date:'2026-12-11',reason:'ورود آزمایشی'};
 const issue={...receipt,id:'mov-2',kind:'outbound',signed_quantity:'-2',reason:'خروج آزمایشی'};
 let grants=['inventory.stock.view'];
-mock.module('../context/ClinicContext',{exports:{useClinic:()=>({currentUser:{apiPermissionCodes:grants}})}});
-mock.module('../components/auth/ApiLicenseActivation',{exports:{useApiLicenseStatus:()=>null}});
-mock.module('../api/inventory',{exports:{inventoryApi:{
+mock.module('../context/ClinicContext',{namedExports:{useClinic:()=>({currentUser:{apiPermissionCodes:grants}})}});
+mock.module('../components/auth/ApiLicenseActivation',{namedExports:{useApiLicenseStatus:()=>null}});
+mock.module('../api/inventory',{namedExports:{inventoryApi:{
   items:async(params:unknown)=>{itemCalls.push(params);return {count:1,next:null,results:[item]};},
   warehouses:async()=>[{id:8,name:'انبار اصلی',code:'MAIN'}],
   movements:async(params:unknown)=>{movementCalls.push(params);return {count:2,next:null,results:[receipt,issue]};},

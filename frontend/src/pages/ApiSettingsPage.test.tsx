@@ -7,7 +7,7 @@ let policyWrites=0;
 let retiredScheduleCalls=0;
 let withCalendar=false;
 const { ApiError } = await import('../api/client');
-mock.module('../api/client',{exports:{
+mock.module('../api/client',{namedExports:{
   ApiError,
   formatApiError:(_:unknown,message:string)=>message,
   apiRequest:async(path:string,opts?:{method:string;body:string})=>{
@@ -25,7 +25,7 @@ mock.module('../api/client',{exports:{
 }});
 let theme='royal-navy';
 let notation='fdi';
-mock.module('../api/preferences',{exports:{preferencesApi:{
+mock.module('../api/preferences',{namedExports:{preferencesApi:{
   get:async()=>({theme}),dental:async()=>({notation}),
   theme:async(value:string)=>({theme:theme=value}),
   notation:async(value:string)=>({notation:notation=value}),
@@ -36,15 +36,15 @@ let optionRows:Array<{id:number;category:string;value:string;label:string;is_act
 let listCalls=0;
 let writes=0;
 const profile={name:'مطب تست',responsible_doctor_name:'پزشک تست',address:'',phone_number:'',timezone:'Asia/Tehran'};
-mock.module('../context/ClinicContext',{exports:{useClinic:()=>({currentUser:{apiPermissionCodes:grants,authorizationSource:'api'},updateOwnToothNumberDisplay:async(value:string)=>{notation=value;return true;}})}});
-mock.module('../context/ClinicNavigationContext',{exports:{useClinicNavigation:()=>({setActiveModule:()=>{}}),useClinicNavigationOptional:()=>undefined}});
-mock.module('../components/auth/ApiLicenseActivation',{exports:{useApiLicenseStatus:()=>({read_only:readOnly})}});
-mock.module('../api/settings',{exports:{
+mock.module('../context/ClinicContext',{namedExports:{useClinic:()=>({currentUser:{apiPermissionCodes:grants,authorizationSource:'api'},updateOwnToothNumberDisplay:async(value:string)=>{notation=value;return true;}})}});
+mock.module('../context/ClinicNavigationContext',{namedExports:{useClinicNavigation:()=>({setActiveModule:()=>{}}),useClinicNavigationOptional:()=>undefined}});
+mock.module('../components/auth/ApiLicenseActivation',{namedExports:{useApiLicenseStatus:()=>({read_only:readOnly})}});
+mock.module('../api/settings',{namedExports:{
   CLINIC_PROFILE_CHANGED:'clinic:profile-changed',
   clinicProfileApi:{get:async()=>profile,update:async(input:typeof profile)=>({...profile,...input})},
   organizationsApi:{list:async()=>({count:0,next:null,previous:null,results:[]})},
 }});
-mock.module('../api/patients',{exports:{patientOptionsApi:{
+mock.module('../api/patients',{namedExports:{patientOptionsApi:{
   list:async()=>{listCalls++;return optionRows;},
   create:async(input:{category:string;value:string;label:string})=>{writes++;const row={...input,id:writes,is_active:true,sort_order:0};optionRows=[...optionRows,row];return row;},
   update:async(id:number,input:Partial<{label:string;is_active:boolean}>)=>{writes++;optionRows=optionRows.map(row=>row.id===id?{...row,...input}:row);return optionRows.find(row=>row.id===id);},
@@ -52,7 +52,7 @@ mock.module('../api/patients',{exports:{patientOptionsApi:{
 let userWrites=0;
 let userReads=0;
 const existingUser={id:1,username:'operator',first_name:'کاربر',last_name:'آزمایشی',account_status:'active',is_active:true,is_locked:false,must_change_password:false,roles:[],last_login:null};
-mock.module('../api/identityAdmin',{exports:{
+mock.module('../api/identityAdmin',{namedExports:{
   identityAdminApi:{
     users:async()=>{userReads++;return {count:1,next:null,previous:null,results:[existingUser]};},
     createUser:async(input:{username:string;first_name:string;last_name:string;password:string})=>{userWrites++;return {...existingUser,...input};},

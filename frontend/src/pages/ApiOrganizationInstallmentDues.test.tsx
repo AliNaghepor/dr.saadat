@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 
 const paths: string[]=[];
-mock.module('../api/client',{exports:{
+mock.module('../api/client',{namedExports:{
   apiRequest:async (path:string)=>{
     paths.push(path);
     const detail=path.includes('organization_id=');

@@ -11,13 +11,13 @@ const patient={id:'patient-a',first_name:'علی',last_name:'آزمایشی',fil
 const documentRows={'نام بیمار':'علی آزمایشی','شماره پرونده':'12','پزشک':'پزشک آزمایشی'};
 const list=(results:unknown[])=>({count:results.length,next:null,previous:null,results});
 
-mock.module('../context/ClinicContext',{exports:{useClinic:()=>({currentUser:{apiPermissionCodes:grants,role}})}});
-mock.module('../components/auth/ApiLicenseActivation',{exports:{useApiLicenseStatus:()=>null}});
-mock.module('./PatientRecordWorkspace',{exports:{PatientDocumentsPanel:()=><div>پیوست‌های آزمایشی</div>}});
-mock.module('./ApiFinanceOperationsPage',{exports:{ApiFinanceOperationsPage:()=>null}});
-mock.module('./ApiDoctorReportsPanel',{exports:{ApiDoctorReportsPanel:()=>null}});
-mock.module('./ApiStaffPayrollPage',{exports:{ApiStaffPayrollPage:()=>null}});
-mock.module('../api/client',{exports:{
+mock.module('../context/ClinicContext',{namedExports:{useClinic:()=>({currentUser:{apiPermissionCodes:grants,role}})}});
+mock.module('../components/auth/ApiLicenseActivation',{namedExports:{useApiLicenseStatus:()=>null}});
+mock.module('./PatientRecordWorkspace',{namedExports:{PatientDocumentsPanel:()=><div>پیوست‌های آزمایشی</div>}});
+mock.module('./ApiFinanceOperationsPage',{namedExports:{ApiFinanceOperationsPage:()=>null}});
+mock.module('./ApiDoctorReportsPanel',{namedExports:{ApiDoctorReportsPanel:()=>null}});
+mock.module('./ApiStaffPayrollPage',{namedExports:{ApiStaffPayrollPage:()=>null}});
+mock.module('../api/client',{namedExports:{
   formatApiError:(_cause:unknown,fallback:string)=>fallback,
   apiRequest:async (path:string)=>{
     requests.push(path);

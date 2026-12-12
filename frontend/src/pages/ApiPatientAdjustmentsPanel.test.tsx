@@ -6,7 +6,7 @@ const calls: Array<{ kind: string; patientId: string; input: Record<string, unkn
 let fail = false;
 let listCalls = 0;
 mock.module('../api/finance', {
-  exports: {
+  namedExports: {
     patientFinanceApi: {
       listZeroReceipts: async () => {
         listCalls++;
@@ -24,7 +24,7 @@ mock.module('../api/finance', {
     },
   },
 });
-mock.module('./PatientPrint', { exports: { PatientPrint: () => null } });
+mock.module('./PatientPrint', { namedExports: { PatientPrint: () => null } });
 const { ApiPatientAdjustmentsPanel } = await import('./ApiPatientAdjustmentsPanel');
 afterEach(() => {
   cleanup();

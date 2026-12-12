@@ -10,8 +10,8 @@ const payments = {
   patient_receipts: { total_amount_rial: 1000, cash_amount_rial: 1000, card_amount_rial: 0, bank_transfer_amount_rial: 0 },
   insurance_receipts: { amount_rial: 2000 }, discounts: { total_amount_rial: 0 },
 };
-mock.module('../context/ClinicContext', { exports: { useClinic: () => ({ currentUser: { role, apiPermissionCodes: grants } }) } });
-mock.module('../api/finance', { exports: { financeReportsApi: {
+mock.module('../context/ClinicContext', { namedExports: { useClinic: () => ({ currentUser: { role, apiPermissionCodes: grants } }) } });
+mock.module('../api/finance', { namedExports: { financeReportsApi: {
   clinic: async (input: typeof clinicCalls[number]) => {
     clinicCalls.push(input);
     return { date_from: input.date_from, date_to: input.date_to, sections: { patients: { created_count: 7 }, finance: { payment_breakdown: payments } } };

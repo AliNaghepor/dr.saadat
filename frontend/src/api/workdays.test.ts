@@ -5,7 +5,7 @@ const calls: Array<{ path: string; options?: RequestInit }> = [];
 let response: unknown = {};
 
 mock.module('./client', {
-  exports: {
+  namedExports: {
     apiRequest: async (path: string, options?: RequestInit) => {
       calls.push({ path, options });
       return response;

@@ -7,11 +7,11 @@ let grants = ['patients.read', 'treatments.lab.read', 'treatments.lab.create'];
 let readOnly = false;
 let selected = 'dashboard';
 afterEach(() => cleanup());
-mock.module('../context/ClinicContext', { exports: { useClinic: () => ({ currentUser: { authorizationSource: 'api', role: 'manager', apiPermissionCodes: grants }, isFeatureLocked: () => false }) } });
-mock.module('../context/ClinicNavigationContext', { exports: { useClinicNavigation: () => ({ activeModule: selected, setActiveModule: (id: string) => { selected = id; } }) } });
-mock.module('../components/auth/ApiLicenseActivation', { exports: { useApiLicenseStatus: () => ({ read_only: readOnly }) } });
-mock.module('../components/common/PatientQuickPicker', { exports: { PatientQuickPicker: ({ onPick }: { onPick: (p: object) => void }) => <button onClick={() => onPick({ id: 'p', first_name: 'بیمار', last_name: 'نمونه' })}>انتخاب نمونه</button> } });
-mock.module('../api/laboratory', { exports: { LABORATORY_CHANGED: 'laboratory-changed', laboratoryApi: { list: async () => ({ count: 0, results: [], next: null }) } } });
+mock.module('../context/ClinicContext', { namedExports: { useClinic: () => ({ currentUser: { authorizationSource: 'api', role: 'manager', apiPermissionCodes: grants }, isFeatureLocked: () => false }) } });
+mock.module('../context/ClinicNavigationContext', { namedExports: { useClinicNavigation: () => ({ activeModule: selected, setActiveModule: (id: string) => { selected = id; } }) } });
+mock.module('../components/auth/ApiLicenseActivation', { namedExports: { useApiLicenseStatus: () => ({ read_only: readOnly }) } });
+mock.module('../components/common/PatientQuickPicker', { namedExports: { PatientQuickPicker: ({ onPick }: { onPick: (p: object) => void }) => <button onClick={() => onPick({ id: 'p', first_name: 'بیمار', last_name: 'نمونه' })}>انتخاب نمونه</button> } });
+mock.module('../api/laboratory', { namedExports: { LABORATORY_CHANGED: 'laboratory-changed', laboratoryApi: { list: async () => ({ count: 0, results: [], next: null }) } } });
 const { Sidebar } = await import('../components/layout/Sidebar');
 const { ApiLaboratoryPage } = await import('./ApiLaboratoryPage');
 

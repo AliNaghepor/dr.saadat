@@ -12,12 +12,12 @@ const periodCalls:Array<Omit<PayrollPeriod,'id'|'status'>>=[];
 const adjustmentCalls:Array<AdjustmentInput & {request_id:string}>=[];
 let listCalls=0;
 const empty=()=>({results:[],next:null,count:0,previous:null});
-mock.module('../context/ClinicContext',{exports:{useClinic:()=>({currentUser:{role,apiPermissionCodes:grants}})}});
-mock.module('../components/auth/ApiLicenseActivation',{exports:{useApiLicenseStatus:()=>({read_only:readOnly})}});
-mock.module('../api/staff',{exports:{staffApi:{list:async()=>({results:[{id:'staff-a',full_name:'کارمند آزمایشی',status:'active'}],next:null})}}});
-mock.module('../api/doctors',{exports:{doctorsApi:{list:async()=>empty()}}});
-mock.module('../api/finance',{exports:{financeApi:{listPaymentChannels:async()=>empty()}}});
-mock.module('../api/payroll',{exports:{payrollApi:{
+mock.module('../context/ClinicContext',{namedExports:{useClinic:()=>({currentUser:{role,apiPermissionCodes:grants}})}});
+mock.module('../components/auth/ApiLicenseActivation',{namedExports:{useApiLicenseStatus:()=>({read_only:readOnly})}});
+mock.module('../api/staff',{namedExports:{staffApi:{list:async()=>({results:[{id:'staff-a',full_name:'کارمند آزمایشی',status:'active'}],next:null})}}});
+mock.module('../api/doctors',{namedExports:{doctorsApi:{list:async()=>empty()}}});
+mock.module('../api/finance',{namedExports:{financeApi:{listPaymentChannels:async()=>empty()}}});
+mock.module('../api/payroll',{namedExports:{payrollApi:{
   periods:async()=>{listCalls++;return periods;},
   terms:async()=>{listCalls++;return empty();},
   shifts:async()=>empty(),

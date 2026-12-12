@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 
 const demo={id:'a',first_name:'علی',last_name:'آزمایشی',file_number:'00012',mobile:'09120000000',landline:'02100000000',national_id:'0123456789'};
 let count=1;
-mock.module('../api/patients',{exports:{patientsApi:{list:async()=>({count,next:null,previous:null,results:[demo]})}}});
+mock.module('../api/patients',{namedExports:{patientsApi:{list:async()=>({count,next:null,previous:null,results:[demo]})}}});
 const {TreatmentPatientLookup}=await import('./TreatmentPatientLookup');
 afterEach(()=>{cleanup();count=1;});
 

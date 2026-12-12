@@ -12,12 +12,12 @@ const second = {...first,id:'item-y',treatment_price_snapshot:'1250000', patient
   insurance_letter_snapshot:{ insurance_base_amount_rial:900000, franchise_percent:'20.00', franchise_amount_rial:180000, tariff_difference_patient_rial:350000 },treatment_name_snapshot:'درمان دوم',note:'یادداشت دوم'};
 const session = { id: 'session-a', session_number: 'SESSION-A', session_date: '2026-12-01', status: 'open', note: '', items: [first,second] };
 let notation: 'fdi' | 'palmer' = 'fdi';
-mock.module('../context/ClinicContext', { exports: { useClinic: () => ({ currentUser: { toothNumberDisplay:notation } }) } });
-mock.module('../components/auth/ApiLicenseActivation', { exports: { useApiLicenseStatus: () => ({ read_only: false }) } });
-mock.module('../api/doctors', { exports: { doctorsApi: {
+mock.module('../context/ClinicContext', { namedExports: { useClinic: () => ({ currentUser: { toothNumberDisplay:notation } }) } });
+mock.module('../components/auth/ApiLicenseActivation', { namedExports: { useApiLicenseStatus: () => ({ read_only: false }) } });
+mock.module('../api/doctors', { namedExports: { doctorsApi: {
   list: async () => ({ results: [{ id: 'doctor-a', first_name: 'پزشک', last_name: 'آزمایشی', is_active: true }] }),
 } } });
-mock.module('../api/insurance', { exports: { insuranceApi: {
+mock.module('../api/insurance', { namedExports: { insuranceApi: {
   listTariffs: async (query: { q?: string; page?: number }) => {
     searches.push(query);
     return { results: [{ id: 'real-a', code: 'REAL', name: 'خدمت واقعی' }], next: null };
@@ -38,7 +38,7 @@ mock.module('../api/insurance', { exports: { insuranceApi: {
       (query.max_price_rial === undefined || row.price_rial <= query.max_price_rial)), next:null};
   },
 } } });
-mock.module('../api/treatments', { exports: { treatmentsApi: {
+mock.module('../api/treatments', { namedExports: { treatmentsApi: {
   listSessions: async () => ({ results: [session], count: 1 }),
   createSession: async (input: Record<string, unknown>) => { registrations.push(input); return session; },
 } } });

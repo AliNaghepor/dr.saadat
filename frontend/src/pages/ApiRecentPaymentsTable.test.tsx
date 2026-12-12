@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import type { ApiPatientPaymentListEntry } from '../api/finance';
 
-mock.module('./PatientPrint', {exports:{ PatientPrint: () => <button type="button">چاپ رسید</button> }});
+mock.module('./PatientPrint', {namedExports:{ PatientPrint: () => <button type="button">چاپ رسید</button> }});
 const { ApiRecentPaymentsTable } = await import('./ApiRecentPaymentsTable');
 afterEach(cleanup);
 

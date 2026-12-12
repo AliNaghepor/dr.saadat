@@ -103,11 +103,11 @@ const patientsApi = {
   list: async (params: { q?: string }) => { lastPatientQuery = params.q; return { count: patientSearchRows.length, next: null, previous: null, results: patientSearchRows }; },
 };
 
-mock.module('../api/appointments', { exports: { appointmentsApi } });
-mock.module('../api/doctors', { exports: { doctorsApi } });
-mock.module('../api/patients', { exports: { patientsApi } });
+mock.module('../api/appointments', { namedExports: { appointmentsApi } });
+mock.module('../api/doctors', { namedExports: { doctorsApi } });
+mock.module('../api/patients', { namedExports: { patientsApi } });
 mock.module('../context/ClinicContext', {
-  exports: {
+  namedExports: {
     useClinic: () => ({ currentUser: { apiPermissionCodes: permissions } }),
   },
 });

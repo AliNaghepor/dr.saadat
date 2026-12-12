@@ -6,10 +6,10 @@ let grants=['insurance.insurers.read','insurance.tariffs.read','insurance.contra
 let readOnly=false;
 const calls:string[]=[];
 afterEach(()=>{cleanup();calls.length=0;});
-mock.module('../context/ClinicContext',{exports:{useClinic:()=>({currentUser:{apiPermissionCodes:grants}})}});
-mock.module('../components/auth/ApiLicenseActivation',{exports:{useApiLicenseStatus:()=>({read_only:readOnly})}});
-mock.module('./PatientRecordWorkspace',{exports:{PatientReferralsPanel:()=>null}});
-mock.module('../api/client',{exports:{
+mock.module('../context/ClinicContext',{namedExports:{useClinic:()=>({currentUser:{apiPermissionCodes:grants}})}});
+mock.module('../components/auth/ApiLicenseActivation',{namedExports:{useApiLicenseStatus:()=>({read_only:readOnly})}});
+mock.module('./PatientRecordWorkspace',{namedExports:{PatientReferralsPanel:()=>null}});
+mock.module('../api/client',{namedExports:{
   formatApiError:(_:unknown,message:string)=>message,
   apiRequest:async (path:string)=>{
     calls.push(path);

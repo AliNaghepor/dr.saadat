@@ -45,14 +45,14 @@ const patientsApi = {
 };
 
 mock.module('../api/patients', {
-  exports: {
+  namedExports: {
     patientsApi,
     patientOptionsApi: {list: async () => [{id:1,category:'marital_status',value:'single',label:'مجرد',is_active:true,sort_order:0},{id:2,category:'marital_status',value:'former',label:'گزینه قدیم',is_active:false,sort_order:1}]},
     listPatientOrganizations: async () => ({results:[{id:1,name:'سازمان فعال',is_active:true},{id:2,name:'سازمان قبلی',is_active:false}],next:null}),
   },
 });
 mock.module('../context/ClinicContext', {
-  exports: {
+  namedExports: {
     // WindowFrame is imported by the license shell even in a browser test.
     useClinicOptional: () => null,
     useClinic: () => ({
@@ -61,13 +61,13 @@ mock.module('../context/ClinicContext', {
   },
 });
 mock.module('./ApiDentalChartPanel', {
-  exports: { ApiDentalChartPanel: () => null },
+  namedExports: { ApiDentalChartPanel: () => null },
 });
 mock.module('./ApiTreatmentSessionsPanel', {
-  exports: { ApiTreatmentSessionsPanel: () => null },
+  namedExports: { ApiTreatmentSessionsPanel: () => null },
 });
 mock.module('./ApiPatientPaymentPanel', {
-  exports: { ApiPatientPaymentPanel: () => null },
+  namedExports: { ApiPatientPaymentPanel: () => null },
 });
 
 const { ApiPatientsPage } = await import('./ApiPatientsPage');

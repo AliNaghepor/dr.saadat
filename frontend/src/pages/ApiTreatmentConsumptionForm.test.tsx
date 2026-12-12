@@ -5,7 +5,7 @@ import type {StockMovementInput} from '../api/inventory';
 
 const calls:Array<StockMovementInput & {treatment_item_id:string}>=[];
 let fail=false;
-mock.module('../api/inventory',{exports:{inventoryApi:{
+mock.module('../api/inventory',{namedExports:{inventoryApi:{
   items:async()=>({results:[{id:1,name:'کامپوزیت',unit_name:'گرم',is_active:true}],next:null}),
   warehouses:async()=>[{id:2,name:'انبار اصلی',is_active:true}],
   consumeForTreatment:async(input:typeof calls[number])=>{

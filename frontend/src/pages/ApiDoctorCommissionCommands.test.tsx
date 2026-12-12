@@ -8,13 +8,13 @@ const generationCalls:Array<{doctor_id:string;period_key:string}>=[];
 const paymentCalls:CommissionPaymentInput[]=[];
 const reversalCalls:CommissionReversalInput[]=[];
 let failPayment=false;
-mock.module('../api/doctorReports',{exports:{doctorReportsApi:{
+mock.module('../api/doctorReports',{namedExports:{doctorReportsApi:{
   createRate:async(input:CommissionRateInput)=>{rateCalls.push(input);return {id:'rate-1',doctor_id:input.doctor_id};},
   generate:async(input:typeof generationCalls[number])=>{generationCalls.push(input);return {period_key:input.period_key,inserted_count:2,already_generated_count:0,missing_rate_count:1,totals_rial:{free:1000,franchise:500,insurance:0}};},
   recordPayment:async(input:CommissionPaymentInput)=>{paymentCalls.push(input);if(failPayment)throw new Error('Connection interrupted');return {id:input.request_id,expense_id:'expense-1',amount_rial:input.amount_rial,outstanding_amount_rial:700};},
   reversePayment:async(_id:string,input:CommissionReversalInput)=>{reversalCalls.push(input);return {id:input.request_id,reverses_payment_id:'payment-1',amount_rial:input.amount_rial};},
 }}});
-mock.module('../api/finance',{exports:{financeApi:{listPaymentChannels:async()=>({results:[]})}}});
+mock.module('../api/finance',{namedExports:{financeApi:{listPaymentChannels:async()=>({results:[]})}}});
 const {ApiDoctorCommissionCommands}=await import('./ApiDoctorCommissionCommands');
 afterEach(()=>{cleanup();mock.restoreAll();rateCalls.length=0;generationCalls.length=0;paymentCalls.length=0;reversalCalls.length=0;failPayment=false;});
 const manage='payroll.doctor.commission.manage';

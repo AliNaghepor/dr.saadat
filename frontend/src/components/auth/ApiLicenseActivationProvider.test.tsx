@@ -6,7 +6,7 @@ import type { LicenseStatus } from './ApiLicenseStatusContext';
 let status: LicenseStatus;
 let statusFailure = false;
 const activationBodies: unknown[] = [];
-mock.module('../../api/client', { exports: {
+mock.module('../../api/client', { namedExports: {
   apiRequest: async (path: string, init?: RequestInit) => {
     if (path === 'api/v1/license/activate/') activationBodies.push(init?.body);
     if (path === 'api/v1/license/status/' && statusFailure) throw new Error('test host unavailable');
@@ -15,7 +15,7 @@ mock.module('../../api/client', { exports: {
   formatApiError: (_error: unknown, fallback: string) => fallback,
   LICENSE_ACCESS_DENIED_EVENT: 'clinic:license-access-denied',
 } });
-mock.module('../layout/WindowFrame', { exports: { WindowFrame: () => null } });
+mock.module('../layout/WindowFrame', { namedExports: { WindowFrame: () => null } });
 const { ApiLicenseActivation } = await import('./ApiLicenseActivationProvider');
 const { useApiLicenseStatus } = await import('./ApiLicenseStatusContext');
 function Workspace() {

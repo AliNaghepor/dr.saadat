@@ -14,7 +14,7 @@ const payCalls: Array<{ patientId: string; planId: string; input: Record<string,
 let eligibleCalls = 0;
 const discountCalls: Array<{ patientId: string; input: Record<string, unknown> }> = [];
 mock.module('../api/finance', {
-  exports: {
+  namedExports: {
     financeApi: {
       listPaymentChannels: async () => ({ results: [] }),
       recordPatientPayment: async () => { throw new Error('Installment must use scoped payment API'); },
@@ -40,11 +40,11 @@ mock.module('../api/finance', {
     },
   },
 });
-mock.module('../api/patients', { exports: { patientsApi: { get: async (id: string) => ({
+mock.module('../api/patients', { namedExports: { patientsApi: { get: async (id: string) => ({
   id, file_number: '000245', primary_doctor: { full_name: 'پزشک آزمایشی' },
   financial_summary: { non_installment_debt_rial: 6001, installment_remaining_rial: 5000 },
 }) } } });
-mock.module('./PatientPrint', { exports: { PatientPrint: () => null } });
+mock.module('./PatientPrint', { namedExports: { PatientPrint: () => null } });
 const { ApiPatientInstallmentsPanel } = await import('./ApiPatientInstallmentsPanel');
 const { ApiPatientPaymentPanel } = await import('./ApiPatientPaymentPanel');
 afterEach(() => {

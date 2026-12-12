@@ -5,7 +5,7 @@ import {cleanup,fireEvent,render,screen} from '@testing-library/react';
 let ready=false;
 const paths:string[]=[];
 class FakeApiError extends Error {constructor(public code:string){super(code);}}
-mock.module('../../api/client',{exports:{
+mock.module('../../api/client',{namedExports:{
   ApiError:FakeApiError,
   apiRequest:async(path:string)=>{
     paths.push(path);
@@ -13,7 +13,7 @@ mock.module('../../api/client',{exports:{
     return {status:'ready',database:'ok',installation:'configured',clinic:'configured'};
   },
 }});
-mock.module('../layout/WindowFrame',{exports:{WindowFrame:()=>null}});
+mock.module('../layout/WindowFrame',{namedExports:{WindowFrame:()=>null}});
 const {HostConnectionGate}=await import('./HostConnectionGate');
 afterEach(()=>{cleanup();ready=false;paths.length=0;});
 
