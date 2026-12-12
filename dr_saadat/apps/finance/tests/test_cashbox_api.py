@@ -136,7 +136,9 @@ def test_payment_channel_api_is_permissioned_audited_and_deactivation_is_non_des
 
 
 @pytest.mark.django_db
-def test_patient_payment_api_records_tender_and_cashbox_movement(monkeypatch) -> None:
+def test_patient_payment_api_records_tender_and_cashbox_movement(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     client, actor = _client_with_permissions(
         "finance.payment_channel.manage",
         "finance.patient_payment.record",
@@ -596,7 +598,7 @@ def test_bank_transfer_expense_requires_payment_reference() -> None:
 
 
 @pytest.mark.django_db
-def test_reception_global_payment_register_is_bounded_before_filters():
+def test_reception_global_payment_register_is_bounded_before_filters() -> None:
     manager = User.objects.create_superuser(username="payment-cap-owner")
     writer = APIClient()
     writer.force_authenticate(user=manager)
@@ -626,4 +628,13 @@ def test_reception_global_payment_register_is_bounded_before_filters():
     assert first.data["count"] == 10
     assert {row["ledger_entry_id"] for row in first.data["results"]} == set(receipts[-10:])
     assert reader.get(path, {"offset": 10}).data["results"] == []
-    assert reader.get(path, {"patient_id": str(patient.pk), "limit": 100}).data["count"] == 12
+    assert (
+        reader.get(
+            path,
+            {
+                key: str(value)
+                for key, value in ({"patient_id": str(patient.pk), "limit": 100}).items()
+            },
+        ).data["count"]
+        == 12
+    )

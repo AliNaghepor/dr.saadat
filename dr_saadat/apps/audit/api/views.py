@@ -56,7 +56,9 @@ class AuditEventListView(APIView):
         queryset = AuditEvent.objects.select_related("actor").all()
         if is_reception(request.user):
             # Bound the visible universe before applying any filters or pagination.
-            recent = AuditEvent.objects.filter(actor=request.user).order_by("-occurred_at", "-pk")
+            recent = AuditEvent.objects.filter(actor_id=request.user.pk).order_by(
+                "-occurred_at", "-pk"
+            )
             queryset = queryset.filter(pk__in=recent.values("pk")[:10])
         user_id = request.query_params.get("user_id")
         if user_id:

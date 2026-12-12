@@ -10,6 +10,7 @@ import pytest
 from django.contrib.auth import get_user_model
 from django.db import close_old_connections, connection
 from django.utils import timezone
+from rest_framework.response import Response
 from rest_framework.test import APIClient
 
 from dr_saadat.apps.appointments.models import Appointment
@@ -1531,7 +1532,11 @@ def test_mode_a_update_cannot_reassign_patient_share_to_insurer() -> None:
     ],
 )
 def test_mode_c_uses_insurer_tariff_item_and_preserves_its_snapshot(
-    replacement_price, base, insurer_share, patient_share, after_discount
+    replacement_price: int,
+    base: int | None,
+    insurer_share: str | None,
+    patient_share: str | None,
+    after_discount: str | None,
 ) -> None:
     actor, client = _admin()
     patient = _patient(actor)
@@ -2034,7 +2039,7 @@ def test_creating_insurance_only_treatment_also_requires_read_permission() -> No
 
 
 @pytest.mark.django_db
-def test_reception_global_treatment_items_are_bounded_and_flags_redacted():
+def test_reception_global_treatment_items_are_bounded_and_flags_redacted() -> None:
     admin, writer = _admin()
     patient = _patient(admin)
     doctor = _doctor(admin)
@@ -2049,6 +2054,7 @@ def test_reception_global_treatment_items_are_bounded_and_flags_redacted():
     )
     actor = User.objects.order_by("-pk").first()
     role, _ = Role.objects.get_or_create(code="receptionist", defaults={"name": "Reception"})
+    assert actor is not None
     actor.identity_profile.roles.add(role)
     path = "/api/v1/treatments/sessions/"
     global_rows = reader.get(path, {"page_size": 100})
@@ -2068,7 +2074,7 @@ def test_reception_global_treatment_items_are_bounded_and_flags_redacted():
 
 
 @pytest.mark.django_db
-def test_referral_franchise_change_applies_only_to_new_service():
+def test_referral_franchise_change_applies_only_to_new_service() -> None:
     actor, client = _admin()
     patient = _patient(actor)
     doctor = _doctor(actor)
@@ -2089,7 +2095,7 @@ def test_referral_franchise_change_applies_only_to_new_service():
 
 
 @pytest.mark.django_db
-def test_reception_hidden_treatment_is_independent_of_insurance_and_filtered_before_limit():
+def test_reception_hidden_treatment_is_independent_of_insurance_and_filtered_before_limit() -> None:
     admin, writer = _admin()
     patient = _patient(admin)
     doctor = _doctor(admin)
@@ -2114,6 +2120,7 @@ def test_reception_hidden_treatment_is_independent_of_insurance_and_filtered_bef
     )
     actor = User.objects.order_by("-pk").first()
     role, _ = Role.objects.get_or_create(code="receptionist", defaults={"name": "Reception"})
+    assert actor is not None
     actor.identity_profile.roles.add(role)
     base = "/api/v1/treatments/sessions/"
     global_response = reader.get(base, {"page_size": 50})
@@ -2265,7 +2272,7 @@ def test_laboratory_permissions_and_cancellation_audit() -> None:
 
 
 @pytest.mark.django_db
-def test_reception_cannot_read_hidden_only_session_or_its_binary_document():
+def test_reception_cannot_read_hidden_only_session_or_its_binary_document() -> None:
     from dr_saadat.apps.documents.models import PatientDocument
 
     owner, writer = _admin()
@@ -2292,6 +2299,7 @@ def test_reception_cannot_read_hidden_only_session_or_its_binary_document():
     )
     actor = User.objects.order_by("-pk").first()
     role, _ = Role.objects.get_or_create(code="receptionist", defaults={"name": "Reception"})
+    assert actor is not None
     actor.identity_profile.roles.add(role)
 
     base = "/api/v1/treatments/sessions/"
@@ -2506,7 +2514,7 @@ def test_direct_registration_scopes_catalogue_and_preserves_claim_identity() -> 
         created_by=actor,
     )
 
-    def register(**source):
+    def register(**source: Any) -> Response:
         return client.post(
             "/api/v1/treatments/sessions/",
             {

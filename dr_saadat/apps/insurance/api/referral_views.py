@@ -158,7 +158,10 @@ class InsuranceReferralDetailView(APIView):
     @extend_schema(request=ReferralTermsSerializer, responses=InsuranceReferralReadSerializer)
     @transaction.atomic
     def patch(self, request: Request, referral_id: UUID) -> Response:
-        if request.resolver_match.url_name != "insurance-referral-detail":
+        if (
+            request.resolver_match is None
+            or request.resolver_match.url_name != "insurance-referral-detail"
+        ):
             raise Http404
         if not request.user.has_perms(["patients.read", "insurance.referrals.read"]):
             raise PermissionDenied()
@@ -190,7 +193,7 @@ class InsuranceReferralDetailView(APIView):
     def post(self, request: Request, referral_id: UUID) -> Response:
         if not request.user.has_perm("patients.read"):
             raise PermissionDenied("You do not have permission to access patient-linked records.")
-        if request.resolver_match.url_name not in {
+        if request.resolver_match is None or request.resolver_match.url_name not in {
             "insurance-referral-submit",
             "insurance-referral-revert",
         }:

@@ -2,11 +2,13 @@
 
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
+from typing import Any
 
 import pytest
 from django.contrib.auth import get_user_model
 from django.db import close_old_connections, connection, connections
 from rest_framework.exceptions import ValidationError
+from rest_framework.request import Request
 from rest_framework.test import APIClient
 
 from dr_saadat.apps.identity.models import IdentityProfile, PermissionCode, Role
@@ -833,7 +835,7 @@ def test_patient_version_and_private_summary() -> None:
 
 
 @pytest.mark.django_db
-def test_explicit_absence_and_medical_version_are_confidential():
+def test_explicit_absence_and_medical_version_are_confidential() -> None:
     user = User.objects.create_superuser(username="medical-version")
     client = APIClient()
     client.force_authenticate(user=user)
@@ -864,7 +866,7 @@ def test_explicit_absence_and_medical_version_are_confidential():
 
 
 @pytest.mark.django_db(transaction=True)
-def test_two_editors_cannot_overwrite_the_same_version():
+def test_two_editors_cannot_overwrite_the_same_version() -> None:
     actor = User.objects.create_superuser(username="concurrent-edit")
     patient = Patient.objects.create(
         file_number="67",
@@ -881,7 +883,7 @@ def test_two_editors_cannot_overwrite_the_same_version():
     version = client.get(path).data["updated_at"]
     barrier = Barrier(2)
 
-    def submit(name):
+    def submit(name: str) -> int:
         close_old_connections()
         try:
             c = APIClient()
@@ -927,7 +929,7 @@ def test_patient_summary_has_independent_permission() -> None:
 
 
 @pytest.mark.django_db
-def test_reception_directory_last_visit_does_not_grant_past_appointments():
+def test_reception_directory_last_visit_does_not_grant_past_appointments() -> None:
     from datetime import time, timedelta
 
     from django.utils import timezone
@@ -961,6 +963,7 @@ def test_reception_directory_last_visit_does_not_grant_past_appointments():
     client = _client_with_permissions("patients.read", "appointments.read")
     actor = User.objects.order_by("-pk").first()
     role, _ = Role.objects.get_or_create(code="receptionist", defaults={"name": "Reception"})
+    assert actor is not None
     actor.identity_profile.roles.add(role)
     row = client.get("/api/v1/patients/").data["results"][0]
     assert row["last_visit"] == yesterday.isoformat()
@@ -999,7 +1002,7 @@ def test_patient_and_initial_medical_are_created_in_one_permission_checked_trans
     assert not Patient.objects.exists()
     save_original = views._save_patient_medical
 
-    def fail_after_medical_save(patient, values, request):
+    def fail_after_medical_save(patient: Patient, values: dict[str, Any], request: Request) -> None:
         save_original(patient, values, request)
         assert PatientAllergy.objects.filter(patient=patient).exists()
         raise ValidationError({"initial_medical": "Synthetic rollback after medical write."})

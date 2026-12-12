@@ -1,9 +1,11 @@
 """Grant existing zero-receipt permissions to the intended clinic roles."""
 
+from django.apps.registry import Apps
 from django.db import migrations
+from django.db.backends.base.schema import BaseDatabaseSchemaEditor
 
 
-def grant_zero_receipts(apps, schema_editor):
+def grant_zero_receipts(apps: Apps, schema_editor: BaseDatabaseSchemaEditor) -> None:
     alias = schema_editor.connection.alias
     permissions = apps.get_model("identity", "PermissionCode").objects.using(alias)
     roles = apps.get_model("identity", "Role").objects.using(alias)

@@ -86,7 +86,7 @@ class AppointmentCalendarCountQuery(serializers.Serializer):
     from_date = serializers.DateField()
     through_date = serializers.DateField()
 
-    def validate(self, attrs):
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         length = (attrs["through_date"] - attrs["from_date"]).days + 1
         if not 1 <= length <= 31:
             raise ValidationError({"through_date": "Choose a range of 1–31 days."})

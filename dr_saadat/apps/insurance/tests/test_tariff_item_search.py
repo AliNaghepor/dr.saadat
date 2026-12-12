@@ -6,19 +6,21 @@ from dr_saadat.apps.insurance.models import InsuranceTariffItem, InsuranceTariff
 
 
 @pytest.mark.django_db
-def test_active_tariff_item_search_filters_and_paginates():
+def test_active_tariff_item_search_filters_and_paginates() -> None:
     admin = get_user_model().objects.create_superuser(
         username="tariff-search-admin", password="unused"
     )
     client = APIClient()
     client.force_authenticate(admin)
 
-    def plan(code, active=True):
+    def plan(code: str, active: bool = True) -> Insurer:
         return Insurer.objects.create(
             code=code, name=code, is_active=active, created_by=admin, updated_by=admin
         )
 
-    def item(insurer, version, active, code, price):
+    def item(
+        insurer: Insurer, version: int, active: bool, code: str, price: int
+    ) -> InsuranceTariffItem:
         tariff = InsuranceTariffVersion.objects.create(
             insurer=insurer,
             version_number=version,
@@ -41,12 +43,17 @@ def test_active_tariff_item_search_filters_and_paginates():
     item(ended, 1, True, "12C", 100)
     path = "/api/v1/insurance/tariff-items/"
     query = "دندان پزشکی ۱۲"
-    results = client.get(path, {"q": query, "page_size": 1})
+    results = client.get(
+        path, {key: str(value) for key, value in ({"q": query, "page_size": 1}).items()}
+    )
     assert results.status_code == 200 and results.data["count"] == 2, results.data
     assert len(results.data["results"]) == 1 and results.data["next"]
     ids = {
         results.data["results"][0]["id"],
-        client.get(path, {"q": query, "page_size": 1, "page": 2}).data["results"][0]["id"],
+        client.get(
+            path,
+            {key: str(value) for key, value in ({"q": query, "page_size": 1, "page": 2}).items()},
+        ).data["results"][0]["id"],
     }
     assert ids == {str(first.pk), str(second.pk)}
     filtered = client.get(

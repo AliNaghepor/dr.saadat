@@ -4,6 +4,8 @@ from django.db.models import BigIntegerField, F, OuterRef, Subquery, Sum, Value
 from django.db.models.functions import Coalesce
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.request import Request
+from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from dr_saadat.apps.core.api.pagination import BoundedPageNumberPagination
@@ -19,7 +21,7 @@ from dr_saadat.apps.identity.application_reception import is_reception
 class DebtorsView(APIView):
     permission_classes = [IsAuthenticated]
 
-    def get(self, request):
+    def get(self, request: Request) -> Response:
         if is_reception(request.user) or not request.user.has_perms(
             ("finance.reports", "patients.read")
         ):
@@ -42,6 +44,7 @@ class DebtorsView(APIView):
         )
         paginator = BoundedPageNumberPagination()
         page = paginator.paginate_queryset(accounts, request, view=self)
+        assert page is not None
         ids = [row["patient_id"] for row in page]
         latest = (
             PatientInstallmentPlanRevision.objects.filter(

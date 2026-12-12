@@ -251,7 +251,9 @@ def test_manual_maintenance_backup_preserves_previous_archives(
 
 
 @pytest.mark.django_db
-def test_failed_new_archive_verification_never_prunes_old_backups(backup_environment):
+def test_failed_new_archive_verification_never_prunes_old_backups(
+    backup_environment: tuple[Path, Path],
+) -> None:
     _, root = backup_environment
     Installation.objects.create()
     with patch("dr_saadat.apps.backup.services._dump_database", side_effect=_fake_pg_dump):
@@ -266,7 +268,9 @@ def test_failed_new_archive_verification_never_prunes_old_backups(backup_environ
 
 
 @pytest.mark.django_db
-def test_export_authenticates_exact_ciphertext_and_refuses_overwrite(backup_environment, tmp_path):
+def test_export_authenticates_exact_ciphertext_and_refuses_overwrite(
+    backup_environment: tuple[Path, Path], tmp_path: Path
+) -> None:
     from dr_saadat.apps.backup.portable_copy import export_verified_backup
 
     _, root = backup_environment

@@ -1,12 +1,14 @@
 import uuid
 
 import django.db.models.deletion
+from django.apps.registry import Apps
 from django.conf import settings
 from django.db import migrations, models
+from django.db.backends.base.schema import BaseDatabaseSchemaEditor
 from django.db.models import F, Q
 
 
-def register_lab_permissions(apps, schema_editor):
+def register_lab_permissions(apps: Apps, schema_editor: BaseDatabaseSchemaEditor) -> None:
     alias = schema_editor.connection.alias
     permissions = apps.get_model("identity", "PermissionCode").objects.using(alias)
     roles = apps.get_model("identity", "Role").objects.using(alias)

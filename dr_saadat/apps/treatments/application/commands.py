@@ -583,9 +583,9 @@ def create_treatment_item(
     if referral is not None:
         price = values["treatment_price_snapshot"]
         discount = values.get("discount_amount", Decimal("0"))
-        replacement_item = values.get("insurance_alternative_tariff_item")
+        selected_replacement = values.get("insurance_alternative_tariff_item")
         insurance_base = (
-            Decimal(replacement_item.price_rial) if replacement_item is not None else price
+            Decimal(selected_replacement.price_rial) if selected_replacement is not None else price
         )
         if (
             price != price.to_integral_value()

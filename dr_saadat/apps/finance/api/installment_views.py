@@ -145,7 +145,7 @@ class InstallmentPlanCreatedSerializer(serializers.Serializer):
 
 
 class InstallmentPlanPaymentSerializer(PatientPaymentCreateSerializer):
-    patient_id = None
+    patient_id = None  # type: ignore[assignment]  # DRF removes an inherited field.
     revision_id = serializers.UUIDField()
     installment_id = serializers.UUIDField(required=False, allow_null=True, default=None)
 

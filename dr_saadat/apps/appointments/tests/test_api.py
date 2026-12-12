@@ -752,7 +752,7 @@ def test_month_counts_use_selected_doctor_and_existing_reception_scope() -> None
     query = {"doctor_id": str(doctor.pk), "from_date": yesterday, "through_date": today}
     admin = APIClient()
     admin.force_authenticate(manager)
-    response = admin.get(url, query)
+    response = admin.get(url, {key: str(value) for key, value in (query).items()})
     assert response.status_code == 200 and response.json() == {
         "results": [
             {"date": yesterday.isoformat(), "count": 1},
@@ -762,12 +762,24 @@ def test_month_counts_use_selected_doctor_and_existing_reception_scope() -> None
     reader = _client_with_permissions("appointments.read")
     reception, _ = Role.objects.get_or_create(code="receptionist", defaults={"name": "Reception"})
     IdentityProfile.objects.get(user__username__startswith="appointment-user-").roles.add(reception)
-    assert reader.get(url, query).json() == {"results": [{"date": today.isoformat(), "count": 2}]}
-    assert _client_with_permissions("patients.read").get(url, query).status_code == 403
+    assert reader.get(url, {key: str(value) for key, value in (query).items()}).json() == {
+        "results": [{"date": today.isoformat(), "count": 2}]
+    }
+    assert (
+        _client_with_permissions("patients.read")
+        .get(url, {key: str(value) for key, value in (query).items()})
+        .status_code
+        == 403
+    )
     for invalid in (
         {"doctor_id": ""},
         {"from_date": "2026-02-31"},
         {"through_date": yesterday - timedelta(days=1)},
         {"through_date": yesterday + timedelta(days=31)},
     ):
-        assert admin.get(url, {**query, **invalid}).status_code == 400
+        assert (
+            admin.get(
+                url, {key: str(value) for key, value in ({**query, **invalid}).items()}
+            ).status_code
+            == 400
+        )

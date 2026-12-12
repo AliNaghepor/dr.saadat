@@ -1,9 +1,11 @@
 """Register independently assignable installment creation and payment permissions."""
 
+from django.apps.registry import Apps
 from django.db import migrations
+from django.db.backends.base.schema import BaseDatabaseSchemaEditor
 
 
-def register_installment_commands(apps, schema_editor):
+def register_installment_commands(apps: Apps, schema_editor: BaseDatabaseSchemaEditor) -> None:
     alias = schema_editor.connection.alias
     permissions = apps.get_model("identity", "PermissionCode").objects.using(alias)
     roles = apps.get_model("identity", "Role").objects.using(alias)

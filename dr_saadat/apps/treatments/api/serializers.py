@@ -368,7 +368,7 @@ class TreatmentItemReadSerializer(serializers.ModelSerializer):
     def get_primary_insurer_tariff_item_id(self, obj: TreatmentItem) -> str | None:
         return obj.primary_insurer_tariff_item_id
 
-    def to_representation(self, instance):
+    def to_representation(self, instance: TreatmentItem) -> dict[str, Any]:
         data = super().to_representation(instance)
         request = self.context.get("request")
         if request is not None and is_reception(request.user):

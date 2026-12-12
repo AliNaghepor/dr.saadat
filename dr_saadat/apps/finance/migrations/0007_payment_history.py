@@ -1,7 +1,9 @@
+from django.apps.registry import Apps
 from django.db import migrations
+from django.db.backends.base.schema import BaseDatabaseSchemaEditor
 
 
-def grant_history(apps, schema_editor):
+def grant_history(apps: Apps, schema_editor: BaseDatabaseSchemaEditor) -> None:
     db = schema_editor.connection.alias
     permission, _ = (
         apps.get_model("identity", "PermissionCode")

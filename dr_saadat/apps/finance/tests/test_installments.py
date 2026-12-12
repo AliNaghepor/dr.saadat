@@ -603,7 +603,9 @@ def test_installment_write_permission_is_not_implied_by_read_permission() -> Non
 
 
 @pytest.mark.django_db
-def test_organization_due_report_returns_only_outstanding_current_rows_and_blocks_reception():
+def test_organization_due_report_returns_only_outstanding_current_rows_and_blocks_reception() -> (
+    None
+):
     from dr_saadat.apps.organizations.models import Organization
 
     actor = _actor()
@@ -632,7 +634,15 @@ def test_organization_due_report_returns_only_outstanding_current_rows_and_block
     assert rows[0]["patient_count"] == 2
     assert rows[0]["installment_count"] == 2
     assert rows[0]["due_rial"] == 2000
-    detail = client.get(path, {**params, "organization_id": org.pk, "due_date": "2027-01-01"})
+    detail = client.get(
+        path,
+        {
+            key: str(value)
+            for key, value in (
+                {**params, "organization_id": org.pk, "due_date": "2027-01-01"}
+            ).items()
+        },
+    )
     assert detail.status_code == 200, detail.data
     assert len(detail.data["results"]) == 2
     denied = User.objects.create_user(username="org-due-reception")

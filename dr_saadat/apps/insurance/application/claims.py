@@ -149,7 +149,7 @@ def create_claim_batch(*, values: dict[str, Any], actor: Any) -> InsuranceClaimB
             if not isinstance(replacement, dict) or not replacement.get("code"):
                 raise ClaimInputInvalid("The historical replacement tariff code is unavailable.")
             claim_code = replacement["code"]
-            claim_name = replacement.get("description", claim_code)
+            claim_name = str(replacement.get("description", claim_code))
             claim_price = str(replacement.get("price_rial", ""))
         lines.append(
             InsuranceClaimLine(

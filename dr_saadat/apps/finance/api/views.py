@@ -314,6 +314,7 @@ class PatientPaymentListCreateView(APIView):
         entry, tender, movement = result["entry"], result["tender"], result["movement"]
         zero = result.get("zero")
         discount = result.get("discount")
+        assert tender is not None or zero is not None
         payload = {
             "ledger_entry_id": str(entry.pk) if entry else None,
             "tracking_serial": tender.tracking_serial if tender else None,
@@ -327,7 +328,9 @@ class PatientPaymentListCreateView(APIView):
             "bank_account_channel_id": tender.bank_account_id if tender else None,
             "payment_reference": tender.payment_reference if tender else "",
             "cashbox_movement_id": str(movement.pk) if movement else None,
-            "created_at": tender.created_at if tender else zero.created_at,
+            "created_at": tender.created_at
+            if tender
+            else (zero.created_at if zero is not None else None),
         }
         if discount is not None:
             payload.update(

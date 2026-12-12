@@ -1,6 +1,7 @@
 """Financial print projections; never calculate entitlements in the client."""
 
 import re
+from typing import Any
 from uuid import UUID
 
 from django.db.models import Q, Sum
@@ -121,7 +122,7 @@ class DoctorCommissionPrintView(APIView):
         }
         net = 0
         for bucket, label in BUCKET_LABELS.items():
-            entry = by_bucket.get(bucket, {})
+            entry: dict[str, Any] = dict(by_bucket.get(bucket, {}))
             paid = entry.get("paid") or 0
             reversed_amount = entry.get("reversed") or 0
             net += paid - reversed_amount

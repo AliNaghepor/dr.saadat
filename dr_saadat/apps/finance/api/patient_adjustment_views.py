@@ -1,5 +1,6 @@
 """Reasoned discounts and immutable zero receipts for a single patient."""
 
+from typing import Any
 from uuid import UUID
 
 from django.db import transaction
@@ -132,14 +133,14 @@ class PatientDiscountCreateView(APIView):
 class PatientZeroReceiptListCreateView(APIView):
     permission_classes = [IsAuthenticated, HasPatientPermissions]
 
-    def get_permissions(self):
+    def get_permissions(self) -> list[Any]:
         self.required_permissions = (
             "patients.read",
             "finance.create_zero_receipt"
             if self.request.method == "POST"
             else "finance.view_zero_receipt",
         )
-        return super().get_permissions()
+        return list(super().get_permissions())
 
     @extend_schema(
         operation_id="patient_zero_receipts_list",

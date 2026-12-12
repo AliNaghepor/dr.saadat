@@ -10,10 +10,10 @@ from rest_framework import serializers
 
 
 class ClinicLogoField(serializers.Field):
-    def to_representation(self, value):
+    def to_representation(self, value: bytes | None) -> str | None:
         return "data:image/png;base64," + base64.b64encode(value).decode() if value else None
 
-    def to_internal_value(self, value):
+    def to_internal_value(self, value: object) -> bytes:
         if value == {"remove": True}:
             return b""
         invalid = serializers.ValidationError(

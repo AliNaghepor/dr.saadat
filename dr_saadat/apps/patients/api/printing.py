@@ -108,19 +108,19 @@ class PatientPrintView(APIView):
                 "finance.patient_payment.history"
             ):
                 payments = payments.filter(created_at__date=timezone.localdate())
-            receipt = get_object_or_404(payments, ledger_entry_id=target)
-            local = timezone.localtime(receipt.created_at)
+            tender = get_object_or_404(payments, ledger_entry_id=target)
+            local = timezone.localtime(tender.created_at)
             rows.update(
                 {
-                    "شماره رسید": receipt.tracking_serial,
+                    "شماره رسید": str(tender.tracking_serial),
                     "تاریخ": str(JalaliDate(local.date())),
                     "ساعت": local.strftime("%H:%M"),
-                    "مبلغ پرداختی (ریال)": f"{receipt.ledger_entry.amount_rial:,}",
-                    "نقدی (ریال)": f"{receipt.cash_amount_rial:,}",
-                    "کارت (ریال)": f"{receipt.card_amount_rial:,}",
-                    "واریز بانکی (ریال)": f"{receipt.transfer_amount_rial:,}",
-                    "پیگیری کارت": receipt.tracking_number,
-                    "پیگیری واریز": receipt.payment_reference,
+                    "مبلغ پرداختی (ریال)": f"{tender.ledger_entry.amount_rial:,}",
+                    "نقدی (ریال)": f"{tender.cash_amount_rial:,}",
+                    "کارت (ریال)": f"{tender.card_amount_rial:,}",
+                    "واریز بانکی (ریال)": f"{tender.transfer_amount_rial:,}",
+                    "پیگیری کارت": tender.tracking_number,
+                    "پیگیری واریز": tender.payment_reference,
                 }
             )
         profile = get_object_or_404(ClinicProfile, installation__singleton_key=1)

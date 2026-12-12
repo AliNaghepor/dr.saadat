@@ -282,7 +282,7 @@ def test_referral_can_be_created_directly_for_insurer_with_personal_expiry() -> 
 
 
 @pytest.mark.django_db
-def test_referral_selection_print_scope_and_versioned_terms():
+def test_referral_selection_print_scope_and_versioned_terms() -> None:
     from dr_saadat.apps.clinic.models import ClinicProfile, Installation
 
     actor, client = _client(
@@ -297,7 +297,9 @@ def test_referral_selection_print_scope_and_versioned_terms():
     original = _referral(actor, patient, contract)
     latest = _referral(actor, patient, contract)
     base = "/api/v1/insurance/referrals/"
-    rows = client.get(base, {"patient_id": patient.pk}).data
+    rows = client.get(
+        base, {key: str(value) for key, value in ({"patient_id": patient.pk}).items()}
+    ).data
     assert [r["id"] for r in rows if r["available_for_service"]] == [str(latest.pk)]
     expired = _referral(actor, patient, contract)
     today = timezone.localdate()
@@ -317,7 +319,9 @@ def test_referral_selection_print_scope_and_versioned_terms():
         },
     ):
         InsuranceReferral.objects.filter(pk=expired.pk).update(**updates)
-        rows = client.get(base, {"patient_id": patient.pk}).data
+        rows = client.get(
+            base, {key: str(value) for key, value in ({"patient_id": patient.pk}).items()}
+        ).data
         assert len(rows) == 3 and not any(row["available_for_service"] for row in rows)
         directory_row = client.get(directory, {"q": patient.alternate_identifier}).data["results"][
             0
@@ -331,7 +335,9 @@ def test_referral_selection_print_scope_and_versioned_terms():
     )
     assert [
         row["id"]
-        for row in client.get(base, {"patient_id": patient.pk}).data
+        for row in client.get(
+            base, {key: str(value) for key, value in ({"patient_id": patient.pk}).items()}
+        ).data
         if row["available_for_service"]
     ] == [str(expired.pk)]
     assert (
@@ -352,6 +358,12 @@ def test_referral_selection_print_scope_and_versioned_terms():
     ClinicProfile.objects.get_or_create(installation=installation, defaults={"name": "Test"})
     params = {"kind": "referral", "id": latest.pk}
     page = f"/api/v1/patients/{patient.pk}/print/"
-    assert viewer.get(page, params).status_code == 403
-    assert client.get(page, params).status_code == 200
-    assert client.get(f"/api/v1/patients/{other.pk}/print/", params).status_code == 404
+    assert viewer.get(page, {key: str(value) for key, value in (params).items()}).status_code == 403
+    assert client.get(page, {key: str(value) for key, value in (params).items()}).status_code == 200
+    assert (
+        client.get(
+            f"/api/v1/patients/{other.pk}/print/",
+            {key: str(value) for key, value in (params).items()},
+        ).status_code
+        == 404
+    )

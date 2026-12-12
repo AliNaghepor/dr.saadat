@@ -292,7 +292,9 @@ def test_advance_repayment_creates_period_deduction_and_preserves_outstanding_ba
         request_id=advance_request_id,
     )
     assert advance.pk == advance_request_id
+    assert advance.expense is not None
     assert advance.expense.amount_rial == 50_000
+    assert advance.expense is not None
     assert advance.expense.category_label == "Staff advance"
     assert (
         CashboxMovement.objects.filter(

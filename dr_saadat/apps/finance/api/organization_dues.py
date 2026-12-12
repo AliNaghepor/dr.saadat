@@ -1,12 +1,16 @@
 """Read-only, permission-scoped organization installment due register."""
 
 from datetime import date, timedelta
+from typing import Any
 
-from django.db.models import BigIntegerField, Count, F, OuterRef, Subquery, Sum, Value
+from django.db.models import BigIntegerField, Count, F, OuterRef, QuerySet, Subquery, Sum, Value
 from django.db.models.functions import Coalesce
+from django.http import QueryDict
 from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.request import Request
+from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from dr_saadat.apps.core.api.pagination import BoundedPageNumberPagination
@@ -21,7 +25,7 @@ ORG = "revision__plan__account__patient__organization"
 PATIENT = "revision__plan__account__patient"
 
 
-def get_date(query, name, default):
+def get_date(query: QueryDict, name: str, default: date | None) -> date | None:
     value = query.get(name)
     if value is None:
         return default
@@ -36,7 +40,7 @@ def get_date(query, name, default):
 class OrganizationInstallmentDuesView(APIView):
     permission_classes = [IsAuthenticated]
 
-    def get(self, request):
+    def get(self, request: Request) -> Response:
         if is_reception(request.user) or not request.user.has_perms(
             (
                 "finance.reports",
@@ -58,6 +62,7 @@ class OrganizationInstallmentDuesView(APIView):
         today = timezone.localdate()
         start = get_date(query, "date_from", today)
         end = get_date(query, "date_to", today + timedelta(days=30))
+        assert start is not None and end is not None
         if end < start or end - start > timedelta(days=93):
             raise ValidationError({"date_to": "Use a range of at most 94 days."})
 
@@ -73,7 +78,7 @@ class OrganizationInstallmentDuesView(APIView):
             .annotate(total=Sum("amount_rial"))
             .values("total")
         )
-        rows = (
+        rows: QuerySet[Any, Any] = (
             PatientInstallment.objects.filter(
                 revision_id=Subquery(latest),
                 due_date__range=(start, end),
@@ -142,4 +147,5 @@ class OrganizationInstallmentDuesView(APIView):
 
         pagination = BoundedPageNumberPagination()
         matched = pagination.paginate_queryset(rows, request, view=self)
+        assert matched is not None
         return pagination.get_paginated_response(matched)

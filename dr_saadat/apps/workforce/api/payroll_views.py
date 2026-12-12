@@ -708,7 +708,7 @@ class StaffAdvanceListCreateView(APIView):
                     "issued_date": advance.issued_date,
                     "expense_id": str(advance.expense_id) if advance.expense_id else None,
                     "payment_method": advance.expense.payment_method
-                    if advance.expense_id
+                    if advance.expense is not None
                     else None,
                     "repayments": [
                         {

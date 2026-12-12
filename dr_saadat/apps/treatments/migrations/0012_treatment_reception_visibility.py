@@ -1,7 +1,9 @@
+from django.apps.registry import Apps
 from django.db import migrations, models
+from django.db.backends.base.schema import BaseDatabaseSchemaEditor
 
 
-def register_visibility_permission(apps, schema_editor):
+def register_visibility_permission(apps: Apps, schema_editor: BaseDatabaseSchemaEditor) -> None:
     alias = schema_editor.connection.alias
     permission, _ = (
         apps.get_model("identity", "PermissionCode")

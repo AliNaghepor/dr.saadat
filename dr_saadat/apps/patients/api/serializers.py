@@ -300,9 +300,15 @@ class PatientMedicalUpdateSerializer(StrictSerializer):
 
 
 class PatientInitialMedicalSerializer(StrictSerializer):
-    allergies = AllergyInputSerializer(many=True, required=False, max_length=100)
-    conditions = ConditionInputSerializer(many=True, required=False, max_length=100)
-    medications = MedicationInputSerializer(many=True, required=False, max_length=100)
+    allergies: serializers.ListSerializer = serializers.ListSerializer(
+        child=AllergyInputSerializer(), required=False, max_length=100
+    )
+    conditions: serializers.ListSerializer = serializers.ListSerializer(
+        child=ConditionInputSerializer(), required=False, max_length=100
+    )
+    medications: serializers.ListSerializer = serializers.ListSerializer(
+        child=MedicationInputSerializer(), required=False, max_length=100
+    )
 
 
 class PatientCreateSerializer(PatientWriteSerializer):

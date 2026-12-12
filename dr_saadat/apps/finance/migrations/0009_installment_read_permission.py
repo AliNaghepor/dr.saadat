@@ -1,9 +1,11 @@
 """Expose the existing installment-view permission in clinic role administration."""
 
+from django.apps.registry import Apps
 from django.db import migrations
+from django.db.backends.base.schema import BaseDatabaseSchemaEditor
 
 
-def register_installment_read(apps, schema_editor):
+def register_installment_read(apps: Apps, schema_editor: BaseDatabaseSchemaEditor) -> None:
     alias = schema_editor.connection.alias
     permission, _ = (
         apps.get_model("identity", "PermissionCode")

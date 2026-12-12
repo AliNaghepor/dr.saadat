@@ -16,7 +16,12 @@ from dr_saadat.apps.finance.application.ledger import (
     post_patient_entry,
 )
 from dr_saadat.apps.finance.application.patient_summary import patient_summary
-from dr_saadat.apps.finance.models import PatientAccount, PatientLedgerEntry
+from dr_saadat.apps.finance.models import (
+    CashboxMovement,
+    PatientAccount,
+    PatientLedgerEntry,
+    PatientPaymentTender,
+)
 from dr_saadat.apps.patients.models import Patient
 
 
@@ -28,6 +33,10 @@ def record_patient_receipt(
     **payment: Any,
 ) -> dict[str, Any]:
     """Post the combined operation or roll back its tender, audit and discount together."""
+    entry: PatientLedgerEntry | None
+    tender: PatientPaymentTender | None
+    movement: CashboxMovement | None
+    account: PatientAccount | None
     if discount_amount_rial == 0:
         entry, tender, movement = record_patient_payment(**payment)
         return {"entry": entry, "tender": tender, "movement": movement}

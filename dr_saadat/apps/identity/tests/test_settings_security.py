@@ -109,7 +109,9 @@ def test_concurrent_requests_preserve_last_clinic_manager(operation: str) -> Non
 
 
 @pytest.mark.django_db
-def test_backup_inventory_distinguishes_missing_stale_recent_and_clock_mismatch(settings, tmp_path):
+def test_backup_inventory_distinguishes_missing_stale_recent_and_clock_mismatch(
+    settings: Any, tmp_path: Path
+) -> None:
     import os
     from time import time
 

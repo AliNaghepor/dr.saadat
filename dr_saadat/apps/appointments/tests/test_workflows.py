@@ -367,7 +367,9 @@ def test_patient_upcoming_endpoint_excludes_past_cancelled_and_rescheduled_origi
 
     url = f"/api/v1/appointments/patients/{patient.pk}/upcoming/"
     cutoff = (today + timedelta(days=2)).isoformat()
-    inclusive = client.get(url, {"from_date": cutoff, "page_size": 1})
+    inclusive = client.get(
+        url, {key: str(value) for key, value in ({"from_date": cutoff, "page_size": 1}).items()}
+    )
     assert inclusive.status_code == 200
     assert inclusive.data["count"] == 2
     assert [item["id"] for item in inclusive.data["results"]] == [confirmed["id"]]

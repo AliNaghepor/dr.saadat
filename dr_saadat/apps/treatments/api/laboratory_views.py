@@ -3,6 +3,7 @@
 from typing import Any
 from uuid import UUID
 
+from django.contrib.auth.models import User
 from django.db import transaction
 from django.http import Http404
 from django.utils import timezone
@@ -103,7 +104,7 @@ class LaboratoryOrderListCreateView(APIView):
             "patients.read",
             "treatments.lab.create" if self.request.method == "POST" else "treatments.lab.read",
         )
-        return super().get_permissions()
+        return list(super().get_permissions())
 
     @extend_schema(operation_id="laboratory_orders_list", responses=LaboratoryOrderPageSerializer)
     def get(self, request: Request) -> Response:
@@ -150,6 +151,8 @@ class LaboratoryOrderListCreateView(APIView):
         form.is_valid(raise_exception=True)
         if not lock_patient(form.validated_data["patient_id"]):
             raise Http404
+        if not isinstance(request.user, User):
+            raise PermissionDenied()
         order = LaboratoryOrder.objects.create(
             **form.validated_data,
             created_by=request.user,
@@ -173,7 +176,7 @@ class LaboratoryOrderDetailView(APIView):
 
     def get_permissions(self) -> list[Any]:
         self.required_permissions = ("patients.read", "treatments.lab.read")
-        return super().get_permissions()
+        return list(super().get_permissions())
 
     @extend_schema(operation_id="laboratory_orders_detail", responses=LaboratoryOrderReadSerializer)
     def get(self, request: Request, order_id: UUID) -> Response:
@@ -218,6 +221,8 @@ class LaboratoryOrderDetailView(APIView):
         reason = values.pop("reason", "")
         for field, value in values.items():
             setattr(order, field, value)
+        if not isinstance(request.user, User):
+            raise PermissionDenied()
         order.updated_by = request.user
         order.save(update_fields=(*values.keys(), "updated_by", "updated_at"))
         data = LaboratoryOrderReadSerializer(order).data

@@ -192,8 +192,10 @@ def test_staff_directory_manager_cannot_change_payroll_identity_scope() -> None:
     client = _client_with_permissions("staff.directory.manage", "payroll.statement.view")
     actor = User.objects.order_by("-pk").first()
     url = f"/api/v1/staff/{staff.pk}/"
+    assert actor is not None
     assert client.patch(url, {"linked_user": actor.pk}, format="json").status_code == 403
     assert client.patch(url, {"linked_user": None}, format="json").status_code == 403
+    assert actor is not None
     assert (
         client.post(
             "/api/v1/staff/",

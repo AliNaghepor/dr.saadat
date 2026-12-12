@@ -12,7 +12,7 @@ URL = "/api/v1/finance/reports/debtors/"
 
 
 @pytest.mark.django_db
-def test_debtors_orders_and_paginates_positive_balances_only():
+def test_debtors_orders_and_paginates_positive_balances_only() -> None:
     actor = get_user_model().objects.create_superuser(
         username="debtor-manager", email="debt@example.test"
     )
@@ -43,7 +43,7 @@ def test_debtors_orders_and_paginates_positive_balances_only():
 
 
 @pytest.mark.django_db
-def test_debtors_does_not_allow_reception_even_with_extra_grants():
+def test_debtors_does_not_allow_reception_even_with_extra_grants() -> None:
     user = get_user_model().objects.create_user(username="debtor-reception")
     profile = IdentityProfile.objects.create(user=user)
     reception, _ = Role.objects.get_or_create(code="receptionist", defaults={"name": "Reception"})
