@@ -22,6 +22,8 @@ export type ApiTemporaryPatientInfo = {
   last_name: string;
   mobile?: string;
   landline?: string;
+  national_id?: string;
+  alternate_identifier?: string;
 };
 
 export type ApiAppointment = {
@@ -29,7 +31,7 @@ export type ApiAppointment = {
   /** The backend serializes this zero-padded sequence as a string. */
   appointment_number: string;
   patient_id: string | null;
-  patient?: { file_number: string; full_name: string; mobile: string; landline: string } | null;
+  patient?: { file_number: string; full_name: string; mobile: string; landline: string; national_id?: string; alternate_identifier?: string } | null;
   /** Empty object is returned after a temporary patient is linked. */
   temporary_patient_info: ApiTemporaryPatientInfo | Record<string, never>;
   doctor_id: string;

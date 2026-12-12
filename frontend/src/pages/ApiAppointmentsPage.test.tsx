@@ -23,6 +23,7 @@ let cancelCalls: Array<[string, string]> = [];
 let noDoctors = false;
 let listRows: ApiAppointment[] = [];
 let lastPatientQuery: string | undefined;
+let lastPatientSize: number | undefined;
 let patientSearchRows: Partial<ApiPatient>[] = [];
 let updateCalls: unknown[][] = [];
 let upcomingCalls: Array<[string, string]> = [];
@@ -100,7 +101,7 @@ const doctorsApi = {
 };
 
 const patientsApi = {
-  list: async (params: { q?: string }) => { lastPatientQuery = params.q; return { count: patientSearchRows.length, next: null, previous: null, results: patientSearchRows }; },
+  list: async (params: { q?: string;page_size?:number }) => { lastPatientQuery = params.q; lastPatientSize=params.page_size; return { count: patientSearchRows.length, next: null, previous: null, results: patientSearchRows }; },
 };
 
 mock.module('../api/appointments', { namedExports: { appointmentsApi } });
@@ -139,6 +140,7 @@ afterEach(() => {
   listRows = [];
   patientSearchRows = [];
   lastPatientQuery = undefined;
+  lastPatientSize=undefined;
   updateCalls = [];
   upcomingCalls = [];
   summaryRequests = [];
@@ -164,10 +166,10 @@ test('displays the actual selected holiday without requiring a doctor or calenda
   fireEvent.change(calendar.getByRole('combobox', { name: 'سال تقویم' }), { target: { value: '1405' } });
   fireEvent.change(calendar.getByRole('combobox', { name: 'ماه تقویم' }), { target: { value: '10' } });
   fireEvent.click(calendar.getByRole('button', { name: '۱۴۰۵/۱۰/۰۲' }));
-  assert.match(calendar.getByText('تعطیل رسمی').parentElement?.textContent ?? '', /میلاد امام علی .*روز پدر/);
+  assert.match(screen.getByText('تعطیل رسمی').parentElement?.textContent ?? '', /میلاد امام علی .*روز پدر/);
   assert.equal(calendarRequests.length, 0);
   fireEvent.click(calendar.getByRole('button', { name: '۱۴۰۵/۱۰/۰۳' }));
-  assert.equal(calendar.queryByText('تعطیل رسمی'), null);
+  assert.equal(screen.queryByText('تعطیل رسمی'), null);
 });
 
 test('prefers signed holiday occasions, hides unrelated events, and drops the title after changing month', async () => {
@@ -187,10 +189,10 @@ test('prefers signed holiday occasions, hides unrelated events, and drops the ti
   const holiday = calendar.getByRole('button', { name: '۱۴۰۵/۱۰/۰۲' });
   await waitFor(() => assert.equal(holiday.getAttribute('title'), 'مناسبت آزمایشی رسمی'));
   fireEvent.click(holiday);
-  assert.match(calendar.getByText('تعطیل رسمی').parentElement?.textContent ?? '', /مناسبت آزمایشی رسمی/);
+  assert.match(screen.getByText('تعطیل رسمی').parentElement?.textContent ?? '', /مناسبت آزمایشی رسمی/);
   assert.equal(calendar.queryByText(/رویداد غیرتعطیل/), null);
   fireEvent.click(calendar.getByRole('button', { name: 'ماه بعد' }));
-  assert.equal(calendar.queryByText(/مناسبت آزمایشی رسمی/), null);
+  assert.equal(screen.queryByText(/مناسبت آزمایشی رسمی/), null);
 });
 
 test('submits the temporary-patient workflow and surfaces a backend 409 conflict', async () => {
@@ -219,6 +221,7 @@ test('submits the temporary-patient workflow and surfaces a backend 409 conflict
   fireEvent.change(timeInput, { target: { value: '۱۴۳۰' } });
   fireEvent.change(screen.getByLabelText('نام'), { target: { value: 'علی' } });
   fireEvent.change(screen.getByLabelText('نام خانوادگی'), { target: { value: 'رضایی' } });
+  fireEvent.change(screen.getByLabelText('شناسه اتباع',{exact:true}), { target: {value:'۱۲۳۴۵۶۷۸۹۱۲۳'} });
   assert.equal(
     form.checkValidity(),
     true,
@@ -255,7 +258,10 @@ test('submits the temporary-patient workflow and surfaces a backend 409 conflict
     last_name: 'رضایی',
     mobile: '',
     landline: '',
+    alternate_identifier: '123456789123',
   });
+  assert.equal(createCalls[0].duration_minutes,1);
+  assert.equal(createCalls[0].reason,'');
 });
 
 test('renders a forbidden state when the appointments API denies list access', async () => {
@@ -337,16 +343,16 @@ test('lists real linked and temporary contacts, file number and staff; updates f
   permissions.push('patients.read');
   const linked: ApiAppointment = {
     id: 'linked', appointment_number: '0000000100', patient_id: 'p-1',
-    patient: { file_number: '000123', full_name: 'آرمان نمونه', mobile: '09120000000', landline: '02100000000' },
+    patient: { file_number: '000123', full_name: 'آرمان نمونه', mobile: '09120000000', landline: '02100000000', national_id: '0012345679' },
     temporary_patient_info: {}, doctor_id: 'doctor-1', doctor: null,
     appointment_date: '2027-01-15', start_time: '10:12:00', duration_minutes: 1,
     reason: 'ویزیت', status: 'scheduled', followup_status: 'not_contacted',
     rescheduled_to_id: null, created_by_id: 1, updated_by_id: 2,
-    created_by_name: 'منشی ثبت', followup_by_name: 'منشی تماس', created_at: '', updated_at: '',
+    created_by_name: 'مینا رضایی', followup_by_name: 'نگار کاظمی', created_at: '', updated_at: '',
   };
   listRows = [linked, {
     ...linked, id: 'temporary', patient_id: null, patient: null,
-    temporary_patient_info: { first_name: 'بهار', last_name: 'نمونه', mobile: '09130000000', landline: '07100000000' },
+    temporary_patient_info: { first_name: 'بهار', last_name: 'نمونه', mobile: '09130000000', landline: '07100000000', alternate_identifier: '9000012345' },
   }];
   render(<ApiAppointmentsPage />);
   await chooseDoctor();
@@ -357,13 +363,15 @@ test('lists real linked and temporary contacts, file number and staff; updates f
   assert.ok(row.getByText('۱۰:۱۲'));
   assert.ok(row.getByText('09120000000'));
   assert.ok(row.getByText('02100000000'));
-  assert.ok(row.getByText('منشی ثبت'));
-  assert.ok(row.getByText('منشی تماس'));
+  assert.ok(row.getByText('مینا رضایی'));
+  assert.ok(row.getByText('۰۰۱۲۳۴۵۶۷۹'));
+  assert.ok(row.getByText('نگار کاظمی'));
   assert.ok(row.getByRole('button', { name: 'لغو نوبت' }));
   assert.equal(row.queryByText('۰۰۰۰۰۰۰۱۰۰'), null);
   const temporary = within(screen.getByRole('button', { name: 'جزئیات نوبت: بهار نمونه' }).closest('tr')!);
   assert.ok(temporary.getByText('09130000000'));
   assert.ok(temporary.getByText('07100000000'));
+  assert.ok(temporary.getByText('۹۰۰۰۰۱۲۳۴۵'));
   assert.equal(screen.queryByText(/بیمار دارای پرونده|مراجع موقت/), null);
   const reason = row.getByRole('textbox', { name: 'علت مراجعه: آرمان نمونه' });
   fireEvent.change(reason, { target: { value: 'ترمیم' } });
@@ -388,6 +396,7 @@ test('chooses a real patient from search and saves initial follow-up in the same
   assert.ok(screen.getByRole('button', { name: 'برداشتن انتخاب' }));
   assert.equal(screen.queryByLabelText('نام خانوادگی'), null);
   const upcoming = within(screen.getByRole('region', { name: 'نوبت‌های آیندهٔ بیمار' }));
+  assert.ok(await upcoming.findByRole('table'));
   assert.ok(await upcoming.findByText('۱۰:۲۹'));
   assert.ok(upcoming.getByText('۱۱:۲۹'));
   assert.equal(upcoming.queryByText('۱۲:۲۹'), null);
@@ -420,6 +429,7 @@ test('search accepts a single Persian file digit and Enter does not submit the f
   assert.equal(fireEvent.keyDown(search, { key: 'Enter' }), false);
   await screen.findByRole('button', { name: /بیمار آزمایشی/ });
   assert.equal(lastPatientQuery, '7');
+  assert.equal(lastPatientSize,1);
   assert.equal(createCalls.length, 0);
 });
 
@@ -515,4 +525,25 @@ test('requests at most one calendar month for the selected doctor and exposes th
   assert.ok(differentDay);
   fireEvent.click(differentDay);
   assert.equal(summaryRequests.length, 1, 'day selection must not reload the same month');
+});
+
+test('uses the single first result for national ID and shows each selected phone separately', async ()=>{
+  permissions.push('appointments.read','patients.read');
+  patientSearchRows=[{id:'p-1',file_number:'123',first_name:'نگار',last_name:'نمونه',national_id:'0012345679',
+    mobile:'09120000000',landline:'02100000000'},{id:'p-2',first_name:'رضا',last_name:'دیگر'}];
+  render(<ApiAppointmentsPage/>);
+  fireEvent.click(await screen.findByRole('button',{name:'ثبت نوبت جدید'}));
+  const search=screen.getByRole('searchbox',{name:'جست‌وجوی بیمار'});
+  fireEvent.change(search,{target:{value:'۰۰۱۲۳۴۵۶۷۹'}});
+  await screen.findByRole('button',{name:/نگار نمونه/});
+  assert.equal(lastPatientQuery,'0012345679');
+  assert.equal(lastPatientSize,1);
+  assert.equal(screen.queryByRole('button',{name:/رضا دیگر/}),null);
+  fireEvent.keyDown(search,{key:'Enter'});
+  const selected=screen.getByRole('dialog',{name:'ثبت نوبت جدید'}).querySelector('.appointment-live-patient-details')!;
+  assert.equal(within(selected as HTMLElement).getByText('تلفن همراه').parentElement,
+    within(selected as HTMLElement).getByText('۰۹۱۲۰۰۰۰۰۰۰').closest('dd')?.parentElement);
+  assert.notEqual(within(selected as HTMLElement).getByText('تلفن ثابت').parentElement,
+    within(selected as HTMLElement).getByText('تلفن همراه').parentElement);
+  assert.equal(createCalls.length,0);
 });

@@ -19,7 +19,14 @@ def lock_patient(patient_id: UUID) -> bool:
 def get_appointment_patient_summaries(patient_ids: Iterable[UUID]) -> dict[str, dict[str, str]]:
     """Provide only the patient details needed at the appointment desk."""
     patients = Patient.objects.filter(pk__in=patient_ids).only(
-        "id", "file_number", "first_name", "last_name", "mobile", "landline"
+        "id",
+        "file_number",
+        "first_name",
+        "last_name",
+        "mobile",
+        "landline",
+        "national_id",
+        "alternate_identifier",
     )
     return {
         str(patient.pk): {
@@ -27,6 +34,8 @@ def get_appointment_patient_summaries(patient_ids: Iterable[UUID]) -> dict[str, 
             "full_name": f"{patient.first_name} {patient.last_name}".strip(),
             "mobile": patient.mobile or "",
             "landline": patient.landline or "",
+            "national_id": patient.national_id,
+            "alternate_identifier": patient.alternate_identifier,
         }
         for patient in patients
     }

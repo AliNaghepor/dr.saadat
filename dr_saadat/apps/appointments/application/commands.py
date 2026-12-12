@@ -6,9 +6,6 @@ from uuid import UUID
 
 from django.db import transaction
 
-from dr_saadat.apps.appointments.application.schedule_rules import (
-    assert_booking_not_on_official_holiday,
-)
 from dr_saadat.apps.appointments.models import (
     Appointment,
     AppointmentHistory,
@@ -110,7 +107,6 @@ def create_appointment(
         patient_id=patient_id,
         exclude_appointment_id=exclude_appointment_id,
     )
-    assert_booking_not_on_official_holiday(values["appointment_date"])
     AppointmentNumberSequence.objects.get_or_create(pk=1, defaults={"next_value": 1})
     sequence = AppointmentNumberSequence.objects.select_for_update().get(pk=1)
     number = sequence.next_value
@@ -214,7 +210,6 @@ def update_appointment(
             patient_id=appointment.patient_id,
             exclude_appointment_id=appointment.pk,
         )
-        assert_booking_not_on_official_holiday(appointment_date)
 
     before = {
         "doctor_id": str(appointment.doctor_id),
@@ -285,7 +280,11 @@ def link_temporary_patient(
         raise AppointmentStateConflict(
             "Only an unlinked temporary appointment without a replacement can be linked."
         )
-    temporary_snapshot = dict(appointment.temporary_patient_info)
+    temporary_snapshot = {
+        key: value
+        for key, value in appointment.temporary_patient_info.items()
+        if key not in {"national_id", "alternate_identifier"}
+    }
     _assert_slot_available(
         doctor_id=appointment.doctor_id,
         appointment_date=appointment.appointment_date,

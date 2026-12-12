@@ -148,6 +148,7 @@ def test_daily_list_has_permission_gated_contacts_and_actual_followup_actor() ->
     assert update.status_code == 200
     client.force_authenticate(user=creator)
     assert client.patch(detail, {"reason": "Checkup"}, format="json").status_code == 200
+    assert client.patch(detail, {"followup_note": "Note only"}, format="json").status_code == 200
     daily = "/api/v1/appointments/?date=2027-01-15"
     listed = client.get(daily).data["results"][0]
     assert listed["patient"] == {
@@ -155,6 +156,8 @@ def test_daily_list_has_permission_gated_contacts_and_actual_followup_actor() ->
         "full_name": "Ali Patient",
         "mobile": patient.mobile,
         "landline": patient.landline,
+        "national_id": patient.national_id,
+        "alternate_identifier": patient.alternate_identifier,
     }
     assert listed["created_by_name"] == "Booking Clerk"
     assert listed["followup_by_name"] == "Calling Clerk"
@@ -170,6 +173,26 @@ def test_temporary_patient_can_be_booked_without_creating_patient_record() -> No
     doctor = _doctor(admin)
     client = APIClient()
     client.force_authenticate(user=admin)
+    endpoint = "/api/v1/appointments/"
+    base = {
+        "doctor_id": str(doctor.pk),
+        "appointment_date": "2027-01-15",
+        "start_time": "09:00",
+    }
+    visitor = {"first_name": "Test", "last_name": "Visitor"}
+    for fields in (
+        {},
+        {"national_id": "1111111111"},
+        {
+            "national_id": "0012345679",
+            "alternate_identifier": "TEST-FOREIGN-ID",
+        },
+    ):
+        rejected = client.post(
+            endpoint, {**base, "temporary_patient_info": {**visitor, **fields}}, format="json"
+        )
+        assert rejected.status_code == 400
+    assert not Appointment.objects.exists()
     response = client.post(
         "/api/v1/appointments/",
         {
@@ -178,6 +201,7 @@ def test_temporary_patient_can_be_booked_without_creating_patient_record() -> No
             "start_time": "10:00:00",
             "temporary_patient_info": {
                 "first_name": "Temporary",
+                "national_id": "۰۰۱۲۳۴۵۶۷۹",
                 "last_name": "Visitor",
                 "mobile": "09120000000",
             },
@@ -188,6 +212,11 @@ def test_temporary_patient_can_be_booked_without_creating_patient_record() -> No
     appointment = Appointment.objects.get(pk=response.data["id"])
     assert appointment.patient_id is None
     assert appointment.temporary_patient_info["first_name"] == "Temporary"
+    assert appointment.temporary_patient_info["national_id"] == "0012345679"
+    assert response.data["temporary_patient_info"]["national_id"] == "0012345679"
+    restricted = _client_with_permissions("appointments.read")
+    restricted_details = restricted.get(f"/api/v1/appointments/{appointment.pk}/").data
+    assert "national_id" not in restricted_details["temporary_patient_info"]
     assert Patient.objects.count() == 0
 
 
@@ -503,7 +532,11 @@ def test_booking_an_existing_patient_requires_patient_read_permission() -> None:
             "doctor_id": str(doctor.pk),
             "appointment_date": "2027-01-15",
             "start_time": "11:00:00",
-            "temporary_patient_info": {"first_name": "Walk", "last_name": "In"},
+            "temporary_patient_info": {
+                "first_name": "Walk",
+                "last_name": "In",
+                "alternate_identifier": "TEST-FOREIGN-ID",
+            },
         },
         format="json",
     )
@@ -652,7 +685,11 @@ def test_retired_doctor_hours_do_not_block_booking_rescheduling_or_linking() -> 
     prospect = client.post(
         "/api/v1/appointments/",
         {
-            "temporary_patient_info": {"first_name": "New", "last_name": "Visitor"},
+            "temporary_patient_info": {
+                "first_name": "New",
+                "last_name": "Visitor",
+                "alternate_identifier": "TEST-FOREIGN-ID",
+            },
             "doctor_id": str(doctor.pk),
             "appointment_date": "2027-01-16",
             "start_time": "17:45:00",

@@ -121,6 +121,7 @@ def test_temporary_appointment_links_to_patient_and_preserves_original_snapshot(
             "start_time": "09:00:00",
             "temporary_patient_info": {
                 "first_name": "Temporary",
+                "alternate_identifier": "TEST-FOREIGN-ID",
                 "last_name": "Person",
                 "mobile": "09120000000",
                 "landline": "02112345678",
@@ -168,7 +169,11 @@ def test_temporary_appointment_cannot_link_to_missing_patient() -> None:
             "doctor_id": str(doctor.pk),
             "appointment_date": day.isoformat(),
             "start_time": "09:00:00",
-            "temporary_patient_info": {"first_name": "Temp", "last_name": "Patient"},
+            "temporary_patient_info": {
+                "first_name": "Temp",
+                "last_name": "Patient",
+                "alternate_identifier": "TEST-FOREIGN-ID",
+            },
         },
         format="json",
     )

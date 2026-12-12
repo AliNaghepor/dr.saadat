@@ -3,7 +3,7 @@
 from typing import Any
 
 from django.contrib.auth import get_user_model
-from django.db.models import OuterRef, Subquery
+from django.db.models import F, OuterRef, Subquery
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
@@ -22,6 +22,10 @@ from dr_saadat.apps.core.api.serializers import StrictSerializer
 from dr_saadat.apps.patients.application.appointment_references import (
     get_appointment_patient_summaries,
 )
+from dr_saadat.apps.patients.domain.normalization import (
+    is_valid_iranian_national_id,
+    normalize_digits,
+)
 from dr_saadat.apps.workforce.application.doctors import get_doctor_summaries, get_doctor_summary
 
 
@@ -30,6 +34,8 @@ class TemporaryPatientInfoSerializer(StrictSerializer):
     last_name = serializers.CharField(max_length=100)
     mobile = serializers.CharField(max_length=20, required=False, allow_blank=True)
     landline = serializers.CharField(max_length=20, required=False, allow_blank=True)
+    national_id = serializers.CharField(max_length=10, required=False, allow_blank=True)
+    alternate_identifier = serializers.CharField(max_length=64, required=False, allow_blank=True)
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         attrs["first_name"] = attrs["first_name"].strip()
@@ -38,6 +44,18 @@ class TemporaryPatientInfoSerializer(StrictSerializer):
             raise serializers.ValidationError("First and last name are required.")
         for field in ("mobile", "landline"):
             attrs[field] = attrs.get(field, "").strip()
+        national_id = normalize_digits(attrs.get("national_id", "").strip())
+        alternate_id = attrs.get("alternate_identifier", "").strip()
+        if bool(national_id) == bool(alternate_id):
+            raise serializers.ValidationError(
+                {"alternate_identifier": "فقط یکی از کد ملی و شناسه اتباع را وارد کنید."}
+            )
+        if national_id and not is_valid_iranian_national_id(national_id):
+            raise serializers.ValidationError(
+                {"national_id": "کد ملی باید ۱۰ رقمی و دارای رقم کنترل معتبر باشد."}
+            )
+        attrs["national_id"] = national_id
+        attrs["alternate_identifier"] = alternate_id
         return attrs
 
 
@@ -113,6 +131,8 @@ class AppointmentPatientLinkSerializer(StrictSerializer):
 
 
 class AppointmentPatientSummarySerializer(serializers.Serializer):
+    national_id = serializers.CharField(read_only=True)
+    alternate_identifier = serializers.CharField(read_only=True)
     file_number = serializers.CharField(read_only=True)
     full_name = serializers.CharField(read_only=True)
     mobile = serializers.CharField(read_only=True)
@@ -127,6 +147,17 @@ class AppointmentReadSerializer(serializers.ModelSerializer):
     rescheduled_to_id = serializers.UUIDField(read_only=True, allow_null=True)
     created_by_id = serializers.IntegerField(read_only=True)
     updated_by_id = serializers.IntegerField(read_only=True)
+
+    def to_representation(self, instance: Appointment) -> dict[str, Any]:
+        data = super().to_representation(instance)
+        if not self.context.get("can_read_patient_identifiers"):
+            temporary = data["temporary_patient_info"]
+            data["temporary_patient_info"] = {
+                key: value
+                for key, value in temporary.items()
+                if key not in {"national_id", "alternate_identifier"}
+            }
+        return data
 
     class Meta:
         model = Appointment
@@ -194,6 +225,7 @@ def appointment_read_context(appointments: list[Appointment], *, viewer: Any) ->
             appointment_id=OuterRef("pk"), change_type=AppointmentHistory.ChangeType.FOLLOWUP
         )
         .exclude(old_value="", new_value=Appointment.FollowupStatus.NOT_CONTACTED)
+        .exclude(old_value=F("new_value"))
         .order_by("-changed_at", "-pk")
     )
     followup_actors = dict(
@@ -215,8 +247,8 @@ def appointment_read_context(appointments: list[Appointment], *, viewer: Any) ->
         "doctor_summaries": get_doctor_summaries({item.doctor_id for item in appointments}),
         "patient_summaries": patients,
         "actor_names": {
-            actor_id: actor.get_full_name() or actor.get_username()
-            for actor_id, actor in actors.items()
+            actor_id: actor.get_full_name().strip() or None for actor_id, actor in actors.items()
         },
+        "can_read_patient_identifiers": viewer.has_perm("patients.read"),
         "followup_actors": followup_actors,
     }

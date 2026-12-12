@@ -37,7 +37,6 @@ from dr_saadat.apps.appointments.application.commands import (
     reschedule_appointment,
     update_appointment,
 )
-from dr_saadat.apps.appointments.application.schedule_rules import AppointmentScheduleConflict
 from dr_saadat.apps.appointments.models import Appointment
 from dr_saadat.apps.audit.application.record import record_event
 from dr_saadat.apps.core.api.exceptions import Conflict
@@ -222,7 +221,7 @@ class AppointmentListCreateView(APIView):
             appointment = create_appointment(actor=request.user, values=serializer.validated_data)
         except AppointmentReferenceUnavailable as exc:
             raise ValidationError(str(exc)) from exc
-        except (AppointmentTimeConflict, AppointmentScheduleConflict) as exc:
+        except AppointmentTimeConflict as exc:
             raise Conflict(code=exc.public_reason) from exc
         except WorkdayStateConflict as exc:
             raise Conflict(code="appointment_workday_closed") from exc
@@ -278,7 +277,7 @@ class AppointmentDetailView(APIView):
             raise ValidationError(str(exc)) from exc
         except AppointmentStateConflict as exc:
             raise Conflict(str(exc)) from exc
-        except (AppointmentTimeConflict, AppointmentScheduleConflict) as exc:
+        except AppointmentTimeConflict as exc:
             raise Conflict(code=exc.public_reason) from exc
         except WorkdayStateConflict as exc:
             raise Conflict(code="appointment_workday_closed") from exc
@@ -393,7 +392,7 @@ class AppointmentRescheduleView(APIView):
             raise ValidationError(str(exc)) from exc
         except AppointmentStateConflict as exc:
             raise Conflict(str(exc)) from exc
-        except (AppointmentTimeConflict, AppointmentScheduleConflict) as exc:
+        except AppointmentTimeConflict as exc:
             raise Conflict(code=exc.public_reason) from exc
         except WorkdayStateConflict as exc:
             raise Conflict(code="appointment_workday_closed") from exc

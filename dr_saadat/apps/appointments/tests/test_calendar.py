@@ -5,7 +5,7 @@ import hashlib
 import io
 import json
 import zipfile
-from datetime import date, timedelta
+from datetime import timedelta
 from typing import Any
 from unittest.mock import patch
 
@@ -21,7 +21,6 @@ from rest_framework.test import APIClient
 from dr_saadat.apps.appointments.models import (
     CalendarDay,
     CalendarPackage,
-    DoctorScheduleException,
 )
 from dr_saadat.apps.audit.models import AuditEvent
 from dr_saadat.apps.workforce.models import Doctor
@@ -243,7 +242,7 @@ def test_calendar_package_import_requires_a_provisioned_trust_anchor() -> None:
 
 
 @pytest.mark.django_db
-def test_official_holiday_requires_clinic_override_and_ignores_legacy_exception() -> None:
+def test_official_holiday_allows_booking_and_reschedule_without_override() -> None:
     client, admin = _client()
     private_key = Ed25519PrivateKey.generate()
     public_key = private_key.public_key().public_bytes(
@@ -278,33 +277,21 @@ def test_official_holiday_requires_clinic_override_and_ignores_legacy_exception(
         "doctor_id": str(doctor.pk),
         "appointment_date": holiday.date.isoformat(),
         "start_time": "09:00:00",
-        "temporary_patient_info": {"first_name": "Holiday", "last_name": "Visitor"},
+        "temporary_patient_info": {
+            "first_name": "Holiday",
+            "last_name": "Visitor",
+            "alternate_identifier": "TEST-FOREIGN-ID",
+        },
     }
 
-    blocked = client.post("/api/v1/appointments/", payload, format="json")
-    assert blocked.status_code == 409
-
-    DoctorScheduleException.objects.create(
-        doctor_id=doctor.pk,
-        exception_date=holiday.date,
-        is_working=True,
-        start_time="09:00",
-        end_time="17:00",
-        created_by=admin,
-        updated_by=admin,
-        reason="Special opening",
-    )
-    still_blocked = client.post("/api/v1/appointments/", payload, format="json")
-    assert still_blocked.status_code == 409
-    assert still_blocked.data["error"]["details"][0]["code"] == "appointment_official_holiday"
-    holiday_policy = client.patch(
-        "/api/v1/appointments/scheduling-policy/",
-        {"allow_on_non_working_days": True},
+    booked = client.post("/api/v1/appointments/", payload, format="json")
+    assert booked.status_code == 201
+    moved = client.post(
+        f"/api/v1/appointments/{booked.data['id']}/reschedule/",
+        {"appointment_date": holiday.date.isoformat(), "start_time": "11:00"},
         format="json",
     )
-    assert holiday_policy.status_code == 200
-    opened = client.post("/api/v1/appointments/", payload, format="json")
-    assert opened.status_code == 201
+    assert moved.status_code == 201
 
 
 @pytest.mark.django_db
@@ -384,19 +371,3 @@ def test_invalid_configured_public_key_is_reported_as_service_unavailable() -> N
 
     assert response.status_code == 503
     assert CalendarPackage.objects.filter(calendar_year=1405).count() == 0
-
-
-@pytest.mark.django_db
-def test_booking_serializes_with_calendar_package_activation() -> None:
-    from dr_saadat.apps.appointments.application.schedule_rules import (
-        assert_booking_not_on_official_holiday,
-    )
-
-    appointment_date = date(2026, 12, 15)
-
-    with patch(
-        "dr_saadat.apps.appointments.application.schedule_rules.lock_calendar_year"
-    ) as calendar_lock:
-        assert_booking_not_on_official_holiday(appointment_date)
-
-    calendar_lock.assert_called_once_with(1405)

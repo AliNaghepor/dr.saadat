@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "./components/common/patient-intake-layout.css";
+@import "./appointment-live.css";
 @custom-variant dark (&:where(.dark, .dark *));
 
 @layer base {
