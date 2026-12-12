@@ -645,7 +645,7 @@ def create_treatment_item(
             "insurance_base_amount_rial": int(insurance_base_amount),
             "tariff_difference_patient_rial": max(int(gross_amount - insurance_base_amount), 0),
             "insurance_alternative_tariff_item_id": (
-                str(replacement_item.pk) if replacement_item is not None else None
+                str(selected_replacement.pk) if selected_replacement is not None else None
             ),
             "franchise_amount_rial": int(franchise_amount),
             "insurance_share_before_cap_rial": int(theoretical_insurance_share),
