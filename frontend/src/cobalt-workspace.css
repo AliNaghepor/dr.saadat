@@ -176,6 +176,11 @@
   :root[data-theme='cobalt-clinic'] .desk-top {gap:12px}
   :root[data-theme='cobalt-clinic'] .desk-kpi {min-height:96px;gap:12px}
   :root[data-theme='cobalt-clinic'] .desk-kpi strong {font-size:clamp(1.1rem,1.7vw,1.55rem);font-weight:850}
+  :root[data-theme='cobalt-clinic'] .desk-kpi[data-tone=mint] > div {min-width:0;flex:1}
+  :root[data-theme='cobalt-clinic'] .desk-kpi[data-tone=mint] strong {
+    display:block;font-size:clamp(.8rem,1.08vw,1rem);line-height:1.4;overflow-wrap:anywhere;
+  }
+  :root[data-theme='cobalt-clinic'] .desk-kpi[data-tone=mint] small {display:block;margin-block-start:3px}
   :root[data-theme='cobalt-clinic'] .desk-icon {width:42px;height:42px;border-radius:13px;background:#e6edff;color:#3055cd}
   :root[data-theme='cobalt-clinic'] .desk-kpi[data-tone=mint] .desk-icon {background:#daf5ea;color:#17674d}
   :root[data-theme='cobalt-clinic'] .desk-welcome {background:linear-gradient(125deg,#dce9ff,#f7faff 78%)!important}
