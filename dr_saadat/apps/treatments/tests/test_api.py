@@ -2539,6 +2539,27 @@ def test_direct_registration_scopes_catalogue_and_preserves_claim_identity() -> 
 
     referral_values = {"insurance_referral_id": str(referral.pk)}
     primary_values = {"primary_insurer_tariff_item_id": str(main.pk)}
+    for rejected in (
+        register(tariff_reference_id=str(clinic.pk), tooth_links=[]),
+        register(
+            tariff_reference_id=str(clinic.pk),
+            tooth_links=[{"fdi_code": "16"}, {"fdi_code": "26"}],
+        ),
+        client.post(
+            "/api/v1/treatments/sessions/",
+            {
+                "patient_id": str(patient.pk),
+                "session_date": (timezone.localdate() - timedelta(days=1)).isoformat(),
+                "initial_item": {
+                    "doctor_id": str(doctor.pk),
+                    "tariff_reference_id": str(clinic.pk),
+                    "tooth_links": [{"fdi_code": "16"}],
+                },
+            },
+            format="json",
+        ),
+    ):
+        assert rejected.status_code == 400, rejected.data
     for result in (
         register(**referral_values, tariff_reference_id=str(clinic.pk)),
         register(
@@ -2567,6 +2588,8 @@ def test_direct_registration_scopes_catalogue_and_preserves_claim_identity() -> 
     free_insurer = register(primary_insurer_tariff_item_id=str(foreign.pk))
     assert free_clinic.status_code == 201, free_clinic.data
     assert free_insurer.status_code == 201, free_insurer.data
+    assert free_clinic.data["session_date"] == timezone.localdate().isoformat()
+    assert [link["fdi_code"] for link in free_clinic.data["items"][0]["tooth_links"]] == ["16"]
     assert free_clinic.data["items"][0]["patient_share"] == "550.00"
     assert free_insurer.data["items"][0]["patient_share"] == "700.00"
     assert free_insurer.data["items"][0]["insurance_share"] == "0.00"

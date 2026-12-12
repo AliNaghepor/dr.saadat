@@ -1,3 +1,6 @@
+import { quoteTreatment } from '../utils/treatmentQuote';
+import { staffApi, type ApiStaffMember } from '../api/staff';
+import { useOperationNotice } from '../context/operationNotice';
 import { InsurerEquivalentPicker } from './InsurerEquivalentPicker';
 import { TreatmentAllocationDetails } from './TreatmentAllocationDetails';
 import { treatmentFranchiseLabel } from '../utils/treatmentFranchise';
@@ -30,6 +33,8 @@ type Props = {
   canManageVisibility?: boolean;
   canCreateInsuranceOnly?: boolean;
   onFinancialChange?: () => void;
+  onDraftDirty?: (dirty:boolean)=>void;
+  onRegistrationBusy?: (busy:boolean)=>void;
 };
 
 const money = (value: string) => {
@@ -50,9 +55,9 @@ function sessionIso(input:string){
 
 export const ApiTreatmentSessionsPanel: React.FC<Props> = ({
   patientId, patientName, primaryDoctorId, canRead, canCreate, canUpdate, canReadHistory, canCreateItem, canUseTariffs, canUseReferrals, canUseInsurerTariffItems,
-  canManageVisibility = false, canCreateInsuranceOnly = false, onFinancialChange,
+  canManageVisibility = false, canCreateInsuranceOnly = false, onFinancialChange, onDraftDirty, onRegistrationBusy,
 }) => {
-  const {currentUser}=useClinic();
+  const {currentUser,updateOwnToothNumberDisplay}=useClinic();
   const palmer=currentUser?.toothNumberDisplay==="palmer";
   const license=useApiLicenseStatus();
   const canConsume=license?.read_only!==true&&['inventory.stock.consume_for_treatment','inventory.catalog.view','inventory.warehouse.view','patients.read','treatments.read'].every(code=>currentUser?.apiPermissionCodes?.includes(code));
@@ -68,6 +73,7 @@ export const ApiTreatmentSessionsPanel: React.FC<Props> = ({
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
   const [history, setHistory] = useState<Array<Record<string, unknown>> | null>(null);
   const [historyError, setHistoryError] = useState('');
+  const notify=useOperationNotice();
   const [itemCreateOpen, setItemCreateOpen] = useState(false);
   const [treatmentDate, setTreatmentDate] = useState(() => getCurrentJalaliDate());
   const [selectedTooth, setSelectedTooth] = useState<number | null>(null);
@@ -79,6 +85,14 @@ export const ApiTreatmentSessionsPanel: React.FC<Props> = ({
   const [itemPrice, setItemPrice] = useState('');
   const [itemDoctorId, setItemDoctorId] = useState('');
   const [itemNote, setItemNote] = useState('');
+  const [discountInput,setDiscountInput]=useState('');
+  const [discountReason,setDiscountReason]=useState('');
+  const [assistantId,setAssistantId]=useState('');
+  const [staff,setStaff]=useState<ApiStaffMember[]>([]);
+  const [assistantsLoading,setAssistantsLoading]=useState(false);
+  const [assistantError,setAssistantError]=useState('');
+  const canListAssistants=['staff.directory.view','staff.directory.manage'].some(code=>currentUser?.apiPermissionCodes?.includes(code));
+  const [wantsAlternate,setWantsAlternate]=useState(false);
   const [itemMode, setItemMode] = useState<'manual' | 'tariff'>('manual');
   const [tariffs, setTariffs] = useState<MainTariff[]>([]);
   const [tariffsLoading, setTariffsLoading] = useState(false);
@@ -108,6 +122,33 @@ export const ApiTreatmentSessionsPanel: React.FC<Props> = ({
   const canSearchMain = isInsuranceCatalog ? canUseInsurerTariffItems : canUseTariffs;
   const mainPrice = pickedTariff?.insurer ? Number(pickedTariff.insurer.price_rial)
     : resolvedTariff ? Number(resolvedTariff.price_rial) : null;
+  const mode=!selectedReferralId?'free':insuranceOnly?'only':wantsAlternate?'alternate':'insured';
+  const displayPrice=itemMode==='tariff'?mainPrice:/^\d+$/.test(itemPrice)?Number(itemPrice):null;
+  const basis=selectedReferral&&displayPrice!==null?(equivalent?Number(equivalent.price_rial):displayPrice):0;
+  const estimation=selectedReferral&&displayPrice!==null&&(!wantsAlternate||equivalent)
+    ?quoteTreatment(displayPrice,basis,selectedReferral.franchise_percent,Number(selectedReferral.remaining_cap_rial)):null;
+  const discount=Number(discountInput||0);
+  const estimatedPatient=insuranceOnly&&selectedReferral?0:selectedReferral?
+    (estimation?Math.max(0,estimation.patient-discount):null):displayPrice===null?null:Math.max(0,displayPrice-discount);
+  const dirty=itemCreateOpen&&Boolean(selectedTooth||pickedTariff||itemName.trim()||itemPrice||itemNote.trim()||discountInput||assistantId||hiddenFromReception||selectedReferralId);
+  useEffect(()=>{onDraftDirty?.(dirty);},[dirty,onDraftDirty]);
+  useEffect(()=>{onRegistrationBusy?.(saving);},[saving,onRegistrationBusy]);
+  useEffect(()=>{
+    if(!itemCreateOpen||!canListAssistants)return;
+    let active=true;
+    setAssistantsLoading(true);setAssistantError('');
+    void (async()=>{
+      try{
+        let page=1;
+        let result=await staffApi.list({status:'active',page_size:50,page});
+        const members=[...result.results];
+        while(active&&result.next){result=await staffApi.list({status:'active',page_size:50,page:++page});members.push(...result.results);}
+        if(active)setStaff(members.filter(member=>member.linked_user!==null&&member.status==='active'));
+      }catch{if(active)setAssistantError('فهرست دستیاران دریافت نشد.');}
+      finally{if(active)setAssistantsLoading(false);}
+    })();
+    return()=>{active=false;};
+  },[itemCreateOpen,canListAssistants]);
 
   function resetMainTariff() {
     setTariffQuery('');
@@ -118,6 +159,22 @@ export const ApiTreatmentSessionsPanel: React.FC<Props> = ({
     setSelectedTariffId('');
     setResolvedTariff(null);
     setEquivalent(null);
+  }
+
+  function chooseBillingMode(value:'free'|'insured'|'alternate'|'only'){
+    setError('');
+    if(value==='free'){
+      if(selectedReferralId)resetMainTariff();
+      setSelectedReferralId('');setInsuranceOnly(false);setWantsAlternate(false);return;
+    }
+    const referral=selectedReferral??referrals[0];
+    if(!referral)return;
+    if(referral.id!==selectedReferralId)resetMainTariff();
+    setSelectedReferralId(referral.id);setItemMode('tariff');
+    setWantsAlternate(value==='alternate'||(value==='only'&&wantsAlternate));
+    setInsuranceOnly(value==='only');
+    if(value==='insured')setEquivalent(null);
+    if(value==='only'){setDiscountInput('');setDiscountReason('');}
   }
 
   function chooseTariff(tariff: MainTariff) {
@@ -216,6 +273,7 @@ export const ApiTreatmentSessionsPanel: React.FC<Props> = ({
     setItemPrice('');
     setItemDoctorId('');
     setItemNote('');
+    setDiscountInput('');setDiscountReason('');setAssistantId('');setWantsAlternate(false);
     setItemMode(canUseTariffs || canUseInsurerTariffItems ? 'tariff' : 'manual');
     setCatalogSource(canUseTariffs ? 'clinic' : 'insurer');
     setTariffQuery('');
@@ -313,6 +371,11 @@ export const ApiTreatmentSessionsPanel: React.FC<Props> = ({
       setError('خدمت اصلی را انتخاب کنید.');
       return;
     }
+    if(wantsAlternate&&selectedReferralId&&!equivalent){setError('خدمت جایگزین بیمه را انتخاب کنید.');return;}
+    if(!Number.isSafeInteger(discount)||discount<0||(displayPrice!==null&&discount>(estimation?.patient??displayPrice))){
+      setError('تخفیف نمی‌تواند بیشتر از سهم بیمار باشد.');return;
+    }
+    if(discount>0&&!discountReason.trim()){setError('دلیل تخفیف را وارد کنید.');return;}
     if (equivalent && (equivalent.insurer_id !== selectedInsurerId || mainPrice === null || Number(equivalent.price_rial) > mainPrice)) {
       setError('تعرفهٔ معادل باید از همان بیمه باشد و از قیمت خدمت اصلی بیشتر نباشد.');
       return;
@@ -324,6 +387,8 @@ export const ApiTreatmentSessionsPanel: React.FC<Props> = ({
       const commonInput = {
         doctor_id: itemDoctorId,
         note: itemNote.trim(),
+        ...(canListAssistants&&assistantId ? {assistant_user_id:Number(assistantId)}:{}),
+        ...(!insuranceOnly&&discount>0 ? {discount_amount:String(discount),discount_reason:discountReason.trim()}:{}),
         tooth_links: [{ fdi_code: String(selectedTooth) }],
         ...(canManageVisibility && hiddenFromReception ? { hidden_from_reception: true } : {}),
         ...(canCreateInsuranceOnly && selectedReferralId && insuranceOnly ? { insurance_only: true } : {}),
@@ -335,7 +400,8 @@ export const ApiTreatmentSessionsPanel: React.FC<Props> = ({
       const entry = itemMode === 'tariff'
         ? pickedTariff?.insurer ? { ...commonInput, primary_insurer_tariff_item_id: pickedTariff.id } : { ...commonInput, tariff_reference_id: selectedTariffId }
         : { ...commonInput, treatment_name_snapshot: itemName.trim(), treatment_price_snapshot: normalizedPrice };
-      await treatmentsApi.createSession({ patient_id: patientId, initial_item: entry });
+      const result=await treatmentsApi.createSession({ patient_id: patientId, initial_item: entry });
+      if(result?.tracking_code)notify({title:'درمان ثبت شد',referenceLabel:'شمارهٔ پیگیری',reference:result.tracking_code});
       if (sessionPage === 1) await load();
       else setSessionPage(1);
       setItemCreateOpen(false);
@@ -379,8 +445,6 @@ export const ApiTreatmentSessionsPanel: React.FC<Props> = ({
     }
   };
 
-  const gross = itemMode === 'tariff' && mainPrice !== null ? money(String(mainPrice))
-    : itemMode === 'manual' && /^\d{1,12}$/.test(itemPrice) ? money(itemPrice) : '—';
   const quadrants = dentition === 'adult'
     ? [[18,17,16,15,14,13,12,11],[21,22,23,24,25,26,27,28],[48,47,46,45,44,43,42,41],[31,32,33,34,35,36,37,38]]
     : [[55,54,53,52,51],[61,62,63,64,65],[85,84,83,82,81],[71,72,73,74,75]];
@@ -391,19 +455,18 @@ export const ApiTreatmentSessionsPanel: React.FC<Props> = ({
 
   return (
     <section className="treatment-workspace" dir="rtl" aria-label={"درمان‌های "+patientName}>
-      {itemCreateOpen && <form noValidate onSubmit={createItem} className="treatment-entry">
+      {itemCreateOpen && <form noValidate onSubmit={createItem} className="treatment-entry" aria-label="ثبت خدمت جدید">
           <section className="treatment-card treatment-service" aria-labelledby="treatment-service-title">
-            <div className="treatment-card-header"><div><h4 id="treatment-service-title">ثبت خدمت جدید</h4><p>پزشک معالج و خدمت را مشخص کنید. تاریخ ثبت خودکار است.</p></div></div>
-              <div className="grid items-start gap-3 sm:grid-cols-2">
-              <div className="treatment-date-fixed">
-                <span>تاریخ درمان <small>خودکار</small></span>
-                <time dateTime={selectedSessionDate}><bdi>{treatmentDate}</bdi></time>
-              </div>
-              <label className="block text-xs text-[var(--text-muted)]">پزشک مسئول *<select required value={itemDoctorId} onChange={event => setItemDoctorId(event.target.value)} disabled={doctorsLoading || doctors.length === 0} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#171821] px-3 text-sm text-white"><option value="">انتخاب پزشک</option>{doctors.map(doctor => <option key={doctor.id} value={doctor.id}>{doctor.first_name} {doctor.last_name}{doctor.specialty ? ' · ' + doctor.specialty : ''}</option>)}</select>{doctorsLoading && <span className="mt-1 block text-[10px]">در حال دریافت فهرست پزشکان...</span>}</label>
-              </div>
+            <div className="treatment-card-header"><div><h4 id="treatment-service-title">مشخصات خدمت</h4><p>تاریخ درمان: <time dateTime={selectedSessionDate}>{treatmentDate}</time> (خودکار)</p></div></div>
+              <fieldset className="treatment-mode-buttons"><legend>نوع ثبت</legend>
+                <button type="button" aria-pressed={mode==='free'} onClick={()=>chooseBillingMode('free')}>تعرفه آزاد</button>
+                <button type="button" aria-pressed={mode==='insured'} disabled={!referrals.length||!canUseInsurerTariffItems} onClick={()=>chooseBillingMode('insured')}>بیمه با خدمت واقعی</button>
+                <button type="button" aria-pressed={mode==='alternate'} disabled={!referrals.length||!canUseInsurerTariffItems} onClick={()=>chooseBillingMode('alternate')}>بیمه با خدمت جایگزین</button>
+                {canCreateInsuranceOnly&&<button type="button" aria-pressed={mode==='only'} disabled={!referrals.length||!canUseInsurerTariffItems} onClick={()=>chooseBillingMode('only')}>صرفاً بیمه‌ای</button>}
+              </fieldset>
               {!doctorsLoading && doctors.length === 0 && <p role="alert" className="rounded-lg bg-rose-400/10 p-2 text-[11px] text-rose-200">فهرست پزشکان فعال دریافت نشد یا پزشک فعالی در دسترس نیست؛ ثبت خدمت ممکن نیست.</p>}
               {canUseReferrals && canUseInsurerTariffItems && <div className="space-y-2 rounded-lg border border-[#3D4050] bg-[var(--surface-2)] p-3">
-                <label className="block text-xs text-[var(--text-muted)]">ارجاع بیمه (اختیاری)<select aria-label="معرفی‌نامه بیمه" value={selectedReferralId} onChange={event => { resetMainTariff(); setSelectedReferralId(event.target.value); if (event.target.value) setItemMode('tariff'); setInsuranceOnly(false); }} disabled={referralsLoading || !canUseInsurerTariffItems} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#171821] px-3 text-sm text-white"><option value="">تعرفه آزاد</option>{referrals.map(referral => <option key={referral.id} value={referral.id}>{referral.insurer_name} · {referral.referral_number}{referral.policy_number ? ' · ' + referral.policy_number : ''}</option>)}</select>{referralsLoading && <span className="mt-1 block text-[10px]">در حال دریافت ارجاع‌های بیمار...</span>}</label>
+                <label className="block text-xs text-[var(--text-muted)]">ارجاع بیمه (اختیاری)<select aria-label="معرفی‌نامه بیمه" value={selectedReferralId} onChange={event => { resetMainTariff(); setSelectedReferralId(event.target.value); if (event.target.value) setItemMode('tariff'); setInsuranceOnly(false); setWantsAlternate(false); }} disabled={referralsLoading || !canUseInsurerTariffItems} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#171821] px-3 text-sm text-white"><option value="">تعرفه آزاد</option>{referrals.map(referral => <option key={referral.id} value={referral.id}>{referral.insurer_name} · {referral.referral_number}{referral.policy_number ? ' · ' + referral.policy_number : ''}</option>)}</select>{referralsLoading && <span className="mt-1 block text-[10px]">در حال دریافت ارجاع‌های بیمار...</span>}</label>
                 {!referralsLoading && !referralError && referrals.length === 0 && <p role="status" className="text-[11px] text-[var(--text-muted)]">{hasReferralHistory
                   ? 'آخرین معرفی‌نامه برای ثبت درمان قابل استفاده نیست. برای ثبت بیمه‌ای، معرفی‌نامهٔ معتبر لازم است.'
                   : 'برای این بیمار معرفی‌نامه‌ای ثبت نشده است.'} خدمات آزاد همچنان قابل ثبت‌اند.</p>}
@@ -451,10 +514,20 @@ export const ApiTreatmentSessionsPanel: React.FC<Props> = ({
                 {resolvedTariff && <p className="rounded-lg bg-[var(--surface-2)] p-3 text-xs text-[var(--text-primary)]">نسخه {toPersianDigits(resolvedTariff.version_number)} · مبلغ مصوب: {money(String(resolvedTariff.price_rial))} ریال · اعتبار از {displayDate(resolvedTariff.valid_from)}{resolvedTariff.valid_to ? ' تا ' + displayDate(resolvedTariff.valid_to) : ''}</p>}
                 {(normalizedTariffQuery || selectedTariffId) && tariffError && <p role="alert" className="text-[11px] text-rose-200">{tariffError}</p>}
               </>}
-              {selectedInsurerId && itemMode === 'tariff' && canUseInsurerTariffItems &&
+              {selectedInsurerId && wantsAlternate && itemMode === 'tariff' && canUseInsurerTariffItems &&
                 <InsurerEquivalentPicker key={selectedReferralId + ':' + selectedTariffId} insurerId={selectedInsurerId}
                   maxPrice={mainPrice} selected={equivalent} onSelect={setEquivalent}/>}
-              {canCreateInsuranceOnly && selectedReferralId && <label className="flex gap-2 text-sm"><input type="checkbox" checked={insuranceOnly} onChange={event => setInsuranceOnly(event.target.checked)}/> فقط بیمه‌ای (بدون ایجاد بدهی برای بیمار)</label>}
+              {insuranceOnly&&<label className="flex gap-2 text-sm"><input type="checkbox" checked={wantsAlternate} onChange={event=>{setWantsAlternate(event.target.checked);if(!event.target.checked)setEquivalent(null);}}/> انتخاب خدمت جایگزین بیمه</label>}
+              <div className="grid items-start gap-3 sm:grid-cols-2">
+                <label className="block text-xs text-[var(--text-muted)]">پزشک مسئول *<select required value={itemDoctorId} onChange={event=>setItemDoctorId(event.target.value)} disabled={doctorsLoading||doctors.length===0} className="mt-1 h-10 w-full rounded-lg border px-3 text-sm"><option value="">انتخاب پزشک</option>{doctors.map(doctor=><option key={doctor.id} value={doctor.id}>{doctor.first_name} {doctor.last_name}</option>)}</select></label>
+                {canListAssistants&&<label className="block text-xs text-[var(--text-muted)]">دستیار (اختیاری)<select disabled={assistantsLoading} className="mt-1 h-10 w-full rounded-lg border px-3 text-sm" value={assistantId} onChange={event=>setAssistantId(event.target.value)}>
+                  <option value="">انتخاب دستیار</option>{staff.map(member=><option key={member.id} value={String(member.linked_user)}>{member.full_name}</option>)}
+                </select>{assistantError&&<span role="status">{assistantError}</span>}</label>}
+              </div>
+              {!insuranceOnly&&<div className="grid gap-3 sm:grid-cols-2">
+                <label className="text-xs">تخفیف (ریال)<CurrencyInput min={0} value={discountInput} onValueChange={setDiscountInput} className="mt-1 h-10 w-full rounded-lg border px-3 text-sm"/></label>
+                {discount>0&&<label className="text-xs">دلیل تخفیف<input maxLength={250} value={discountReason} onChange={event=>setDiscountReason(event.target.value)} className="mt-1 h-10 w-full rounded-lg border px-3 text-sm"/></label>}
+              </div>}
               {canManageVisibility && <label className="flex gap-2 text-sm"><input type="checkbox" checked={hiddenFromReception} onChange={event => setHiddenFromReception(event.target.checked)}/> مخفی از منشی</label>}
               <label className="block text-xs text-[var(--text-muted)]">یادداشت<textarea value={itemNote} onChange={event => setItemNote(event.target.value)} rows={2} maxLength={4000} className="mt-1 w-full rounded-lg border border-[#3D4050] bg-[#171821] p-2 text-sm text-white"/></label>
           </section>
@@ -462,6 +535,10 @@ export const ApiTreatmentSessionsPanel: React.FC<Props> = ({
         <section className="treatment-card treatment-chart" aria-label="انتخاب دندان‌ها">
           <div className="treatment-card-header">
             <div><h4>چارت دندانی <span className="treatment-notation-chip">{palmer ? 'پالمر' : 'FDI'}</span></h4><p>برای هر خدمت یک دندان انتخاب کنید.</p></div>
+            {typeof updateOwnToothNumberDisplay==='function'&&<div className="treatment-toggle" role="group" aria-label="شیوه شماره‌گذاری دندان">
+              <button type="button" aria-pressed={!palmer} onClick={()=>void updateOwnToothNumberDisplay('fdi')}>FDI</button>
+              <button type="button" aria-pressed={palmer} onClick={()=>void updateOwnToothNumberDisplay('palmer')}>پالمر</button>
+            </div>}
             <div className="treatment-toggle" role="group" aria-label="نوع دندان">
               <button type="button" aria-pressed={dentition === 'adult'} onClick={() => setDentition('adult')}>دائم</button>
               <button type="button" aria-pressed={dentition === 'primary'} onClick={() => setDentition('primary')}>شیری</button>
@@ -491,20 +568,22 @@ export const ApiTreatmentSessionsPanel: React.FC<Props> = ({
           </div>
         </section>
           <aside className="treatment-card treatment-billing" aria-label="بیمه و مبلغ درمان">
-            <div className="treatment-card-header"><div><h4 className="treatment-summary-title"><Calculator size={17} aria-hidden="true"/> خلاصهٔ مبلغ درمان</h4><p>{selectedReferral ? 'سهم بیمه و بیمار بعد از ثبت، در سوابق نمایش داده می‌شود.' : 'مبلغ بر اساس خدمت انتخاب‌شده به ریال نمایش داده می‌شود.'}</p></div></div>
-            <p className="treatment-coverage-label">نوع ثبت: <strong>{!selectedReferral ? 'آزاد' : canCreateInsuranceOnly && insuranceOnly ? 'صرفاً بیمه‌ای' : itemMode === 'tariff' && equivalent ? 'بیمه‌ای با خدمت معادل' : 'بیمه‌ای بدون خدمت معادل'}</strong></p>
-            <div className="treatment-total"><span>مبلغ کل درمان</span><strong><bdi>{gross}</bdi> <small>ریال</small></strong></div>
-             <dl className="treatment-payment-split" aria-label="سهم‌ها">
-               <div><dt>سهم بیمه</dt><dd>{selectedReferral ? 'پس از ثبت' : '۰ ریال'}</dd></div>
-               <div><dt>سهم بیمار</dt><dd>{selectedReferral ? 'پس از ثبت' : gross === '—' ? '—' : <><bdi>{gross}</bdi> ریال</>}</dd></div>
-             </dl>
+            <div className="treatment-card-header"><div><h4 className="treatment-summary-title"><Calculator size={17} aria-hidden="true"/> محاسبه مالی درمان</h4><p>مبلغ نهایی با سقف روزِ معرفی‌نامه در سرور تأیید می‌شود.</p></div></div>
+            <dl className="treatment-payment-split treatment-live-quote" aria-label="برآورد سهم‌ها">
+              {[
+                ['تعرفه واقعی',displayPrice],['مبنای بیمه',selectedReferral?(estimation?basis:null):0],['فرانشیز',selectedReferral?(estimation?.franchise??null):0],
+                ['سهم بیمه',selectedReferral?(estimation?.insurance??null):0],['تخفیف',discount],['سهم نهایی بیمار',estimatedPatient],
+              ].map(([label,amount],index)=><div key={label} className={index===5?'treatment-live-patient-share':index===3?'treatment-live-insurance-share':undefined}>
+                <dt>{label}</dt><dd><bdi>{amount===null?'—':money(String(amount))}</bdi>{amount!==null&&' ریال'}</dd>
+              </div>)}
+            </dl>
             {error && <p role="alert" className="treatment-form-error">{error}</p>}
               <div className="treatment-form-actions"><button type="button" disabled={saving} onClick={() => setItemCreateOpen(false)} className="rounded-lg border border-[#3D4050] px-3 py-2 text-xs text-[var(--text-muted)]">انصراف</button><button type="submit" disabled={saving || doctorsLoading || !itemDoctorId || referralsLoading || (itemMode === 'tariff' && (tariffsLoading || tariffVersionLoading))} className="treatment-save-button">{saving ? 'در حال ثبت…' : 'ثبت درمان'}</button></div>
           </aside>
         </div>
       </form>}
 
-      <section className="treatment-history-card" aria-labelledby="treatment-history-title">
+      {!itemCreateOpen&&<section className="treatment-history-card" aria-labelledby="treatment-history-title">
       <header className="treatment-history-header flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <ClipboardList size={17} className="text-[#59A7F5}" />
@@ -543,7 +622,7 @@ export const ApiTreatmentSessionsPanel: React.FC<Props> = ({
           </div>}
         {count > 20 && <footer className="flex items-center justify-between text-xs text-[#A6A7B8]"><span>صفحه {toPersianDigits(sessionPage)}</span><div className="flex gap-2"><button type="button" disabled={sessionPage <= 1 || loading} onClick={() => setSessionPage(value => value - 1)} className="rounded-md border border-[#3D4050] px-3 py-1 disabled:opacity-40">قبلی</button><button type="button" disabled={sessionPage >= Math.ceil(count / 20) || loading} onClick={() => setSessionPage(value => value + 1)} className="rounded-md border border-[#3D4050] px-3 py-1 disabled:opacity-40">بعدی</button></div></footer>}
       </>
-      </section>
+      </section>}
 
       {selected && selectedItem && !itemCreateOpen && <div className="fixed inset-0 z-[75] flex items-center justify-center bg-black/70 p-4">
         <section role="dialog" aria-modal="true" aria-label="جزئیات درمان" className="max-h-[90vh] w-full max-w-2xl space-y-4 overflow-y-auto rounded-2xl border border-[#3D4050] bg-[#242631] p-5">

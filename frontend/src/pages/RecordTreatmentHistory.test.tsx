@@ -25,6 +25,10 @@ test('patient history shows allocated totals, doctor, preferred tooth notation, 
   ]);
   assert.equal(within(table).getByText('دکتر تست').textContent,'دکتر تست');
   assert.equal(table.querySelectorAll('[title^="Palmer"]').length,1);
+  const mark = table.querySelector('[title^="Palmer"]');
+  assert.equal(mark?.getAttribute('dir'), 'ltr');
+  assert.equal(mark?.querySelector('path')?.getAttribute('d'), 'M1 15H15V1');
+  assert.equal(mark?.textContent, '۱');
   assert.match(table.textContent??'',/۱۰٬۰۰۰.*۷٬۲۰۰.*۲٬۸۰۰/);
   const expand = within(table).getByRole('button',{name:'ترمیم نمونه'});
   assert.equal(expand.getAttribute('aria-expanded'),'false');

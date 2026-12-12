@@ -304,9 +304,10 @@ class TreatmentSessionListCreateView(APIView):
             raise ValidationError(str(exc)) from exc
 
         after = _session_audit_data(session)
-        record_event(
+        event = record_event(
             actor=request.user,
             action="treatments.session.created",
+            tracking_prefix="TRT",
             module="treatments",
             object_type="treatment_session",
             object_id=str(session.pk),
@@ -316,10 +317,9 @@ class TreatmentSessionListCreateView(APIView):
         )
         if item_values is not None:
             _create_initial_or_additional_item(request, session.pk, item_values, performed=True)
-        return Response(
-            TreatmentSessionReadSerializer(session, context={"request": request}).data,
-            status=status.HTTP_201_CREATED,
-        )
+        data = TreatmentSessionReadSerializer(session, context={"request": request}).data
+        data["tracking_code"] = event.tracking_code
+        return Response(data, status=status.HTTP_201_CREATED)
 
 
 class TreatmentSessionDetailView(APIView):

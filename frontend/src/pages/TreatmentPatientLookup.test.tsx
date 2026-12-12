@@ -4,9 +4,11 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 
 const demo={id:'a',first_name:'علی',last_name:'آزمایشی',file_number:'00012',mobile:'09120000000',landline:'02100000000',national_id:'0123456789'};
 let count=1;
-mock.module('../api/patients',{namedExports:{patientsApi:{list:async()=>({count,next:null,previous:null,results:[demo]})}}});
+let rows=[demo];
+let lastQuery:Record<string,unknown>|null=null;
+mock.module('../api/patients',{namedExports:{patientsApi:{list:async(query:Record<string,unknown>)=>{lastQuery=query;return {count,next:count>1?"/more/":null,previous:null,results:rows};}}}});
 const {TreatmentPatientLookup}=await import('./TreatmentPatientLookup');
-afterEach(()=>{cleanup();count=1;});
+afterEach(()=>{cleanup();count=1;rows=[demo];lastQuery=null;});
 
 test('explicit submit picks one exact file match even when digits differ in shape',async()=>{
   let selected='';
@@ -40,4 +42,30 @@ test('financial lookup still requires choosing the exact phone match',async()=>{
   assert.match(row.textContent??'',/09120000000 - 02100000000/);
   fireEvent.click(row);
   assert.equal(selected,'a');
+});
+
+test('treatment asks the database for the first similar patient and never shows more',async()=>{
+  count=12;
+  rows=[demo,{...demo,id:'b',first_name:'بهار'}];
+  let selected='';
+  render(<TreatmentPatientLookup firstMatchOnly onSelect={patient=>{selected=patient.id;}}/>);
+  const input=screen.getByRole('searchbox');
+  fireEvent.change(input,{target:{value:'آزمایشی'}});
+  const result=await screen.findByRole('button',{name:/علی آزمایشی/});
+  assert.equal(selected,'');
+  assert.equal(lastQuery?.page_size,1);
+  assert.equal(lastQuery?.ordering,'file_number');
+  assert.match(result.textContent??'',/کد ملی.*۰۱۲۳۴۵۶۷۸۹/);
+  assert.equal(screen.queryByRole('button',{name:/بهار|بعدی/}),null);
+  fireEvent.click(result);
+  assert.equal(selected,'a');
+});
+
+test('explicit search can select the first partial match without needing an exact match',async()=>{
+  count=12;
+  let selected='';
+  render(<TreatmentPatientLookup firstMatchOnly onSelect={patient=>{selected=patient.id;}}/>);
+  fireEvent.change(screen.getByRole('searchbox'),{target:{value:'آزمایش'}});
+  fireEvent.click(screen.getByRole('button',{name:'جست‌وجو'}));
+  await waitFor(()=>assert.equal(selected,'a'));
 });
