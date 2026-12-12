@@ -21,7 +21,7 @@ export function TreatmentAllocationDetails({ item, expanded = false }: { item: A
   const calculation: Array<[string, number | null]> = [
     ...(limitedToActual ? [['مبلغ مصوب تعرفهٔ معادل', quotedAlternative] as [string, number]] : []),
     ['مبلغ مبنای بیمه', readAmount(snapshot.insurance_base_amount_rial) ?? readAmount(alternative.price_rial)],
-    ['فرانشیز' + (readAmount(snapshot.franchise_percent) === null ? '' : ' (' + number.format(Number(snapshot.franchise_percent)) + '٪)'), readAmount(snapshot.franchise_amount_rial)],
+    ['مبلغ فرانشیز', readAmount(snapshot.franchise_amount_rial)],
     ['تفاوت تعرفهٔ اصلی و معادل', readAmount(snapshot.tariff_difference_patient_rial)],
     ['مازاد سقف معرفی‌نامه', readAmount(snapshot.cap_overage_rial)],
     ['پوشش حذف‌شده به‌دلیل سقف قیمت خدمت', readAmount(snapshot.actual_amount_limit_overage_rial)],
@@ -29,7 +29,7 @@ export function TreatmentAllocationDetails({ item, expanded = false }: { item: A
     ['سهم بخشوده‌شده (بدون ایجاد بدهی)', item.insurance_only ? readAmount(item.insurance_only_waiver_amount) : null],
   ];
   const positiveAdjustments = calculation.some(([, value], i) => i >= (limitedToActual ? 4 : 3) && value !== null && value > 0);
-  if (!hasAlternative && !positiveAdjustments) return null;
+  if (!hasAlternative && !positiveAdjustments && (!expanded || readAmount(snapshot.franchise_amount_rial) === null)) return null;
   const breakdown = <div className="space-y-2 rounded-lg bg-[var(--surface-2)] p-2 text-xs font-normal text-[var(--text-primary)]">
     {hasAlternative && <p><strong>تعرفهٔ معادل بیمه:</strong> {title || 'ثبت شده'} {code && <>· <bdi>{code}</bdi></>}</p>}
     <dl className="space-y-1">

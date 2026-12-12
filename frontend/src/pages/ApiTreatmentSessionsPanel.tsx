@@ -1,5 +1,6 @@
 import { InsurerEquivalentPicker } from './InsurerEquivalentPicker';
 import { TreatmentAllocationDetails } from './TreatmentAllocationDetails';
+import { treatmentFranchiseLabel } from '../utils/treatmentFranchise';
 import { ToothShapeArt } from '../components/dental/ToothShapeArt';
 import { ToothNumberDisplay, ToothNumberList } from '../components/dental/ToothNumberDisplay';
 import { formatApiError } from '../api/client';
@@ -557,6 +558,7 @@ export const ApiTreatmentSessionsPanel: React.FC<Props> = ({
             <div><dt>سهم بیمار</dt><dd>{money(selectedItem.patient_share)} ریال</dd></div>
             <div><dt>سهم بیمه</dt><dd>{money(selectedItem.insurance_share)} ریال</dd></div>
             <div><dt>نام بیمه</dt><dd>{String(selectedItem.insurance_letter_snapshot?.insurer_name || '—')}</dd></div>
+            <div><dt>درصد فرانشیز</dt><dd><bdi>{treatmentFranchiseLabel(selectedItem)}</bdi></dd></div>
             <div><dt>دندان</dt><dd><ToothNumberList toothNumbers={selectedItem.tooth_links.map(link => link.fdi_code)} notation={palmer ? 'palmer' : 'fdi'} /></dd></div>
             <div><dt>نوع خدمت</dt><dd>{selectedItem.insurance_only ? 'صرفاً بیمه‌ای' : selectedItem.insurance_alternative_tariff_item_id || selectedItem.insurance_alternative_id ? 'معادل بیمه‌ای' : selectedItem.insurance_referral_id ? 'بیمه‌ای' : 'آزاد'}</dd></div>
           </dl>

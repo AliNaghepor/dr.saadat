@@ -3,7 +3,8 @@ import { PatientPrint } from './PatientPrint';
 import { financeOperationsApi, patientFinanceApi } from '../api/finance';
 import { formatRial, gregorianToJalali, toPersianDigits } from '../utils/jalali';
 
-type Row = { key: string; date: string; number?: number; amount: number; details: string };
+type InstallmentRow = { sequence: number; paid: number; remaining: number; status: string };
+type Row = { key: string; date: string; number?: number; amount: number; details: string; installment?: InstallmentRow };
 type Result = { rows: Row[]; more: boolean };
 type Loader = (patientId: string, page: number) => Promise<Result>;
 const statusTitles = { paid: 'پرداخت‌شده', partial: 'پرداخت ناقص', overdue: 'سررسید گذشته', unpaid: 'پرداخت‌نشده' };
@@ -23,7 +24,7 @@ const loads: Record<'payments'|'discounts'|'installments', Loader> = {
     const result = await patientFinanceApi.listInstallments(patientId,page);
     return {more: !!result.next, rows:result.results.flatMap(plan=>plan.installments.map(x=>({
       key:x.id,date:x.due_date,amount:x.amount_rial,
-      details:'قسط '+toPersianDigits(x.sequence)+' · '+statusTitles[x.status]+' · مانده '+formatRial(x.remaining_amount_rial)+' ریال',
+      details:'', installment:{sequence:x.sequence, paid:x.paid_amount_rial, remaining:x.remaining_amount_rial, status:statusTitles[x.status]},
     })))};
   },
 
@@ -37,21 +38,21 @@ function dateLabel(date: string): string {
   return toPersianDigits([jy,String(jm).padStart(2,'0'),String(jd).padStart(2,'0')].join('/'));
 }
 
-function Section({ patientId, title, load, tracking = false, dateTitle = 'تاریخ', printKind }: {
-  patientId: string; title: string; load: Loader; tracking?: boolean; dateTitle?: string; printKind?: 'payment';
+function Section({ patientId, title, load, tracking = false, installments = false, dateTitle = 'تاریخ', printKind }: {
+  patientId: string; title: string; load: Loader; tracking?: boolean; installments?: boolean; dateTitle?: string; printKind?: 'payment';
 }) {
   const [page,setPage] = useState(1);
   const [retry,setRetry] = useState(0);
-  const [received,setReceived] = useState<{ page:number; retry:number; result?:Result }>();
+  const [received,setReceived] = useState<{ patientId:string; page:number; retry:number; result?:Result }>();
   useEffect(()=>{
     let live=true;
     load(patientId,page).then(
-      result=>{if(live)setReceived({page,retry,result});},
-      ()=>{if(live)setReceived({page,retry});},
+      result=>{if(live)setReceived({patientId,page,retry,result});},
+      ()=>{if(live)setReceived({patientId,page,retry});},
     );
     return ()=>{live=false;};
   },[patientId,page,retry,load]);
-  const current = received?.page===page && received.retry===retry ? received : undefined;
+  const current = received?.patientId===patientId && received.page===page && received.retry===retry ? received : undefined;
   const rows = current?.result?.rows;
   return <section aria-label={title} className="min-w-0 overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface-1)]">
     <h3 className="px-4 py-3 text-sm font-bold text-[var(--text-primary)]">{title}</h3>
@@ -60,15 +61,21 @@ function Section({ patientId, title, load, tracking = false, dateTitle = 'تار
       !rows.length ? <p className="px-4 pb-4 text-sm text-[var(--text-muted)]">موردی ثبت نشده است.</p> :
       <div className="overflow-auto"><table className="w-full border-collapse text-right text-sm">
         <thead className="bg-[var(--surface-2)] text-[var(--text-muted)]"><tr>
+          {installments && <th scope="col" className="px-4 py-2">قسط</th>}
           {tracking && <th scope="col" className="px-4 py-2">شماره پیگیری</th>}
           <th scope="col" className="px-4 py-2">{dateTitle}</th>
-          <th scope="col" className="px-4 py-2">مبلغ (ریال)</th><th scope="col" className="px-4 py-2">جزئیات</th>{printKind&&<th scope="col" className="px-4 py-2">چاپ</th>}
+          <th scope="col" className="px-4 py-2">مبلغ (ریال)</th>{installments ? <>{['پرداخت‌شده (ریال)','مانده (ریال)','وضعیت'].map(label=><th key={label} scope="col" className="whitespace-nowrap px-4 py-2">{label}</th>)}</> : <th scope="col" className="px-4 py-2">جزئیات</th>}{printKind&&<th scope="col" className="px-4 py-2">چاپ</th>}
         </tr></thead>
         <tbody className="text-[var(--text-primary)]">{rows.map(row=><tr key={row.key} className="border-t border-[var(--border)]">
+          {installments && <td className="whitespace-nowrap px-4 py-2">{row.installment ? toPersianDigits(row.installment.sequence) : '—'}</td>}
           {tracking && <td className="px-4 py-2 tabular-nums">{row.number == null ? '—' : toPersianDigits(row.number)}</td>}
           <td className="whitespace-nowrap px-4 py-2"><bdi>{dateLabel(row.date)}</bdi></td>
           <td className="whitespace-nowrap px-4 py-2 tabular-nums">{formatRial(row.amount)}</td>
-          <td className="break-words px-4 py-2">{row.details||'—'}</td>{printKind&&<td className="px-4 py-2"><PatientPrint patientId={patientId} id={row.key} kind={printKind}/></td>}
+          {installments && row.installment ? <>
+            <td className="whitespace-nowrap px-4 py-2 tabular-nums">{formatRial(row.installment.paid)}</td>
+            <td className="whitespace-nowrap px-4 py-2 tabular-nums">{formatRial(row.installment.remaining)}</td>
+            <td className="whitespace-nowrap px-4 py-2">{row.installment.status}</td>
+          </> : <td className="break-words px-4 py-2">{row.details||'—'}</td>}{printKind&&<td className="px-4 py-2"><PatientPrint patientId={patientId} id={row.key} kind={printKind}/></td>}
         </tr>)}</tbody>
       </table></div>}
     {(page>1 || current?.result?.more) && <nav aria-label={'صفحه‌بندی '+title} className="flex items-center gap-4 border-t border-[var(--border)] px-4 py-2 text-sm">
@@ -81,8 +88,8 @@ function Section({ patientId, title, load, tracking = false, dateTitle = 'تار
 
 export function RecordPaymentHistory({patientId,grants}:{patientId:string;grants:readonly string[]}) {
   return <div dir="rtl" className="grid gap-3" aria-label="سوابق پرداخت بیمار" key={patientId}>
+    {grants.includes('finance.view_installment_plan') && <Section patientId={patientId} title="جدول اقساط" load={loads.installments} installments dateTitle="سررسید"/>}
     {grants.includes('finance.patient_payment.view') && <Section patientId={patientId} title="دریافتی‌های بیمار" load={loads.payments} tracking printKind={grants.includes('finance.patient_payment.print')?'payment':undefined}/>}
     {grants.includes('finance.apply_patient_discount') && <Section patientId={patientId} title="تخفیف‌ها" load={loads.discounts}/>}
-    {grants.includes('finance.view_installment_plan') && <Section patientId={patientId} title="اقساط" load={loads.installments} dateTitle="سررسید"/>}
   </div>;
 }

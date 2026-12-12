@@ -2086,6 +2086,15 @@ def test_referral_franchise_change_applies_only_to_new_service() -> None:
     referral.save(update_fields=["franchise_percent", "updated_at"])
     new = _post_mode_d_item(client, session["id"], doctor, referral, tariff)
     assert new["insurance_share"] == "500.00"
+    listed = client.get(f"/api/v1/treatments/sessions/?patient_id={patient.pk}")
+    assert listed.status_code == 200, listed.data
+    rates = {
+        str(item["id"]): item["insurance_letter_snapshot"]["franchise_percent"]
+        for session_row in listed.data["results"]
+        for item in session_row["items"]
+    }
+    assert Decimal(rates[str(old["id"])]) == Decimal("20.00")
+    assert Decimal(rates[str(new["id"])]) == Decimal("50.00")
     unchanged = client.patch(
         f"/api/v1/treatments/items/{old['id']}/", {"note": "Historical note"}, format="json"
     )
