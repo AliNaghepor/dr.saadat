@@ -140,6 +140,12 @@ export const Sidebar: React.FC = () => {
     return canAccessClinicModule(currentUser, item.id);
   });
 
+  const navGroups = [
+    { title: 'مراجعین و درمان', ids: ['dashboard', 'patients', 'appointments', 'treatments', 'laboratory'] },
+    { title: 'مالی و بیمه', ids: ['payments', 'insurance', 'accounting'] },
+    { title: 'مدیریت کلینیک', ids: ['staff', 'inventory', 'reports', 'documents', 'settings'] },
+  ];
+
   const showAdditions = currentUser?.authorizationSource === 'api' && additionalClinicFeatures(currentUser.apiPermissionCodes ?? []).includes('warehouses');
 
   // If current activeModule is not in visibleNavItems, fallback to first visible item
@@ -154,7 +160,12 @@ export const Sidebar: React.FC = () => {
     <aside className="app-sidebar sidebar-purple w-[196px] min-[1180px]:w-[240px] shrink-0 bg-[#20212B] border-l border-[#30323E] flex flex-col justify-between py-4 select-none h-full overflow-y-auto">
       {/* Navigation Items List */}
       <nav aria-label="بخش‌های برنامه" className="space-y-1 px-3">
-        {visibleNavItems.map((item) => {
+        {navGroups.map(group => {
+          const items = visibleNavItems.filter(item => group.ids.includes(item.id));
+          if (!items.length) return null;
+          return <div className="clinic-nav-group" key={group.title}>
+            <p className="clinic-nav-group-title">{group.title}</p>
+            {items.map((item) => {
           const isActive = activeModule === item.id;
           const isLocked = item.featureKey ? isFeatureLocked(item.featureKey) : false;
 
@@ -192,6 +203,8 @@ export const Sidebar: React.FC = () => {
               )}
             </button>
           );
+            })}
+          </div>;
         })}
         {showAdditions&&<div className="mt-3 border-t border-[#533c76] pt-2">
           <button type="button" aria-current={activeModule==='additions'?'page':undefined}
