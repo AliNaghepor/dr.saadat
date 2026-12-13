@@ -6,11 +6,13 @@ import { patientsApi, patientOptionsApi, listPatientOrganizations, type PatientO
 import type { PatientAssignmentDoctor } from '../api/patients';
 import { ApiError, formatApiError } from '../api/client';
 import { toApiRequestFailure, type ApiRequestFailure } from '../api/requestState';
+import { JalaliDateControl } from '../components/common/JalaliDateControl';
+import { jalaliDateIso, jalaliDateLabel } from '../utils/jalaliDateIso';
 import { ApiRequestState } from '../components/common/ApiRequestState';
 import { useApiLicenseStatus } from '../components/auth/ApiLicenseActivation';
 import { useClinic } from '../context/ClinicContext';
 import { useClinicNavigationOptional } from '../context/ClinicNavigationContext';
-import { toPersianDigits, toEnglishDigits, isValidIranianNationalId, jalaliToGregorian, getCurrentJalaliDate, getDaysInJalaliMonth, JALALI_MONTH_NAMES } from '../utils/jalali';
+import { toPersianDigits, toEnglishDigits, isValidIranianNationalId, jalaliToGregorian, getCurrentJalaliDate } from '../utils/jalali';
 import { PatientRecordWorkspace, type PatientRecordTab } from './PatientRecordWorkspace';
 import { formatPatientPhones } from '../utils/patientDisplay';
 import { medicalTextPayload, medicalTextValues } from '../utils/patientMedicalText';
@@ -238,18 +240,13 @@ export const ApiPatientsPage: React.FC = () => {
   };
   const fieldHint = (key: keyof PatientDraft) => fieldErrors[key] ?
     <span id={'patient-error-'+key} className="mt-1 block text-xs text-[#EF5B6B]">{fieldErrors[key]}</span> : null;
-  const [birthYear='', birthMonth='', birthDay=''] = toEnglishDigits(draft.birth_date_jalali).split('/');
-  const currentYear = Number(toEnglishDigits(getCurrentJalaliDate()).split('/')[0]);
-  const availableYears = Array.from({length:Math.max(0,currentYear-1200+1)},(_,index)=>String(currentYear-index));
-  const monthDays = birthYear && birthMonth && Number(birthMonth)>=1 && Number(birthMonth)<=12
-    ? getDaysInJalaliMonth(Number(birthYear),Number(birthMonth)) : 31;
-  const changeBirthPart = (index:number,value:string) => {
-    const parts=[birthYear,birthMonth,birthDay];
-    parts[index]=value;
-    if(index!==2 && parts[0] && parts[1] && parts[2] &&
-      Number(parts[2])>getDaysInJalaliMonth(Number(parts[0]),Number(parts[1]))) parts[2]='';
-    change('birth_date_jalali',parts.some(Boolean)?parts.join('/'):'');
-  };
+  let birthDateIso = '';
+  try {
+    if (/^[0-9]{4}\/[0-9]{2}\/[0-9]{2}$/.test(toEnglishDigits(draft.birth_date_jalali))) {
+      birthDateIso=jalaliDateIso(draft.birth_date_jalali);
+    }
+  } catch { /* Leave invalid typed dates to the form validation. */ }
+  const todayIso=jalaliDateIso(getCurrentJalaliDate());
   const optionSelect = (category: PatientOptionCategory, required = false) => {
     const current = draft[category];
     const active = options.filter(option => option.category === category && option.is_active);
@@ -458,11 +455,11 @@ export const ApiPatientsPage: React.FC = () => {
                 <label className={labelClass}>جنسیت *<select aria-label="جنسیت" required aria-invalid={Boolean(fieldErrors.gender)} value={draft.gender} onChange={event => change('gender', event.target.value)} className={inputClass}><option value="">انتخاب جنسیت</option><option value="male">مرد</option><option value="female">زن</option></select>{fieldHint("gender")}</label>
                 <div className={labelClass}>
                   <label htmlFor="patient-birth-date">تاریخ تولد شمسی *</label>
-                  <input id="patient-birth-date" aria-label="تاریخ تولد شمسی" aria-describedby={fieldErrors.birth_date_jalali?'patient-error-birth_date_jalali':undefined} required aria-invalid={Boolean(fieldErrors.birth_date_jalali)} value={draft.birth_date_jalali} onChange={event => change('birth_date_jalali', event.target.value)} placeholder="۱۳۷۵/۰۱/۱۵" maxLength={10} className={inputClass}/>
-                  <div className="mt-2 grid grid-cols-3 gap-1">
-                    <select aria-label="سال تولد" value={birthYear} onChange={event=>changeBirthPart(0,event.target.value)} className={inputClass}><option value="">سال</option>{availableYears.map(year=><option key={year} value={year}>{toPersianDigits(year)}</option>)}</select>
-                    <select aria-label="ماه تولد" value={birthMonth} onChange={event=>changeBirthPart(1,event.target.value)} className={inputClass}><option value="">ماه</option>{JALALI_MONTH_NAMES.map((month,index)=><option key={month} value={String(index+1).padStart(2,'0')}>{month}</option>)}</select>
-                    <select aria-label="روز تولد" value={birthDay} onChange={event=>changeBirthPart(2,event.target.value)} className={inputClass}><option value="">روز</option>{Array.from({length:monthDays},(_,index)=>String(index+1).padStart(2,'0')).map(day=><option key={day} value={day}>{toPersianDigits(day)}</option>)}</select>
+                  <div className="flex items-start gap-2">
+                    <input id="patient-birth-date" aria-label="تاریخ تولد شمسی" aria-describedby={fieldErrors.birth_date_jalali?'patient-error-birth_date_jalali':undefined} required aria-invalid={Boolean(fieldErrors.birth_date_jalali)} value={draft.birth_date_jalali} onChange={event => change('birth_date_jalali', event.target.value)} placeholder="۱۳۷۵/۰۱/۱۵" maxLength={10} className={inputClass+' min-w-0 flex-1'}/>
+                    <JalaliDateControl pickerOnly monthYearSelect firstYear={1200} initialYearOffset={-30} max={todayIso}
+                      label="انتخاب تاریخ تولد از تقویم" value={birthDateIso}
+                      onChange={iso=>change('birth_date_jalali',toPersianDigits(jalaliDateLabel(iso)))}/>
                   </div>
                   {fieldHint("birth_date_jalali")}
                 </div>

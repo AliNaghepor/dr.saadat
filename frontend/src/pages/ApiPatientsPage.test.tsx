@@ -364,3 +364,24 @@ test('shows only flagged notes and opens payment history via both finance cards'
   fireEvent.click(screen.getByRole('button',{name:/مانده اقساط/}));
   assert.equal(screen.getByRole('button',{name:'سوابق پرداخت'}).getAttribute('aria-current'),'page');
 });
+
+test('birth calendar uses ungrouped Jalali years, updates creation and retains date in editing',async()=>{
+  permissions=['patients.read','patients.create','patients.update','doctors.read'];
+  render(<ApiPatientsPage/>);
+  fireEvent.click(screen.getByRole('button',{name:'نمایش همه بیماران'}));
+  await screen.findByText('آزمایشی بیمار');
+  fireEvent.click(screen.getByRole('button',{name:'ایجاد پرونده بیمار'}));
+  fireEvent.click(screen.getByRole('button',{name:'انتخاب تاریخ تولد از تقویم'}));
+  const year=screen.getByRole('combobox',{name:'سال'}) as HTMLSelectElement;
+  assert.ok(Array.from(year.options).some(option=>option.text==='۱۳۷۵'));
+  assert.ok(Array.from(year.options).every(option=>/^[۰-۹]{4}$/.test(option.text)));
+  fireEvent.change(year,{target:{value:'1375'}});
+  fireEvent.change(screen.getByRole('combobox',{name:'ماه'}),{target:{value:'1'}});
+  fireEvent.click(screen.getByRole('button',{name:'۱۳۷۵/۰۱/۱۵'}));
+  assert.equal((screen.getByLabelText('تاریخ تولد شمسی',{exact:true}) as HTMLInputElement).value,'۱۳۷۵/۰۱/۱۵');
+  fireEvent.click(screen.getByRole('button',{name:'بازگشت به فهرست بیماران'}));
+  fireEvent.click(screen.getByRole('button',{name:'ویرایش'}));
+  await screen.findByRole('form',{name:'ویرایش پرونده بیمار'});
+  fireEvent.click(screen.getByRole('button',{name:'انتخاب تاریخ تولد از تقویم'}));
+  assert.equal(screen.getByRole('button',{name:'۱۳۷۵/۰۱/۱۵'}).getAttribute('aria-pressed'),'true');
+});
