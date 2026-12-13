@@ -8,7 +8,7 @@ type InstallmentRow = { sequence: number; paid: number; remaining: number; statu
 type Row = { key: string; date: string; number?: number; bankTracking?: string[]; amount: number; details: string; installment?: InstallmentRow };
 type Result = { rows: Row[]; more: boolean };
 type Loader = (patientId: string, page: number) => Promise<Result>;
-const statusTitles = { paid: 'پرداخت‌شده', partial: 'پرداخت ناقص', overdue: 'سررسید گذشته', unpaid: 'پرداخت‌نشده' };
+const statusTitles = { paid: 'پرداخت‌شده', partial: 'پرداخت ناقص', overdue: 'سررسید گذشته', unpaid: 'پرداخت‌نشده', cancelled: 'لغوشده' };
 const loads: Record<'payments'|'discounts'|'installments', Loader> = {
   async payments(patientId, page) {
     const data = await financeOperationsApi.listPatientPayments({patient_id: patientId, limit: 20, offset: (page-1)*20});

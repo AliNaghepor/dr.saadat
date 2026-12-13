@@ -8,6 +8,7 @@ from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
 from django.db.models import Sum
 
+from dr_saadat.apps.finance.application.patient_summary import patient_summary
 from dr_saadat.apps.finance.models import (
     PatientInstallment,
     PatientInstallmentPayment,
@@ -97,6 +98,7 @@ def create_installment_plan(
     down_payment_rial: int = 0,
     down_payment_allocation_id: UUID | None = None,
     reason: str = "",
+    principal_rial: int | None = None,
 ) -> PatientInstallmentPlan:
     """Create the first schedule revision for an existing patient obligation.
 
@@ -125,6 +127,19 @@ def create_installment_plan(
         raise InstallmentReferenceUnavailable("The patient obligation does not exist.")
     if obligation.entry_type != PatientLedgerEntry.EntryType.OBLIGATION:
         raise InstallmentInputInvalid("An installment plan must reference a patient obligation.")
+    if principal_rial is not None:
+        _positive_integer(principal_rial, "Installment principal")
+        if down_payment_rial or down_payment_allocation_id is not None:
+            raise InstallmentInputInvalid("A chosen principal cannot include a down payment.")
+        if principal_rial > obligation.amount_rial:
+            raise InstallmentInputInvalid("The principal exceeds the selected obligation.")
+        if obligation.allocations_as_obligation.exists():
+            raise InstallmentInputInvalid("Partially settled obligations require reconciliation.")
+        if (
+            principal_rial
+            > patient_summary(obligation.account.patient_id)["non_installment_debt_rial"]
+        ):
+            raise InstallmentInputInvalid("Schedule exceeds the patient's unscheduled debt.")
     if down_payment_rial >= obligation.amount_rial:
         raise InstallmentInputInvalid("The down payment must be smaller than the obligation.")
 
@@ -157,6 +172,7 @@ def create_installment_plan(
     plan = PatientInstallmentPlan.objects.create(
         account=obligation.account,
         obligation_entry=obligation,
+        principal_rial=principal_rial,
         created_by=actor,
     )
     revision = PatientInstallmentPlanRevision.objects.create(
@@ -170,7 +186,9 @@ def create_installment_plan(
     )
     _create_installment_rows(
         revision=revision,
-        principal_rial=obligation.amount_rial - down_payment_rial,
+        principal_rial=principal_rial
+        if principal_rial is not None
+        else obligation.amount_rial - down_payment_rial,
         due_dates=due_dates,
     )
     return plan
@@ -207,13 +225,21 @@ def revise_installment_plan(
         raise InstallmentReferenceUnavailable("The installment plan has no valid revision.")
     obligation = PatientLedgerEntry.objects.select_for_update().get(pk=plan.obligation_entry_id)
     previous_installments = list(
-        PatientInstallment.objects.filter(revision=latest).prefetch_related("payments")
+        PatientInstallment.objects.filter(revision=latest).prefetch_related(
+            "payments", "cancellation"
+        )
     )
+    if any(item.cancelled_amount_rial for item in previous_installments):
+        raise InstallmentInputInvalid("A plan with cancelled installments cannot be rescheduled.")
     paid_total = sum(
         item.carried_paid_amount_rial + sum(payment.amount_rial for payment in item.payments.all())
         for item in previous_installments
     )
-    principal = obligation.amount_rial - latest.down_payment_rial
+    principal = (
+        plan.principal_rial
+        if plan.principal_rial is not None
+        else obligation.amount_rial - latest.down_payment_rial
+    )
     if paid_total > principal:
         raise InstallmentInputInvalid("Recorded installment payments exceed the revised principal.")
 
@@ -304,8 +330,7 @@ def allocate_installment_payment(
             "The installment mapping exceeds the unassigned ledger allocation."
         )
 
-    already_paid = installment.paid_amount_rial
-    if amount > installment.amount_rial - already_paid:
+    if amount > installment.remaining_amount_rial:
         raise InstallmentInputInvalid("The payment exceeds the installment's remaining amount.")
 
     try:

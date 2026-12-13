@@ -7,6 +7,7 @@ import { AlertCircle, CheckCircle2, Loader2, Plus, Printer, RefreshCw } from 'lu
 import {
   financeApi,
   financeOperationsApi,
+  patientFinanceApi,
   type ApiCashboxBalance,
   type ApiCashboxMovement,
   type ApiClinicExpense,
@@ -20,7 +21,7 @@ import { formatRial, getCurrentJalaliDate, toPersianDigits } from '../utils/jala
 import { useClinic } from '../context/ClinicContext';
 import { useClinicNavigationOptional } from '../context/ClinicNavigationContext';
 import { TreatmentPatientLookup } from './TreatmentPatientLookup';
-import { formatPatientPhones } from '../utils/patientDisplay';
+import { InstallmentPaymentLinks, type InstallmentLinkTarget } from './InstallmentPaymentLinks';
 import { patientsApi, type ApiPatient } from '../api/patients';
 import { useApiLicenseStatus } from '../components/auth/ApiLicenseActivation';
 import { ApiPatientPaymentPanel } from './ApiPatientPaymentPanel';
@@ -80,6 +81,12 @@ export const ApiFinanceOperationsPage: React.FC<Props> = ({ initialSection = 'ca
   const canRecord = canRoutePatient && !readOnly && grants.includes('finance.patient_payment.record');
   const canUseInstallments = canRoutePatient && (grants.includes('finance.view_installment_plan') || (!readOnly && grants.includes('finance.create_installment_plan')));
   const canUsePatientWorkflow = canRecord || canUseInstallments;
+  const [receiptFormRevision,setReceiptFormRevision]=useState(0);
+  const [patientPaymentTab,setPatientPaymentTab]=useState<'history'|'installments'>('history');
+  const [createPlanSignal,setCreatePlanSignal]=useState(0);
+  const [jumpToPlan,setJumpToPlan]=useState<InstallmentLinkTarget>();
+  const [receiptLink,setReceiptLink]=useState<ApiPatientPaymentListEntry|null>(null);
+  const jumpRequest=useRef(0);
   const [paymentPatient, setPaymentPatient] = useState<ApiPatient | null>(null);
   const [organizationDuesRevision, setOrganizationDuesRevision] = useState(0);
   const [receiptView, setReceiptView] = useState<'payments'|'due'>('payments');
@@ -161,6 +168,7 @@ export const ApiFinanceOperationsPage: React.FC<Props> = ({ initialSection = 'ca
     } finally { setChannelsLoading(false); }
   }, [canViewChannels]);
 
+  const paymentScopeId=initialSection==='receipts'?paymentPatient?.id:undefined;
   const load = useCallback(async (append = false) => {
     const request = ++loadRequest.current;
     if (!append) setExpenseLoadKey('');
@@ -183,7 +191,7 @@ export const ApiFinanceOperationsPage: React.FC<Props> = ({ initialSection = 'ca
           nextOffsetRef.current = page.next_offset ?? 0;
         }
       } else if (section === 'receipts' && canViewPayments) {
-        const page = await financeOperationsApi.listPatientPayments({ date_from: dateFrom || undefined, date_to: dateTo || undefined, limit: 50, offset: append ? nextOffsetRef.current : 0 });
+        const page = await financeOperationsApi.listPatientPayments({ ...(paymentScopeId?{patient_id:paymentScopeId}:{}), date_from: dateFrom || undefined, date_to: dateTo || undefined, limit: 50, offset: append ? nextOffsetRef.current : 0 });
         if (request !== loadRequest.current) return;
         setPayments(previous => append ? [...previous, ...page.results] : page.results);
         setCount(page.count);
@@ -209,10 +217,24 @@ export const ApiFinanceOperationsPage: React.FC<Props> = ({ initialSection = 'ca
     } finally {
       if (request === loadRequest.current) { setLoading(false); setLoadingMore(false); }
     }
-  }, [section, canViewCashbox, canViewPayments, canViewExpenses, dateFrom, dateTo, expenseQueryKey]);
+  }, [section, canViewCashbox, canViewPayments, canViewExpenses, dateFrom, dateTo, expenseQueryKey, paymentScopeId]);
 
   useEffect(() => { void loadChannels(); }, [loadChannels]);
   useEffect(() => { void load(false); }, [load]);
+
+  function showInstallment(link:InstallmentLinkTarget){
+    setJumpToPlan(link);setPatientPaymentTab('installments');
+  }
+  async function inspectReceipt(item:ApiPatientPaymentListEntry){
+    if(!paymentPatient||paymentPatient.id!==item.patient_id){setReceiptLink(item);return;}
+    const request=++jumpRequest.current;
+    try{
+      const data=await patientFinanceApi.listInstallmentPaymentLinks(item.patient_id,{receipt_id:item.ledger_entry_id});
+      if(request!==jumpRequest.current)return;
+      if(data.count===1&&data.results[0])showInstallment(data.results[0]);
+      else setReceiptLink(item);
+    }catch{if(request===jumpRequest.current)setReceiptLink(item);}
+  }
 
   const cardChannels = channels.filter(channel => channel.channel_type === 'card_terminal');
   const bankChannels = channels.filter(channel => channel.channel_type === 'bank_account');
@@ -326,7 +348,7 @@ export const ApiFinanceOperationsPage: React.FC<Props> = ({ initialSection = 'ca
       {!embeddedAccounting && (initialSection !== 'receipts' || !paymentPatient) && <header className="payment-receipt-route-heading flex flex-col justify-between gap-4 rounded-2xl border border-[#3D4050] bg-[#242631] p-5 shadow-sm md:flex-row md:items-center">
         <div><h2 className="text-base font-bold text-[#F4F3F8]">{initialSection === 'receipts' ? 'انتخاب بیمار' : 'حسابداری و مدیریت مالی مطب'}</h2><p className="mt-1 text-xs text-[#B9B8C8]">{initialSection === 'receipts' ? 'دریافت وجه، تخفیف و اقساط بیمار' : 'گردش صندوق، هزینه‌های مطب و حساب بیمار را بررسی کنید.'} همهٔ مبالغ به ریال‌اند.</p></div>
         {canUsePatientWorkflow&&!paymentPatient&&<TreatmentPatientLookup inline autoSelectExact={false} submitText="بارگذاری مالی" title="انتخاب بیمار برای پرداخت و اقساط" onSelect={patient=>{
-          setPaymentPatient(patient);
+          ++jumpRequest.current;setJumpToPlan(undefined);setPatientPaymentTab('history');setCreatePlanSignal(0);setPaymentPatient(patient);
           if(canReadPaymentAccount) void loadAccount(patient);
         }}/>}
         {canReadAccount && <button type="button" aria-expanded={accountOpen} onClick={()=>setAccountOpen(value=>!value)} className="rounded-xl bg-[#59A7F5] px-4 py-2.5 text-xs font-bold text-white">جستجوی حساب بیمار</button>}
@@ -348,26 +370,36 @@ export const ApiFinanceOperationsPage: React.FC<Props> = ({ initialSection = 'ca
       {paymentPatient && canUsePatientWorkflow && <section ref={paymentWorkspace} key={paymentPatient.id} tabIndex={-1} aria-label="پرداخت بیمار انتخاب‌شده" className="space-y-3">
         <header className="payment-receipt-patient flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#3D4050] bg-[#242631] p-4">
           <div className="payment-patient-identity">
-            <h3 className="font-bold">{paymentPatient.first_name} {paymentPatient.last_name} · پروندهٔ {toPersianDigits(String(paymentPatient.file_number).replace(/^0+(?=\d)/, ''))}</h3>
-            <div className="payment-patient-fields text-xs text-[var(--text-secondary)]">
-              <span>تلفن: <bdi dir="ltr">{formatPatientPhones(paymentPatient.mobile,paymentPatient.landline) || '—'}</bdi></span>
-              <span>پزشک معالج: {paymentPatient.primary_doctor?.full_name || '—'}</span>
+            <h3 className="font-bold">{paymentPatient.first_name} {paymentPatient.last_name}</h3>
+            <div className="payment-patient-fields payment-main-details text-xs">
+              <div><small>شماره پرونده</small><bdi>{toPersianDigits(String(paymentPatient.file_number).replace(/^0+(?=\d)/, ''))}</bdi></div>
+              <div><small>{paymentPatient.national_id?'کد ملی':'شناسه اتباع'}</small><bdi>{paymentPatient.national_id||paymentPatient.alternate_identifier||'—'}</bdi></div>
+              <div><small>تلفن بیمار</small>{[paymentPatient.mobile,paymentPatient.landline].filter(Boolean).map((value,index)=><bdi key={index} dir="ltr">{value}</bdi>)}{!paymentPatient.mobile&&!paymentPatient.landline&&<span>—</span>}</div>
+              <div><small>پزشک معالج</small><strong>{paymentPatient.primary_doctor?.full_name || '—'}</strong></div>
               {canReadPaymentAccount && account?.id===paymentPatient.id && account.financial_summary && <>
-                <span>مانده حساب: <strong>{account.financial_summary.balance_rial===0 ? 'تسویه کامل (صفر)' : money(Math.abs(account.financial_summary.balance_rial)) + (account.financial_summary.balance_rial>0 ? ' بدهکار' : ' بستانکار')}</strong></span>
-                <span>مانده اقساط: <strong>{money(account.financial_summary.installment_remaining_rial)}</strong></span>
+                <div className="payment-balance-detail"><small>{account.financial_summary.balance_rial<0?'اعتبار بیمار':'بدهی عادی'}</small><strong>{money(account.financial_summary.balance_rial<0?-account.financial_summary.balance_rial:account.financial_summary.non_installment_debt_rial??account.financial_summary.balance_rial)}</strong></div>
+                <div className="payment-balance-detail"><small>مانده اقساط</small><strong>{money(account.financial_summary.installment_remaining_rial)}</strong></div>
               </>}
               {canReadPaymentAccount && accountLoading && <span role="status">در حال دریافت مانده حساب…</span>}
               {canReadPaymentAccount && accountError && <span role="alert">{accountError}</span>}
             </div>
           </div>
-          <button className="rounded-lg border border-[#3D4050] px-3 py-2 text-sm" type="button" onClick={()=>setPaymentPatient(null)}>تغییر پرونده</button>
+          <div className="flex flex-wrap gap-2">
+           <button className="patient-installment-row-action" type="button" onClick={()=>{++jumpRequest.current;setPaymentPatient(null);setJumpToPlan(undefined);setCreatePlanSignal(0);setPatientPaymentTab('history');}}>تعویض پرونده</button>
+           {initialSection==='receipts'&&!readOnly&&grants.includes('finance.create_installment_plan')&&<button type="button" className="payment-receipt-submit rounded-lg px-3 py-2 text-sm" onClick={()=>{setPatientPaymentTab('installments');setCreatePlanSignal(x=>x+1);}}>ایجاد طرح اقساط</button>}
+          </div>
         </header>
-        {canRecord && <ApiPatientPaymentPanel embedded receiptWorkspace={initialSection === 'receipts'}
-          accountBalanceRial={account?.id===paymentPatient.id ? account.financial_summary?.balance_rial : undefined} patientId={paymentPatient.id} grants={grants} canRecordPayment={canRecord}
+        {canRecord && <ApiPatientPaymentPanel key={receiptFormRevision} embedded receiptWorkspace={initialSection === 'receipts'}
+          accountBalanceRial={account?.id===paymentPatient.id ? ((account.financial_summary?.balance_rial??0)<0?account.financial_summary?.balance_rial:account.financial_summary?.non_installment_debt_rial??account.financial_summary?.balance_rial) : undefined} patientId={paymentPatient.id} grants={grants} canRecordPayment={canRecord}
+          reservedDebtRial={account?.id===paymentPatient.id ? account.financial_summary?.installment_remaining_rial : undefined}
           ordinaryDebtRial={account?.id===paymentPatient.id ? account.financial_summary?.non_installment_debt_rial : undefined}
           patientName={paymentPatient.first_name+' '+paymentPatient.last_name} canReadChannels={canViewChannels}
-          canPrint={canViewPayments && grants.includes('finance.patient_payment.print')} onRecorded={()=>{if(canViewPayments)void load(false);if(canReadPaymentAccount)void loadAccount(paymentPatient);}} onClose={()=>setPaymentPatient(null)}/>}
-        {canUseInstallments && <ApiPatientInstallmentsPanel patientId={paymentPatient.id}
+          canPrint={canViewPayments && grants.includes('finance.patient_payment.print')} onRecorded={()=>{if(canViewPayments)void load(false);if(canReadPaymentAccount)void loadAccount(paymentPatient);}} onClose={()=>setReceiptFormRevision(v=>v+1)}/>}
+        {initialSection==='receipts'&&canUseInstallments&&<nav aria-label="پرداخت‌ها و اقساط بیمار" className="payment-module-switch payment-patient-tabs">
+          <button type="button" aria-pressed={patientPaymentTab==='history'} onClick={()=>{setPatientPaymentTab('history');setJumpToPlan(undefined);setCreatePlanSignal(0);}}>سوابق پرداخت‌ها</button>
+          <button type="button" aria-pressed={patientPaymentTab==='installments'} onClick={()=>setPatientPaymentTab('installments')}>اقساط بیمار</button>
+        </nav>}
+        {canUseInstallments && (initialSection!=='receipts'||patientPaymentTab==='installments') && <ApiPatientInstallmentsPanel key={jumpToPlan?.installment_id??'list'} jump={jumpToPlan} createSignal={createPlanSignal} patientId={paymentPatient.id}
           patientName={paymentPatient.first_name+' '+paymentPatient.last_name} grants={readOnly?grants.filter(code=>code==='finance.view_installment_plan'):grants}
           onRecorded={()=>{setOrganizationDuesRevision(n=>n+1);if(canViewPayments)void load(false);if(canReadPaymentAccount)void loadAccount(paymentPatient);}}/>}
       </section>}
@@ -396,17 +428,25 @@ export const ApiFinanceOperationsPage: React.FC<Props> = ({ initialSection = 'ca
         {canViewCashbox && nextOffset !== null && <div className="text-center"><button type="button" disabled={loadingMore} onClick={() => void load(true)} className="rounded-lg border border-[#3D4050] px-4 py-2 text-xs text-[#B9B8C8] disabled:opacity-40">{loadingMore ? 'در حال دریافت...' : 'دریافت موارد بیشتر'}</button></div>}
       </div>}
 
-      {section === 'receipts' && canViewPayments && <div className="payment-receipt-history space-y-3">
-        <h3 className="text-sm font-bold text-[#F4F3F8]">تاریخچه پرداخت‌های مطب ({toPersianDigits(count)} سند)</h3>
+      {section === 'receipts' && canViewPayments && !(paymentPatient&&initialSection==='receipts'&&patientPaymentTab==='installments') && <div className="payment-receipt-history space-y-3">
+        <h3 className="text-sm font-bold text-[#F4F3F8]">{paymentScopeId?'سوابق پرداخت‌های بیمار':'تاریخچه پرداخت‌های مطب'} ({toPersianDigits(count)} سند)</h3>
         <div className="flex flex-wrap items-end gap-3 payment-receipt-history-filters rounded-xl p-3">
         <div className="min-w-[180px] flex-1"><JalaliDateControl label="از تاریخ" value={dateFrom} max={dateTo || undefined} optional onChange={setDateFrom}/></div>
         <div className="min-w-[180px] flex-1"><JalaliDateControl label="تا تاریخ" value={dateTo} min={dateFrom || undefined} optional onChange={setDateTo}/></div>
         <button type="button" onClick={() => void load(false)} disabled={loading} className="inline-flex h-10 items-center gap-2 rounded-lg payment-history-refresh px-4 text-xs font-bold disabled:opacity-50"><RefreshCw size={14} className={loading ? 'animate-spin' : ''}/> به‌روزرسانی</button>
       </div>
-        {!loading && <ApiRecentPaymentsTable entries={payments} canPrint={canRoutePatient && canViewPayments && grants.includes('finance.patient_payment.print')}/>}
+        {!loading && <ApiRecentPaymentsTable entries={payments} onInstallmentReceipt={grants.includes('patients.read')&&grants.includes('finance.view_installment_plan')?inspectReceipt:undefined} canPrint={canRoutePatient && canViewPayments && grants.includes('finance.patient_payment.print')}/>}
         {!loading && nextOffset !== null && <div className="text-center"><button type="button" disabled={loadingMore} onClick={() => void load(true)} className="rounded-lg border border-[#3D4050] px-4 py-2 text-xs text-[#B9B8C8] disabled:opacity-40">{loadingMore ? 'در حال دریافت...' : 'دریافت موارد بیشتر'}</button></div>}
       </div>}
 
+      {receiptLink&&<InstallmentPaymentLinks patientId={receiptLink.patient_id} receiptId={receiptLink.ledger_entry_id} close={()=>setReceiptLink(null)}
+        onJump={paymentPatient?.id===receiptLink.patient_id?showInstallment:!paymentPatient&&canRoutePatient?(link)=>{
+          const request=++jumpRequest.current;
+          void patientsApi.get(receiptLink.patient_id).then(patient=>{
+            if(request!==jumpRequest.current)return;
+            setPaymentPatient(patient);if(canReadPaymentAccount)void loadAccount(patient);showInstallment(link);
+          }).catch(cause=>{if(request===jumpRequest.current)setError(formatApiError(cause,'باز کردن پروندهٔ قسط ناموفق بود.'));});
+        }:undefined}/>}
       {!loading && section === 'expenses' && <div className="space-y-3">
         {!canViewExpenses && <p className="rounded-lg border border-amber-400/30 bg-amber-400/10 p-3 text-xs text-amber-100">مجوز مشاهده سوابق هزینه فعال نیست؛ فقط امکان ثبت هزینه جدید فراهم است.</p>}
         <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-sm font-bold text-[#F4F3F8]">هزینه‌های مطب {canViewExpenses ? `(${toPersianDigits(count)} مورد)` : '(فقط ثبت هزینه)'}</h3><div className="flex flex-wrap gap-2">{canPrintExpenses && <button type="button" disabled={!expensePrintReady} aria-describedby={nextOffset !== null ? 'expense-print-help' : undefined} onClick={() => { if (expensePrintReady) printElement('.api-expense-print'); }} className="inline-flex items-center gap-2 rounded-lg border border-[#3D4050] px-3 py-2 text-xs font-bold disabled:opacity-40"><Printer size={14}/> چاپ هزینه‌ها</button>}{canCreateExpenses && <button type="button" onClick={() => { setExpenseDate(todayIso()); startForm('expense'); setExpenseModal(true); }} className="inline-flex items-center gap-2 rounded-lg bg-[#59A7F5] px-3 py-2 text-xs font-bold text-white"><Plus size={14}/> ثبت هزینه</button>}</div></div>

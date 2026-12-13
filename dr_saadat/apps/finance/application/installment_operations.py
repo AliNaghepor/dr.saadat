@@ -19,6 +19,7 @@ from dr_saadat.apps.finance.application.ledger import allocate_patient_credit
 from dr_saadat.apps.finance.application.patient_summary import patient_summary
 from dr_saadat.apps.finance.models import (
     PatientAccount,
+    PatientInstallmentCancellation,
     PatientInstallmentPlan,
     PatientLedgerEntry,
 )
@@ -41,8 +42,9 @@ def open_patient_installment_plan(
     actor: Any,
     request: Any = None,
     notes: str = "",
+    principal_rial: int | None = None,
 ) -> PatientInstallmentPlan:
-    """Schedule an entirely outstanding obligation without posting new money."""
+    """Schedule all or part of one unallocated obligation without new ledger entries."""
     _require_permission(actor, "patients.read")
     _require_permission(actor, "finance.create_installment_plan")
     assert_workday_open()
@@ -57,7 +59,8 @@ def open_patient_installment_plan(
     if obligation.allocations_as_obligation.exists():
         raise InstallmentInputInvalid("Partially settled obligations require reconciliation.")
     reserved = patient_summary(patient_id)["installment_remaining_rial"]
-    if obligation.amount_rial > account.balance_rial - reserved:
+    scheduled_amount = obligation.amount_rial if principal_rial is None else principal_rial
+    if scheduled_amount > account.balance_rial - reserved:
         raise InstallmentInputInvalid("Schedule exceeds the patient's unscheduled debt.")
     plan = create_installment_plan(
         obligation_entry_id=obligation.pk,
@@ -65,6 +68,7 @@ def open_patient_installment_plan(
         due_dates=due_dates,
         actor=actor,
         reason=notes,
+        principal_rial=principal_rial,
     )
     record_event(
         action="installment_plan.created",
@@ -75,7 +79,7 @@ def open_patient_installment_plan(
         request=request,
         after_data={
             "patient_id": str(patient_id),
-            "amount_rial": obligation.amount_rial,
+            "amount_rial": scheduled_amount,
             "installment_count": len(due_dates),
         },
     )
@@ -189,3 +193,54 @@ def pay_patient_installment_plan(
         "amount_rial": total,
         "mapping_ids": mapping_ids,
     }
+
+
+@transaction.atomic
+def cancel_installment_remainder(
+    *,
+    patient_id: UUID,
+    plan_id: UUID,
+    revision_id: UUID,
+    installment_id: UUID,
+    reason: str,
+    actor: Any,
+    request: Any = None,
+) -> PatientInstallmentCancellation:
+    """Release only the unpaid reservation, leaving the ledger and receipts intact."""
+    _require_permission(actor, "patients.read")
+    _require_permission(actor, "finance.revise_installment_plan")
+    if not reason.strip() or len(reason.strip()) > 500:
+        raise InstallmentInputInvalid("Provide a cancellation reason of 1–500 characters.")
+    account = _account(patient_id)
+    plan = (
+        PatientInstallmentPlan.objects.select_for_update()
+        .filter(pk=plan_id, account=account)
+        .first()
+    )
+    if plan is None:
+        raise InstallmentReferenceUnavailable("Patient installment plan not found.")
+    current = plan.revisions.order_by("-revision_number").first()
+    if current is None or current.pk != revision_id:
+        raise InstallmentInputInvalid("The installment schedule has changed; reload it.")
+    row = current.installments.select_for_update().filter(pk=installment_id).first()
+    if row is None:
+        raise InstallmentReferenceUnavailable("Current installment not found.")
+    existing = PatientInstallmentCancellation.objects.filter(installment=row).first()
+    if existing is not None and existing.reason == reason.strip():
+        return existing
+    remaining = 0 if existing else row.amount_rial - row.paid_amount_rial
+    if remaining <= 0:
+        raise InstallmentInputInvalid("This installment has no unpaid remainder.")
+    result = PatientInstallmentCancellation.objects.create(
+        installment=row, cancelled_amount_rial=remaining, reason=reason.strip()
+    )
+    record_event(
+        action="installment_remainder.cancelled",
+        module="finance",
+        actor=actor,
+        object_type="installment",
+        object_id=str(row.pk),
+        request=request,
+        after_data={"cancellation_id": str(result.pk), "released_rial": remaining},
+    )
+    return result

@@ -161,7 +161,7 @@ test('patient opens on history and registration is explicit; permanent tooth sur
   fireEvent.click(screen.getByRole('button',{name:'دائم'}));
   assert.equal(screen.getByTitle('دندان 16').getAttribute('aria-pressed'),'true');
   assert.equal(screen.queryByRole('table',{name:'فهرست درمان‌های بیمار'}),null);
-  fireEvent.click(screen.getByRole('button',{name:'انصراف',exact:true}));
+  fireEvent.click(screen.getByRole('button',{name:'انصراف'}));
   assert.ok(screen.getByRole('table',{name:'فهرست درمان‌های بیمار'}));
 });
 

@@ -1,7 +1,7 @@
 import { useOperationNotice } from '../context/operationNotice';
 import { CurrencyInput } from '../components/common/CurrencyInput';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertCircle, CheckCircle2, Loader2, X } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Loader2, Plus, Trash2, X } from 'lucide-react';
 import { financeApi, patientFinanceApi, type ApiPaymentChannel, type PatientPaymentCreateInput, type PatientPaymentReceipt } from '../api/finance';
 import { ApiError, formatApiError } from '../api/client';
 import { PatientPrint } from './PatientPrint';
@@ -29,16 +29,20 @@ type Props = {
   ordinaryDebtRial?: number;
   receiptWorkspace?: boolean;
   accountBalanceRial?: number;
+  reservedDebtRial?: number;
 };
 
 const rial = (value: number) => toPersianDigits(new Intl.NumberFormat('fa-IR').format(value));
+const tenderLabels = {cash:'نقدی',card:'کارت‌خوان',transfer:'واریز بانکی',salary:'از حقوق'} as const;
+type Tender = keyof typeof tenderLabels;
 const parseAmount = (value: string) => value.trim() === '' ? 0 : Number(toEnglishDigits(value));
 
-export const ApiPatientPaymentPanel: React.FC<Props> = ({ patientId, patientName, canReadChannels, onClose, onRecorded, embedded = false, installment, canPrint = false, grants = [], canRecordPayment = true, ordinaryDebtRial, receiptWorkspace = false, accountBalanceRial }) => {
+export const ApiPatientPaymentPanel: React.FC<Props> = ({ patientId, patientName, canReadChannels, onClose, onRecorded, embedded = false, installment, canPrint = false, grants = [], canRecordPayment = true, ordinaryDebtRial, receiptWorkspace = false, accountBalanceRial, reservedDebtRial }) => {
   const notify=useOperationNotice();
   const [channels, setChannels] = useState<ApiPaymentChannel[]>([]);
   const [channelsLoading, setChannelsLoading] = useState(false);
   const [channelsError, setChannelsError] = useState('');
+  const [tenders,setTenders]=useState<Tender[]>(['cash']);
   const [cashAmount, setCashAmount] = useState(String(installment?.amountRial ?? 0));
   const [cardAmount, setCardAmount] = useState('0');
   const [transferAmount, setTransferAmount] = useState('0');
@@ -88,11 +92,18 @@ export const ApiPatientPaymentPanel: React.FC<Props> = ({ patientId, patientName
   const total = cash + card + transfer + salary;
   const discount = canDiscount ? parseAmount(discountAmount) : 0;
   const validDiscount = Number.isSafeInteger(discount) && discount >= 0 && (discount === 0 || Boolean(discountReason.trim()));
+  const reservedPaymentExceeded=Boolean(!installment&&(reservedDebtRial??0)>0&&ordinaryDebtRial!==undefined&&total>ordinaryDebtRial);
   const exceedsDebt = discount > 0 && ordinaryDebtRial !== undefined && total + discount > ordinaryDebtRial;
   const discountOnly = total === 0 && discount > 0 && ordinaryDebtRial !== undefined && discount <= ordinaryDebtRial;
   const canSubmitTotal = canRecordPayment && (total > 0 || discountOnly);
   const canUseCard = canReadChannels && cardChannels.length > 0;
   const canUseTransfer = canReadChannels && bankChannels.length > 0;
+  const tenderValues={cash:cashAmount,card:cardAmount,transfer:transferAmount,salary:salaryAmount};
+  const tenderSetters={cash:setCashAmount,card:setCardAmount,transfer:setTransferAmount,salary:setSalaryAmount};
+  const choices:Tender[]=['cash','salary',...(canUseCard?['card' as const]:[]),...(canUseTransfer?['transfer' as const]:[])];
+  const unused=choices.filter(t=>!tenders.includes(t));
+  function resetTender(t:Tender){tenderSetters[t]('0');if(t==='card'){setPaymentChannelId('');setTrackingNumber('');}if(t==='transfer'){setBankAccountChannelId('');setPaymentReference('');}}
+  const outOfInstallmentRange=Boolean(installment&&(total>installment.amountRial||(!installment.installmentId&&total!==installment.amountRial)));
   const validTotal = [cash, card, transfer, salary].every(value => Number.isSafeInteger(value) && value >= 0) && Number.isSafeInteger(total);
 
   const submit = async (event: React.FormEvent) => {
@@ -103,12 +114,12 @@ export const ApiPatientPaymentPanel: React.FC<Props> = ({ patientId, patientName
       setError('همه مبالغ باید عدد صحیح و غیرمنفی بر حسب ریال باشند.');
       return;
     }
-    if (!Number.isSafeInteger(total) || !canSubmitTotal || !validDiscount || exceedsDebt) {
+    if (!Number.isSafeInteger(total) || !canSubmitTotal || !validDiscount || exceedsDebt || reservedPaymentExceeded) {
       setError('مبلغ دریافتی یا تخفیف را بررسی کنید.');
       return;
     }
-    if (installment && total !== installment.amountRial) {
-      setError('جمع دریافتی باید دقیقاً برابر مانده انتخاب‌شده باشد.');
+    if (outOfInstallmentRange) {
+      setError(installment?.installmentId ? 'جمع دریافتی نباید از ماندهٔ قسط بیشتر باشد.' : 'جمع دریافتی باید دقیقاً برابر ماندهٔ برنامه باشد.');
       return;
     }
     if (card > 0 && (!paymentChannelId || !trackingNumber.trim())) {
@@ -181,9 +192,9 @@ export const ApiPatientPaymentPanel: React.FC<Props> = ({ patientId, patientName
     }
   };
 
-  const projectedBalance = accountBalanceRial === undefined || !validTotal || !Number.isSafeInteger(discount) || exceedsDebt
+  const projectedBalance = accountBalanceRial === undefined || !validTotal || !Number.isSafeInteger(discount) || exceedsDebt || reservedPaymentExceeded
     ? undefined : accountBalanceRial - total - discount;
-  const submitDisabled = saving || !sourceKey || !validTotal || !validDiscount || exceedsDebt || !canSubmitTotal || Boolean(installment && total !== installment.amountRial);
+  const submitDisabled = saving || !sourceKey || !validTotal || !validDiscount || exceedsDebt || reservedPaymentExceeded || !canSubmitTotal || outOfInstallmentRange;
   const actions = <div className="payment-receipt-actions flex flex-wrap items-center gap-2">
     <button type="button" onClick={onClose} disabled={saving} className="rounded-lg border border-[#3D4050] px-4 py-2 text-xs text-[#B9B8C8] disabled:opacity-40">انصراف</button>
     <button type="submit" disabled={submitDisabled} className="payment-receipt-submit inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-bold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)] disabled:opacity-40">{saving && <Loader2 size={14} className="animate-spin"/>}{saving ? 'در حال ثبت...' : discountOnly ? 'ثبت تخفیف' : 'ثبت دریافت وجه'}</button>
@@ -199,9 +210,20 @@ export const ApiPatientPaymentPanel: React.FC<Props> = ({ patientId, patientName
     {actions}
   </aside>;
 
+  const cardFields = <div className="grid gap-3 rounded-lg border border-[#3D4050] bg-[var(--surface-2)] p-3 sm:grid-cols-2">
+            <label className="block text-xs text-[#B9B8C8]">کارت‌خوان *<select required value={paymentChannelId} onChange={event => setPaymentChannelId(event.target.value)} disabled={channelsLoading || cardChannels.length === 0} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#171821] px-3 text-sm text-white outline-none focus-visible:ring-2 focus-visible:ring-[#59A7F5]"><option value="">انتخاب کارت‌خوان</option>{cardChannels.map(channel => <option key={channel.id} value={channel.id}>{channel.name}{channel.terminal_identifier ? ' · ' + channel.terminal_identifier : ''}</option>)}</select></label>
+            <label className="block text-xs text-[#B9B8C8]">شماره پیگیری کارت‌خوان *<input required maxLength={120} value={trackingNumber} onChange={event => setTrackingNumber(event.target.value)} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#171821] px-3 text-sm text-white outline-none focus-visible:ring-2 focus-visible:ring-[#59A7F5]"/></label>
+            {!channelsLoading && cardChannels.length === 0 && <p className="text-[10px] text-rose-200">کارت‌خوان فعال در دسترس نیست.</p>}
+          </div>;
+  const bankFields = <div className="grid gap-3 rounded-lg border border-[#3D4050] bg-[var(--surface-2)] p-3 sm:grid-cols-2">
+            <label className="block text-xs text-[#B9B8C8]">حساب بانکی مقصد *<select required value={bankAccountChannelId} onChange={event => setBankAccountChannelId(event.target.value)} disabled={channelsLoading || bankChannels.length === 0} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#171821] px-3 text-sm text-white outline-none focus-visible:ring-2 focus-visible:ring-[#59A7F5]"><option value="">انتخاب حساب بانکی</option>{bankChannels.map(channel => <option key={channel.id} value={channel.id}>{channel.name} · {channel.bank_name}</option>)}</select></label>
+            <label className="block text-xs text-[#B9B8C8]">شناسه پرداخت / پیگیری واریز *<input required maxLength={120} value={paymentReference} onChange={event => setPaymentReference(event.target.value)} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#171821] px-3 text-sm text-white outline-none focus-visible:ring-2 focus-visible:ring-[#59A7F5]"/></label>
+            {!channelsLoading && bankChannels.length === 0 && <p className="text-[10px] text-rose-200">حساب بانکی فعال در دسترس نیست.</p>}
+          </div>;
+
   return (
     <div className={embedded ? "w-full" : "fixed inset-0 z-[85] flex items-center justify-center bg-black/75 p-4"} dir="rtl">
-      <section className={receiptWorkspace ? "payment-receipt-card" : embedded ? "w-full space-y-4 rounded-2xl border border-[#3D4050] bg-[#242631] p-5" : "max-h-[92vh] w-full max-w-2xl space-y-4 overflow-y-auto rounded-2xl border border-[#3D4050] bg-[#242631] p-5"}>
+      <section className={(receiptWorkspace || installment) && embedded ? "payment-receipt-card" : embedded ? "w-full space-y-4 rounded-2xl border border-[#3D4050] bg-[#242631] p-5" : "max-h-[92vh] w-full max-w-3xl space-y-4 overflow-y-auto rounded-2xl border border-[#3D4050] bg-[#242631] p-5"}>
         <header className="payment-receipt-form-heading flex items-center justify-between gap-3 border-b border-[#3D4050] pb-3"><div><h3 className="text-sm font-bold text-[#F4F3F8]">{installment ? 'پرداخت اقساط' : 'ثبت دریافت وجه'}</h3>{!receiptWorkspace && <p className="mt-1 text-[11px] text-[#A6A7B8]">{patientName}</p>}</div><button type="button" aria-label="بستن فرم پرداخت" onClick={onClose} disabled={saving} className="p-2 text-[#A6A7B8] disabled:opacity-40"><X size={17}/></button></header>
 
         {error && <div role="alert" className="flex items-start gap-2 rounded-lg border border-rose-400/30 bg-rose-400/10 p-3 text-xs text-rose-200"><AlertCircle size={15} className="mt-0.5 shrink-0"/>{error}</div>}
@@ -224,25 +246,28 @@ export const ApiPatientPaymentPanel: React.FC<Props> = ({ patientId, patientName
           {installment && <p className="text-sm font-bold">مانده انتخاب‌شده: {rial(installment.amountRial)} ریال</p>}
           {attempted && !saving && <p role="status" className="text-sm text-amber-500">نتیجه پرداخت هنوز تأیید نشده است؛ فقط با همان اطلاعات تلاش مجدد کنید. قبل از خروج و ثبت دوباره، سوابق را بررسی کنید.</p>}
           <fieldset disabled={saving || attempted} className="space-y-4">
-          <div className="rounded-lg border border-[#59A7F5]/30 bg-[#59A7F5]/10 px-3 py-2 text-xs leading-6 text-[#B9B8C8]">{installment ? 'مجموع پرداخت باید برابر مبلغ قسط باشد.' : 'پرداختِ بیشتر از مانده، در حساب بیمار به‌صورت بستانکاری می‌ماند. تخفیف فقط از بدهی خارج از اقساط کسر می‌شود.'}</div>
+          <div className="rounded-lg border border-[#59A7F5]/30 bg-[#59A7F5]/10 px-3 py-2 text-xs leading-6 text-[#B9B8C8]">{installment ? (installment.installmentId ? 'می‌توانید بخشی از ماندهٔ قسط را پرداخت کنید یا مبلغ را بین چند روش تقسیم کنید.' : 'برای تسویهٔ کل برنامه، جمع پرداخت باید برابر مانده باشد.') : 'تخفیف از بدهی عادی کسر می‌شود. بدهی قسط‌بندی‌شده را از بخش اقساط پرداخت کنید.'}</div>
+          {installment ? <div className="installment-tenders space-y-2">
+           {tenders.map((t,i)=><fieldset key={t} className="installment-tender-row" aria-label={'روش '+toPersianDigits(i+1)}>
+             <label>روش پرداخت<select value={t} onChange={event=>{const next=event.target.value as Tender;resetTender(t);setTenders(value=>value.map(item=>item===t?next:item));}}>
+               {[t,...unused].map(item=><option key={item} value={item}>{tenderLabels[item]}</option>)}
+             </select></label>
+             <label>مبلغ پرداخت (ریال)<CurrencyInput min={0} value={tenderValues[t]} onValueChange={tenderSetters[t]}/></label>
+             {tenders.length>1&&<button type="button" className="installment-tender-remove" aria-label={'حذف روش '+toPersianDigits(i+1)} onClick={()=>{resetTender(t);setTenders(value=>value.filter(item=>item!==t));}}><Trash2 size={15}/> حذف روش</button>}
+             <div className="installment-tender-channel">{t==='card'?cardFields:t==='transfer'?bankFields:null}</div>
+           </fieldset>)}
+           {unused.length>0&&<button type="button" className="payment-receipt-submit inline-flex gap-2 rounded-lg px-3 py-2 text-sm" onClick={()=>setTenders(value=>[...value,unused[0]])}><Plus size={16}/> افزودن روش پرداخت</button>}
+           <p className="text-sm">ماندهٔ قسط پس از پرداخت: {outOfInstallmentRange?'مبلغ را بررسی کنید':rial(installment.amountRial-total)+' ریال'}</p>
+          </div>:<>
           <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,11rem),1fr))] gap-3">
             {canUseCard && <label className="block text-xs text-[#B9B8C8]">کارت‌خوان (ریال)<CurrencyInput min={0} value={cardAmount} onValueChange={digits => setCardAmount(digits)} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#171821] px-3 text-sm text-white outline-none focus-visible:ring-2 focus-visible:ring-[#59A7F5]"/></label>}
             <label className="block text-xs text-[#B9B8C8]">نقدی (ریال)<CurrencyInput min={0} value={cashAmount} onValueChange={digits => setCashAmount(digits)} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#171821] px-3 text-sm text-white outline-none focus-visible:ring-2 focus-visible:ring-[#59A7F5]"/></label>
-            {installment && <label className="block text-xs text-[#B9B8C8]">از حقوق (ریال)<CurrencyInput min={0} value={salaryAmount} onValueChange={setSalaryAmount} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#171821] px-3 text-sm text-white outline-none focus-visible:ring-2 focus-visible:ring-[#59A7F5]"/></label>}
             {canUseTransfer && <label className="block text-xs text-[#B9B8C8]">واریز بانکی (ریال)<CurrencyInput min={0} value={transferAmount} onValueChange={digits => setTransferAmount(digits)} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#171821] px-3 text-sm text-white outline-none focus-visible:ring-2 focus-visible:ring-[#59A7F5]"/></label>}
           </div>
 
-          {card > 0 && <div className="grid gap-3 rounded-lg border border-[#3D4050] bg-[var(--surface-2)] p-3 sm:grid-cols-2">
-            <label className="block text-xs text-[#B9B8C8]">کارت‌خوان *<select required value={paymentChannelId} onChange={event => setPaymentChannelId(event.target.value)} disabled={channelsLoading || cardChannels.length === 0} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#171821] px-3 text-sm text-white outline-none focus-visible:ring-2 focus-visible:ring-[#59A7F5]"><option value="">انتخاب کارت‌خوان</option>{cardChannels.map(channel => <option key={channel.id} value={channel.id}>{channel.name}{channel.terminal_identifier ? ' · ' + channel.terminal_identifier : ''}</option>)}</select></label>
-            <label className="block text-xs text-[#B9B8C8]">شماره پیگیری کارت‌خوان *<input required maxLength={120} value={trackingNumber} onChange={event => setTrackingNumber(event.target.value)} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#171821] px-3 text-sm text-white outline-none focus-visible:ring-2 focus-visible:ring-[#59A7F5]"/></label>
-            {!channelsLoading && cardChannels.length === 0 && <p className="text-[10px] text-rose-200">کارت‌خوان فعال در دسترس نیست.</p>}
-          </div>}
-
-          {transfer > 0 && <div className="grid gap-3 rounded-lg border border-[#3D4050] bg-[var(--surface-2)] p-3 sm:grid-cols-2">
-            <label className="block text-xs text-[#B9B8C8]">حساب بانکی مقصد *<select required value={bankAccountChannelId} onChange={event => setBankAccountChannelId(event.target.value)} disabled={channelsLoading || bankChannels.length === 0} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#171821] px-3 text-sm text-white outline-none focus-visible:ring-2 focus-visible:ring-[#59A7F5]"><option value="">انتخاب حساب بانکی</option>{bankChannels.map(channel => <option key={channel.id} value={channel.id}>{channel.name} · {channel.bank_name}</option>)}</select></label>
-            <label className="block text-xs text-[#B9B8C8]">شناسه پرداخت / پیگیری واریز *<input required maxLength={120} value={paymentReference} onChange={event => setPaymentReference(event.target.value)} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#171821] px-3 text-sm text-white outline-none focus-visible:ring-2 focus-visible:ring-[#59A7F5]"/></label>
-            {!channelsLoading && bankChannels.length === 0 && <p className="text-[10px] text-rose-200">حساب بانکی فعال در دسترس نیست.</p>}
-          </div>}
+{card > 0 && cardFields}
+          {transfer > 0 && bankFields}
+          </>}
 
           {canDiscount && <div className="grid gap-3 sm:grid-cols-2">
             <label className="block text-xs">تخفیف (ریال، اختیاری)
@@ -254,6 +279,7 @@ export const ApiPatientPaymentPanel: React.FC<Props> = ({ patientId, patientName
           </div>}
           <label className="block text-xs text-[#B9B8C8]">شرح دریافت (اختیاری)<input maxLength={250} value={description} onChange={event => setDescription(event.target.value)} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#171821] px-3 text-sm text-white outline-none focus-visible:ring-2 focus-visible:ring-[#59A7F5]"/></label>
           </fieldset>
+          {reservedPaymentExceeded&&<p role="alert" className="text-rose-500">برای مبلغ بیشتر از بدهی عادی، از پرداخت اقساط استفاده کنید.</p>}
           {exceedsDebt && <p role="alert" className="text-[11px] text-rose-200">جمع مبلغ دریافتی و تخفیف نباید بیشتر از ماندهٔ بدهی عادی باشد.</p>}
           {!validTotal && <p role="alert" className="text-[11px] text-rose-200">مبالغ باید عدد صحیح، غیرمنفی و در محدوده امن باشند.</p>}
           </div>

@@ -66,6 +66,7 @@ class DebtorsView(APIView):
         amounts = (
             PatientInstallment.objects.filter(
                 revision_id=Subquery(latest),
+                cancellation__isnull=True,
                 **{patient + "__in": ids},
             )
             .order_by()

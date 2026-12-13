@@ -101,7 +101,7 @@ class PatientPrintView(APIView):
                 }
             )
         else:
-            payments = PatientPaymentTender.objects.filter(
+            payments = PatientPaymentTender.objects.select_related("ledger_entry", "created_by").filter(
                 ledger_entry__account__patient_id=patient_id
             )
             if is_reception(request.user) or not request.user.has_perm(
@@ -112,7 +112,8 @@ class PatientPrintView(APIView):
             local = timezone.localtime(tender.created_at)
             rows.update(
                 {
-                    "شماره رسید": str(tender.tracking_serial),
+                    "شماره رسید": f"PAY-{tender.tracking_serial}" if tender.tracking_serial else "",
+                    "ثبت‌کننده": tender.created_by.get_full_name(),
                     "تاریخ": str(JalaliDate(local.date())),
                     "ساعت": local.strftime("%H:%M"),
                     "مبلغ پرداختی (ریال)": f"{tender.ledger_entry.amount_rial:,}",

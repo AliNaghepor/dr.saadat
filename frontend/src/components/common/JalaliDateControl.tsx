@@ -4,9 +4,9 @@ import { generateJalaliMonthDays, getCurrentJalaliDate, JALALI_MONTH_NAMES, toEn
 
 import { jalaliDateIso, jalaliDateLabel } from '../../utils/jalaliDateIso';
 
-type Props = { label: string; value: string; onChange: (value: string) => void; min?: string; max?: string; optional?: boolean };
+type Props = { label: string; value: string; onChange: (value: string) => void; min?: string; max?: string; optional?: boolean; monthYearSelect?: boolean };
 const itemClass = 'min-h-8 rounded-md border border-transparent hover:border-violet-400 focus-visible:outline-2 focus-visible:outline-violet-500 disabled:opacity-40';
-export function JalaliDateControl({ label, value, onChange, min, max, optional }: Props) {
+export function JalaliDateControl({ label, value, onChange, min, max, optional, monthYearSelect }: Props) {
   const id = useId();
   const opener = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
@@ -18,6 +18,8 @@ export function JalaliDateControl({ label, value, onChange, min, max, optional }
     setMonth(({ y, m }) => m + delta === 0 ? { y: y - 1, m: 12 } : m + delta === 13 ? { y: y + 1, m: 1 } : { y, m: m + delta });
   }
   const today = jalaliDateIso(getCurrentJalaliDate());
+  const currentYear=Number(toEnglishDigits(getCurrentJalaliDate()).split('/')[0]);
+  const years=Array.from({length:11},(_,i)=>currentYear-2+i);
   const outside = (date: string) => Boolean((min && date < min) || (max && date > max));
   return <div dir="rtl" className="relative min-w-0" onKeyDown={e => { if (open && e.key === 'Escape') { e.stopPropagation(); close(); } }}>
     <span id={id + '-label'} className="mb-1 block text-xs text-[#B9B8C8]">{label}</span>
@@ -32,7 +34,14 @@ export function JalaliDateControl({ label, value, onChange, min, max, optional }
     {open && <div id={id} role="group" aria-label={'تقویم ' + label} className="absolute start-0 z-30 mt-2 w-72 max-w-[85vw] rounded-xl border border-[#3D4050] bg-[#242631] p-3 text-xs text-[#F4F3F8] shadow-xl">
       <div className="mb-2 flex items-center justify-between gap-2">
         <button type="button" className={itemClass + ' px-2'} aria-label="ماه قبل" onClick={() => move(-1)}><ChevronRight size={16}/></button>
-        <span aria-live="polite" className="font-bold">{JALALI_MONTH_NAMES[month.m - 1]} {toPersianDigits(month.y)}</span>
+        {monthYearSelect?<div className="grid flex-1 grid-cols-2 gap-1">
+          <select aria-label="ماه" className="min-w-0 rounded border border-[var(--border)] bg-[var(--surface-1)] px-1 text-[var(--text-primary)]" value={month.m} onChange={event=>setMonth(value=>({...value,m:Number(event.target.value)}))}>
+            {JALALI_MONTH_NAMES.map((name,i)=><option key={name} value={i+1}>{name}</option>)}
+          </select>
+          <select aria-label="سال" className="min-w-0 rounded border border-[var(--border)] bg-[var(--surface-1)] px-1 text-[var(--text-primary)]" value={month.y} onChange={event=>setMonth(value=>({...value,y:Number(event.target.value)}))}>
+            {[...new Set([...years,month.y])].sort((a,b)=>a-b).map(year=><option key={year} value={year}>{toPersianDigits(String(year))}</option>)}
+          </select>
+        </div>:<span aria-live="polite" className="font-bold">{JALALI_MONTH_NAMES[month.m - 1]} {toPersianDigits(String(month.y))}</span>}
         <button type="button" className={itemClass + ' px-2'} aria-label="ماه بعد" onClick={() => move(1)}><ChevronLeft size={16}/></button>
       </div>
       <div className="grid grid-cols-7 gap-1 text-center">

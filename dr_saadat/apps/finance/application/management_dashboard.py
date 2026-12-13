@@ -172,7 +172,9 @@ def management_dashboard(actor: Any, start: date, end: date) -> dict[str, Any]:
             .values("total")
         )
         due = (
-            PatientInstallment.objects.filter(revision_id=Subquery(latest))
+            PatientInstallment.objects.filter(
+                revision_id=Subquery(latest), cancellation__isnull=True
+            )
             .alias(
                 remaining=F("amount_rial")
                 - F("carried_paid_amount_rial")

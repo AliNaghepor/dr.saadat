@@ -8,7 +8,7 @@ from uuid import UUID
 
 from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
-from django.db.models import Q, QuerySet, Sum
+from django.db.models import Exists, OuterRef, Q, QuerySet, Sum
 from django.utils import timezone
 
 from dr_saadat.apps.audit.application.record import record_event
@@ -22,6 +22,7 @@ from dr_saadat.apps.finance.models import (
     ClinicExpense,
     ClinicExpenseReversal,
     PatientAccount,
+    PatientInstallmentPayment,
     PatientLedgerEntry,
     PatientPaymentTender,
     PaymentChannel,
@@ -461,9 +462,18 @@ def list_patient_payment_tenders(
     if bank_account_channel_id is not None:
         queryset = queryset.filter(bank_account_id=bank_account_channel_id)
 
+    can_show_patient_name = actor.has_perm("patients.read")
+    if can_show_patient_name and actor.has_perm("finance.view_installment_plan"):
+        queryset = queryset.annotate(
+            has_installment_allocations=Exists(
+                PatientInstallmentPayment.objects.filter(
+                    ledger_allocation__credit_entry_id=OuterRef("ledger_entry_id"),
+                    installment__revision__plan__account_id=OuterRef("ledger_entry__account_id"),
+                )
+            )
+        )
     total_count = queryset.count()
     rows = list(queryset.order_by("-created_at", "-pk")[offset : offset + limit])
-    can_show_patient_name = actor.has_perm("patients.read")
     discounts = {}
     if rows and actor.has_perm("finance.apply_patient_discount"):
         ledger_ids = [str(row.ledger_entry_id) for row in rows]
@@ -480,6 +490,7 @@ def list_patient_payment_tenders(
         {
             "ledger_entry_id": str(tender.ledger_entry_id),
             "tracking_serial": tender.tracking_serial,
+            "has_installment_allocations": getattr(tender, "has_installment_allocations", False),
             "patient_id": str(tender.ledger_entry.account.patient_id),
             "patient_file_number": tender.ledger_entry.account.patient.file_number,
             "patient_name": (
@@ -510,7 +521,7 @@ def list_patient_payment_tenders(
                 tender.bank_account.name if tender.bank_account is not None else None
             ),
             "payment_reference": tender.payment_reference,
-            "created_by": tender.created_by.get_username(),
+            "created_by": tender.created_by.get_full_name(),
             "created_at": tender.created_at,
         }
         for tender in rows

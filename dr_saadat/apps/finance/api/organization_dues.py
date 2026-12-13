@@ -81,6 +81,7 @@ class OrganizationInstallmentDuesView(APIView):
         rows: QuerySet[Any, Any] = (
             PatientInstallment.objects.filter(
                 revision_id=Subquery(latest),
+                cancellation__isnull=True,
                 due_date__range=(start, end),
                 **{ORG + "__isnull": False},
             )

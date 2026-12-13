@@ -94,6 +94,7 @@ export type ApiOffsetPage<T> = {
 
 export type ApiPatientPaymentListEntry = {
   tracking_serial?: number;
+  has_installment_allocations?: boolean;
   ledger_entry_id: string;
   patient_id: string;
   patient_file_number: string;
@@ -370,19 +371,27 @@ export type ApiInstallment = {
   amount_rial: number;
   paid_amount_rial: number;
   remaining_amount_rial: number;
-  status: 'paid' | 'partial' | 'overdue' | 'unpaid';
+  status: 'paid' | 'partial' | 'overdue' | 'unpaid' | 'cancelled';
+  cancelled_amount_rial?:number;
   is_overdue: boolean;
+  has_linked_receipts?: boolean;
 };
 
 export type ApiInstallmentSchedule = {
   id: string;
   plan_id: string;
   revision_number: number;
+  is_current?:boolean;
   installment_count: number;
   installments: ApiInstallment[];
 };
 
-export type ApiEligibleObligation = { id: string; amount_rial: number; created_at: string };
+export type ApiInstallmentPaymentLink = {
+  id:string; installment_id:string; plan_id:string; revision_id:string; sequence:number; due_date:string;
+  amount_rial:number; receipt_id:string; tracking_serial:number|null; receipt_amount_rial:number;
+  receipt_created_at:string; cash_amount_rial:number; card_amount_rial:number; transfer_amount_rial:number; salary_amount_rial:number;
+};
+export type ApiEligibleObligation = { id: string; amount_rial: number; max_principal_rial?: number; created_at: string };
 export type InstallmentPaymentInput = Omit<PatientPaymentCreateInput, 'patient_id'> & {
   revision_id: string;
   installment_id?: string | null;
@@ -405,14 +414,20 @@ export const patientFinanceApi = {
   createDiscount(patientId: string, input: { amount_rial: number; reason: string; source_key: string }): Promise<ApiPatientDiscount> {
     return postJson(patientFinancePath(patientId) + 'discounts/', input);
   },
-  listInstallments(patientId: string, page = 1): Promise<ApiPage<ApiInstallmentSchedule>> {
-    return apiRequest(patientFinancePath(patientId) + 'installments/?page_size=20&page=' + page);
+  listInstallments(patientId: string, page = 1, planId?:string, revisionId?:string): Promise<ApiPage<ApiInstallmentSchedule>> {
+    return apiRequest(patientFinancePath(patientId) + 'installments/?page_size=20&page=' + page + (planId?'&plan_id='+encodeURIComponent(planId):'') + (planId&&revisionId?'&revision_id='+encodeURIComponent(revisionId):''));
+  },
+  listInstallmentPaymentLinks(patientId:string, query:{receipt_id:string}|{installment_id:string}, page=1):Promise<ApiPage<ApiInstallmentPaymentLink>> {
+    return apiRequest(patientFinancePath(patientId)+'installment-payment-links/?'+new URLSearchParams({...query,page:String(page),page_size:'20'}));
   },
   listEligibleObligations(patientId: string, page = 1): Promise<ApiPage<ApiEligibleObligation>> {
     return apiRequest(patientFinancePath(patientId) + 'installments/eligible-obligations/?page_size=20&page=' + page);
   },
-  createInstallments(patientId: string, input: { obligation_entry_id: string; due_dates: string[]; notes?: string }): Promise<{ plan_id: string }> {
+  createInstallments(patientId: string, input: { obligation_entry_id: string; due_dates: string[]; principal_rial?: number; notes?: string }): Promise<{ plan_id: string }> {
     return postJson(patientFinancePath(patientId) + 'installments/create/', input);
+  },
+  cancelInstallment(patientId:string, planId:string, installmentId:string, input:{revision_id:string;reason:string}):Promise<{id:string;installment_id:string;cancelled_amount_rial:number;reason:string;cancelled_at:string}> {
+    return postJson(patientFinancePath(patientId)+'installments/'+encodeURIComponent(planId)+'/installments/'+encodeURIComponent(installmentId)+'/cancel/',input);
   },
   payInstallment(patientId: string, planId: string, input: InstallmentPaymentInput): Promise<{
     ledger_entry_id: string; tracking_serial: number; amount_rial: number; mapping_ids: string[];
