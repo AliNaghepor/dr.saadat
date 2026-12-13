@@ -631,3 +631,44 @@ def test_contract_franchise_percentage_defaults_to_zero_and_rejects_out_of_range
         )
         assert response.status_code == 400
     assert InsuranceContract.objects.count() == 1
+
+
+@pytest.mark.django_db
+def test_optional_insurer_clinic_cap_persists_clears_and_has_atomic_tracking() -> None:
+    client = _client_with_permissions(
+        "insurance.insurers.read",
+        "insurance.insurers.create",
+        "insurance.insurers.update",
+    )
+    root = "/api/v1/insurance/insurers/"
+    created = client.post(root, _insurer_payload(), format="json")
+    assert created.status_code == 201
+    assert created.data["clinic_commitment_cap_rial"] is None
+    create_code = created.data["tracking_code"]
+    assert create_code.startswith("INS-")
+    detail = root + created.data["id"] + "/"
+    assert AuditEvent.objects.get(tracking_code=create_code).action == "insurance.insurer.created"
+
+    updated = client.patch(detail, {"clinic_commitment_cap_rial": 1234000}, format="json")
+    assert updated.status_code == 200
+    assert updated.data["clinic_commitment_cap_rial"] == 1234000
+    assert (
+        AuditEvent.objects.get(tracking_code=updated.data["tracking_code"]).after_data[
+            "clinic_commitment_cap_rial"
+        ]
+        == 1234000
+    )
+
+    for invalid in [0, -1, 0.25, 1_000_000_000_000_000]:
+        rejected = client.patch(detail, {"clinic_commitment_cap_rial": invalid}, format="json")
+        assert rejected.status_code == 400
+    assert client.get(detail).data["clinic_commitment_cap_rial"] == 1234000
+    assert client.get(root).data["results"][0]["clinic_commitment_cap_rial"] == 1234000
+    assert "tracking_code" not in client.get(detail).data
+
+    cleared = client.patch(detail, {"clinic_commitment_cap_rial": None}, format="json")
+    assert cleared.status_code == 200
+    assert cleared.data["clinic_commitment_cap_rial"] is None
+    event = AuditEvent.objects.get(tracking_code=cleared.data["tracking_code"])
+    assert event.before_data["clinic_commitment_cap_rial"] == 1234000
+    assert event.after_data["clinic_commitment_cap_rial"] is None

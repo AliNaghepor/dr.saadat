@@ -171,13 +171,14 @@ function safeApiMessage(status: number, payload: ApiErrorPayload, fallback: stri
     if (details) return details;
   }
   if (status === 409 && payload.code === 'CONFLICT' && Array.isArray(payload.details)) {
-    const appointmentReasons = new Set([
+    const publicConflictReasons = new Set([
+      'tariff_version_status_changed', 'tariff_version_inactive_insurer', 'tariff_version_active_conflict',
       'appointment_official_holiday',
       'appointment_crosses_midnight', 'appointment_doctor_slot_taken', 'appointment_patient_slot_taken',
       'appointment_workday_closed',
     ]);
     const details = validationMessage(payload.details.filter(item =>
-      item && typeof item === 'object' && typeof item.code === 'string' && appointmentReasons.has(item.code)));
+      item && typeof item === 'object' && typeof item.code === 'string' && publicConflictReasons.has(item.code)));
     if (details) return details;
   }
   if (payload.code && Object.hasOwn(CODE_MESSAGES, payload.code)) return CODE_MESSAGES[payload.code];

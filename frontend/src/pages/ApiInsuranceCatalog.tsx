@@ -1,6 +1,8 @@
 import { Layers, Plus, Search } from 'lucide-react';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useId, useState, type FormEvent } from 'react';
 import { apiRequest, formatApiError } from '../api/client';
+import { changeInsuranceTariffVersionStatus } from '../api/insuranceTariffVersions';
+import { useOperationNotice } from '../context/operationNotice';
 import type { ApiPage } from '../api/patients';
 import { formatRial, toEnglishDigits, toPersianDigits } from '../utils/jalali';
 import { CurrencyInput } from '../components/common/CurrencyInput';
@@ -27,6 +29,10 @@ function CatalogList({ kind,parent,grants,readOnly }: {kind:Kind;parent?:Row;gra
   const allowCreate=!readOnly && has(keys[kind]+'.create') && (kind!=='tariffs'||has('tariff_categories.read'));
   const allowEdit=!readOnly && ['insurers','tariffs','contracts'].includes(kind) && has(keys[kind]+'.update');
   const path = kind==='contracts' ? 'contracts/' : kind==='versions' ? 'tariffs/'+parent?.id+'/versions/' : kind==='insuredVersions' ? 'insurers/'+parent?.id+'/tariff-versions/' : kind+'/';
+  const notify=useOperationNotice();
+  const dialogTitle=useId();
+  const [versionStatus,setVersionStatus]=useState<Row|null>(null);
+  const [statusError,setStatusError]=useState('');
   const [book,setBook]=useState<ApiPage<Row>|null>(null);
   const [page,setPage]=useState(1);
   const [reload,setReload]=useState(0);
@@ -47,6 +53,7 @@ function CatalogList({ kind,parent,grants,readOnly }: {kind:Kind;parent?:Row;gra
   const contracts=kind==='contracts', tariffs=kind==='tariffs', insurers=kind==='insurers';
   const freeVersions=kind==='versions', versions=freeVersions || kind==='insuredVersions';
   const dates=contracts||freeVersions;
+  const canChangeVersionStatus=kind==='insuredVersions'&&Boolean(parent)&&!readOnly&&allowRead&&has('tariff_versions.change_status');
   const detailPath=contracts?'contracts/':path;
   const canListCategories=grants.includes('insurance.tariff_categories.read');
   useEffect(()=>{
@@ -113,8 +120,9 @@ function CatalogList({ kind,parent,grants,readOnly }: {kind:Kind;parent?:Row;gra
     if(dates&&(!from||(to&&to<from))){setFormError('بازه اعتبار را درست وارد کنید.');return;}
     setSaving(true);setFormError('');
     try{
-      await apiRequest(root+detailPath+(edit.id?encodeURIComponent(edit.id)+'/':''),{method:edit.id?'PATCH':'POST',body:JSON.stringify(payload)});
+      const response=await apiRequest<{tracking_code?:string}>(root+detailPath+(edit.id?encodeURIComponent(edit.id)+'/':''),{method:edit.id?'PATCH':'POST',body:JSON.stringify(payload)});
       setEdit(null);refresh();
+      if(kind==='insuredVersions'&&response.tracking_code)notify({title:'نسخه تعرفه بیمه ثبت و فعال شد',referenceLabel:'کد پیگیری',reference:response.tracking_code});
     }catch(cause){setFormError(formatApiError(cause,'ذخیره اطلاعات ناموفق بود.'));}
     finally{setSaving(false);}
   }
@@ -125,10 +133,24 @@ function CatalogList({ kind,parent,grants,readOnly }: {kind:Kind;parent?:Row;gra
     catch(cause){setError(formatApiError(cause,'فعال‌سازی قرارداد ناموفق بود.'));}
     finally{setSaving(false);}
   }
+  async function changeVersionStatus(){
+    if(!canChangeVersionStatus||!parent||!versionStatus||saving)return;
+    const target=versionStatus;
+    const itemCount=target.items?.length??0;
+    setSaving(true);setStatusError('');
+    try{
+      const changed=await changeInsuranceTariffVersionStatus(parent.id,target.id,!target.is_active,itemCount);
+      setVersionStatus(null);refresh();
+      if(changed.tracking_code){
+        notify({title:(changed.version.is_active?'فعال‌سازی':'غیرفعال‌سازی')+' نسخه انجام شد؛ '+toPersianDigits(changed.affected_count)+' خدمت',referenceLabel:'کد پیگیری',reference:changed.tracking_code});
+      }
+    }catch(cause){setStatusError(formatApiError(cause,'تغییر وضعیت نسخه ناموفق بود.')); }
+    finally{setSaving(false);}
+  }
   const headers=insurers ? ['نام شرکت / صندوق بیمه','کد','تلفن','وضعیت','عملیات'] :
     contracts ? ['عنوان قرارداد','شماره قرارداد','اعتبار قرارداد','فرانشیز','وضعیت','عملیات'] :
     tariffs ? ['کد خدمت','عنوان خدمت دندان‌پزشکی','گروه درمان','وضعیت','عملیات'] :
-    freeVersions ? ['تعرفه آزاد (ریال)','شروع اعتبار','پایان اعتبار','یادداشت'] : ['شماره نسخه','وضعیت','خدمات و قیمت قرارداد'];
+    freeVersions ? ['تعرفه آزاد (ریال)','شروع اعتبار','پایان اعتبار','یادداشت'] : ['شماره نسخه','وضعیت','خدمات و قیمت قرارداد',...(canChangeVersionStatus?['عملیات']:[])];
   const canContract=has('contracts.read')||(!readOnly&&has('contracts.create'));
   const canInsuredVersion=has('tariff_versions.read')||(!readOnly&&has('tariff_versions.create'));
   const canVersion=has('tariff_versions.read')||(!readOnly&&has('tariff_versions.create'));
@@ -143,8 +165,21 @@ function CatalogList({ kind,parent,grants,readOnly }: {kind:Kind;parent?:Row;gra
       {tariffs&&canListCategories&&<label>گروه درمان<select aria-label="فیلتر گروه درمان" value={categoryFilter} className={styles.field} onChange={event=>{setCategoryFilter(event.target.value);setPage(1);refresh();}}><option value="">همه گروه‌ها</option>{categories.map(row=><option key={row.id} value={row.id}>{row.name}</option>)}</select></label>}
       {tariffs&&<label>وضعیت<select aria-label="فیلتر وضعیت" value={statusFilter} className={styles.field} onChange={event=>{setStatusFilter(event.target.value);setPage(1);refresh();}}><option value="">همه وضعیت‌ها</option><option value="true">فعال</option><option value="false">غیرفعال</option></select></label>}
       <button className={styles.secondary} type="submit">{tariffs&&<Search size={14} aria-hidden="true"/>} جست‌وجو</button></form>}
-    <div className={tariffs?(edit?'tariff-split tariff-split-editor':'tariff-split'):(edit?'insurance-catalog-split insurance-catalog-editing':'insurance-catalog-split')}>
-    {edit&&<form aria-label={'ویرایش '+types[kind]} onSubmit={save} className={(tariffs?"tariff-editor ":"insurance-catalog-editor ")+"space-y-3 rounded-xl border border-[var(--border)] p-3"} key={edit.id}>
+    {versionStatus&&<dialog
+      className="fixed inset-0 m-auto max-h-[90vh] w-[min(42rem,calc(100vw-2rem))] overflow-auto rounded-2xl border border-[var(--border)] bg-[var(--surface-1)] p-5 text-inherit backdrop:bg-black/50"
+      dir="rtl" aria-labelledby={dialogTitle}
+      ref={node=>{if(node&&!node.open&&typeof node.showModal==='function')node.showModal();}}
+      onCancel={event=>{event.preventDefault();if(!saving)setVersionStatus(null);}}>
+      <h4 id={dialogTitle} className="text-lg font-bold">{versionStatus.is_active?'غیرفعال‌سازی':'فعال‌سازی'} نسخهٔ تعرفهٔ بیمه</h4>
+      <p className="my-3">{parent?.name} · نسخهٔ {version(versionStatus)} · {toPersianDigits(versionStatus.items?.length??0)} خدمت</p>
+      <p className="text-sm text-[var(--text-muted)]">عملیات فقط روی همین نسخه و همهٔ خدمات آن انجام می‌شود. قیمت‌ها و نسخه‌های دیگر تغییر نمی‌کنند.</p>
+      {!versionStatus.is_active&&<p className="mt-2 text-sm text-[var(--text-muted)]">اگر این بیمه نسخهٔ فعال دیگری دارد، ابتدا همان نسخه را جداگانه غیرفعال کنید.</p>}
+      {statusError&&<p role="alert" className="mt-3 text-[var(--danger-text)]">{statusError}</p>}
+      <div className="mt-4 flex gap-2"><button type="button" className={styles.primary} disabled={saving} onClick={()=>void changeVersionStatus()}>{saving?'در حال ثبت…':'تأیید تغییر وضعیت'}</button>
+        <button type="button" className={styles.secondary} disabled={saving} onClick={()=>{setVersionStatus(null);if(statusError)refresh();}}>انصراف</button></div>
+    </dialog>}
+    <div className={tariffs?(edit?'tariff-split tariff-split-editor':'tariff-split'):(edit&&kind!=='insuredVersions'?'insurance-catalog-split insurance-catalog-editing':'insurance-catalog-split')}>
+    {edit&&(()=>{const form=<form aria-label={'ویرایش '+types[kind]} onSubmit={save} className={(tariffs?"tariff-editor ":"insurance-catalog-editor ")+"space-y-3 rounded-xl border border-[var(--border)] p-3"} key={edit.id}>
       {tariffs&&<h4><Plus size={16} aria-hidden="true"/>{edit.id ? 'ویرایش تعرفه' : 'افزودن تعرفه جدید'}</h4>}
       <fieldset disabled={saving} className={tariffs?"grid gap-3":"grid gap-3 md:grid-cols-3"}>
         {(insurers||tariffs)&&<label>کد<input className={styles.field} name="code" dir="ltr" defaultValue={edit.code} maxLength={insurers?32:64} required readOnly={tariffs&&Boolean(edit.id)}/></label>}
@@ -165,7 +200,16 @@ function CatalogList({ kind,parent,grants,readOnly }: {kind:Kind;parent?:Row;gra
       </fieldset>
       {formError&&<p role="alert" className="text-[var(--danger-text)]">{formError}</p>}
       <div className="flex gap-2"><button type="submit" className={styles.primary} disabled={saving}>{saving?'در حال ذخیره…':'ذخیره'}</button><button type="button" className={styles.secondary} disabled={saving} onClick={()=>setEdit(null)}>انصراف</button></div>
-    </form>}
+    </form>;
+      if(kind!=='insuredVersions')return form;
+      return <dialog className="fixed inset-0 m-auto max-h-[90vh] w-[min(52rem,calc(100vw-2rem))] overflow-auto rounded-2xl border border-[var(--border)] bg-[var(--surface-1)] p-5 text-inherit backdrop:bg-black/50"
+        dir="rtl" aria-labelledby={dialogTitle}
+        ref={node=>{if(node&&!node.open&&typeof node.showModal==='function')node.showModal();}}
+        onCancel={event=>{event.preventDefault();if(!saving)setEdit(null);}}>
+        <h4 id={dialogTitle} className="mb-3 text-lg font-bold">افزودن نسخه تعرفه بیمه · {parent?.name}</h4>
+        {form}
+      </dialog>;
+    })()}
     <div className="min-w-0 space-y-3">
     {error&&<p role="alert">{error} <button type="button" className={styles.secondary} onClick={refresh}>تلاش دوباره</button></p>}
     {allowRead&&!book&&!error&&<p role="status">در حال دریافت اطلاعات…</p>}
@@ -180,6 +224,8 @@ function CatalogList({ kind,parent,grants,readOnly }: {kind:Kind;parent?:Row;gra
         return <tr key={row.id} className="border-t border-[var(--border)]">
           {values.map((v,i)=><td key={i} className="px-3 py-2">{v||'—'}</td>)}
           {kind==='insuredVersions'&&<td className="px-3 py-2"><details><summary>{toPersianDigits(row.items?.length??0)} خدمت</summary><ul className="mt-2 space-y-1">{row.items?.map(item=><li key={item.id}><bdi>{item.code}</bdi> · {item.description} · {formatRial(item.price_rial)} ریال</li>)}</ul></details></td>}
+          {canChangeVersionStatus&&<td className="px-3 py-2"><button type="button" className={styles.secondary} disabled={saving}
+            onClick={()=>{setStatusError('');setVersionStatus(row);}}>{row.is_active?'غیرفعال‌سازی نسخه':'فعال‌سازی نسخه'}</button></td>}
           {!versions&&<td className="flex flex-wrap gap-1 px-3 py-2">
             {allowEdit&&(!contracts||row.status==="draft")&&<button type="button" className={styles.secondary} onClick={()=>open(row)}>ویرایش</button>}
             {insurers&&(canContract||canInsuredVersion)&&<button type="button" className={styles.secondary} aria-expanded={focus?.id===row.id} onClick={()=>setFocus(focus?.id===row.id?null:row)}>قراردادها و تعرفه‌ها</button>}
@@ -198,6 +244,54 @@ function CatalogList({ kind,parent,grants,readOnly }: {kind:Kind;parent?:Row;gra
     </div>}
   </section>;
 }
+function InsuredTariffChooser({grants,readOnly}:{grants:readonly string[];readOnly:boolean}){
+  const [insurer,setInsurer]=useState<Row|null>(null);
+  const [available,setAvailable]=useState<Row[]>([]);
+  const [q,setQ]=useState('');
+  const [query,setQuery]=useState('');
+  const [page,setPage]=useState(1);
+  const [next,setNext]=useState(false);
+  const [pending,setPending]=useState(false);
+  const [error,setError]=useState('');
+  useEffect(()=>{
+    let live=true;setPending(true);setError('');setAvailable([]);
+    const queryParams=new URLSearchParams({page:String(page),page_size:'30'});
+    if(query)queryParams.set('q',query);
+    apiRequest<ApiPage<Row>>(root+'insurers/?'+queryParams).then(value=>{
+      if(live){setAvailable(value.results);setNext(Boolean(value.next));setPending(false);}
+    },cause=>{if(live){setError(formatApiError(cause,'دریافت بیمه‌گران ناموفق بود.'));setPending(false);}});
+    return ()=>{live=false;};
+  },[page,query]);
+  return <section className={styles.panel} aria-label="تعرفه‌های طرف قرارداد بیمه">
+    <h3 className="font-bold">تعرفه‌های طرف قرارداد بیمه</h3>
+    <form className="flex flex-wrap items-end gap-2" onSubmit={event=>{event.preventDefault();setPage(1);setQuery(q.trim());}}>
+      <label>جست‌وجوی شرکت بیمه<input type="search" className={styles.field} value={q} onChange={event=>setQ(event.target.value)}/></label>
+      <button type="submit" className={styles.secondary}>جست‌وجو</button>
+    </form>
+    <div className="flex flex-wrap items-end gap-2">
+      <label>شرکت بیمه<select className={styles.field} value={insurer?.id??''} onChange={event=>setInsurer(available.find(item=>item.id===event.target.value)??null)}>
+        <option value="">انتخاب شرکت بیمه</option>
+        {insurer&&!available.some(item=>item.id===insurer.id)&&<option value={insurer.id}>{insurer.name}</option>}
+        {available.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}
+      </select></label>
+      {page>1&&<button type="button" className={styles.secondary} disabled={pending} onClick={()=>setPage(value=>value-1)}>بیمه‌گران قبلی</button>}
+      {next&&<button type="button" className={styles.secondary} disabled={pending} onClick={()=>setPage(value=>value+1)}>بیمه‌گران بعدی</button>}
+      {pending&&<span role="status">در حال دریافت بیمه‌گران…</span>}
+    </div>
+    {error&&<p role="alert">{error}</p>}
+    {insurer&&<CatalogList key={insurer.id} kind="insuredVersions" parent={insurer} grants={grants} readOnly={readOnly}/>}
+  </section>;
+}
 export function ApiInsuranceCatalog({view,grants,readOnly}:{view:'insurers'|'tariffs';grants:readonly string[];readOnly:boolean}) {
-  return <CatalogList key={view} kind={view} grants={grants} readOnly={readOnly}/>;
+  const [choosing,setChoosing]=useState(false);
+  const canReadInsurers=grants.includes('insurance.insurers.read');
+  const canAccessVersions=grants.includes('insurance.tariff_versions.read')
+    ||(!readOnly&&grants.includes('insurance.tariff_versions.create'));
+  return <div className="space-y-4">
+    {view==='tariffs'&&canReadInsurers&&canAccessVersions&&<>
+      <button type="button" className={styles.secondary} aria-expanded={choosing} onClick={()=>setChoosing(value=>!value)}>مدیریت نسخه‌های تعرفه بیمه</button>
+      {choosing&&<InsuredTariffChooser grants={grants} readOnly={readOnly}/>}
+    </>}
+    <CatalogList key={view} kind={view} grants={grants} readOnly={readOnly}/>
+  </div>;
 }

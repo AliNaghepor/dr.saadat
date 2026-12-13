@@ -52,6 +52,9 @@ _PUBLIC_PERMISSION_REASONS = {
 }
 
 _PUBLIC_CONFLICT_REASONS = {
+    "tariff_version_status_changed": "وضعیت نسخه تغییر کرده است. فهرست را تازه کنید و دوباره تأیید کنید.",
+    "tariff_version_inactive_insurer": "بیمه‌گر غیرفعال است.",
+    "tariff_version_active_conflict": "این بیمه‌گر نسخهٔ فعال دیگری دارد. ابتدا همان نسخه را جداگانه غیرفعال کنید.",
     "appointment_official_holiday": "این تاریخ تعطیل رسمی است. روز دیگری انتخاب کنید.",
     "appointment_crosses_midnight": "پایان نوبت به روز بعد می‌افتد. ساعت یا مدت را تغییر دهید.",
     "appointment_doctor_slot_taken": "پزشک در این بازه نوبت دیگری دارد. ساعت دیگری انتخاب کنید.",

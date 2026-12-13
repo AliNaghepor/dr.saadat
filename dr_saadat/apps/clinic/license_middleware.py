@@ -75,6 +75,7 @@ _READ_ONLY_ROUTES = frozenset(
         "patient-tooth-status",
         "patient-tooth-status-history",
         "insurance-claim-batch-list-create",
+        "insurance-claim-queue",
         "insurance-claim-batch-detail",
         "insurance-receipt-list-create",
         "insurance-insurer-tariff-version-list-create",

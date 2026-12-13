@@ -24,6 +24,7 @@ class Insurer(models.Model):
     address = models.TextField(blank=True, default="")
     notes = models.TextField(blank=True, default="")
     is_active = models.BooleanField(default=True)
+    clinic_commitment_cap_rial = models.PositiveBigIntegerField(null=True, blank=True)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
@@ -41,6 +42,14 @@ class Insurer(models.Model):
         ordering = ("name", "pk")
         constraints = [
             models.UniqueConstraint(Lower("name"), name="insurance_insurer_name_ci_uniq"),
+            models.CheckConstraint(
+                condition=Q(clinic_commitment_cap_rial__isnull=True)
+                | Q(
+                    clinic_commitment_cap_rial__gte=1,
+                    clinic_commitment_cap_rial__lte=999_999_999_999_999,
+                ),
+                name="insurer_clinic_cap_range",
+            ),
         ]
         indexes = [
             models.Index(fields=("is_active", "name"), name="insurance_insurer_active_idx"),
@@ -615,6 +624,8 @@ class InsuranceClaimBatch(models.Model):
     insurer = models.ForeignKey(Insurer, on_delete=models.PROTECT, related_name="claim_batches")
     status = models.CharField(max_length=24, choices=Status.choices, default=Status.SUBMITTED)
     submitted_at = models.DateTimeField()
+    sent_on = models.DateField(null=True, blank=True)
+    documents_delivered_on = models.DateField(null=True, blank=True)
     submitted_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,

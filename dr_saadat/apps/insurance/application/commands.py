@@ -39,6 +39,7 @@ def insurer_snapshot(insurer: Insurer) -> dict[str, Any]:
         "phone": insurer.phone,
         "email": insurer.email,
         "is_active": insurer.is_active,
+        "clinic_commitment_cap_rial": insurer.clinic_commitment_cap_rial,
     }
 
 
@@ -67,6 +68,7 @@ def create_insurer(*, values: dict[str, Any], actor: Any) -> Insurer:
                 address=values.get("address", "").strip(),
                 notes=values.get("notes", "").strip(),
                 is_active=values.get("is_active", True),
+                clinic_commitment_cap_rial=values.get("clinic_commitment_cap_rial"),
                 created_by=actor,
                 updated_by=actor,
             )

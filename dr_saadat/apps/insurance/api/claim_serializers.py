@@ -1,5 +1,8 @@
 """Strict serializers for insurance claim and insurer receipt workflows."""
 
+from datetime import date
+
+from django.utils import timezone
 from rest_framework import serializers
 
 from dr_saadat.apps.core.api.serializers import StrictSerializer
@@ -31,6 +34,27 @@ class InsuranceClaimReviewReadSerializer(serializers.ModelSerializer):
 class InsuranceClaimLineReadSerializer(serializers.ModelSerializer):
     referral_id = serializers.UUIDField(read_only=True)
     referral_number = serializers.CharField(source="referral.referral_number", read_only=True)
+    patient_name = serializers.SerializerMethodField()
+    file_number = serializers.SerializerMethodField()
+    referral_issued_on = serializers.DateField(source="referral.issued_on", read_only=True)
+    franchise_percent = serializers.DecimalField(
+        source="referral.franchise_percent", max_digits=5, decimal_places=2, read_only=True
+    )
+
+    def get_patient_name(self, obj: InsuranceClaimLine) -> str:
+        return (
+            self.context.get("claim_patient_labels", {})
+            .get(obj.patient_id, {})
+            .get("full_name", "")
+        )
+
+    def get_file_number(self, obj: InsuranceClaimLine) -> str:
+        return (
+            self.context.get("claim_patient_labels", {})
+            .get(obj.patient_id, {})
+            .get("file_number", "")
+        )
+
     reviews = InsuranceClaimReviewReadSerializer(many=True, read_only=True)
 
     class Meta:
@@ -41,6 +65,10 @@ class InsuranceClaimLineReadSerializer(serializers.ModelSerializer):
             "referral_number",
             "treatment_item_id",
             "patient_id",
+            "patient_name",
+            "file_number",
+            "referral_issued_on",
+            "franchise_percent",
             "treatment_date",
             "service_snapshot",
             "claimed_amount_rial",
@@ -58,6 +86,7 @@ class InsuranceClaimBatchReadSerializer(serializers.ModelSerializer):
     insurer_name = serializers.CharField(source="insurer.name", read_only=True)
     submitted_by_id = serializers.IntegerField(read_only=True)
     created_by_id = serializers.IntegerField(read_only=True)
+    submitted_by_name = serializers.CharField(source="submitted_by.get_full_name", read_only=True)
     lines = InsuranceClaimLineReadSerializer(many=True, read_only=True)
     claimed_total_rial = serializers.SerializerMethodField()
     approved_total_rial = serializers.SerializerMethodField()
@@ -72,7 +101,10 @@ class InsuranceClaimBatchReadSerializer(serializers.ModelSerializer):
             "insurer_name",
             "status",
             "submitted_at",
+            "sent_on",
+            "documents_delivered_on",
             "submitted_by_id",
+            "submitted_by_name",
             "created_by_id",
             "note",
             "claimed_total_rial",
@@ -92,12 +124,56 @@ class InsuranceClaimBatchReadSerializer(serializers.ModelSerializer):
         return sum(line.received_amount_rial for line in obj.lines.all())
 
 
+class InsuranceClaimPrintPatientSerializer(StrictSerializer):
+    id = serializers.UUIDField()
+    first_name = serializers.CharField()
+    last_name = serializers.CharField()
+    file_number = serializers.CharField()
+    national_id = serializers.CharField(allow_blank=True)
+    mobile = serializers.CharField(allow_blank=True)
+    landline = serializers.CharField(allow_blank=True)
+
+
+class InsuranceClaimBatchWriteResultSerializer(InsuranceClaimBatchReadSerializer):
+    tracking_code = serializers.CharField(allow_null=True, read_only=True)
+
+    class Meta(InsuranceClaimBatchReadSerializer.Meta):
+        fields = (*InsuranceClaimBatchReadSerializer.Meta.fields, "tracking_code")
+
+
+def _validate_actual_date(value: date | None) -> None:
+    if value is not None and value > timezone.localdate():
+        raise serializers.ValidationError("An actual insurance batch date cannot be in the future.")
+
+
+class InsuranceClaimBatchDatesSerializer(StrictSerializer):
+    sent_on = serializers.DateField(required=False, allow_null=False)
+    documents_delivered_on = serializers.DateField(required=False, allow_null=True)
+
+    def validate(self, attrs: dict[str, date | None]) -> dict[str, date | None]:
+        errors = {}
+        for field, value in attrs.items():
+            try:
+                _validate_actual_date(value)
+            except serializers.ValidationError as exc:
+                errors[field] = exc.detail
+        if errors:
+            raise serializers.ValidationError(errors)
+        return attrs
+
+
 class InsuranceClaimBatchCreateSerializer(StrictSerializer):
+    unclaimed_only = serializers.BooleanField(required=False, default=False)
+    sent_on = serializers.DateField(required=False, allow_null=False)
     insurer_id = serializers.UUIDField()
     referral_ids = serializers.ListField(
         child=serializers.UUIDField(), min_length=1, max_length=100
     )
     note = serializers.CharField(required=False, allow_blank=True, max_length=2000)
+
+    def validate_sent_on(self, value: date) -> date:
+        _validate_actual_date(value)
+        return value
 
     def validate_referral_ids(self, value: list[object]) -> list[object]:
         if len(value) != len(set(value)):

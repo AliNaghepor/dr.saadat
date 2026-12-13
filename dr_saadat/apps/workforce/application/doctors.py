@@ -51,3 +51,13 @@ def lock_doctor(doctor_id: UUID) -> bool:
 
 def active_doctors_for_patient_assignment() -> QuerySet[Doctor]:
     return Doctor.objects.filter(is_active=True).only("id", "first_name", "last_name")
+
+
+def get_claim_doctor_labels(doctor_ids: Iterable[UUID]) -> dict[UUID, dict[str, str]]:
+    """Snapshot the actual treating provider identifiers at claim creation."""
+    return {
+        doctor_id: {"doctor_name": f"{first} {last}".strip(), "medical_license": license_number}
+        for doctor_id, first, last, license_number in Doctor.objects.filter(pk__in=doctor_ids)
+        .order_by()
+        .values_list("pk", "first_name", "last_name", "license_number")
+    }

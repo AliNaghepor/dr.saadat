@@ -18,6 +18,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from dr_saadat.apps.audit.application.record import record_event
+from dr_saadat.apps.audit.models import AuditEvent
 from dr_saadat.apps.core.api.exceptions import Conflict
 from dr_saadat.apps.core.api.pagination import BoundedPageNumberPagination
 from dr_saadat.apps.insurance.api.permissions import HasInsurancePermissions
@@ -26,6 +27,7 @@ from dr_saadat.apps.insurance.api.serializers import (
     InsuranceContractReadSerializer,
     InsuranceContractUpdateSerializer,
     InsurerReadSerializer,
+    InsurerWriteResultSerializer,
     InsurerWriteSerializer,
     TariffCategoryCreateSerializer,
     TariffCategoryReadSerializer,
@@ -90,8 +92,8 @@ def _record_insurer_event(
     action: str,
     insurer: Insurer,
     before: dict[str, Any] | None = None,
-) -> None:
-    record_event(
+) -> AuditEvent:
+    return record_event(
         actor=request.user,
         action=action,
         module="insurance",
@@ -100,6 +102,7 @@ def _record_insurer_event(
         before_data=before,
         after_data=insurer_snapshot(insurer),
         request=request._request,
+        tracking_prefix="INS",
     )
 
 
@@ -162,7 +165,7 @@ class InsurerListCreateView(APIView):
     @extend_schema(
         operation_id="insurance_insurers_create",
         request=InsurerWriteSerializer,
-        responses={201: InsurerReadSerializer},
+        responses={201: InsurerWriteResultSerializer},
     )
     @transaction.atomic
     def post(self, request: Request) -> Response:
@@ -172,8 +175,11 @@ class InsurerListCreateView(APIView):
             insurer = create_insurer(values=serializer.validated_data, actor=request.user)
         except InsuranceDuplicate as exc:
             raise Conflict(str(exc)) from exc
-        _record_insurer_event(request, action="insurance.insurer.created", insurer=insurer)
-        return Response(InsurerReadSerializer(insurer).data, status=status.HTTP_201_CREATED)
+        event = _record_insurer_event(request, action="insurance.insurer.created", insurer=insurer)
+        return Response(
+            {**InsurerReadSerializer(insurer).data, "tracking_code": event.tracking_code},
+            status=status.HTTP_201_CREATED,
+        )
 
 
 class InsurerDetailView(APIView):
@@ -199,7 +205,7 @@ class InsurerDetailView(APIView):
     @extend_schema(
         operation_id="insurance_insurers_update",
         request=InsurerWriteSerializer,
-        responses={200: InsurerReadSerializer},
+        responses={200: InsurerWriteResultSerializer},
     )
     @transaction.atomic
     def patch(self, request: Request, insurer_id: UUID) -> Response:
@@ -219,13 +225,15 @@ class InsurerDetailView(APIView):
         if result is None:
             raise Http404
         insurer, before = result
-        _record_insurer_event(
+        event = _record_insurer_event(
             request,
             action="insurance.insurer.updated",
             insurer=insurer,
             before=before,
         )
-        return Response(InsurerReadSerializer(insurer).data)
+        return Response(
+            {**InsurerReadSerializer(insurer).data, "tracking_code": event.tracking_code}
+        )
 
 
 class InsuranceContractListCreateView(APIView):

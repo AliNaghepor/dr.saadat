@@ -1,9 +1,15 @@
+import "./pages/api-insurance-print-panel.css";
+import './pages/insurance-tejarat-form.css';
+import './pages/insurance-keshavarzi-form.css';
 import './pages/treatment-workspace.css';
 import {createRoot} from 'react-dom/client';
 import App from './App.tsx';
 import './index.css';
 import './pages/PaymentReceiptWorkspace.css';
 import './pages/insurance-workspace.css';
+import './pages/insurance-claim-history.css';
+import './pages/ApiInsuranceCompaniesWorkspace.css';
+import './pages/insurance-deductions-workspace.css';
 import './pages/claim-history.css';
 import './pages/inventory-movement-workspace.css';
 import './pages/lab-workspace.css';

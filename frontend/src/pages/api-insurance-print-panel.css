@@ -1,0 +1,56 @@
+.aip-dialog{box-sizing:border-box;width:min(1140px,96vw);max-width:96vw;max-height:92dvh;margin:auto;padding:16px;background:var(--studio-panel,#fff);color:var(--studio-text,#211735);border:1px solid #d6c9e5;border-radius:16px}
+.aip-dialog::backdrop{background:#21163392}
+.aip-dialog-header,.aip-tools{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.aip-dialog-header h2{margin:0;font-size:1.15rem;font-weight:800}
+.aip-dialog button,.aip-dialog select,.aip-dialog input{color:inherit;border:1px solid #c9b9db;border-radius:7px;background:transparent;padding:.35rem .5rem}
+.aip-dialog button{cursor:pointer;display:inline-flex;align-items:center;gap:6px;min-height:32px}
+.aip-dialog button:disabled{opacity:.55;cursor:not-allowed}
+.aip-tools{justify-content:flex-start;padding:12px 0}
+.aip-tools label,.aip-editor-grid label{display:grid;gap:4px;font-size:.81rem;font-weight:600;min-width:0}
+.aip-tools .aip-main-action{background:#6f36b1;color:#fff;border-color:#6f36b1;margin-inline-start:auto}
+.aip-dialog p{margin-block:4px;font-size:.83rem}
+.aip-manual summary{font-weight:700;cursor:pointer}
+.aip-manual section{padding-block:8px;border-top:1px dashed #dccfea}
+.aip-manual h3,.aip-manual h4{font-size:.85rem;font-weight:700;margin:4px 0}
+.aip-editor-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:7px}
+.aip-editor-grid input{width:100%;min-width:0}
+.aip-editor-grid [aria-invalid=true]{border-color:#a31515}
+.aip-scroll{overflow:auto;background:#ede8f3;padding:12px 6px;border-radius:8px;color:#141414}
+.aip-sheet-screen{display:grid;gap:14px;min-width:650px;max-width:980px;margin:auto}
+.aip-sheet-screen[data-mode=patient]{max-width:850px}
+.aip-paper{direction:rtl;background:#fff;color:#111;box-sizing:border-box;padding:14px;border:1px solid #d3cad9;font-family:Vazirmatn,"Vazirmatn Variable",Tahoma,sans-serif;font-variant-numeric:tabular-nums}
+.aip-paper h2,.aip-paper h3,.aip-paper p{margin:0 0 7px;font-size:13px;font-weight:600}
+.aip-paper h2{font-size:16px;font-weight:800}
+.aip-paper table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:10px;color:#111;text-align:center;border:1px solid #333}
+.aip-paper th,.aip-paper td{border:1px solid #444;padding:5px 3px;text-align:center;color:#111;background:#fff;overflow-wrap:anywhere}
+.aip-paper th{background:#eee;font-weight:800}
+.aip-paper td{height:31px}
+.aip-paper td.aip-date,.aip-paper td.aip-date bdi{direction:ltr;white-space:nowrap;overflow-wrap:normal;unicode-bidi:isolate}
+.aip-paper td.aip-date{font-size:10.4px}
+.aip-default-meta{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:1px solid #444;border-left:1px solid #444;margin:8px 0 10px}
+.aip-default-meta>div{border:1px solid #444;border-left:0;border-top:0;padding:5px;line-height:1.4;font-size:9px;min-height:29px}
+.aip-default-notes{margin:14px 0 8px;min-height:105px;border:1px solid #444;padding:8px;font-size:11px}
+.aip-default-notes p:first-of-type{margin-top:32px}
+.aip-history-section{margin:10px 0 18px}
+.aip-history-section h3{margin-top:0}
+.aip-print-portal{display:none}
+@media print{
+ html:has(body>.aip-print-portal),body:has(>.aip-print-portal){display:block!important;overflow:visible!important;margin:0!important;padding:0!important;width:auto!important;min-height:0!important;height:auto!important;background:#fff!important}
+ body:has(>.aip-print-portal)>:not(.aip-print-portal){display:none!important}
+ .aip-print-portal{display:block}
+ .aip-print-portal .aip-paper{padding:0;margin:0;border:0;color:#000}
+ .aip-print-portal .aip-physical-page{break-inside:avoid}
+ .aip-print-portal .aip-physical-page+.aip-physical-page{break-before:page}
+ .aip-print-portal thead{display:table-header-group}
+ .aip-print-portal tr{break-inside:avoid}
+ .aip-print-portal th{print-color-adjust:exact;-webkit-print-color-adjust:exact}
+}
+
+/* The app shell hides all descendants unless a print surface explicitly opts in.
+   Keep the insurance portal in normal page flow so physical page breaks work. */
+@media print{
+ body>.aip-print-portal,body>.aip-print-portal *{visibility:visible!important}
+ body:has(>.aip-print-portal) dialog[open]{display:none!important}
+}
+.aip-default-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.aip-default-heading img{display:block;width:auto;max-width:90px;max-height:52px;object-fit:contain}

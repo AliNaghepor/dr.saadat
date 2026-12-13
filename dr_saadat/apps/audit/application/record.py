@@ -2,8 +2,8 @@ import json
 from typing import Any
 
 from django.core.serializers.json import DjangoJSONEncoder
-from django.http import HttpRequest
 from django.db import transaction
+from django.http import HttpRequest
 
 from dr_saadat.apps.audit.models import AuditEvent, AuditTrackingSequence
 
@@ -51,7 +51,7 @@ def record_event(
 
     if tracking_prefix is None:
         return AuditEvent.objects.create(**data)
-    if tracking_prefix not in {"PAT", "TRT", "LAB", "DSC", "APT", "DOC"}:
+    if tracking_prefix not in {"PAT", "TRT", "LAB", "DSC", "APT", "DOC", "INS"}:
         raise ValueError("Unsupported operation tracking prefix.")
     with transaction.atomic():
         sequence, _ = AuditTrackingSequence.objects.select_for_update().get_or_create(
