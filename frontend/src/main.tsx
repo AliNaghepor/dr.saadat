@@ -13,6 +13,7 @@ import './pages/insurance-deductions-workspace.css';
 import './pages/claim-history.css';
 import './pages/inventory-movement-workspace.css';
 import './pages/lab-workspace.css';
+import './pages/laboratory-workspace.css';
 import './pages/organization-installments.css';
 import './pages/accounting-workspace.css';
 import './pages/personnel-workspace.css';

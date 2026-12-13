@@ -6,12 +6,15 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 let grants = ['patients.read', 'treatments.lab.read', 'treatments.lab.create'];
 let readOnly = false;
 let selected = 'dashboard';
-afterEach(() => cleanup());
+afterEach(() => {cleanup();readOnly=false;grants=['patients.read','treatments.lab.read','treatments.lab.create'];});
 mock.module('../context/ClinicContext', { namedExports: { useClinic: () => ({ currentUser: { authorizationSource: 'api', role: 'manager', apiPermissionCodes: grants }, isFeatureLocked: () => false }) } });
 mock.module('../context/ClinicNavigationContext', { namedExports: { useClinicNavigation: () => ({ activeModule: selected, setActiveModule: (id: string) => { selected = id; } }) } });
 mock.module('../components/auth/ApiLicenseActivation', { namedExports: { useApiLicenseStatus: () => ({ read_only: readOnly }) } });
-mock.module('../components/common/PatientQuickPicker', { namedExports: { PatientQuickPicker: ({ onPick }: { onPick: (p: object) => void }) => <button onClick={() => onPick({ id: 'p', first_name: 'بیمار', last_name: 'نمونه' })}>انتخاب نمونه</button> } });
-mock.module('../api/laboratory', { namedExports: { LABORATORY_CHANGED: 'laboratory-changed', laboratoryApi: { list: async () => ({ count: 0, results: [], next: null }) } } });
+const board = async () => ({ count: 0, results: [], next: null, clinic_today: '2026-12-13', counts: {total:0,waiting:0,today:0,overdue:0}, laboratories:[], work_types:[] });
+mock.module('../api/laboratory', { namedExports: { LABORATORY_CHANGED: 'laboratory-changed', laboratoryApi: { board } } });
+mock.module('../api/patients', { namedExports: { patientsApi: { list: async () => ({ results: [{id:'p',first_name:'بیمار',last_name:'نمونه',file_number:'123',national_id:'1234567890',mobile:'09000000000'}] }) } } });
+Object.defineProperty(window.HTMLDialogElement.prototype,'showModal',{configurable:true,value:function(this:HTMLDialogElement){this.setAttribute('open','');}});
+Object.defineProperty(window.HTMLDialogElement.prototype,'close',{configurable:true,value:function(this:HTMLDialogElement){this.removeAttribute('open');}});
 const { Sidebar } = await import('../components/layout/Sidebar');
 const { ApiLaboratoryPage } = await import('./ApiLaboratoryPage');
 
@@ -22,8 +25,11 @@ test('sidebar opens dedicated laboratory workspace with patient selection and ac
   render(<ApiLaboratoryPage/>);
   assert.ok(await screen.findByText('سفارشی برای نمایش وجود ندارد.'));
   fireEvent.click(screen.getByRole('button', { name: 'ثبت ارسال جدید' }));
-  fireEvent.click(screen.getByRole('button', { name: 'انتخاب نمونه' }));
-  assert.ok(screen.getByRole('button', { name: 'ثبت ارسال جدید' }));
+  const dialog = screen.getByRole('dialog',{name:'ثبت ارسال جدید'});
+  fireEvent.change(screen.getByRole('searchbox',{name:'بیمار'}),{target:{value:'نمونه'}});
+  fireEvent.click(await screen.findByRole('button',{name:'انتخاب بیمار نمونه'}));
+  assert.match(dialog.textContent??'',/۱۲۳۴۵۶۷۸۹۰/);
+  assert.match(dialog.textContent??'',/۰۹۰۰۰۰۰۰۰۰۰/);
 });
 
 test('read-only keeps order visibility but removes patient picker and writes', async () => {
