@@ -92,6 +92,8 @@ export const ApiPatientsPage: React.FC = () => {
   const [query, setQuery] = useState(initialSearch);
   const [listing, setListing] = useState(Boolean(initialSearch));
   const listRequest = useRef(0);
+  const autoOpenSearch = useRef(Boolean(initialSearch));
+  const [searchVersion, setSearchVersion] = useState(0);
   const [appliedQuery, setAppliedQuery] = useState(initialSearch);
   const [page, setPage] = useState(1);
   const [rows, setRows] = useState<ApiPatient[]>([]);
@@ -156,10 +158,23 @@ export const ApiPatientsPage: React.FC = () => {
     setLoading(true);
     setError(null);
     try {
-      const result = await patientsApi.list({ q: appliedQuery || undefined, page, page_size: 10, ordering });
+      const single = Boolean(appliedQuery);
+      const result = await patientsApi.list(single
+        ? { q: appliedQuery, match: 'first', page: 1, page_size: 1, ordering: 'file_number' }
+        : { q: undefined, page, page_size: 10, ordering });
       if(requestId !== listRequest.current) return;
-      setRows(result.results);
-      setCount(result.count);
+      const found = single ? result.results.slice(0, 1) : result.results;
+      setRows(found);
+      setCount(single ? found.length : result.count);
+      if (single && autoOpenSearch.current) {
+        if (found[0]) {
+          const detail = await patientsApi.get(found[0].id);
+          if (requestId !== listRequest.current) return;
+          setRecord(detail);
+          setRecordTab('summary');
+        }
+        autoOpenSearch.current = false;
+      }
     } catch (reason) {
       if(requestId !== listRequest.current) return;
       setRows([]);
@@ -168,13 +183,14 @@ export const ApiPatientsPage: React.FC = () => {
     } finally {
       if(requestId === listRequest.current) setLoading(false);
     }
-  }, [appliedQuery, canRead, page, ordering, listing]);
+  }, [appliedQuery, canRead, page, ordering, listing, searchVersion]);
 
   const invalidateList = useCallback(() => { ++listRequest.current; }, []);
   useEffect(() => { void load(); return invalidateList; }, [load, invalidateList]);
 
   const openCreate = () => {
-    if (!canCreate || saving) return;
+    if (!canCreate || saving || loading) return;
+    autoOpenSearch.current = false;
     setRecord(null);
     setEditingId(null);
     setDraft(emptyDraft());
@@ -536,7 +552,7 @@ export const ApiPatientsPage: React.FC = () => {
         </div>
         {canCreate&&<button type="button" aria-label="ایجاد پرونده بیمار" onClick={openCreate} className="directory-action directory-primary"><Plus size={16}/> ایجاد پرونده جدید</button>}
       </header>
-      <form className="directory-tools" onSubmit={event => { event.preventDefault(); setPage(1); setAppliedQuery(query.trim()); setListing(Boolean(query.trim())); }}>
+      <form className="directory-tools" onSubmit={event => { event.preventDefault(); ++listRequest.current; const term = query.trim(); autoOpenSearch.current = Boolean(term); setPage(1); setAppliedQuery(term); setListing(Boolean(term)); setSearchVersion(value => value + 1); }}>
         <div className="directory-search">
           <label htmlFor="directory-patient-query">جست‌وجوی بیمار</label>
           <div><Search size={16} aria-hidden="true"/><input id="directory-patient-query" aria-label="جستجوی پرونده بیمار" value={query} onChange={event => setQuery(event.target.value)} placeholder="جستجو بر اساس نام، شماره پرونده، کد ملی یا تلفن" /></div>
@@ -545,7 +561,7 @@ export const ApiPatientsPage: React.FC = () => {
           <label>مرتب‌سازی <select aria-label="مرتب‌سازی بیماران" value={ordering} onChange={event=>{setOrdering(event.target.value as typeof ordering);setPage(1);}}><option value="file_number">شماره پرونده</option><option value="-file_number">شماره پرونده نزولی</option><option value="last_name">نام خانوادگی</option><option value="-last_name">نام خانوادگی نزولی</option><option value="-created_at">جدیدترین پرونده</option></select></label>
         </div>
         <button type="submit" className="directory-action"><SlidersHorizontal size={15}/> جستجو</button>
-        <button type="button" onClick={()=>{setQuery("");setAppliedQuery("");setPage(1);setListing(true);}} className="directory-action">نمایش همه بیماران</button>
+        <button type="button" onClick={()=>{autoOpenSearch.current=false;setQuery("");setAppliedQuery("");setPage(1);setListing(true);}} className="directory-action">نمایش همه بیماران</button>
       </form>
       {success && <p role="status" className="rounded-lg border border-emerald-400/30 bg-emerald-400/10 p-3 text-xs text-emerald-200">{success}</p>}
 

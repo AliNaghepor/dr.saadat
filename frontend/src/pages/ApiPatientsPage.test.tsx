@@ -140,6 +140,12 @@ test('initially hides patients and loads the directory only on explicit request'
   await waitFor(() => assert.equal(listCalls.length, 2));
   assert.equal(listCalls[1].q, 'آزمایشی');
   assert.equal(listCalls[1].page, 1);
+  assert.equal(listCalls[1].match, 'first');
+  assert.equal(listCalls[1].page_size, 1);
+  assert.ok(await screen.findByRole('heading',{name:'آزمایشی بیمار'}));
+  fireEvent.click(screen.getByRole('button',{name:'بازگشت به فهرست بیماران'}));
+  assert.ok(await screen.findByRole('button',{name:'آزمایشی بیمار'}));
+  assert.equal(screen.queryByRole('heading',{name:'آزمایشی بیمار'}),null);
 });
 
 test('renders an accessible error when the patient API request fails', async () => {
@@ -384,4 +390,17 @@ test('birth calendar uses ungrouped Jalali years, updates creation and retains d
   await screen.findByRole('form',{name:'ویرایش پرونده بیمار'});
   fireEvent.click(screen.getByRole('button',{name:'انتخاب تاریخ تولد از تقویم'}));
   assert.equal(screen.getByRole('button',{name:'۱۳۷۵/۰۱/۱۵'}).getAttribute('aria-pressed'),'true');
+});
+
+test('submitted Persian file number opens only the returned patient and can be submitted again', async () => {
+  render(<ApiPatientsPage />);
+  const search = screen.getByLabelText('جستجوی پرونده بیمار');
+  fireEvent.change(search, {target:{value:'۱'}});
+  fireEvent.submit(search.closest('form')!);
+  await screen.findByRole('heading',{name:'آزمایشی بیمار'});
+  assert.deepEqual(listCalls[0], {q:'۱',match:'first',page:1,page_size:1,ordering:'file_number'});
+  fireEvent.click(screen.getByRole('button',{name:'بازگشت به فهرست بیماران'}));
+  fireEvent.submit(screen.getByLabelText('جستجوی پرونده بیمار').closest('form')!);
+  await screen.findByRole('heading',{name:'آزمایشی بیمار'});
+  assert.equal(listCalls.length,2);
 });

@@ -109,6 +109,7 @@ export type PatientChange = {
 
 export type PatientListQuery = {
   q?: string;
+  match?: 'first';
   gender?: string;
   ordering?: 'file_number' | '-file_number' | 'first_name' | '-first_name' | 'last_name' | '-last_name' | 'created_at' | '-created_at';
   page?: number;

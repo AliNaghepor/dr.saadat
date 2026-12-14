@@ -8,7 +8,7 @@ from uuid import UUID
 
 from django.db import IntegrityError, connection, transaction
 from django.db.models import Case, IntegerField, Q, QuerySet, Value, When
-from django.db.models.functions import Length
+from django.db.models.functions import Concat, Length
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -47,7 +47,7 @@ from dr_saadat.apps.patients.application.primary_doctor import (
     get_primary_doctor_history,
     synchronize_primary_doctor,
 )
-from dr_saadat.apps.patients.domain.normalization import normalize_text
+from dr_saadat.apps.patients.domain.normalization import normalize_phone, normalize_text
 from dr_saadat.apps.patients.models import (
     Patient,
     PatientAllergy,
@@ -106,7 +106,7 @@ class PatientListCreateView(APIView):
 
     @extend_schema(operation_id="patients_list")
     def get(self, request: Request) -> Response:
-        allowed = {"q", "gender", "ordering", "page", "page_size"}
+        allowed = {"q", "gender", "ordering", "page", "page_size", "match"}
         unknown = set(request.query_params) - allowed
         if unknown:
             raise ValidationError(
@@ -116,6 +116,12 @@ class PatientListCreateView(APIView):
         queryset: QuerySet[Patient] = Patient.objects.select_related("organization")
         query = request.query_params.get("q", "")
         normalized_query = normalize_text(query)
+        match_mode = request.query_params.get("match", "")
+        if match_mode not in {"", "first"}:
+            raise ValidationError({"match": "Unsupported patient match mode."})
+        first_match = match_mode == "first"
+        if first_match and not normalized_query:
+            raise ValidationError({"q": "A search term is required."})
         exact_file_regex = None
         if (
             normalized_query.isascii()
@@ -123,11 +129,26 @@ class PatientListCreateView(APIView):
             and len(normalized_query) <= 32
         ):
             exact_file_regex = rf"^0*{normalized_query.lstrip('0') or '0'}$"
+        exact_identity = Q()
+        exact_name = Q()
+        if first_match:
+            queryset = queryset.annotate(
+                full_name_for_search=Concat("first_name", Value(" "), "last_name"),
+            )
+            exact_identity = Q(national_id=normalized_query) | Q(
+                alternate_identifier__iexact=normalized_query
+            )
+            phone = normalize_phone(query)
+            if phone and phone.lstrip("+").isascii() and phone.lstrip("+").isdigit():
+                exact_identity |= Q(mobile=phone) | Q(landline=phone)
+            exact_name = Q(full_name_for_search__iexact=normalized_query)
         if normalized_query:
             for term in normalized_query.split():
                 matches = Q(search_document__icontains=term) | Q(landline__icontains=term)
                 if exact_file_regex:
                     matches |= Q(file_number__regex=exact_file_regex)
+                if first_match:
+                    matches |= exact_identity | exact_name
                 queryset = queryset.filter(matches)
         gender = request.query_params.get("gender")
         if gender:
@@ -140,7 +161,21 @@ class PatientListCreateView(APIView):
         allowed_ordering = {"file_number", "first_name", "last_name", "created_at"}
         if ordering_field not in allowed_ordering:
             raise ValidationError({"ordering": "Unsupported patient ordering field."})
-        if ordering_field == "file_number":
+        if first_match:
+            # Exact identifiers precede substring matches. For equally matching
+            # patients, take the earliest file number regardless of list sorting.
+            priorities = []
+            if exact_file_regex:
+                priorities.append(When(file_number__regex=exact_file_regex, then=Value(0)))
+            priorities.extend([
+                When(exact_identity, then=Value(1)),
+                When(exact_name, then=Value(2)),
+            ])
+            queryset = queryset.annotate(
+                first_match_rank=Case(*priorities, default=Value(3), output_field=IntegerField()),
+                file_number_length=Length("file_number"),
+            ).order_by("first_match_rank", "file_number_length", "file_number", "pk")[:1]
+        elif ordering_field == "file_number":
             queryset = queryset.annotate(file_number_length=Length("file_number"))
             prefix = "-" if ordering.startswith("-") else ""
             # Older records may still have zero-padded file numbers. Give the
