@@ -93,6 +93,7 @@ export type ApiOffsetPage<T> = {
 };
 
 export type ApiPatientPaymentListEntry = {
+  can_correct?: boolean;
   tracking_serial?: number;
   has_installment_allocations?: boolean;
   ledger_entry_id: string;
