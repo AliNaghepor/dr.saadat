@@ -24,6 +24,7 @@ import { isApiMode } from './api/config';
 const DashboardPage = lazy(() => import('./pages/DashboardPage').then((module) => ({ default: module.DashboardPage })));
 const PatientsPage = lazy(() => import('./pages/PatientsPage').then((module) => ({ default: module.PatientsPage })));
 const ApiPatientsPage = lazy(() => import('./pages/ApiPatientsPage').then((module) => ({ default: module.ApiPatientsPage })));
+const ApiDoctorSchedulesPage = lazy(() => import('./pages/ApiDoctorSchedulesPage').then((module) => ({ default: module.ApiDoctorSchedulesPage })));
 const AppointmentsPage = lazy(() => import('./pages/AppointmentsPage').then((module) => ({ default: module.AppointmentsPage })));
 const TreatmentsPage = lazy(() => import('./pages/TreatmentsPage').then((module) => ({ default: module.TreatmentsPage })));
 const PaymentsPage = lazy(() => import('./pages/PaymentsPage').then((module) => ({ default: module.PaymentsPage })));
@@ -233,7 +234,9 @@ const AppContent: React.FC = () => {
     reports: 'module_reports',
     documents: 'module_documents',
   };
-  const hasModulePermission = canAccessClinicModule(currentUser, activeModule);
+  const hasModulePermission = activeModule === 'doctor_schedules'
+    ? isApiMode && Boolean(currentUser?.apiPermissionCodes?.includes('appointments.schedule.read'))
+    : canAccessClinicModule(currentUser, activeModule);
   const lockedModule = Boolean(moduleFeatures[activeModule] && isFeatureLocked(moduleFeatures[activeModule]));
 
   // Active module view routing
@@ -254,6 +257,8 @@ const AppContent: React.FC = () => {
         return isApiMode ? <ApiPatientsPage /> : <PatientsPage />;
       case 'appointments':
         return <AppointmentsPage />;
+      case 'doctor_schedules':
+        return <ApiDoctorSchedulesPage />;
       case 'treatments':
         return <TreatmentsPage />;
       case 'payments':
