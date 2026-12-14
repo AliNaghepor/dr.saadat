@@ -68,7 +68,10 @@ const appointmentsApi = {
   },
   update: async (id: string, change: Record<string, unknown>) => {
     updateCalls.push([id, change]);
-    listRows = listRows.map((row) => row.id === id ? { ...row, ...change } : row);
+    listRows = listRows.map((row) => row.id === id ? {
+      ...row, ...change,
+      ...('followup_status' in change ? {followup_by_name: 'کاربر پیگیری جدید'} : {}),
+    } : row);
     return listRows.find((row) => row.id === id);
   },
   cancel: async (id: string, reason: string) => {
@@ -383,6 +386,9 @@ test('lists real linked and temporary contacts, file number and staff; updates f
     ['linked', { status: 'confirmed' }],
     ['linked', { followup_status: 'contacted' }],
   ]));
+  await waitFor(() => assert.ok(row.getByText('کاربر پیگیری جدید')));
+  assert.ok(row.getByText('مینا رضایی'));
+  assert.equal(row.queryByText('نگار کاظمی'), null);
 });
 
 test('chooses a real patient from search and saves initial follow-up in the same request', async () => {

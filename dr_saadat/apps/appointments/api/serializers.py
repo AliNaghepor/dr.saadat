@@ -247,7 +247,8 @@ def appointment_read_context(appointments: list[Appointment], *, viewer: Any) ->
         "doctor_summaries": get_doctor_summaries({item.doctor_id for item in appointments}),
         "patient_summaries": patients,
         "actor_names": {
-            actor_id: actor.get_full_name().strip() or None for actor_id, actor in actors.items()
+            actor_id: actor.get_full_name().strip() or actor.get_username()
+            for actor_id, actor in actors.items()
         },
         "can_read_patient_identifiers": viewer.has_perm("patients.read"),
         "followup_actors": followup_actors,

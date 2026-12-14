@@ -146,6 +146,8 @@ def test_daily_list_has_permission_gated_contacts_and_actual_followup_actor() ->
     client.force_authenticate(user=followup)
     update = client.patch(detail, {"followup_status": "no_answer"}, format="json")
     assert update.status_code == 200
+    assert update.data["followup_by_name"] == "Calling Clerk"
+    assert update.data["created_by_name"] == "Booking Clerk"
     client.force_authenticate(user=creator)
     assert client.patch(detail, {"reason": "Checkup"}, format="json").status_code == 200
     assert client.patch(detail, {"followup_note": "Note only"}, format="json").status_code == 200
@@ -161,6 +163,19 @@ def test_daily_list_has_permission_gated_contacts_and_actual_followup_actor() ->
     }
     assert listed["created_by_name"] == "Booking Clerk"
     assert listed["followup_by_name"] == "Calling Clerk"
+
+    unnamed_operator = User.objects.create_superuser(
+        username="desk-unnamed", password="Strong-test-password-123"
+    )
+    client.force_authenticate(user=unnamed_operator)
+    update = client.patch(detail, {"followup_status": "confirmed"}, format="json")
+    assert update.status_code == 200
+    assert update.data["followup_by_name"] == "desk-unnamed"
+    assert update.data["created_by_name"] == "Booking Clerk"
+    client.force_authenticate(user=creator)
+    assert client.patch(detail, {"reason": "Updated reason"}, format="json").status_code == 200
+    assert client.get(detail).data["followup_by_name"] == "desk-unnamed"
+    assert client.get(daily).data["results"][0]["followup_by_name"] == "desk-unnamed"
     without_patient_read = _client_with_permissions("appointments.read")
     assert without_patient_read.get(daily).data["results"][0]["patient"] is None
 
