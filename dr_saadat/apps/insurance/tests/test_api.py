@@ -433,6 +433,21 @@ def test_tariff_versioning_is_effective_dated_non_overlapping_and_immutable() ->
     assert resolved_tomorrow.data["version_number"] == 2
     assert resolved_tomorrow.data["price_rial"] == 1_400_000
 
+    catalogue = client.get(
+        "/api/v1/insurance/tariffs/", {"include_current_version": "true"}
+    )
+    assert catalogue.status_code == 200
+    row = next(row for row in catalogue.data["results"] if row["id"] == tariff_id)
+    assert row["current_version"]["version_number"] == 1
+    assert row["current_version"]["price_rial"] == 1_250_000
+    limited = _client_with_permissions("insurance.tariffs.read")
+    assert limited.get(
+        "/api/v1/insurance/tariffs/", {"include_current_version": "true"}
+    ).status_code == 403
+    ordinary = limited.get("/api/v1/insurance/tariffs/")
+    assert ordinary.status_code == 200
+    assert "current_version" not in ordinary.data["results"][0]
+
     versions = client.get(f"/api/v1/insurance/tariffs/{tariff_id}/versions/")
     assert versions.status_code == 200
     assert versions.data["count"] == 2
