@@ -26,10 +26,20 @@ Assert-Native 'Python development dependencies'
 if (-not $PostgresBin) {
     $installedRuntime = Join-Path $env:ProgramFiles 'SaadatClinic\runtime\postgresql'
     $standardRuntime = Join-Path $env:ProgramFiles 'PostgreSQL'
-    foreach ($candidate in @($installedRuntime, $standardRuntime)) {
-        if (Test-Path -LiteralPath $candidate) {
-            $found = Get-ChildItem -LiteralPath $candidate -Filter pg_ctl.exe -File -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+    $testRuntimes = @(Get-ChildItem -LiteralPath $env:LOCALAPPDATA -Directory -Filter 'DR-Postgres-Test-*' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | ForEach-Object { $_.FullName })
+    foreach ($candidate in @($testRuntimes + @($standardRuntime, $installedRuntime))) {
+        try {
+            if (-not (Test-Path -LiteralPath $candidate -ErrorAction Stop)) { continue }
+            $found = Get-ChildItem -LiteralPath $candidate -Filter pg_ctl.exe -File -Recurse -ErrorAction SilentlyContinue | Where-Object {
+                $bin = $_.Directory.FullName
+                $missing = @('initdb.exe','pg_ctl.exe','postgres.exe','psql.exe','pg_dump.exe','pg_restore.exe') | Where-Object {
+                    -not (Test-Path -LiteralPath (Join-Path $bin $_) -PathType Leaf -ErrorAction SilentlyContinue)
+                }
+                -not $missing
+            } | Select-Object -First 1
             if ($found) { $PostgresBin = $found.Directory.FullName; break }
+        } catch {
+            Write-Warning "Skipping inaccessible PostgreSQL runtime: $candidate"
         }
     }
 }
