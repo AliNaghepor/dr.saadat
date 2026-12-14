@@ -1,6 +1,6 @@
 """Payroll statement revision and doctor commission ledger tests."""
 
-from datetime import date
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any
 from uuid import uuid4
@@ -543,7 +543,7 @@ def test_new_commission_refuses_unreconciled_legacy_history(payroll_owner: Any) 
 def test_commission_rejects_older_period_after_later_payment(
     payroll_owner: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr("django.utils.timezone.localdate", lambda: date(2027, 7, 5))
+    monkeypatch.setattr(timezone, "now", lambda: datetime(2027, 7, 5, 12, tzinfo=UTC))
     payroll_owner.is_superuser = True
     payroll_owner.is_staff = True
     payroll_owner.save(update_fields=["is_superuser", "is_staff"])
@@ -596,7 +596,7 @@ def test_commission_rejects_older_period_after_later_payment(
 def test_commission_command_ids_prevent_duplicate_partial_payments_and_reversals(
     payroll_owner: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr("django.utils.timezone.localdate", lambda: date(2027, 7, 5))
+    monkeypatch.setattr(timezone, "now", lambda: datetime(2027, 7, 5, 12, tzinfo=UTC))
     payroll_owner.is_superuser = True
     payroll_owner.is_staff = True
     payroll_owner.save(update_fields=["is_superuser", "is_staff"])
@@ -687,7 +687,7 @@ def test_staff_payroll_retries_preserve_adjustment_and_payment_totals(
 ) -> None:
     from dr_saadat.apps.workforce.application.payroll import add_adjustment
 
-    monkeypatch.setattr("django.utils.timezone.localdate", lambda: date(2027, 7, 5))
+    monkeypatch.setattr(timezone, "now", lambda: datetime(2027, 7, 5, 12, tzinfo=UTC))
     payroll_owner.is_superuser = True
     payroll_owner.is_staff = True
     payroll_owner.save(update_fields=["is_superuser", "is_staff"])

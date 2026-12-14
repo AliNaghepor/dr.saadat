@@ -575,10 +575,8 @@ def test_payroll_payment_guard_uses_clinic_local_statement_issue_date(
         name="Los Angeles payroll clinic",
         timezone="America/Los_Angeles",
     )
-    monkeypatch.setattr(
-        "dr_saadat.apps.workdays.application.commands.clinic_localdate",
-        lambda: date(2026, 12, 5),
-    )
+    issued_at = datetime(2026, 12, 6, 2, 0, tzinfo=UTC)
+    monkeypatch.setattr("django.utils.timezone.now", lambda: issued_at)
     StaffCompensationTerm.objects.create(
         staff=staff,
         effective_from=date(2026, 1, 1),
@@ -594,8 +592,8 @@ def test_payroll_payment_guard_uses_clinic_local_statement_issue_date(
         end_date=date(2026, 12, 31),
     )
     statement = issue_period(actor=user, period_id=period.pk)[0]
-    statement.issued_at = datetime(2026, 12, 6, 2, 0, tzinfo=UTC)
-    statement.save(update_fields=["issued_at"])
+    statement.refresh_from_db()
+    assert statement.issued_at == issued_at
 
     payment, remaining = record_payment(
         actor=user,

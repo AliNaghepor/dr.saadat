@@ -92,8 +92,6 @@ PROTECTED_OPERATIONS = [
     ("POST", "/api/v1/appointments/00000000-0000-4000-8000-000000000001/reschedule/"),
     ("POST", "/api/v1/appointments/00000000-0000-4000-8000-000000000001/link-patient/"),
     ("GET", "/api/v1/appointments/patients/00000000-0000-4000-8000-000000000001/upcoming/"),
-    ("GET", "/api/v1/appointments/schedules/00000000-0000-4000-8000-000000000001/"),
-    ("PUT", "/api/v1/appointments/schedules/00000000-0000-4000-8000-000000000001/"),
     # Financial records and cashbox objects must not be discoverable without finance grants.
     ("GET", "/api/v1/finance/payment-channels/"),
     ("POST", "/api/v1/finance/payment-channels/"),
@@ -186,3 +184,16 @@ def test_reception_aliases_cannot_inherit_financial_administration(role_code: st
         assert response.status_code == 403, (method, path, response.data)
     assert client.get("/api/v1/finance/patient-payments/").status_code == 200
     assert client.get("/api/v1/patients/").status_code == 200
+
+
+@pytest.mark.django_db
+def test_retired_doctor_schedules_route_is_not_registered() -> None:
+    admin = User.objects.create_superuser(
+        username="no-doctor-schedule-admin",
+        password="Strong-test-password-123",
+    )
+    client = APIClient()
+    client.force_authenticate(user=admin)
+    path = "/api/v1/appointments/schedules/00000000-0000-4000-8000-000000000001/"
+    assert client.get(path).status_code == 404
+    assert client.put(path, {}, format="json").status_code == 404

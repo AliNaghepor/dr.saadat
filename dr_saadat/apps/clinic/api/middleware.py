@@ -20,8 +20,12 @@ class ClinicTimezoneMiddleware:
         self.get_response = get_response
 
     def __call__(self, request: HttpRequest) -> HttpResponse:
-        # Liveness, schema generation, and unmatched URLs must not require PostgreSQL.
-        if request.path == "/api/v1/health/live/" or request.path.startswith("/api/schema"):
+        # Operational probes and public schema/docs do not need clinic business time.
+        request_path = request.path_info
+        if not request_path.startswith("/api/v1/") or request_path in {
+            "/api/v1/health/live/",
+            "/api/v1/metrics/",
+        }:
             with timezone.override(settings.TIME_ZONE):
                 return self.get_response(request)
 

@@ -509,6 +509,7 @@ def test_close_rejects_cash_variance_reason_without_count_and_invalid_count() ->
     assert not WorkdayCloseSnapshot.objects.exists()
 
 
+@pytest.mark.django_db
 def test_workday_financial_totals_use_clinic_date_across_utc_midnight() -> None:
     actor, _ = _admin()
     installation = Installation.objects.create()
