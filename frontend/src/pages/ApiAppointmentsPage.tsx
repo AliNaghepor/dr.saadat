@@ -705,8 +705,8 @@ export const ApiAppointmentsPage: React.FC = () => {
                 </button></div>}
               </>)}
               {patientMode==='temporary'&&!draft.patient_id&&<div className="appointment-live-fields">
-                <label className={labelClass}>نام <span aria-hidden="true" className="text-rose-600">*</span><input required maxLength={100} value={draft.temporary_first_name} onChange={event=>setDraft({...draft,temporary_first_name:event.target.value})} className={fieldClass}/></label>
-                <label className={labelClass}>نام خانوادگی <span aria-hidden="true" className="text-rose-600">*</span><input required maxLength={100} value={draft.temporary_last_name} onChange={event=>setDraft({...draft,temporary_last_name:event.target.value})} className={fieldClass}/></label>
+                <label className={labelClass}>نام <span aria-hidden="true" className="text-rose-600">*</span><input aria-label="نام" required maxLength={100} value={draft.temporary_first_name} onChange={event=>setDraft({...draft,temporary_first_name:event.target.value})} className={fieldClass}/></label>
+                <label className={labelClass}>نام خانوادگی <span aria-hidden="true" className="text-rose-600">*</span><input aria-label="نام خانوادگی" required maxLength={100} value={draft.temporary_last_name} onChange={event=>setDraft({...draft,temporary_last_name:event.target.value})} className={fieldClass}/></label>
                 <label className={labelClass}>همراه<input type="tel" maxLength={20} dir="ltr" value={draft.temporary_mobile} onChange={event=>setDraft({...draft,temporary_mobile:event.target.value})} className={fieldClass}/></label>
                 <label className={labelClass}>تلفن ثابت<input type="tel" maxLength={20} dir="ltr" value={draft.temporary_landline} onChange={event=>setDraft({...draft,temporary_landline:event.target.value})} className={fieldClass}/></label>
                 <label className={labelClass}>کد ملی<input maxLength={10} inputMode="numeric" dir="ltr" value={draft.temporary_national_id} onChange={event=>setDraft({...draft,temporary_national_id:event.target.value})} className={fieldClass}/></label>
