@@ -131,7 +131,8 @@ try {
                 $env:DJANGO_ALLOW_INSECURE_LOOPBACK_COOKIES = 'true'
                 $env:DJANGO_SECURE_SSL_REDIRECT = 'false'
                 $env:DJANGO_SECURE_HSTS_SECONDS = '0'
-                $env:DJANGO_CSRF_TRUSTED_ORIGINS = "http://127.0.0.1:$reviewWebPort"
+                # Production parser requires HTTPS; review process scopes its own local origin.
+                Remove-Item Env:DJANGO_CSRF_TRUSTED_ORIGINS -ErrorAction SilentlyContinue
                 $env:VITE_DATA_MODE = 'api'
                 $env:VITE_API_BASE_URL = '/'
                 $env:VITE_API_PROXY_TARGET = "http://127.0.0.1:$reviewApiPort"
@@ -158,6 +159,13 @@ try {
                         Start-Sleep -Milliseconds 500
                     }
                     if (-not $ready) { throw 'Review frontend proxy did not reach the synthetic API.' }
+                    # Exercise the same browser origin and CSRF session flow before opening the UI.
+                    $reviewUrl = "http://127.0.0.1:$reviewWebPort"
+                    $csrf = Invoke-RestMethod -Uri "$reviewUrl/api/v1/auth/csrf/" -SessionVariable reviewSession -TimeoutSec 5
+                    $body = @{username='review-manager'; password=$env:SAADAT_UI_REVIEW_PASSWORD} | ConvertTo-Json -Compress
+                    $login = Invoke-RestMethod -Uri "$reviewUrl/api/v1/auth/login/" -Method Post -WebSession $reviewSession -ContentType 'application/json' -Headers @{Origin=$reviewUrl; 'X-CSRFToken'=$csrf.csrf_token} -Body $body -TimeoutSec 10
+                    if ($login.user.username -ne 'review-manager') { throw 'Review login smoke test failed.' }
+                    Write-Host 'ISOLATED REVIEW LOGIN PASSED' -ForegroundColor Green
                     Write-Host 'ISOLATED UI REVIEW READY' -ForegroundColor Green
                     Write-Host "URL: http://127.0.0.1:$reviewWebPort"
                     Write-Host 'Username: review-manager'
