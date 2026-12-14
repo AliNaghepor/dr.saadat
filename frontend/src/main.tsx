@@ -25,5 +25,6 @@ import './components/layout/Sidebar.css';
 import '@fontsource-variable/vazirmatn';
 import './cobalt-theme.css';
 import './cobalt-workspace.css';
+import './clinic-appearance.css';
 
 createRoot(document.getElementById('root')!).render(<App />);
