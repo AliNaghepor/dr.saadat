@@ -893,3 +893,60 @@ def test_cancel_and_full_payment_serialize_on_the_same_installment() -> None:
     first.refresh_from_db()
     assert first.remaining_amount_rial == 0
     assert (first.cancelled_amount_rial, first.paid_amount_rial) in ((1_000, 0), (0, 1_000))
+
+
+@pytest.mark.django_db(transaction=True)
+def test_account_installment_spans_services_without_changing_balance() -> None:
+    from dr_saadat.apps.finance.application.patient_summary import patient_summary
+
+    actor = _actor()
+    patient = _patient(actor)
+    for index in range(10):
+        _entry(actor, patient, PatientLedgerEntry.EntryType.OBLIGATION, 10_000_000,
+               f"inst:account:debt:{index}")
+    client = APIClient()
+    client.force_authenticate(actor)
+    base = f"/api/v1/patients/{patient.pk}/installments/"
+    assert client.get(base + "capacity/").data["non_installment_debt_rial"] == 100_000_000
+    body = {
+        "principal_rial": 60_000_000,
+        "due_dates": [day.isoformat() for day in DUE_DATES],
+        "creation_key": "aggregate-test",
+    }
+    created = client.post(base + "create/", body, format="json")
+    assert created.status_code == 201, created.data
+    plan = PatientInstallmentPlan.objects.get(pk=created.data["plan_id"])
+    assert plan.obligation_entry_id is None
+    assert plan.account.entries.count() == 10
+    assert patient_summary(patient.pk)["balance_rial"] == 100_000_000
+    assert patient_summary(patient.pk)["non_installment_debt_rial"] == 40_000_000
+    assert patient_summary(patient.pk)["installment_remaining_rial"] == 60_000_000
+    retry = client.post(base + "create/", body, format="json")
+    assert retry.status_code == 201, retry.data
+    assert retry.data == created.data
+    invalid = client.post(
+        base + "create/",
+        {**body, "principal_rial": 40_000_001, "creation_key": "too-much"},
+        format="json",
+    )
+    assert invalid.status_code == 400
+    revision = plan.revisions.get(revision_number=1)
+    first = revision.installments.get(sequence=1)
+    paid = client.post(
+        base + f"{plan.pk}/pay/",
+        {
+            "revision_id": str(revision.pk),
+            "installment_id": str(first.pk),
+            "cash_amount_rial": 20_000_000,
+            "card_amount_rial": 0,
+            "source_key": "inst:account:payment",
+        },
+        format="json",
+    )
+    assert paid.status_code == 201, paid.data
+    assert first.remaining_amount_rial == 0
+    assert first.payments.count() == 2
+    assert plan.account.entries.count() == 11
+    assert patient_summary(patient.pk)["balance_rial"] == 80_000_000
+    assert patient_summary(patient.pk)["installment_remaining_rial"] == 40_000_000
+    assert patient_summary(patient.pk)["non_installment_debt_rial"] == 40_000_000

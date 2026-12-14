@@ -10,6 +10,7 @@ from django.db.models import Sum
 
 from dr_saadat.apps.finance.application.patient_summary import patient_summary
 from dr_saadat.apps.finance.models import (
+    PatientAccount,
     PatientInstallment,
     PatientInstallmentPayment,
     PatientInstallmentPlan,
@@ -195,6 +196,61 @@ def create_installment_plan(
 
 
 @transaction.atomic
+def create_account_installment_plan(
+    *,
+    account_id: UUID,
+    principal_rial: int,
+    due_dates: list[date],
+    actor: Any,
+    creation_key: str,
+    reason: str = "",
+) -> PatientInstallmentPlan:
+    """Reserve net ordinary account debt without posting a new financial event."""
+    _require_permission(actor, "finance.create_installment_plan")
+    principal = _positive_integer(principal_rial, "Installment principal")
+    count = len(due_dates)
+    if not 1 <= count <= min(120, principal):
+        raise InstallmentInputInvalid("Invalid installment count for the chosen principal.")
+    _validate_due_dates(due_dates, count)
+    if not isinstance(creation_key, str) or not 1 <= len(creation_key.strip()) <= 128:
+        raise InstallmentInputInvalid("A stable creation key is required.")
+    key = creation_key.strip()
+    account = PatientAccount.objects.select_for_update().filter(pk=account_id).first()
+    if account is None:
+        raise InstallmentReferenceUnavailable("Patient financial account not found.")
+    existing = PatientInstallmentPlan.objects.filter(account=account, creation_key=key).first()
+    if existing is not None:
+        initial = existing.revisions.filter(revision_number=1).first()
+        if (
+            existing.obligation_entry_id is None
+            and existing.principal_rial == principal
+            and initial is not None
+            and initial.reason == reason.strip()
+            and list(initial.installments.order_by("sequence").values_list("due_date", flat=True))
+            == due_dates
+        ):
+            return existing
+        raise InstallmentDuplicateSource("This installment creation key is already in use.")
+    if principal > patient_summary(account.patient_id)["non_installment_debt_rial"]:
+        raise InstallmentInputInvalid("Schedule exceeds the patient's unscheduled debt.")
+    plan = PatientInstallmentPlan.objects.create(
+        account=account,
+        principal_rial=principal,
+        creation_key=key,
+        created_by=actor,
+    )
+    revision = PatientInstallmentPlanRevision.objects.create(
+        plan=plan,
+        revision_number=1,
+        installment_count=count,
+        reason=reason.strip(),
+        created_by=actor,
+    )
+    _create_installment_rows(revision=revision, principal_rial=principal, due_dates=due_dates)
+    return plan
+
+
+@transaction.atomic
 def revise_installment_plan(
     *,
     plan_id: UUID,
@@ -214,7 +270,6 @@ def revise_installment_plan(
 
     plan = (
         PatientInstallmentPlan.objects.select_for_update()
-        .select_related("obligation_entry")
         .filter(pk=plan_id)
         .first()
     )
@@ -223,7 +278,6 @@ def revise_installment_plan(
     latest = plan.revisions.order_by("-revision_number").first()
     if latest is None:
         raise InstallmentReferenceUnavailable("The installment plan has no valid revision.")
-    obligation = PatientLedgerEntry.objects.select_for_update().get(pk=plan.obligation_entry_id)
     previous_installments = list(
         PatientInstallment.objects.filter(revision=latest).prefetch_related(
             "payments", "cancellation"
@@ -235,11 +289,13 @@ def revise_installment_plan(
         item.carried_paid_amount_rial + sum(payment.amount_rial for payment in item.payments.all())
         for item in previous_installments
     )
-    principal = (
-        plan.principal_rial
-        if plan.principal_rial is not None
-        else obligation.amount_rial - latest.down_payment_rial
-    )
+    if plan.principal_rial is not None:
+        principal = plan.principal_rial
+    else:
+        obligation = PatientLedgerEntry.objects.select_for_update().get(
+            pk=plan.obligation_entry_id
+        )
+        principal = obligation.amount_rial - latest.down_payment_rial
     if paid_total > principal:
         raise InstallmentInputInvalid("Recorded installment payments exceed the revised principal.")
 
@@ -314,8 +370,15 @@ def allocate_installment_payment(
         raise InstallmentInputInvalid(
             "Installment payments can only be allocated to the current plan revision."
         )
-    if allocation.obligation_entry_id != plan.obligation_entry_id:
-        raise InstallmentInputInvalid("The ledger allocation belongs to a different obligation.")
+    if plan.obligation_entry_id is not None:
+        if allocation.obligation_entry_id != plan.obligation_entry_id:
+            raise InstallmentInputInvalid("The ledger allocation belongs to a different obligation.")
+    elif (
+        allocation.obligation_entry.account_id != plan.account_id
+        or allocation.credit_entry.account_id != plan.account_id
+        or allocation.credit_entry.created_at < plan.created_at
+    ):
+        raise InstallmentInputInvalid("Account plan allocation must use a new credit in the same account.")
     if plan.revisions.filter(down_payment_allocation=allocation).exists():
         raise InstallmentInputInvalid("The down-payment allocation cannot also pay an installment.")
 

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { patientFinanceApi, type ApiEligibleObligation, type ApiInstallment, type ApiInstallmentSchedule } from '../api/finance';
+import { patientFinanceApi, type ApiInstallment, type ApiInstallmentSchedule } from '../api/finance';
 import { formatApiError } from '../api/client';
 import { patientsApi, type ApiPatient } from '../api/patients';
 import { CalendarDays, ClipboardList, UserRound } from 'lucide-react';
@@ -60,11 +60,10 @@ export function ApiPatientInstallmentsPanel({ patientId, patientName, grants, on
   const canCreate = grants.includes('finance.create_installment_plan');
   const canPay = canRead && grants.includes('finance.allocate_installment_payment') && grants.includes('finance.patient_payment.record');
   const [schedules, setSchedules] = useState<ApiInstallmentSchedule[]>([]);
-  const [eligible, setEligible] = useState<ApiEligibleObligation[]>([]);
+  const [capacity,setCapacity]=useState<{patientId:string;amount:number}|null>(null);
+  const creationAttempt=useRef<{payload:string;key:string}|null>(null);
   const [page, setPage] = useState(1);
-  const [eligiblePage, setEligiblePage] = useState(1);
   const [more, setMore] = useState(false);
-  const [moreEligible, setMoreEligible] = useState(false);
   const [loading, setLoading] = useState(false);
   const [eligibleLoading, setEligibleLoading] = useState(false);
   const [error, setError] = useState('');
@@ -74,7 +73,6 @@ export function ApiPatientInstallmentsPanel({ patientId, patientName, grants, on
   const [creating, setCreating] = useState(false);
   const [busy, setBusy] = useState(false);
   const pending = useRef(false);
-  const [obligationId, setObligationId] = useState('');
   const [principal,setPrincipal]=useState('');
   const [count, setCount] = useState('2');
   const [firstDueDate, setFirstDueDate] = useState('');
@@ -82,17 +80,16 @@ export function ApiPatientInstallmentsPanel({ patientId, patientName, grants, on
   const [patientDetail, setPatientDetail] = useState<ApiPatient | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [payment, setPayment] = useState<InstallmentPaymentTarget | null>(null);
-  const selected = eligible.find(row => row.id === obligationId);
 
   const scopedPatient = patientDetail?.id === patientId ? patientDetail : null;
   const summary = scopedPatient?.financial_summary;
   const countNumber = Number(count);
-  const ceiling=selected?.max_principal_rial??selected?.amount_rial??0;
+  const ceiling=capacity?.patientId===patientId?capacity.amount:0;
   const amount=principal===''?ceiling:Number(principal);
   const validPrincipal=Number.isSafeInteger(amount)&&amount>0&&amount<=ceiling;
   useEffect(()=>{
     if(!createSignal||!canCreate)return;
-    const frame=requestAnimationFrame(()=>{setEligiblePage(1);setCreating(true);});
+    const frame=requestAnimationFrame(()=>{setCreating(true);});
     return()=>cancelAnimationFrame(frame);
   },[createSignal,canCreate]);
   useEffect(()=>{
@@ -108,7 +105,7 @@ export function ApiPatientInstallmentsPanel({ patientId, patientName, grants, on
     return()=>document.removeEventListener('pointerdown',clear,true);
   },[highlight]);
   let preview: { date: string; amount: number }[] = [];
-  if (selected && validPrincipal && countNumber >= 2 && countNumber <= 20 && countNumber <= amount && firstDueDate.trim()) {
+  if (validPrincipal && countNumber >= 2 && countNumber <= 20 && countNumber <= amount && firstDueDate.trim()) {
     try {
       const base = Math.floor(amount / countNumber);
       const remainder = amount % countNumber;
@@ -152,26 +149,20 @@ export function ApiPatientInstallmentsPanel({ patientId, patientName, grants, on
     if (!canCreate || !creating) return;
     let active = true;
     setEligibleLoading(true);
-    setEligible([]);
-    setObligationId('');
+    setCapacity(null);
     setPrincipal('');
     setEligibleError('');
-    setMoreEligible(false);
-    patientFinanceApi.listEligibleObligations(patientId, eligiblePage).then(result => {
-      if (active) {
-        setEligible(result.results);
-        setMoreEligible(Boolean(result.next));
-        if (eligiblePage === 1 && !result.next && result.count === 1 && result.results.length === 1) setObligationId(result.results[0].id);
-      }
+    patientFinanceApi.getInstallmentCapacity(patientId).then(result => {
+      if (active) setCapacity({patientId,amount:result.non_installment_debt_rial});
     }).catch(cause => {
       if (active) setEligibleError(formatApiError(cause, 'دریافت بدهی‌های قابل تقسیط ناموفق بود.'));
     }).finally(() => { if (active) setEligibleLoading(false); });
     return () => { active = false; };
-  }, [canCreate, creating, patientId, eligiblePage, revision]);
+  }, [canCreate, creating, patientId, revision]);
 
   async function create(event: React.FormEvent) {
     event.preventDefault();
-    if (!canCreate || pending.current || !selected || eligibleLoading) return;
+    if (!canCreate || pending.current || capacity?.patientId!==patientId || eligibleLoading) return;
     setEligibleError('');
     setNotice('');
     let dueDates: string[];
@@ -189,9 +180,12 @@ export function ApiPatientInstallmentsPanel({ patientId, patientName, grants, on
     pending.current = true;
     setBusy(true);
     try {
-      await patientFinanceApi.createInstallments(patientId, { obligation_entry_id: selected.id, due_dates: dueDates, ...(amount===selected.amount_rial?{}:{principal_rial:amount}), ...(notes.trim() ? { notes: notes.trim() } : {}) });
+      const input={principal_rial:amount,due_dates:dueDates,...(notes.trim()?{notes:notes.trim()}:{})};
+      const payload=JSON.stringify({patientId,...input});
+      if(creationAttempt.current?.payload!==payload) creationAttempt.current={payload,key:crypto.randomUUID()};
+      await patientFinanceApi.createInstallments(patientId,{...input,creation_key:creationAttempt.current.key});
+      creationAttempt.current=null;
       setCreating(false);
-      setObligationId('');
       setCount('2');
       setFirstDueDate('');
       setNotes('');
@@ -246,7 +240,6 @@ export function ApiPatientInstallmentsPanel({ patientId, patientName, grants, on
       {onlyPlan&&<button type="button" className="patient-installment-row-action" onClick={()=>{setOnlyPlan(undefined);setOnlyRevision(undefined);setPage(1);}}>نمایش همهٔ طرح‌ها</button>}
       {canCreate && <button type="button" className={button} disabled={busy} onClick={() => {
         setCreating(value => !value);
-        setEligiblePage(1);
       }}>{creating ? 'بستن فرم' : 'ایجاد برنامه اقساط'}</button>}
     </header>
     {cancelTarget&&canCancel&&<div className="installment-payment-overlay" role="dialog" aria-modal="true" aria-label="لغو ماندهٔ قسط">
@@ -278,17 +271,9 @@ export function ApiPatientInstallmentsPanel({ patientId, patientName, grants, on
       <h5 className="text-sm font-bold">اطلاعات طرح</h5>
       {eligibleLoading && <p role="status">در حال دریافت بدهی‌های قابل تقسیط.</p>}
       <fieldset disabled={busy || eligibleLoading} className="space-y-3">
-        {(eligible.length > 1 || eligiblePage > 1 || moreEligible) && <label className="block text-sm">انتخاب بدهی<select className={field} required value={obligationId} onChange={event => {setObligationId(event.target.value);setPrincipal('');}}>
-          <option value="">انتخاب بدهی</option>
-          {eligible.map(row => <option key={row.id} value={row.id}>{formatRial(row.amount_rial)} ریال · {new Intl.DateTimeFormat('fa-IR', { dateStyle: 'short', timeZone: 'Asia/Tehran' }).format(new Date(row.created_at))} · {row.id.slice(0, 8)}</option>)}
-        </select></label>}
-        {!eligibleLoading && !eligibleError && !eligible.length && <p>بدهی قابل تقسیط وجود ندارد.</p>}
-        {(eligiblePage > 1 || moreEligible) && <div className="flex items-center gap-3 text-sm">
-          <button type="button" disabled={eligiblePage === 1} onClick={() => setEligiblePage(value => value - 1)}>قبلی</button>
-          <span>صفحه {toPersianDigits(eligiblePage)}</span>
-          <button type="button" disabled={!moreEligible} onClick={() => setEligiblePage(value => value + 1)}>بعدی</button>
-        </div>}
-        <label className="block text-sm">مبلغ کل طرح اقساط (ریال)<CurrencyInput min={1} max={ceiling||undefined} required disabled={!selected} className={field} value={selected?(principal||String(ceiling)): ''} onValueChange={digits=>setPrincipal(digits||'0')}/></label>
+        <div className="rounded-lg bg-[var(--surface-2)] p-3 text-sm"><span>مانده بدهی عادی بیمار</span><strong className="mt-1 block">{capacity?.patientId===patientId?money(ceiling):'—'}</strong></div>
+        {!eligibleLoading && !eligibleError && capacity?.patientId===patientId && !ceiling && <p>بدهی عادی برای تقسیط وجود ندارد.</p>}
+        <label className="block text-sm">مبلغ کل طرح اقساط (ریال)<CurrencyInput min={1} max={ceiling||undefined} required disabled={!ceiling} className={field} value={ceiling?(principal||String(ceiling)): ''} onValueChange={digits=>setPrincipal(digits||'0')}/></label>
         <label className="block text-sm">تعداد اقساط ماهانه<select className={field} value={count} onChange={event => setCount(event.target.value)}>
           {Array.from({ length: 19 }, (_, i) => <option key={i + 2} value={i + 2}>{toPersianDigits(i + 2)} قسط</option>)}
         </select></label>
@@ -324,7 +309,7 @@ export function ApiPatientInstallmentsPanel({ patientId, patientName, grants, on
       </div>
       <footer className="flex justify-between gap-2 border-t border-[var(--border)] pt-3">
         <button type="button" disabled={busy} onClick={() => setCreating(false)} className="rounded-lg border border-[#3D4050] px-4 py-2 text-sm">انصراف</button>
-        <button className={button} disabled={busy || eligibleLoading || !selected}>{busy ? 'در حال ثبت…' : 'ثبت برنامه اقساط'}</button>
+        <button className={button} disabled={busy || eligibleLoading || !ceiling}>{busy ? 'در حال ثبت…' : 'ثبت برنامه اقساط'}</button>
       </footer>
     </form></div>}
     {canRead && <>

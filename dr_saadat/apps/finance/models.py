@@ -240,11 +240,15 @@ class PatientInstallmentPlan(models.Model):
         on_delete=models.PROTECT,
         related_name="installment_plans",
     )
+    # Historical plans keep their original obligation; new plans reserve account debt.
     obligation_entry = models.ForeignKey(
         PatientLedgerEntry,
         on_delete=models.PROTECT,
         related_name="installment_plans",
+        null=True,
+        blank=True,
     )
+    creation_key = models.CharField(max_length=128, blank=True, default="")
     # NULL preserves the full-obligation principal of historical plans.
     principal_rial = models.PositiveBigIntegerField(null=True, blank=True)
     created_by = models.ForeignKey(
@@ -265,6 +269,16 @@ class PatientInstallmentPlan(models.Model):
                 fields=("obligation_entry",),
                 name="fin_installment_plan_obligation_uniq",
             ),
+            models.CheckConstraint(
+                condition=Q(obligation_entry__isnull=False)
+                | (Q(principal_rial__isnull=False) & ~Q(creation_key="")),
+                name="fin_account_plan_has_principal_key",
+            ),
+            models.UniqueConstraint(
+                fields=("account", "creation_key"),
+                condition=~Q(creation_key=""),
+                name="fin_account_plan_creation_key_uniq",
+            ),
         ]
         permissions = [
             ("create_installment_plan", "Can create patient installment plans"),
@@ -274,7 +288,7 @@ class PatientInstallmentPlan(models.Model):
         ]
 
     def __str__(self) -> str:
-        return f"Installment plan for {self.obligation_entry_id}"
+        return f"Installment plan for {self.obligation_entry_id or self.account_id}"
 
     def save(self, *args: Any, **kwargs: Any) -> None:
         if not self._state.adding:

@@ -423,7 +423,10 @@ export const patientFinanceApi = {
   listEligibleObligations(patientId: string, page = 1): Promise<ApiPage<ApiEligibleObligation>> {
     return apiRequest(patientFinancePath(patientId) + 'installments/eligible-obligations/?page_size=20&page=' + page);
   },
-  createInstallments(patientId: string, input: { obligation_entry_id: string; due_dates: string[]; principal_rial?: number; notes?: string }): Promise<{ plan_id: string }> {
+  getInstallmentCapacity(patientId: string): Promise<{ non_installment_debt_rial: number; balance_rial: number; installment_remaining_rial: number }> {
+    return apiRequest(patientFinancePath(patientId) + 'installments/capacity/');
+  },
+  createInstallments(patientId: string, input: { principal_rial: number; creation_key: string; due_dates: string[]; notes?: string } | { obligation_entry_id: string; due_dates: string[]; principal_rial?: number; notes?: string }): Promise<{ plan_id: string }> {
     return postJson(patientFinancePath(patientId) + 'installments/create/', input);
   },
   cancelInstallment(patientId:string, planId:string, installmentId:string, input:{revision_id:string;reason:string}):Promise<{id:string;installment_id:string;cancelled_amount_rial:number;reason:string;cancelled_at:string}> {

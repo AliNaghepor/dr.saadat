@@ -5,6 +5,7 @@ from typing import Any
 from uuid import UUID
 
 from django.db import transaction
+from django.db.models import OuterRef, Subquery, Sum
 
 from dr_saadat.apps.audit.application.record import record_event
 from dr_saadat.apps.finance.application.cashbox import record_patient_payment
@@ -13,14 +14,17 @@ from dr_saadat.apps.finance.application.installments import (
     InstallmentReferenceUnavailable,
     _require_permission,
     allocate_installment_payment,
+    create_account_installment_plan,
     create_installment_plan,
 )
 from dr_saadat.apps.finance.application.ledger import allocate_patient_credit
 from dr_saadat.apps.finance.application.patient_summary import patient_summary
 from dr_saadat.apps.finance.models import (
     PatientAccount,
+    PatientInstallment,
     PatientInstallmentCancellation,
     PatientInstallmentPlan,
+    PatientInstallmentPlanRevision,
     PatientLedgerEntry,
 )
 from dr_saadat.apps.workdays.application.commands import assert_workday_open
@@ -37,18 +41,50 @@ def _account(patient_id: UUID) -> PatientAccount:
 def open_patient_installment_plan(
     *,
     patient_id: UUID,
-    obligation_entry_id: UUID,
     due_dates: list[date],
+    obligation_entry_id: UUID | None = None,
     actor: Any,
     request: Any = None,
     notes: str = "",
     principal_rial: int | None = None,
+    creation_key: str = "",
 ) -> PatientInstallmentPlan:
-    """Schedule all or part of one unallocated obligation without new ledger entries."""
+    """Schedule account debt; retain legacy single-obligation API compatibility."""
     _require_permission(actor, "patients.read")
     _require_permission(actor, "finance.create_installment_plan")
     assert_workday_open()
     account = _account(patient_id)
+    if obligation_entry_id is None:
+        if principal_rial is None:
+            raise InstallmentInputInvalid("An explicit account principal is required.")
+        existed = PatientInstallmentPlan.objects.filter(
+            account=account, creation_key=creation_key.strip()
+        ).exists()
+        plan = create_account_installment_plan(
+            account_id=account.pk,
+            principal_rial=principal_rial,
+            due_dates=due_dates,
+            actor=actor,
+            creation_key=creation_key,
+            reason=notes,
+        )
+        if not existed:
+            record_event(
+                action="installment_plan.created",
+                module="finance",
+                actor=actor,
+                object_type="installment_plan",
+                object_id=str(plan.pk),
+                request=request,
+                after_data={
+                    "patient_id": str(patient_id),
+                    "amount_rial": principal_rial,
+                    "installment_count": len(due_dates),
+                },
+            )
+        return plan
+    if creation_key:
+        raise InstallmentInputInvalid("Creation keys are only supported for account plans.")
     obligation = PatientLedgerEntry.objects.filter(
         pk=obligation_entry_id,
         account=account,
@@ -84,6 +120,56 @@ def open_patient_installment_plan(
         },
     )
     return plan
+
+
+def _account_payment_targets(
+    account: PatientAccount, amount: int
+) -> list[tuple[UUID, int]]:
+    """Choose existing obligations FIFO; keep legacy scheduled amounts reserved.
+
+    Net ordinary debt is checked under the account lock separately. Allocations
+    are settlement links, never additional postings.
+    """
+    latest = (
+        PatientInstallmentPlanRevision.objects.filter(plan_id=OuterRef("revision__plan_id"))
+        .order_by("-revision_number")
+        .values("pk")[:1]
+    )
+    legacy_rows = PatientInstallment.objects.filter(
+        revision__plan__account=account,
+        revision__plan__obligation_entry__isnull=False,
+        revision_id=Subquery(latest),
+        cancellation__isnull=True,
+    ).annotate(mapped=Sum("payments__amount_rial")).values_list(
+        "revision__plan__obligation_entry_id",
+        "amount_rial",
+        "carried_paid_amount_rial",
+        "mapped",
+    )
+    reserved: dict[UUID, int] = {}
+    for obligation_id, principal, carried, mapped in legacy_rows:
+        reserved[obligation_id] = reserved.get(obligation_id, 0) + max(
+            0, principal - carried - (mapped or 0)
+        )
+    obligations = (
+        PatientLedgerEntry.objects.filter(
+            account=account, entry_type=PatientLedgerEntry.EntryType.OBLIGATION
+        )
+        .annotate(settled=Sum("allocations_as_obligation__amount_rial"))
+        .order_by("created_at", "pk")
+        .values_list("pk", "amount_rial", "settled")
+    )
+    remaining = amount
+    targets: list[tuple[UUID, int]] = []
+    for obligation_id, principal, settled in obligations:
+        available = max(0, principal - (settled or 0) - reserved.get(obligation_id, 0))
+        applied = min(remaining, available)
+        if applied:
+            targets.append((obligation_id, applied))
+            remaining -= applied
+        if not remaining:
+            return targets
+    raise InstallmentInputInvalid("Existing ledger allocations require reconciliation first.")
 
 
 @transaction.atomic
@@ -143,6 +229,11 @@ def pay_patient_installment_plan(
         raise InstallmentInputInvalid(
             "Existing payments or discounts require reconciliation first."
         )
+    targets = (
+        [(plan.obligation_entry_id, total)]
+        if plan.obligation_entry_id is not None
+        else _account_payment_targets(account, total)
+    )
     entry, tender, _ = record_patient_payment(
         patient_id=patient_id,
         actor=actor,
@@ -150,27 +241,40 @@ def pay_patient_installment_plan(
         installment_payment=True,
         **payment,
     )
-    allocation = allocate_patient_credit(
-        credit_entry_id=entry.pk,
-        obligation_entry_id=plan.obligation_entry_id,
-        amount_rial=total,
-        actor=actor,
-        source_key=f"installment:{entry.pk}",
-    )
+    allocations = [
+        allocate_patient_credit(
+            credit_entry_id=entry.pk,
+            obligation_entry_id=obligation_id,
+            amount_rial=amount,
+            actor=actor,
+            source_key=f"installment:{entry.pk}:{obligation_id}",
+        )
+        for obligation_id, amount in targets
+    ]
+    mapping_ids: list[str] = []
+    allocation_index = 0
+    allocation_left = allocations[0].amount_rial
     left = total
-    mapping_ids = []
     for row, amount in remaining:
-        applied = min(left, amount)
-        if applied:
+        row_left = min(left, amount)
+        while row_left:
+            allocation = allocations[allocation_index]
+            applied = min(row_left, allocation_left)
             mapping = allocate_installment_payment(
                 installment_id=row.pk,
                 ledger_allocation_id=allocation.pk,
                 amount_rial=applied,
                 actor=actor,
-                source_key=f"{entry.pk}:{row.pk}",
+                source_key=f"{entry.pk}:{row.pk}:{allocation.pk}",
             )
             mapping_ids.append(str(mapping.pk))
+            row_left -= applied
             left -= applied
+            allocation_left -= applied
+            if allocation_left == 0:
+                allocation_index += 1
+                if allocation_index < len(allocations):
+                    allocation_left = allocations[allocation_index].amount_rial
     if left:
         raise InstallmentInputInvalid("Payment could not be fully allocated.")
     record_event(

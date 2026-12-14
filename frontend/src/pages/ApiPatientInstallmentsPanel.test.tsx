@@ -34,9 +34,9 @@ mock.module('../api/finance', {
       cancelInstallment:async(patientId:string,planId:string,installmentId:string,input:Record<string,string>)=>{
         cancelCalls.push({patientId,planId,installmentId,input});return {cancelled_amount_rial:2000};
       },
-      listEligibleObligations: async () => {
+      getInstallmentCapacity: async () => {
         eligibleCalls++;
-        return { results: [{ id: 'obligation-a', amount_rial: 6001, created_at: '2026-12-01T10:00:00Z' }], count: 1, next: null, previous: null };
+        return { non_installment_debt_rial: 6001, balance_rial: 11001, installment_remaining_rial: 5000 };
       },
       createInstallments: async (patientId: string, input: Record<string, unknown>) => {
         createCalls.push({ patientId, input });
@@ -81,7 +81,7 @@ test('creates a patient-specific plan with validated chronological Jalali due da
   render(<ApiPatientInstallmentsPanel patientId="patient-a" patientName="بیمار" grants={[read, create, 'patients.read']} onRecorded={() => { refreshed++; }}/>);
   fireEvent.click(screen.getByRole('button', { name: 'ایجاد برنامه اقساط' }));
   await waitFor(() => assert.equal(eligibleCalls, 1));
-  await screen.findByRole('option', { name: /obligati/ });
+  await waitFor(()=>assert.equal((screen.getByRole('button',{name:'ثبت برنامه اقساط'}) as HTMLButtonElement).disabled,false));
   await waitFor(() => assert.equal(screen.queryByLabelText('انتخاب بدهی'), null));
   fireEvent.change(screen.getByLabelText('تعداد اقساط ماهانه'), { target: { value: '3' } });
   const first = screen.getByLabelText('تاریخ سررسید قسط اول (شمسی)');
@@ -98,8 +98,10 @@ test('creates a patient-specific plan with validated chronological Jalali due da
   fireEvent.change(screen.getByLabelText('یادداشت طرح (اختیاری)'), { target: { value: 'یادداشت نمونه' } });
   fireEvent.click(screen.getByRole('button', { name: 'ثبت برنامه اقساط' }));
   await waitFor(() => assert.equal(refreshed, 1));
-  assert.deepEqual(createCalls[0], { patientId: 'patient-a', input: {
-    obligation_entry_id: 'obligation-a', principal_rial:5001, due_dates: ['2026-12-22', '2027-01-21', '2027-02-20'], notes: 'یادداشت نمونه',
+  const {creation_key,...input}=createCalls[0].input;
+  assert.equal(typeof creation_key,'string');
+  assert.deepEqual({patientId:createCalls[0].patientId,input}, { patientId: 'patient-a', input: {
+    principal_rial:5001, due_dates: ['2026-12-22', '2027-01-21', '2027-02-20'], notes: 'یادداشت نمونه',
   } });
 });
 

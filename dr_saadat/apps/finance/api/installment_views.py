@@ -186,7 +186,8 @@ class PatientInstallmentScheduleListView(APIView):
 
 
 class InstallmentPlanCreateSerializer(StrictSerializer):
-    obligation_entry_id = serializers.UUIDField()
+    obligation_entry_id = serializers.UUIDField(required=False)
+    creation_key = serializers.CharField(required=False, min_length=1, max_length=128)
     principal_rial = serializers.IntegerField(min_value=1, max_value=2**63 - 1, required=False)
     notes = serializers.CharField(required=False, allow_blank=True, max_length=500)
     due_dates = serializers.ListField(
@@ -236,6 +237,8 @@ class PatientInstallmentPlanCreateView(APIView):
             raise Http404 from exc
         except InstallmentInputInvalid as exc:
             raise ValidationError({"installment": str(exc)}) from exc
+        except InstallmentDuplicateSource as exc:
+            raise Conflict(str(exc)) from exc
         except WorkdayStateConflict as exc:
             raise Conflict(str(exc)) from exc
         return Response({"plan_id": str(plan.pk)}, status=status.HTTP_201_CREATED)
@@ -287,6 +290,27 @@ class PatientInstallmentPlanPaymentView(APIView):
         ) as exc:
             raise Conflict(str(exc)) from exc
         return Response(result, status=status.HTTP_201_CREATED)
+
+
+class InstallmentCapacitySerializer(serializers.Serializer):
+    non_installment_debt_rial = serializers.IntegerField()
+    balance_rial = serializers.IntegerField()
+    installment_remaining_rial = serializers.IntegerField()
+
+
+class PatientInstallmentCapacityView(APIView):
+    permission_classes = [IsAuthenticated, HasPatientPermissions]
+    required_permissions = ("patients.read", "finance.create_installment_plan")
+
+    @extend_schema(
+        operation_id="patient_installment_capacity",
+        responses={200: InstallmentCapacitySerializer},
+    )
+    def get(self, request: Request, patient_id: UUID) -> Response:
+        if request.query_params:
+            raise ValidationError({"query": "Unsupported filters."})
+        patient = get_object_or_404(Patient, pk=patient_id)
+        return Response(InstallmentCapacitySerializer(patient_summary(patient.pk)).data)
 
 
 class InstallmentEligibleObligationSerializer(serializers.Serializer):
