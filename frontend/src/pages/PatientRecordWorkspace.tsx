@@ -392,15 +392,42 @@ export function PatientReferralsPanel({id,canCreate,canUpdate,canPrint}:{id:stri
       <button className={button} disabled={busy}>ذخیره فرانشیز</button>
       <button className="mx-4" type="button" disabled={busy} onClick={()=>setEditing(null)}>انصراف</button>
     </form>}
-    {canCreate&&open&&<form onSubmit={save} className={card}><fieldset disabled={busy} className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3 text-sm">
-      <label>شرکت بیمه<select name="insurer" className={field} required><option value="">انتخاب کنید</option>{insurers.map(i=><option key={i.id} value={i.id}>{i.name}</option>)}</select></label>
-      <label>شماره معرفی‌نامه<input name="number" className={field} maxLength={64} required/></label>
-      <label>تاریخ صدور شمسی<input name="issued_on" className={field} dir="ltr" placeholder="۱۴۰۵/۰۱/۰۱" required/></label>
-      <label>پایان اعتبار شمسی<input name="expires_at" className={field} dir="ltr" placeholder="۱۴۰۵/۰۱/۳۱" required/></label>
-      <label>درصد فرانشیز<input name="percent" className={field} inputMode="decimal" required/></label>
-      <label>سقف تعهد (ریال)<CurrencyInput name="cap" className={field} required/></label>
-    </fieldset><button className={button} disabled={busy||!insurers.length}>{busy?'در حال ثبت…':'ثبت معرفی‌نامه'}</button></form>}
-    {error&&<p role="alert">{error}</p>}
+    {canCreate&&open&&<form onSubmit={save} dir="rtl" className="rounded-2xl border border-[var(--border)] bg-[var(--surface-1)] p-4 text-[var(--text-primary)] sm:p-5">
+      <div className="mb-4 flex items-start gap-3">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--primary-soft)] text-[var(--primary-text)]"><ShieldCheck size={20} aria-hidden="true"/></span>
+        <div><h4 className="text-base font-bold">ثبت معرفی‌نامه جدید</h4><p className="mt-1 text-xs text-[var(--text-muted)]">اطلاعات معرفی‌نامه همین بیمار را وارد کنید. تکمیل هر شش فیلد الزامی است.</p></div>
+      </div>
+      <fieldset disabled={busy} className="min-w-0 space-y-4 border-0 p-0 text-sm">
+        <fieldset className="min-w-0 rounded-xl border border-[var(--border)] p-3 sm:p-4">
+          <legend className="px-2 font-bold text-[var(--text-primary)]">اطلاعات بیمه</legend>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="flex min-w-0 flex-col gap-2 font-semibold">شرکت بیمه<select name="insurer" className="min-h-11 w-full rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 text-sm font-normal text-[var(--text-primary)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--primary)]" required><option value="">شرکت بیمه را انتخاب کنید</option>{insurers.map(i=><option key={i.id} value={i.id}>{i.name}</option>)}</select></label>
+            <label className="flex min-w-0 flex-col gap-2 font-semibold">شماره معرفی‌نامه<input name="number" className="min-h-11 w-full rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 text-sm font-normal text-[var(--text-primary)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--primary)]" placeholder="شماره درج‌شده روی معرفی‌نامه" maxLength={64} required/></label>
+          </div>
+        </fieldset>
+        <fieldset className="min-w-0 rounded-xl border border-[var(--border)] p-3 sm:p-4">
+          <legend className="px-2 font-bold text-[var(--text-primary)]">بازه اعتبار معرفی‌نامه</legend>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="flex min-w-0 flex-col gap-2 font-semibold">تاریخ صدور شمسی<input name="issued_on" className="min-h-11 w-full rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 text-sm font-normal text-[var(--text-primary)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--primary)]" dir="ltr" placeholder="۱۴۰۵/۰۱/۰۱" required/></label>
+            <label className="flex min-w-0 flex-col gap-2 font-semibold">پایان اعتبار شمسی<input name="expires_at" className="min-h-11 w-full rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 text-sm font-normal text-[var(--text-primary)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--primary)]" dir="ltr" placeholder="۱۴۰۵/۰۱/۳۱" required/></label>
+          </div>
+          <p className="mt-2 text-xs text-[var(--text-muted)]">تاریخ‌ها را به شکل سال/ماه/روز شمسی وارد کنید. پایان اعتبار نباید قبل از صدور باشد.</p>
+        </fieldset>
+        <fieldset className="min-w-0 rounded-xl border border-[var(--border)] p-3 sm:p-4">
+          <legend className="px-2 font-bold text-[var(--text-primary)]">شرایط مالی بیمه</legend>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-2"><label className="flex min-w-0 flex-col gap-2 font-semibold">درصد فرانشیز<input name="percent" className="min-h-11 w-full rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 text-sm font-normal text-[var(--text-primary)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--primary)]" inputMode="decimal" placeholder="مثلاً ۳۰" required/></label><p className="text-xs text-[var(--text-muted)]">درصد سهم بیمار طبق معرفی‌نامه.</p></div>
+            <div className="space-y-2"><label className="flex min-w-0 flex-col gap-2 font-semibold">سقف تعهد (ریال)<CurrencyInput name="cap" className="min-h-11 w-full rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 text-sm font-normal text-[var(--text-primary)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--primary)]" placeholder="مثلاً 10,000,000" required/></label><p className="text-xs text-[var(--text-muted)]">حداکثر مبلغ تعهد بیمه به ریال؛ نه تومان.</p></div>
+          </div>
+        </fieldset>
+      </fieldset>
+      {error&&<p role="alert" className="mt-4 rounded-lg border border-rose-500/40 bg-rose-500/10 p-3 text-sm text-[var(--text-primary)]">{error}</p>}
+      <div className="mt-4 flex flex-wrap items-center justify-end gap-2 border-t border-[var(--border)] pt-4">
+        <button type="button" className="record-button" disabled={busy} onClick={()=>{setOpen(false);setError('');}}>انصراف</button>
+        <button type="submit" className="record-button record-primary" disabled={busy||!insurers.length}>{busy?'در حال ثبت…':'ثبت معرفی‌نامه'}</button>
+      </div>
+    </form>}
+    {error&&!open&&<p role="alert">{error}</p>}
     <RecordList<ApiInsuranceReferral> key={revision} columns={['شرکت','شماره','صدور','انقضا','فرانشیز','سقف (ریال)','مانده (ریال)','وضعیت',...(canPrint||canUpdate?['عملیات']:[])]}
       load={loadReferrals}
       renderRow={r=>{
