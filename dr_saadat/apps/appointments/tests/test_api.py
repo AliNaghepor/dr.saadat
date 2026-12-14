@@ -106,6 +106,15 @@ def test_appointment_create_generates_number_and_audits_without_contact_data() -
     appointment = Appointment.objects.get(pk=response.data["id"])
     assert appointment.appointment_number == "0000000001"
     assert appointment.created_by == admin
+    # Accounts without a full name must still identify the original booking user.
+    assert response.data["created_by_name"] == admin.get_username()
+    assert response.data["followup_by_name"] is None
+    detail = f"/api/v1/appointments/{appointment.pk}/"
+    assert client.get(detail).data["created_by_name"] == admin.get_username()
+    daily = client.get("/api/v1/appointments/?date=2027-01-15")
+    assert daily.status_code == 200
+    assert daily.data["results"][0]["created_by_name"] == admin.get_username()
+    assert daily.data["results"][0]["followup_by_name"] is None
     assert appointment.patient_id == patient.pk
     assert response.data["doctor"]["id"] == str(doctor.pk)
     assert appointment.history.count() == 2
