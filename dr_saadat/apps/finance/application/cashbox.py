@@ -268,6 +268,8 @@ def record_patient_payment(
             "A patient payment must contain a positive cash, card, bank transfer or salary amount."
         )
     normalized_source = _source_key(source_key)
+    if normalized_source.startswith("patient-payment:reversed:"):
+        raise CashboxInputInvalid("Reserved payment correction source key.")
     normalized_description = _required_text(
         description, minimum=1, maximum=250, label="Payment description"
     )
@@ -393,6 +395,7 @@ def record_patient_payment(
 def active_patient_payment_tenders() -> QuerySet[PatientPaymentTender]:
     """Receipts not superseded by an immutable payment correction."""
     reversed_entries = PatientLedgerEntry.objects.filter(
+        entry_type=PatientLedgerEntry.EntryType.OBLIGATION,
         source_key=Concat(
             Value("patient-payment:reversed:"),
             Cast(OuterRef("ledger_entry_id"), output_field=CharField()),
