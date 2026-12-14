@@ -89,6 +89,9 @@ review_urls.urlpatterns = [
 ]
 sys.modules[review_urls.__name__] = review_urls
 settings.ROOT_URLCONF = review_urls.__name__
+# Trust only the fixed local review frontend, after verifying the synthetic database.
+# Do not relax the production settings parser or disable CSRF middleware.
+settings.CSRF_TRUSTED_ORIGINS = ["http://127.0.0.1:15317"]
 # Ports share browser cookies: use names distinct from installed clinic sessions.
 settings.SESSION_COOKIE_NAME = "saadat_synthetic_review_session"
 settings.CSRF_COOKIE_NAME = "saadat_synthetic_review_csrf"
