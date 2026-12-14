@@ -200,3 +200,18 @@
 @media (max-width: 680px) { .md-clinical-grid, .md-module-grid { grid-template-columns:minmax(0,1fr); } }
 .md-ranking-list strong small { display:inline; }
 .md-ranking .md-rank-note { color:var(--md-muted); margin:7px 0; font-size:11px; }
+
+@media screen {
+ .md-dashboard-compact {gap:13px}
+ .md-dashboard-compact .md-summary {padding:14px 20px;border-radius:14px;align-items:center}
+ .md-dashboard-compact .md-total strong {font-size:clamp(22px,2.4vw,34px)}
+ .md-dashboard-compact .md-report-overview {gap:10px}
+ .md-dashboard-compact .md-clinical-grid {gap:12px}
+ .md-dashboard-compact .md-ranking {min-width:0}
+ .md-dashboard-compact .md-reports-head {margin-block:0}
+ .md-module-details {border:1px solid var(--md-border);border-radius:12px;background:var(--md-surface);padding:10px 14px;min-width:0}
+ .md-module-details summary {cursor:pointer;font-weight:750;color:var(--md-fg);padding-block:4px}
+ .md-module-details[open] .md-report-toolbar {margin-block:12px}
+ .md-module-details .md-module-grid {margin-block-end:4px}
+ .md-dashboard-compact .md-ops-grid button {min-height:44px}
+}
