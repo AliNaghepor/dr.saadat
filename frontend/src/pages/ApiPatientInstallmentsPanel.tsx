@@ -161,6 +161,7 @@ export function ApiPatientInstallmentsPanel({ patientId, patientName, grants, on
       if (active) {
         setEligible(result.results);
         setMoreEligible(Boolean(result.next));
+        if (eligiblePage === 1 && !result.next && result.count === 1 && result.results.length === 1) setObligationId(result.results[0].id);
       }
     }).catch(cause => {
       if (active) setEligibleError(formatApiError(cause, 'دریافت بدهی‌های قابل تقسیط ناموفق بود.'));
@@ -277,10 +278,10 @@ export function ApiPatientInstallmentsPanel({ patientId, patientName, grants, on
       <h5 className="text-sm font-bold">اطلاعات طرح</h5>
       {eligibleLoading && <p role="status">در حال دریافت بدهی‌های قابل تقسیط.</p>}
       <fieldset disabled={busy || eligibleLoading} className="space-y-3">
-        <label className="block text-sm">بدهی قابل تقسیط<select className={field} required value={obligationId} onChange={event => {setObligationId(event.target.value);setPrincipal('');}}>
+        {(eligible.length > 1 || eligiblePage > 1 || moreEligible) && <label className="block text-sm">انتخاب بدهی<select className={field} required value={obligationId} onChange={event => {setObligationId(event.target.value);setPrincipal('');}}>
           <option value="">انتخاب بدهی</option>
           {eligible.map(row => <option key={row.id} value={row.id}>{formatRial(row.amount_rial)} ریال · {new Intl.DateTimeFormat('fa-IR', { dateStyle: 'short', timeZone: 'Asia/Tehran' }).format(new Date(row.created_at))} · {row.id.slice(0, 8)}</option>)}
-        </select></label>
+        </select></label>}
         {!eligibleLoading && !eligibleError && !eligible.length && <p>بدهی قابل تقسیط وجود ندارد.</p>}
         {(eligiblePage > 1 || moreEligible) && <div className="flex items-center gap-3 text-sm">
           <button type="button" disabled={eligiblePage === 1} onClick={() => setEligiblePage(value => value - 1)}>قبلی</button>
@@ -317,7 +318,7 @@ export function ApiPatientInstallmentsPanel({ patientId, patientName, grants, on
               <td className="px-3 py-2">{toPersianDigits(index + 1)}</td><td className="px-3 py-2">{dateLabel(row.date)}</td><td className="px-3 py-2 tabular-nums">{formatRial(row.amount)}</td>
             </tr>)}</tbody>
           </table>
-        </div> : <p className="rounded-lg border border-dashed border-[var(--border)] p-3 text-xs text-[var(--text-muted)]">برای نمایش جدول، بدهی و تاریخ معتبر اولین قسط را وارد کنید.</p>}
+        </div> : <p className="rounded-lg border border-dashed border-[var(--border)] p-3 text-xs text-[var(--text-muted)]">برای نمایش جدول، مبلغ و تاریخ معتبر اولین قسط را وارد کنید.</p>}
         {preview.length > 0 && <p className="flex justify-between gap-2 text-xs"><span>جمع {toPersianDigits(preview.length)} قسط</span><strong className="tabular-nums">{money(amount)}</strong></p>}
       </aside>
       </div>
