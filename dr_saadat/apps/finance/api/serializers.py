@@ -389,6 +389,7 @@ class ReceiptDiscountSummarySerializer(serializers.Serializer):
 
 
 class PatientPaymentListEntrySerializer(serializers.Serializer):
+    can_correct = serializers.BooleanField(default=False)
     has_installment_allocations = serializers.BooleanField()
     tracking_serial = serializers.IntegerField()
     ledger_entry_id = serializers.UUIDField()
