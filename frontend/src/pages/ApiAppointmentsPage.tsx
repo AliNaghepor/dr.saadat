@@ -286,34 +286,35 @@ export const ApiAppointmentsPage: React.FC = () => {
     setDraft(current=>current ? {...current,patient_id:''}:current);
   };
   const selectedPatientId = draft?.patient_id;
-  const draftDate = draft?.appointment_date;
+  // Patient history must not depend on the date chosen for a new booking.
+  const upcomingFromDate = currentGregorianDate();
   useEffect(() => {
-    if (!selectedPatientId || !draftDate || !canReadPatients || !canReadAppointments) {
+    if (!selectedPatientId || !canReadPatients || !canReadAppointments) {
       setPatientUpcoming(null);
       return;
     }
     let active = true;
-    setPatientUpcoming({ patientId: selectedPatientId, fromDate: draftDate, rows: [], loading: true, error: '' });
+    setPatientUpcoming({ patientId: selectedPatientId, fromDate: upcomingFromDate, rows: [], loading: true, error: '' });
     const loadUpcoming = async () => {
       try {
         let pageNumber = 1;
-        let page = await appointmentsApi.upcoming(selectedPatientId, draftDate, pageNumber);
+        let page = await appointmentsApi.upcoming(selectedPatientId, upcomingFromDate, pageNumber);
         const rows = [...page.results];
         while (active && page.next) {
-          page = await appointmentsApi.upcoming(selectedPatientId, draftDate, ++pageNumber);
+          page = await appointmentsApi.upcoming(selectedPatientId, upcomingFromDate, ++pageNumber);
           rows.push(...page.results);
         }
         if (active) setPatientUpcoming({
           patientId: selectedPatientId,
-          fromDate: draftDate,
-          rows: rows.filter((row) => row.patient_id === selectedPatientId && row.appointment_date >= draftDate && ['scheduled', 'confirmed'].includes(row.status)),
+          fromDate: upcomingFromDate,
+          rows: rows.filter((row) => row.patient_id === selectedPatientId && row.appointment_date >= upcomingFromDate && ['scheduled', 'confirmed'].includes(row.status)),
           loading: false,
           error: '',
         });
       } catch (cause) {
         if (active) setPatientUpcoming({
           patientId: selectedPatientId,
-          fromDate: draftDate,
+          fromDate: upcomingFromDate,
           rows: [],
           loading: false,
           error: errorMessage(cause, 'نوبت‌های آیندهٔ بیمار دریافت نشد.'),
@@ -322,9 +323,9 @@ export const ApiAppointmentsPage: React.FC = () => {
     };
     void loadUpcoming();
     return () => { active = false; };
-  }, [selectedPatientId, draftDate, canReadAppointments, canReadPatients, upcomingRetry]);
+  }, [selectedPatientId, upcomingFromDate, canReadAppointments, canReadPatients, upcomingRetry]);
 
-  const upcoming = patientUpcoming?.patientId === selectedPatientId && patientUpcoming?.fromDate === draftDate ? patientUpcoming : null;
+  const upcoming = patientUpcoming?.patientId === selectedPatientId && patientUpcoming?.fromDate === upcomingFromDate ? patientUpcoming : null;
 
   const jalaliDate = useMemo(() => jalaliDateLabel(selectedDate), [selectedDate]);
   const canOpenCreate = canCreate && canReadDoctors && doctors.length > 0;
@@ -725,14 +726,14 @@ export const ApiAppointmentsPage: React.FC = () => {
               <label className={labelClass+' appointment-live-reason'}>علت مراجعه<input maxLength={2000} placeholder="اختیاری" value={draft.reason} onChange={event=>setDraft({...draft,reason:event.target.value})} className={fieldClass}/></label>
             </div>
             {draft.patient_id&&canReadAppointments&&canReadPatients&&<section aria-label="نوبت‌های آیندهٔ بیمار" className="appointment-live-upcoming">
-              <header><div><h4>نوبت‌های آیندهٔ بیمار</h4><small>از {toPersianDigits(jalaliDateLabel(draft.appointment_date))} به بعد</small></div>
+              <header><div><h4>نوبت‌های آیندهٔ بیمار</h4><small>از امروز ({toPersianDigits(jalaliDateLabel(upcomingFromDate))}) به بعد</small></div>
                 {upcoming&&!upcoming.loading&&!upcoming.error&&<span>{toPersianDigits(upcoming.rows.length)} نوبت</span>}</header>
               {!upcoming||upcoming.loading?<p role="status">در حال دریافت نوبت‌های آینده…</p>
                 :upcoming.error?<div className="flex flex-wrap items-center justify-between gap-2 p-3 text-xs"><p role="alert">{upcoming.error}</p><button type="button" className="underline" onClick={()=>setUpcomingRetry(value=>value+1)}>تلاش دوباره</button></div>
                 :upcoming.rows.length?<div className="appointment-live-upcoming-scroll" role="region" aria-label="جدول نوبت‌های آینده" tabIndex={0}><table>
                   <thead><tr>{['تاریخ','ساعت','پزشک','علت مراجعه','وضعیت نوبت'].map(label=><th key={label} scope="col">{label}</th>)}</tr></thead>
                   <tbody>{upcoming.rows.map(row=><tr key={row.id}><td><bdi>{toPersianDigits(jalaliDateLabel(row.appointment_date))}</bdi></td><td><bdi className="appointment-live-time">{toPersianDigits(row.start_time.slice(0,5))}</bdi></td><td>{row.doctor?.full_name||'—'}</td><td>{row.reason||'—'}</td><td>{STATUS_LABELS[row.status]}</td></tr>)}</tbody>
-                </table></div>:<p>این بیمار از تاریخ انتخاب‌شده به بعد نوبت فعالی ندارد.</p>}
+                </table></div>:<p>این بیمار از امروز به بعد نوبت فعالی ندارد.</p>}
             </section>}
             <ApiRequestState status={actionError?.status ?? 'idle'} message={actionError?.message}/>
           </div>
