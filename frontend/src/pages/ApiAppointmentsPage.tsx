@@ -701,12 +701,12 @@ export const ApiAppointmentsPage: React.FC = () => {
                 {patientSearchLoading&&<p className="text-xs" role="status">در حال جست‌وجو…</p>}
                 {patientSearchError&&<p className="text-xs" role="status">{patientSearchError}</p>}
                 {firstPatient&&<div aria-label="اولین بیمار مشابه"><button type="button" className="appointment-live-match" onClick={()=>choosePatient(firstPatient)}>
-                  <strong>{firstPatient.first_name} {firstPatient.last_name}</strong><span>پرونده {toPersianDigits(String(firstPatient.file_number).replace(/^0+(?=\d)/, ''))}</span>
+                  <strong>نام و نام خانوادگی: {firstPatient.first_name} {firstPatient.last_name}</strong><span>شماره پرونده: {toPersianDigits(String(firstPatient.file_number).replace(/^0+(?=\d)/, ''))}</span><span>{firstPatient.national_id?'کد ملی':'شناسه اتباع'}: <bdi dir="ltr">{toPersianDigits(firstPatient.national_id||firstPatient.alternate_identifier)||'—'}</bdi></span><span>تلفن همراه: <bdi dir="ltr">{toPersianDigits(firstPatient.mobile)||'—'}</bdi></span><span>تلفن ثابت: <bdi dir="ltr">{toPersianDigits(firstPatient.landline)||'—'}</bdi></span>
                 </button></div>}
               </>)}
               {patientMode==='temporary'&&!draft.patient_id&&<div className="appointment-live-fields">
-                <label className={labelClass}>نام<input required maxLength={100} value={draft.temporary_first_name} onChange={event=>setDraft({...draft,temporary_first_name:event.target.value})} className={fieldClass}/></label>
-                <label className={labelClass}>نام خانوادگی<input required maxLength={100} value={draft.temporary_last_name} onChange={event=>setDraft({...draft,temporary_last_name:event.target.value})} className={fieldClass}/></label>
+                <label className={labelClass}>نام <span aria-hidden="true" className="text-rose-600">*</span><input required maxLength={100} value={draft.temporary_first_name} onChange={event=>setDraft({...draft,temporary_first_name:event.target.value})} className={fieldClass}/></label>
+                <label className={labelClass}>نام خانوادگی <span aria-hidden="true" className="text-rose-600">*</span><input required maxLength={100} value={draft.temporary_last_name} onChange={event=>setDraft({...draft,temporary_last_name:event.target.value})} className={fieldClass}/></label>
                 <label className={labelClass}>همراه<input type="tel" maxLength={20} dir="ltr" value={draft.temporary_mobile} onChange={event=>setDraft({...draft,temporary_mobile:event.target.value})} className={fieldClass}/></label>
                 <label className={labelClass}>تلفن ثابت<input type="tel" maxLength={20} dir="ltr" value={draft.temporary_landline} onChange={event=>setDraft({...draft,temporary_landline:event.target.value})} className={fieldClass}/></label>
                 <label className={labelClass}>کد ملی<input maxLength={10} inputMode="numeric" dir="ltr" value={draft.temporary_national_id} onChange={event=>setDraft({...draft,temporary_national_id:event.target.value})} className={fieldClass}/></label>
