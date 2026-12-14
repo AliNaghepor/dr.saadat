@@ -585,11 +585,13 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const transientInstallmentPlansRef = useRef<InstallmentPlan[] | null>(null);
   const installmentPlansStateRef = useRef(installmentPlans);
   installmentPlansStateRef.current = installmentPlans;
-  const setTransientInstallmentPlans = (plans: InstallmentPlan[]) => {
+  // AppContent resets selection in a layout effect keyed to the selector.
+  // Keep the projection setter stable so an empty array does not retrigger that effect.
+  const setTransientInstallmentPlans = useCallback((plans: InstallmentPlan[]) => {
     transientInstallmentPlansRef.current = plans;
     installmentPlansStateRef.current = plans;
     setInstallmentPlans(plans);
-  };
+  }, []);
 
   useEffect(() => {
     const applyAuthoritativePlanNumbers = (event: Event) => {
@@ -613,7 +615,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     };
     window.addEventListener('clinic-installment-plan-numbers', applyAuthoritativePlanNumbers);
     return () => window.removeEventListener('clinic-installment-plan-numbers', applyAuthoritativePlanNumbers);
-  }, []);
+  }, [setTransientInstallmentPlans]);
 
   // Insurance & Tariffs
   const [insurers, setInsurers] = useState<InsuranceCompany[]>(() => {
