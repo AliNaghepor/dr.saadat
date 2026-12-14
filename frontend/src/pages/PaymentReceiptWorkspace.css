@@ -121,3 +121,18 @@
  .patient-payment-print dd{overflow-wrap:anywhere}
 }
 .installment-status-cancelled{background:var(--surface-2);color:var(--text-secondary)}
+
+@media screen {
+ .payment-receipt-workspace .payment-receipt-route-heading {display:grid;grid-template-columns:minmax(170px,.7fr) minmax(0,2fr);align-items:start;gap:1.25rem;padding:1.2rem!important}
+ .payment-receipt-route-heading > div:first-child {align-self:start;padding-top:.55rem}
+ .payment-patient-lookup {min-width:0;width:100%;max-width:none}
+ .payment-patient-lookup input[type=search] {min-height:44px;font-size:.9rem}
+ .payment-patient-lookup ul {background:var(--surface-1);max-height:360px;overflow:auto}
+ .payment-patient-lookup li button {min-width:0;white-space:normal;align-items:start;overflow-wrap:anywhere}
+ .payment-receipt-workspace .payment-patient-identity {display:grid;gap:.8rem;flex:1;min-width:0}
+ .payment-receipt-workspace .payment-main-details {display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:.65rem!important}
+ .payment-receipt-workspace .payment-main-details > div {min-width:0;padding:.65rem .8rem;background:var(--surface-2);border-radius:10px;overflow-wrap:anywhere}
+ .payment-receipt-workspace .payment-main-details small {font-size:.74rem;margin-bottom:.3rem}
+ .payment-receipt-workspace .payment-main-details :is(bdi,strong) {font-size:.88rem;font-weight:700}
+ @media(max-width:900px){.payment-receipt-workspace .payment-receipt-route-heading {grid-template-columns:minmax(0,1fr)}}
+}
