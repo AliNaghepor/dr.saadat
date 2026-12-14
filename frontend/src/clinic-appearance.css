@@ -82,4 +82,13 @@
   .clinic-theme-options button {display:grid;gap:8px;text-align:start;padding:14px;border:1px solid var(--border);border-radius:12px;background:var(--surface-1);color:var(--text-primary)}
   .clinic-theme-options button[aria-pressed=true] {border:2px solid var(--primary);background:var(--primary-soft)}
   .clinic-theme-options small {color:var(--text-secondary)}
+  .clinic-theme-options .clinic-palette {display:flex;gap:6px;align-items:center}
+  .clinic-theme-options .clinic-swatch {display:block;width:26px;height:26px;border:1px solid var(--border);border-radius:6px}
+  :root[data-theme='cobalt-clinic'][data-dashboard-theme] .app-shell .app-sidebar .app-nav-item-idle svg {color:var(--shell-icon)!important}
+  :root[data-theme='cobalt-clinic'][data-dashboard-theme] .app-shell .app-sidebar .app-sidebar-logout:hover {background:var(--shell-hover)!important}
+  :root[data-theme='cobalt-clinic'][data-dashboard-theme] .app-auth-screen {background:var(--app-bg)!important}
+  :root[data-theme='cobalt-clinic'][data-dashboard-theme] [role='dialog'] :is([class~="text-[#F5B544]"],[class~="text-amber-100"]) {color:var(--warning)!important}
+  :root[data-theme='cobalt-clinic'][data-dashboard-theme] .appointment-live-match {display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;text-align:start}
+  :root[data-theme='cobalt-clinic'][data-dashboard-theme] .desk-icon {background:var(--primary-soft);color:var(--primary-text)}
+  :root[data-theme='cobalt-clinic'][data-dashboard-theme] :is(.app-shell,main.app-content) {scrollbar-color:var(--border) transparent}
 }
