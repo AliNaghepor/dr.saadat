@@ -1,3 +1,4 @@
+import { applyClinicAppearance, readClinicAppearance } from './utils/clinicAppearance';
 import { OperationNoticeProvider } from './components/common/OperationNoticeProvider';
 /**
  * @license
@@ -347,8 +348,7 @@ const AppContent: React.FC = () => {
 
 export default function App() {
   useLayoutEffect(() => {
-    // The clinic currently ships with one appearance. Stored user preferences are not modified.
-    document.documentElement.dataset.theme = 'cobalt-clinic';
+    applyClinicAppearance(readClinicAppearance());
   }, []);
   const ActivationGate = isApiMode ? ApiLicenseActivation : LicenseActivation;
   const SetupGate = isApiMode ? ApiInitialSetup : React.Fragment;
