@@ -9,7 +9,7 @@ import { ToothNumberDisplay, ToothNumberList } from '../components/dental/ToothN
 import { formatApiError } from '../api/client';
 import { CurrencyInput } from '../components/common/CurrencyInput';
 import React, { useCallback, useEffect, useState } from 'react';
-import { AlertCircle, Calculator, ClipboardList, Loader2, Plus, RefreshCw, X } from 'lucide-react';
+import { AlertCircle, Calculator, ClipboardList, History, PackageMinus, Loader2, Plus, RefreshCw, X } from 'lucide-react';
 import { ApiTreatmentConsumptionForm } from './ApiTreatmentConsumptionForm';
 import { useApiLicenseStatus } from '../components/auth/ApiLicenseActivation';
 import { treatmentsApi, type ApiTreatmentItem, type ApiTreatmentSession } from '../api/treatments';
@@ -647,12 +647,31 @@ export const ApiTreatmentSessionsPanel: React.FC<Props> = ({
           <div className="flex flex-wrap gap-2 text-sm">
 
             {canManageVisibility && canEditSelected && <button type="button" disabled={saving} onClick={() => void changeVisibility(selectedItem)} className="rounded-lg border border-[#3D4050] px-3 py-1.5">{selectedItem.hidden_from_reception ? 'نمایش به منشی' : 'مخفی از منشی'}</button>}
-            {canConsume && selectedItem.status === 'completed' && !selectedItem.insurance_only && <button type="button" onClick={() => setConsumptionId(selectedItem.id)} className="rounded-lg border border-[#3D4050] px-3 py-1.5">ثبت مصرف</button>}
-            {canReadHistory && <button type="button" onClick={() => void loadHistory()} className="rounded-lg border border-[#3D4050] px-3 py-1.5">تاریخچهٔ تغییرات درمان</button>}
+            {canConsume && selectedItem.status === 'completed' && !selectedItem.insurance_only && <button type="button" onClick={() => setConsumptionId(selectedItem.id)} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 font-semibold text-[var(--text-primary)] hover:bg-[var(--surface-3)]"><PackageMinus size={16} aria-hidden="true"/>ثبت مصرف</button>}
+            {canReadHistory && <button type="button" onClick={() => void loadHistory()} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 font-semibold text-[var(--text-primary)] hover:bg-[var(--surface-3)]"><History size={16} aria-hidden="true"/>تاریخچهٔ تغییرات درمان</button>}
           </div>
           {canConsume && selectedItem.id === consumptionId && selectedItem.status === 'completed' && !selectedItem.insurance_only && <ApiTreatmentConsumptionForm key={selectedItem.id} treatmentId={selectedItem.id} treatmentName={selectedItem.treatment_name_snapshot} onClose={() => setConsumptionId(null)}/>}
           {historyError && <p role="alert" className="text-sm text-rose-500">{historyError}</p>}
-          {history && (history.length ? <ul className="space-y-1 text-xs">{history.map((entry,index) => <li key={String(entry.id ?? index)}>{entry.changed_at ? displayDate(String(entry.changed_at)) : '—'} · {String(entry.change_type ?? '')}{entry.note ? ' · ' + String(entry.note) : ''}</li>)}</ul> : <p className="text-xs">تغییری برای این درمان ثبت نشده است.</p>)}
+          {history && <section aria-label="سوابق تغییرات درمان" className="space-y-4 rounded-2xl border border-[var(--border)] bg-[var(--surface-1)] p-4">
+            <header className="flex items-center gap-3 rounded-xl bg-[var(--surface-2)] p-3">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--surface-3)] text-[var(--primary-text)]"><History size={20} aria-hidden="true"/></span>
+              <div className="flex-1"><h5 className="font-bold">سوابق تغییرات درمان</h5><p className="text-xs text-[var(--text-muted)]">{toPersianDigits(history.length)} رویداد ثبت‌شده</p></div>
+              <button type="button" aria-label="بستن تاریخچه درمان" className="rounded-lg border border-[var(--border)] p-2 hover:bg-[var(--surface-3)]" onClick={()=>setHistory(null)}><X size={16}/></button>
+            </header>
+            {history.length ? <ol className="space-y-3 border-s-2 border-[var(--border)] ps-4">
+              {[...history].reverse().map((entry,index)=>{
+                const type=String(entry.change_type??'');
+                const labels:Record<string,string>={created:'ثبت درمان',updated:'ویرایش درمان',status:'تغییر وضعیت'};
+                const timestamp=entry.changed_at?new Date(String(entry.changed_at)):null;
+                const dateLabel=timestamp&&!Number.isNaN(timestamp.getTime())?new Intl.DateTimeFormat('fa-IR',{timeZone:'Asia/Tehran',dateStyle:'medium',timeStyle:'short',hourCycle:'h23'}).format(timestamp):'—';
+                return <li key={String(entry.id??index)} className="relative rounded-xl border border-[var(--border)] bg-[var(--surface-2)] p-3 text-sm">
+                  <span aria-hidden="true" className="absolute -start-[22px] top-4 h-2.5 w-2.5 rounded-full bg-[var(--primary-action)]"/>
+                  <div className="flex flex-wrap items-center justify-between gap-2"><strong>{labels[type]??(type||'تغییر درمان')}</strong><span className="text-xs text-[var(--text-muted)]">{dateLabel}</span></div>
+                  {entry.note ? <p className="mt-2 whitespace-pre-wrap text-[var(--text-secondary)]">{String(entry.note)}</p>:null}
+                </li>;
+              })}
+            </ol>:<p className="rounded-xl bg-[var(--surface-2)] p-4 text-center text-sm text-[var(--text-muted)]">تغییری برای این درمان ثبت نشده است.</p>}
+          </section>}
         </section>
       </div>}
 
