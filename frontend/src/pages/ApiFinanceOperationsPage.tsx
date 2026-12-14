@@ -347,7 +347,7 @@ export const ApiFinanceOperationsPage: React.FC<Props> = ({ initialSection = 'ca
       <div hidden={showOrganizationDues} className="space-y-4">
       {!embeddedAccounting && (initialSection !== 'receipts' || !paymentPatient) && <header className="payment-receipt-route-heading flex flex-col justify-between gap-4 rounded-2xl border border-[#3D4050] bg-[#242631] p-5 shadow-sm md:flex-row md:items-center">
         <div><h2 className="text-base font-bold text-[#F4F3F8]">{initialSection === 'receipts' ? 'انتخاب بیمار' : 'حسابداری و مدیریت مالی مطب'}</h2><p className="mt-1 text-xs text-[#B9B8C8]">{initialSection === 'receipts' ? 'دریافت وجه، تخفیف و اقساط بیمار' : 'گردش صندوق، هزینه‌های مطب و حساب بیمار را بررسی کنید.'} همهٔ مبالغ به ریال‌اند.</p></div>
-        {canUsePatientWorkflow&&!paymentPatient&&<TreatmentPatientLookup inline autoSelectExact={false} submitText="بارگذاری مالی" title="انتخاب بیمار برای پرداخت و اقساط" onSelect={patient=>{
+        {canUsePatientWorkflow&&!paymentPatient&&<TreatmentPatientLookup inline firstMatchOnly submitText="بارگذاری مالی" title="انتخاب بیمار برای پرداخت و اقساط" onSelect={patient=>{
           ++jumpRequest.current;setJumpToPlan(undefined);setPatientPaymentTab('history');setCreatePlanSignal(0);setPaymentPatient(patient);
           if(canReadPaymentAccount) void loadAccount(patient);
         }}/>}
@@ -355,11 +355,11 @@ export const ApiFinanceOperationsPage: React.FC<Props> = ({ initialSection = 'ca
       </header>}
 
       {canReadAccount && accountOpen && <div className="space-y-3">
-        <TreatmentPatientLookup title="جستجوی حساب بیمار" submitText="جستجوی حساب" autoSelectExact={false} onSelect={patient=>void loadAccount(patient)}/>
+        <TreatmentPatientLookup firstMatchOnly title="جستجوی حساب بیمار" submitText="جستجوی حساب" onSelect={patient=>void loadAccount(patient)}/>
         {accountLoading && <p role="status" className="text-sm">در حال دریافت حساب بیمار…</p>}
         {accountError && <p role="alert" className="text-sm text-[#EF8B96]">{accountError}</p>}
         {account && <section className="space-y-2 rounded-xl border border-[#3D4050] bg-[#242631] p-4">
-          <h3 className="font-bold">{account.first_name} {account.last_name} · پروندهٔ {toPersianDigits(account.file_number)}</h3>
+          <h3 className="font-bold">{account.first_name} {account.last_name} · پروندهٔ {toPersianDigits(account.file_number)}</h3><p className="text-sm">{account.national_id?.trim()||!account.alternate_identifier?.trim()?'کد ملی':'شناسه اتباع'}: <bdi dir="ltr">{toPersianDigits(account.national_id?.trim()||account.alternate_identifier?.trim()||'ثبت نشده')}</bdi></p>
           {account.financial_summary ? <dl className="grid gap-3 sm:grid-cols-2">
             <div className="rounded-lg border border-[#3D4050] p-3"><dt>ماندهٔ حساب</dt><dd className="font-bold">{money(account.financial_summary.balance_rial)}</dd></div>
             <div className="rounded-lg border border-[#3D4050] p-3"><dt>ماندهٔ اقساط</dt><dd className="font-bold">{money(account.financial_summary.installment_remaining_rial)}</dd></div>
@@ -373,7 +373,7 @@ export const ApiFinanceOperationsPage: React.FC<Props> = ({ initialSection = 'ca
             <h3 className="font-bold">{paymentPatient.first_name} {paymentPatient.last_name}</h3>
             <div className="payment-patient-fields payment-main-details text-xs">
               <div><small>شماره پرونده</small><bdi>{toPersianDigits(String(paymentPatient.file_number).replace(/^0+(?=\d)/, ''))}</bdi></div>
-              <div><small>{paymentPatient.national_id?'کد ملی':'شناسه اتباع'}</small><bdi>{paymentPatient.national_id||paymentPatient.alternate_identifier||'—'}</bdi></div>
+              <div className="min-w-0"><small>{paymentPatient.national_id?.trim()||!paymentPatient.alternate_identifier?.trim()?'کد ملی':'شناسه اتباع'}</small><bdi dir="ltr" className="whitespace-nowrap tabular-nums font-semibold">{toPersianDigits(paymentPatient.national_id?.trim()||paymentPatient.alternate_identifier?.trim()||'ثبت نشده')}</bdi></div>
               <div><small>تلفن بیمار</small>{[paymentPatient.mobile,paymentPatient.landline].filter(Boolean).map((value,index)=><bdi key={index} dir="ltr">{value}</bdi>)}{!paymentPatient.mobile&&!paymentPatient.landline&&<span>—</span>}</div>
               <div><small>پزشک معالج</small><strong>{paymentPatient.primary_doctor?.full_name || '—'}</strong></div>
               {canReadPaymentAccount && account?.id===paymentPatient.id && account.financial_summary && <>
