@@ -53,14 +53,14 @@ const reportIcons = [UsersRound, CalendarDays, Wallet, ShieldCheck, CircleDollar
 
 function ReportOverview({ report, caption, go, demo }) {
   const [group, setGroup] = useState("all");
-  const maxDoctor = Math.max(...(report.doctors ?? []).map((row) => row.count));
-  const maxService = Math.max(...(report.treatments ?? []).filter((row) => !row.other).map((row) => row.count));
+  const maxDoctor = Math.max(1,...(report.doctors ?? []).map((row) => row.count));
+  const maxService = Math.max(1,...(report.treatments ?? []).filter((row) => !row.other).map((row) => row.count));
   return (
     <section className="md-report-overview" aria-labelledby="md-reports-title">
       <header className="md-reports-head">
         <div>
           <span className="md-section-kicker"><ClipboardList size={15} /> گزارش‌های مطب</span>
-          <h2 id="md-reports-title">خلاصهٔ عملکرد ماژول‌ها</h2>
+          <h2 id="md-reports-title">عملکرد بالینی مطب</h2>
           <small>نمای کلی در بازهٔ انتخابی · {caption}</small>
         </div>
         <span className="md-report-badge">{demo ? "دادهٔ آزمایشی" : "آمار ثبت‌شدهٔ مطب"}</span>
@@ -102,6 +102,8 @@ function ReportOverview({ report, caption, go, demo }) {
           <button className="md-report-link" onClick={() => go(3, 4)}>سوابق درمان <ArrowLeft size={14} /></button>
         </section>}
       </div>
+      <details className="md-module-details" open={demo || undefined}>
+      <summary>جزئیات شاخص‌های ماژول‌ها</summary>
       <div className="md-report-toolbar">
         <h3>شاخص‌های هر ماژول</h3>
         <div className="md-report-filter" aria-label="دستهٔ گزارش">
@@ -126,6 +128,7 @@ function ReportOverview({ report, caption, go, demo }) {
           );
         })}
       </div>
+      </details>
     </section>
   );
 }
@@ -143,7 +146,7 @@ export default function DashboardLayout({ go, period, patient, insurance, report
     { label: "اقلام زیر حداقل موجودی", key: "low_stock", icon: Layers3, note: "نیازمند تأمین", route: [9, 0] },
   ].filter(row => snapshots[row.key] != null).map(row => ({ ...row, value: fa(snapshots[row.key]) }));
   return (
-    <div className="md-dashboard">
+    <div className={demo ? "md-dashboard" : "md-dashboard md-dashboard-compact"}>
       <section className="md-summary" aria-label="خلاصه عملکرد مالی">
         <div className="md-summary-copy">
           <span className="md-eyebrow"><Activity size={16}/> عملکرد مالی مطب</span>
@@ -156,7 +159,8 @@ export default function DashboardLayout({ go, period, patient, insurance, report
       </section>
       {status && <p className="md-card" role={error ? "alert" : "status"}>{status}</p>}
       {report && <>
-      <div className="md-kpis" aria-label="شاخص‌ها">
+      {!demo && <ReportOverview report={report} caption={period.caption} go={go} demo={demo} />}
+      {demo && <div className="md-kpis" aria-label="شاخص‌ها">
         {[
           [Wallet, "دریافت از بیماران", money(patient), "ریال در بازهٔ انتخابی", 5],
           [ShieldCheck, "وصول از بیمه", insurance == null ? null : money(insurance), "ریال در بازهٔ انتخابی", 6],
@@ -169,7 +173,7 @@ export default function DashboardLayout({ go, period, patient, insurance, report
             <ArrowUpLeft className="md-jump" />
           </button>
         ))}
-      </div>
+      </div>}
       <div className="md-main-grid">
         <section className="md-card md-revenue">
           <header><div><h2>روند دریافتی‌ها</h2><small>{period.hasInsurance ? "تفکیک دریافتی بیمار و وصول بیمه" : "دریافتی بیمار"} · {scale === 1 ? "ریال" : "میلیون ریال"}</small></div></header>
@@ -200,7 +204,7 @@ export default function DashboardLayout({ go, period, patient, insurance, report
           ))}
         </div>
       </section>}
-      <ReportOverview report={report} caption={period.caption} go={go} demo={demo} />
+      {demo && <ReportOverview report={report} caption={period.caption} go={go} demo={demo} />}
       </>}
     </div>
   );
