@@ -8,7 +8,7 @@ from typing import Any
 
 from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
-from django.db.models import Max, QuerySet, Sum
+from django.db.models import Q, Max, QuerySet, Sum
 from django.utils import timezone
 
 from dr_saadat.apps.core.api.exceptions import Conflict
@@ -220,7 +220,6 @@ def capture_workday_totals(business_date: date) -> dict[str, int | str]:
         CashboxMovement,
         ClinicExpense,
         ClinicExpenseReversal,
-        PatientPaymentTender,
     )
     from dr_saadat.apps.finance.models import PatientLedgerEntry
     from dr_saadat.apps.insurance.models import InsuranceReceipt
@@ -245,7 +244,12 @@ def capture_workday_totals(business_date: date) -> dict[str, int | str]:
         treatment_item__status=TreatmentItem.Status.COMPLETED,
     )
     ledger = PatientLedgerEntry.objects.filter(created_at__date=business_date)
-    tenders = PatientPaymentTender.objects.filter(created_at__date=business_date)
+    from dr_saadat.apps.finance.application.cashbox import active_patient_payment_tenders
+    tenders = active_patient_payment_tenders().filter(created_at__date=business_date)
+    active_receipt_ids = tenders.values("ledger_entry_id")
+    active_receipts = ledger.filter(entry_type=PatientLedgerEntry.EntryType.RECEIPT).filter(
+        Q(payment_tender__isnull=True) | Q(pk__in=active_receipt_ids)
+    )
     cashbox = CashboxMovement.objects.filter(created_at__date=business_date)
     cashbox_before = CashboxMovement.objects.filter(created_at__date__lt=business_date)
     receipts = InsuranceReceipt.objects.filter(received_date=business_date)
@@ -329,12 +333,10 @@ def capture_workday_totals(business_date: date) -> dict[str, int | str]:
         "treatment_patient_share": str(_sum(financial, "patient_share")),
         "treatment_insurer_share": str(_sum(financial, "insurer_share")),
         "patient_ledger_entry_count": ledger.count(),
-        "patient_receipt_count": ledger.filter(
-            entry_type=PatientLedgerEntry.EntryType.RECEIPT
-        ).count(),
+        "patient_receipt_count": active_receipts.count(),
         "patient_receipt_amount_rial": int(
             _sum(
-                ledger.filter(entry_type=PatientLedgerEntry.EntryType.RECEIPT),
+                active_receipts,
                 "amount_rial",
             )
         ),
