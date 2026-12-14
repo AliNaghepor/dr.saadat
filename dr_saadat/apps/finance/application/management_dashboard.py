@@ -11,6 +11,7 @@ from dr_saadat.apps.appointments.models import Appointment
 from dr_saadat.apps.audit.models.event import AuditEvent
 from dr_saadat.apps.documents.models import PatientDocument
 from dr_saadat.apps.finance.application.reports import get_payment_breakdown_report
+from dr_saadat.apps.finance.application.cashbox import active_patient_payment_tenders
 from dr_saadat.apps.finance.models import (
     ClinicExpense,
     PatientAccount,
@@ -18,7 +19,6 @@ from dr_saadat.apps.finance.models import (
     PatientInstallmentPayment,
     PatientInstallmentPlanRevision,
     PatientLedgerEntry,
-    PatientPaymentTender,
 )
 from dr_saadat.apps.insurance.models import (
     InsuranceClaimBatch,
@@ -57,7 +57,7 @@ def management_dashboard(actor: Any, start: date, end: date) -> dict[str, Any]:
     sources = [
         (
             "patient",
-            PatientPaymentTender.objects.annotate(
+            active_patient_payment_tenders().annotate(
                 dashboard_amount=F("cash_amount_rial")
                 + F("card_amount_rial")
                 + F("transfer_amount_rial")
