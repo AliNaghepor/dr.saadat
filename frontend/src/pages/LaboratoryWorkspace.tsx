@@ -161,14 +161,15 @@ function LabForm({kind,row,save,close,notation,today,labs}:{kind:FormKind;row?:O
  const addWork=(value:string)=>{D(p=>({...p,works:addUniqueWork(p.works,value),workDraft:''}));E('')};
  const chosen=row;
  const term=plain(search).replace(/[‌‍]/g,' ').trim();
+ const canSearch=term.length>=2 || /^\d+$/.test(term);
  useEffect(()=>{
-  if(kind!=='new'||patient||term.length<2)return;
+  if(kind!=='new'||patient||!canSearch)return;
   let live=true;
   const timer=setTimeout(()=>{patientsApi.list({q:term,page:1,page_size:1,ordering:'file_number'}).then(result=>{
    if(live){S({term,value:result.results[0]?patientForPicker(result.results[0],today):null});Xs('done');}
   },()=>{if(live){S({term,value:null});Xs('error');}});},230);
   return()=>{live=false;clearTimeout(timer)};
- },[kind,patient,term,today]);
+ },[kind,patient,term,today,canSearch]);
  const suggested=candidate?.term===term?candidate.value:null;
  const selectPatient=()=>{if(suggested){P(suggested);E('')}};
  const changeOrder=kind==='new'||kind==='edit';
@@ -197,7 +198,7 @@ function LabForm({kind,row,save,close,notation,today,labs}:{kind:FormKind;row?:O
     <span className="lp-person-icon"><UserRound size={22} aria-hidden="true"/></span>
     <span className="lp-suggestion-copy"><small>پیشنهاد جست‌وجو</small><strong>{suggested.name}</strong><span className="lp-patient-meta"><span>پرونده <bdi>{fa(suggested.file)}</bdi></span><span>{suggested.national||!suggested.alternate?'کد ملی':'شناسه اتباع'} <bdi>{fa(suggested.national||suggested.alternate||'—')}</bdi></span><span>تماس <bdi>{fa([suggested.phone,suggested.landline].filter(Boolean).join(' / ')||'—')}</bdi></span></span></span>
     <span className="lp-suggest-cta">انتخاب بیمار <kbd>Enter</kbd></span>
-   </button></div>:term.length>=2?<small role="status">{searchState==='error'?'ارتباط برای جست‌وجو برقرار نشد.':searchState==='done'?'بیماری پیدا نشد.':'در حال جست‌وجو…'}</small>:null}</>}</div>}
+   </button></div>:canSearch?<small role="status">{searchState==='error'?'ارتباط برای جست‌وجو برقرار نشد.':searchState==='done'?'بیماری پیدا نشد.':'در حال جست‌وجو…'}</small>:null}</>}</div>}
   {row&&<p className="lp-form-context">{row.patient.name} · <bdi>{row.reference}</bdi> · {workLabel(row)}</p>}
   <div className="lp-form-grid">
    {changeOrder&&<>{text('lab','نام لابراتوار',{list:'lp-labs',maxLength:200})}<datalist id="lp-labs">{labs.map(l=><option key={l}>{l}</option>)}</datalist><fieldset className="lp-full lp-work-field">
