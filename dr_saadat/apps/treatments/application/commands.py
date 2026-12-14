@@ -998,6 +998,7 @@ def reverse_completed_treatment(
         not getattr(actor, "is_authenticated", False)
         or not getattr(actor, "is_active", False)
         or not actor.has_perm("treatments.update")
+        or not actor.has_perm("treatments.approve")
         or is_reception(actor)
         or (
             not actor.is_superuser
@@ -1029,7 +1030,7 @@ def reverse_completed_treatment(
     if item.updated_at != original.updated_at:
         raise TreatmentStateConflict("درمان تغییر کرده است؛ دوباره بارگذاری کنید.")
     if item.status == TreatmentItem.Status.CANCELLED:
-        return item
+        raise TreatmentStateConflict("این درمان قبلاً حذف شده است.")
     if item.status != TreatmentItem.Status.COMPLETED:
         raise TreatmentStateConflict("این عملیات فقط برای درمان تکمیل‌شده است.")
     if (referral and referral.is_sent) or InsuranceClaimLine.objects.filter(
