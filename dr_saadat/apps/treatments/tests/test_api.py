@@ -33,6 +33,8 @@ from dr_saadat.apps.treatments.models import (
     DentalNotationPreference,
     PatientToothStatus,
     PatientToothStatusHistory,
+    PatientToothSurfaceStatus,
+    PatientToothSurfaceStatusHistory,
     Tooth,
     TreatmentItem,
     TreatmentItemHistory,
@@ -774,6 +776,111 @@ def test_tooth_chart_status_is_independent_and_has_append_only_history() -> None
     assert history.data[1]["new_status"] == PatientToothStatus.Status.RESTORED
     assert all(entry["changed_by_id"] == admin.pk and entry["changed_at"] for entry in history.data)
     assert PatientToothStatusHistory.objects.filter(patient_id=patient.pk).count() == 2
+
+
+@pytest.mark.django_db
+def test_tooth_surface_status_is_independent_and_has_append_only_history() -> None:
+    admin, client = _admin()
+    patient = _patient(admin)
+
+    first = client.patch(
+        f"/api/v1/treatments/patients/{patient.pk}/teeth/16/surfaces/O/status/",
+        {"status": PatientToothStatus.Status.CARIES, "note": "Occlusal caries"},
+        format="json",
+    )
+    second = client.patch(
+        f"/api/v1/treatments/patients/{patient.pk}/teeth/16/surfaces/O/status/",
+        {"status": PatientToothStatus.Status.RESTORED, "note": "Occlusal restoration"},
+        format="json",
+    )
+
+    assert first.status_code == 200, first.data
+    assert second.status_code == 200, second.data
+    assert second.data["surface_code"] == TreatmentItemTooth.Surface.OCCLUSAL
+    assert second.data["status"] == PatientToothStatus.Status.RESTORED
+    buccal = client.patch(
+        f"/api/v1/treatments/patients/{patient.pk}/teeth/16/surfaces/B/status/",
+        {"status": PatientToothStatus.Status.CARIES, "note": "Buccal caries"},
+        format="json",
+    )
+    assert buccal.status_code == 200, buccal.data
+    assert PatientToothSurfaceStatus.objects.filter(patient_id=patient.pk).count() == 2
+
+    chart = client.get(f"/api/v1/treatments/patients/{patient.pk}/tooth-chart/")
+    assert chart.status_code == 200
+    tooth = {item["fdi_code"]: item for item in chart.data}["16"]
+    assert tooth["status"] == "unrecorded"
+    assert tooth["surfaces"] == [
+        {
+            "surface_code": TreatmentItemTooth.Surface.BUCCAL,
+            "status": PatientToothStatus.Status.CARIES,
+            "recorded_on": buccal.data["recorded_on"],
+            "note": "Buccal caries",
+        },
+        {
+            "surface_code": TreatmentItemTooth.Surface.OCCLUSAL,
+            "status": PatientToothStatus.Status.RESTORED,
+            "recorded_on": second.data["recorded_on"],
+            "note": "Occlusal restoration",
+        },
+    ]
+
+    history = client.get(f"/api/v1/treatments/patients/{patient.pk}/teeth/16/surfaces/O/history/")
+    assert history.status_code == 200
+    assert len(history.data) == 2
+    assert history.data[0]["old_status"] == ""
+    assert history.data[0]["new_status"] == PatientToothStatus.Status.CARIES
+    assert history.data[1]["old_status"] == PatientToothStatus.Status.CARIES
+    assert history.data[1]["new_status"] == PatientToothStatus.Status.RESTORED
+    assert all(item["changed_by_id"] == admin.pk for item in history.data)
+    recorded_surfaces = PatientToothSurfaceStatusHistory.objects.filter(
+        patient_id=patient.pk
+    ).values_list("surface_code", flat=True)
+    assert sorted(recorded_surfaces) == ["B", "O", "O"]
+
+
+@pytest.mark.django_db
+def test_tooth_surface_status_rejects_anatomically_invalid_surface() -> None:
+    admin, client = _admin()
+    patient = _patient(admin)
+    response = client.patch(
+        f"/api/v1/treatments/patients/{patient.pk}/teeth/11/surfaces/O/status/",
+        {"status": PatientToothStatus.Status.CARIES},
+        format="json",
+    )
+    assert response.status_code == 400
+    assert PatientToothSurfaceStatus.objects.filter(patient_id=patient.pk).count() == 0
+
+
+@pytest.mark.django_db
+def test_tooth_surface_status_uses_chart_manage_and_history_permissions() -> None:
+    admin, _ = _admin()
+    patient = _patient(admin)
+    reader = _limited_client("patients.read", "treatments.tooth_chart.read")
+    writer = _limited_client("patients.read", "treatments.tooth_chart.manage")
+    history_reader = _limited_client("patients.read", "treatments.history.read")
+
+    denied_write = reader.patch(
+        f"/api/v1/treatments/patients/{patient.pk}/teeth/16/surfaces/O/status/",
+        {"status": PatientToothStatus.Status.CARIES},
+        format="json",
+    )
+    allowed_write = writer.patch(
+        f"/api/v1/treatments/patients/{patient.pk}/teeth/16/surfaces/O/status/",
+        {"status": PatientToothStatus.Status.CARIES},
+        format="json",
+    )
+    denied_history = reader.get(
+        f"/api/v1/treatments/patients/{patient.pk}/teeth/16/surfaces/O/history/"
+    )
+    allowed_history = history_reader.get(
+        f"/api/v1/treatments/patients/{patient.pk}/teeth/16/surfaces/O/history/"
+    )
+
+    assert denied_write.status_code == 403
+    assert allowed_write.status_code == 200
+    assert denied_history.status_code == 403
+    assert allowed_history.status_code == 200
 
 
 @pytest.mark.django_db
