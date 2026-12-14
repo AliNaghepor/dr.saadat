@@ -36,6 +36,7 @@ const InventoryPage = lazy(() => import('./pages/InventoryPage').then((module) =
 const ReportsPage = lazy(() => import('./pages/ReportsPage').then((module) => ({ default: module.ReportsPage })));
 const DocumentsPage = lazy(() => import('./pages/DocumentsPage').then((module) => ({ default: module.DocumentsPage })));
 const SettingsPage = lazy(() => import('./pages/SettingsPage').then((module) => ({ default: module.SettingsPage })));
+const ApiIdentityAdminPage = lazy(() => import('./pages/ApiIdentityAdminPage').then((module) => ({ default: module.ApiIdentityAdminPage })));
 import { ClinicSetupWizard } from './components/auth/ClinicSetupWizard';
 
 const AppContent: React.FC = () => {
@@ -270,6 +271,8 @@ const AppContent: React.FC = () => {
         return <ReportsPage />;
       case 'documents':
         return <DocumentsPage />;
+      case 'users':
+        return isApiMode ? <ApiIdentityAdminPage /> : <SettingsPage />;
       case 'settings':
         return <SettingsPage />;
       default:

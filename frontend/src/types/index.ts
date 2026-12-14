@@ -34,6 +34,8 @@ export interface User {
   authorizationSource?: 'api';
   /** Raw Django grants for API screens whose contracts do not match legacy UI permissions. */
   apiPermissionCodes?: string[];
+  /** Whether the authenticated Django identity is a superuser; used only for permission delegation UI. */
+  apiIsSuperuser?: boolean;
 }
 
 export interface PatientReferralLetter {

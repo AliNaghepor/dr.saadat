@@ -96,6 +96,7 @@ export function toClinicUser(user: AuthenticatedUser): User {
     mustChangePassword: false,
     authorizationSource: 'api',
     apiPermissionCodes: [...user.permissions],
+    apiIsSuperuser: user.is_superuser,
   };
 }
 
