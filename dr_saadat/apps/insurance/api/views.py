@@ -11,7 +11,7 @@ from django.utils import timezone
 from django.utils.dateparse import parse_date
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -604,7 +604,7 @@ class TariffListCreateView(APIView):
         responses={200: TariffReadSerializer(many=True)},
     )
     def get(self, request: Request) -> Response:
-        allowed = {"q", "category_id", "is_active", "page", "page_size"}
+        allowed = {"q", "category_id", "is_active", "page", "page_size", "include_current_version"}
         unknown = set(request.query_params) - allowed
         if unknown:
             raise ValidationError({"query": f"Unsupported filters: {', '.join(sorted(unknown))}."})
@@ -640,7 +640,29 @@ class TariffListCreateView(APIView):
             queryset = queryset.filter(is_active=active == "true")
         paginator = BoundedPageNumberPagination()
         page = paginator.paginate_queryset(queryset, request, view=self)
-        return paginator.get_paginated_response(TariffReadSerializer(page, many=True).data)
+        rows = TariffReadSerializer(page, many=True).data
+        include_version = request.query_params.get("include_current_version")
+        if include_version not in (None, "true", "false"):
+            raise ValidationError({"include_current_version": "Use true or false."})
+        if include_version == "true":
+            if not request.user.has_perm("insurance.tariff_versions.read"):
+                raise PermissionDenied("Tariff version read permission is required.")
+            today = timezone.localdate()
+            effective = (
+                TariffVersion.objects.select_related("tariff")
+                .filter(tariff_id__in=[tariff.pk for tariff in page], valid_from__lte=today)
+                .filter(Q(valid_to__isnull=True) | Q(valid_to__gte=today))
+                .order_by("tariff_id", "-version_number")
+            )
+            by_tariff: dict[str, Any] = {}
+            for version in effective:
+                key = str(version.tariff_id)
+                if key in by_tariff:
+                    raise Conflict("More than one tariff version is valid on the current date.")
+                by_tariff[key] = TariffVersionReadSerializer(version).data
+            for row in rows:
+                row["current_version"] = by_tariff.get(str(row["id"]))
+        return paginator.get_paginated_response(rows)
 
     @extend_schema(
         operation_id="insurance_tariffs_create",
