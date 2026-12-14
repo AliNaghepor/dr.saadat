@@ -159,7 +159,6 @@ export default function DashboardLayout({ go, period, patient, insurance, report
       </section>
       {status && <p className="md-card" role={error ? "alert" : "status"}>{status}</p>}
       {report && <>
-      {!demo && <ReportOverview report={report} caption={period.caption} go={go} demo={demo} />}
       {demo && <div className="md-kpis" aria-label="شاخص‌ها">
         {[
           [Wallet, "دریافت از بیماران", money(patient), "ریال در بازهٔ انتخابی", 5],
@@ -204,7 +203,7 @@ export default function DashboardLayout({ go, period, patient, insurance, report
           ))}
         </div>
       </section>}
-      {demo && <ReportOverview report={report} caption={period.caption} go={go} demo={demo} />}
+      <ReportOverview report={report} caption={period.caption} go={go} demo={demo} />
       </>}
     </div>
   );
