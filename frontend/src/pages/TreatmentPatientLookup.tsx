@@ -48,7 +48,7 @@ export function TreatmentPatientLookup({onSelect,disabled=false,title="انتخ�
       if(generation.current===current)setState({status:'error',page});
     }
   };
-  return <section aria-label={title} className={inline ? "min-w-0 space-y-3 md:max-w-md" : "space-y-3 rounded-xl border border-[var(--border)] bg-[var(--surface-1)] p-4"}>
+  return <section aria-label={title} className={inline ? "payment-patient-lookup min-w-0 w-full space-y-3" : "space-y-3 rounded-xl border border-[var(--border)] bg-[var(--surface-1)] p-4"}>
     <form className="space-y-2" onSubmit={event=>{event.preventDefault();void search(query,1,firstMatchOnly||autoSelectExact);}}>
       <label htmlFor={inputId} className={inline ? "sr-only" : "block font-bold"}>جست‌وجو و انتخاب بیمار</label>
       <div className="flex flex-wrap gap-2">
@@ -72,15 +72,15 @@ export function TreatmentPatientLookup({onSelect,disabled=false,title="انتخ�
       {!!state.result.results.length&&<ul aria-label="نتایج جست‌وجوی بیمار" className="divide-y divide-[var(--border)] rounded-lg border border-[var(--border)]">
         {state.result.results.map(patient=>{
           const phone=formatPatientPhones(patient.mobile,patient.landline);
-          if(firstMatchOnly){
+          if(firstMatchOnly||inline){
             const identity=patient.national_id?.trim()||patient.alternate_identifier?.trim();
             const identityLabel=patient.national_id?.trim()||!identity?'کد ملی':'شناسه اتباع';
             return <li key={patient.id}><button type="button" disabled={disabled} onClick={()=>{invalidate();onSelect(patient);}}
               className="grid min-h-16 w-full grid-cols-2 items-center gap-x-4 gap-y-3 rounded-lg px-4 py-3 text-right hover:bg-[var(--surface-2)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] lg:grid-cols-[minmax(0,1.4fr)_repeat(3,minmax(0,1fr))_auto]">
-              <strong className="col-span-2 text-sm lg:col-span-1">{patient.first_name} {patient.last_name}</strong>
-              <span><small className="block text-xs text-[var(--text-muted)]">پرونده</small>{toPersianDigits(unpad(patient.file_number))}</span>
+              <span className="col-span-2 min-w-0 text-sm lg:col-span-1"><small className="block text-xs text-[var(--text-muted)]">نام و نام خانوادگی</small><strong>{patient.first_name} {patient.last_name}</strong></span>
+              <span><small className="block text-xs text-[var(--text-muted)]">شماره پرونده</small>{toPersianDigits(unpad(patient.file_number))}</span>
               <span><small className="block text-xs text-[var(--text-muted)]">{identityLabel}</small><bdi dir="ltr">{identity?toPersianDigits(identity):'—'}</bdi></span>
-              <span><small className="block text-xs text-[var(--text-muted)]">شماره تماس</small>{phone?<bdi dir="ltr" className="inline-block text-sm">{phone}</bdi>:'—'}</span>
+              <span><small className="block text-xs text-[var(--text-muted)]">شماره تماس</small>{phone?<bdi dir="ltr" className="inline-block break-all text-sm">{phone}</bdi>:'—'}</span>
               <span className="text-sm font-bold text-[var(--primary-text)]">انتخاب پرونده</span>
             </button></li>;
           }
