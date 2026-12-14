@@ -43,6 +43,7 @@ from dr_saadat.apps.finance.application.cashbox import (
     CashboxInputInvalid,
     CashboxReferenceUnavailable,
     create_payment_channel,
+    correct_cash_patient_payment,
     deactivate_payment_channel,
     get_cashbox_balance,
     list_cashbox_movements,
@@ -344,6 +345,33 @@ class PatientPaymentListCreateView(APIView):
             PatientPaymentReadSerializer(payload).data,
             status=status.HTTP_201_CREATED,
         )
+
+
+class PatientPaymentCorrectionView(APIView):
+    permission_classes = [IsAuthenticated, HasFinancePermissions]
+    required_permission = "finance.patient_payment.history"
+
+    def post(self, request: Request, ledger_entry_id: UUID) -> Response:
+        from rest_framework import serializers
+
+        class CorrectionInput(serializers.Serializer):
+            replacement_amount_rial = serializers.IntegerField(min_value=0, max_value=9223372036854775807)
+            reason = serializers.CharField(min_length=3, max_length=500)
+
+        serializer = CorrectionInput(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            result = correct_cash_patient_payment(
+                ledger_entry_id=ledger_entry_id, actor=request.user,
+                request=request._request, **serializer.validated_data,
+            )
+        except CashboxReferenceUnavailable as exc:
+            raise Http404 from exc
+        except (CashboxInputInvalid, LedgerInputInvalid) as exc:
+            raise ValidationError({"payment": str(exc)}) from exc
+        except (CashboxDuplicateSource, LedgerDuplicateSource) as exc:
+            raise Conflict(str(exc)) from exc
+        return Response(result)
 
 
 class CashboxSummaryView(APIView):
