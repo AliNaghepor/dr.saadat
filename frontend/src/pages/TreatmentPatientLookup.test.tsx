@@ -39,6 +39,10 @@ test('financial lookup still requires choosing the exact phone match',async()=>{
   fireEvent.click(screen.getByRole('button',{name:'بارگذاری مالی'}));
   const row=await screen.findByRole('button',{name:/علی آزمایشی/});
   assert.equal(selected,'');
+  assert.match(row.textContent??'',/نام و نام خانوادگی/);
+  assert.match(row.textContent??'',/شماره پرونده.*۱۲/);
+  assert.match(row.textContent??'',/کد ملی.*۰۱۲۳۴۵۶۷۸۹/);
+  assert.match(row.textContent??'',/شماره تماس/);
   assert.match(row.textContent??'',/09120000000 - 02100000000/);
   fireEvent.click(row);
   assert.equal(selected,'a');
