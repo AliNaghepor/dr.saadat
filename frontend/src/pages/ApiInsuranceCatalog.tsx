@@ -160,7 +160,7 @@ function CatalogList({ kind,parent,grants,readOnly,onChanged }: {kind:Kind;paren
     <header className="flex flex-wrap items-center justify-between gap-2">
       <div><h3 className="font-bold">{tariffs&&<Layers size={19} aria-hidden="true"/>}{names[kind]}{parent&&' · '+parent.name}</h3>
         {(insurers||tariffs)&&<p className="mt-1 text-xs text-[var(--text-muted)]">{insurers?'فهرست بیمه‌گران و قراردادهای ثبت‌شده':'قیمت و نسخه معتبر خدمات آزاد؛ تعرفه‌های بیمه در بخش جداگانه'}</p>}</div>
-      {allowCreate && <button type="button" className={styles.primary} onClick={()=>open({id:''})}>افزودن {types[kind]}</button>}
+      {allowCreate && <button type="button" className={styles.primary} onClick={()=>open({id:''})}>{freeVersions?'ثبت نسخه قیمت جدید':'افزودن '+types[kind]}</button>}
     </header>
     {(insurers||tariffs)&&allowRead&&<form className={tariffs?"tariff-filters":"flex max-w-lg flex-wrap gap-2"} onSubmit={event=>{event.preventDefault();setPage(1);setQuery(q.trim());refresh();}}>
       <input type="search" aria-label="جست‌وجو با کد یا نام" placeholder="جست‌وجو با کد یا نام" value={q} onChange={event=>setQ(event.target.value)} className={styles.field+' flex-1'}/>
@@ -182,7 +182,10 @@ function CatalogList({ kind,parent,grants,readOnly,onChanged }: {kind:Kind;paren
     <div className={tariffs?(edit?'tariff-split tariff-split-editor':'tariff-split'):(edit&&kind!=='insuredVersions'?'insurance-catalog-split insurance-catalog-editing':'insurance-catalog-split')}>
     {edit&&(()=>{const form=<form aria-label={'ویرایش '+types[kind]} onSubmit={save} className={(tariffs?"tariff-editor ":"insurance-catalog-editor ")+"space-y-3 rounded-xl border border-[var(--border)] p-3"} key={edit.id}>
       {tariffs&&<h4><Plus size={16} aria-hidden="true"/>{edit.id ? 'ویرایش تعرفه' : 'افزودن تعرفه جدید'}</h4>}
-      {tariffs&&edit.id&&canReadPrices&&<p className="text-sm text-[var(--text-muted)]">قیمت و تاریخ اعتبار را از بخش نسخه‌های قیمت همین خدمت تغییر دهید؛ سوابق قبلی حفظ می‌شوند.</p>}
+      {tariffs&&edit.id&&canReadPrices&&<div className="rounded-lg border border-[var(--border)] bg-[var(--surface-2)] p-3 text-sm">
+        {(()=>{const current=book?.results.find(row=>row.id===edit.id)?.current_version??null;return current?<dl className="grid grid-cols-2 gap-2"><div><dt>قیمت معتبر (ریال)</dt><dd className="font-bold tabular-nums">{formatRial(current.price_rial)}</dd></div><div><dt>شماره نسخه</dt><dd className="font-bold">{toPersianDigits(current.version_number)}</dd></div><div><dt>شروع اعتبار</dt><dd>{date(current.valid_from)}</dd></div><div><dt>پایان اعتبار</dt><dd>{current.valid_to?date(current.valid_to):'بدون پایان'}</dd></div></dl>:<p>{book?'نسخه معتبر برای امروز ثبت نشده است.':'در حال دریافت قیمت معتبر…'}</p>;})()}
+        <p className="mt-2 text-xs text-[var(--text-muted)]">برای تغییر قیمت، نسخه جدید با بازه اعتبار غیرهم‌پوشان ثبت کنید؛ سوابق قبلی حفظ می‌شوند.</p>
+      </div>}
       <fieldset disabled={saving} className={tariffs?"grid gap-3":"grid gap-3 md:grid-cols-3"}>
         {(insurers||tariffs)&&<label>کد<input className={styles.field} name="code" dir="ltr" defaultValue={edit.code} maxLength={insurers?32:64} required readOnly={tariffs&&Boolean(edit.id)}/></label>}
         {!versions&&<label>عنوان<input className={styles.field} name="name" defaultValue={edit.name} required maxLength={tariffs?250:200}/></label>}
@@ -222,7 +225,7 @@ function CatalogList({ kind,parent,grants,readOnly,onChanged }: {kind:Kind;paren
       <tbody>{book.results.map(row=>{
         const values=insurers ? [row.name,row.code,row.phone,row.is_active?'فعال':'غیرفعال'] :
           contracts ? [row.name,row.contract_number,date(row.valid_from)+' تا '+date(row.valid_to),row.franchise_percent!=null?toPersianDigits(row.franchise_percent)+'٪':'—',row.franchise_percent!=null&&Number.isFinite(Number(row.franchise_percent))?toPersianDigits(Number((100-Number(row.franchise_percent)).toFixed(2)))+'٪':'—',statuses[row.status??'']??'—'] :
-          tariffs ? [row.code,row.name,...(canReadPrices?[row.current_version?formatRial(row.current_version.price_rial):'بدون نسخه معتبر',row.current_version?toPersianDigits(row.current_version.version_number):'—',date(row.current_version?.valid_from),date(row.current_version?.valid_to??undefined)]:[]),row.is_active?'فعال':'غیرفعال'] :
+          tariffs ? [row.code,row.name,...(canReadPrices?[row.current_version?formatRial(row.current_version.price_rial):'بدون نسخه معتبر',row.current_version?toPersianDigits(row.current_version.version_number):'—',date(row.current_version?.valid_from),row.current_version?(row.current_version.valid_to?date(row.current_version.valid_to):'بدون پایان'):'—']:[]),row.is_active?'فعال':'غیرفعال'] :
           freeVersions ? [version(row),row.price_rial==null?'—':formatRial(row.price_rial),date(row.valid_from),date(row.valid_to),row.notes] :
           [version(row),row.is_active?'فعال':'غیرفعال'];
         return <tr key={row.id} className="border-t border-[var(--border)]">
