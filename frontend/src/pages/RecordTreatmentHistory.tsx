@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState } from 'react';
-import { treatmentsApi, type ApiTreatmentSession } from '../api/treatments';
+import { treatmentsApi, type ApiTreatmentSession, type ApiTreatmentItem } from '../api/treatments';
 import { formatApiError } from '../api/client';
 import { gregorianToJalali, toPersianDigits } from '../utils/jalali';
 import { useClinic } from '../context/ClinicContext';
@@ -24,7 +24,24 @@ function displayFee(value: string) {
 }
 
 export function RecordTreatmentHistory({ patientId }: { patientId: string }) {
-  const notation=useClinic().currentUser?.toothNumberDisplay ?? 'fdi';
+  const {currentUser}=useClinic();
+  const notation=currentUser?.toothNumberDisplay ?? 'fdi';
+  const canUpdate=currentUser?.apiPermissionCodes?.includes('treatments.update')===true;
+  const displayColumns=canUpdate?[...columns,'عملیات']:columns;
+  const [action,setAction]=useState<{item:ApiTreatmentItem;kind:'edit'|'cancel'}|null>(null);
+  const [busy,setBusy]=useState(false);
+  const [actionError,setActionError]=useState('');
+  async function saveAction(event:React.FormEvent<HTMLFormElement>){
+    event.preventDefault();
+    if(!action||busy||!canUpdate)return;
+    const form=new FormData(event.currentTarget);
+    setBusy(true);setActionError('');
+    try{
+      await treatmentsApi.updateItem(action.item.id,action.kind==='cancel'?{status:'cancelled'}:{note:String(form.get('note')??'').trim()});
+      setAction(null);setRetry(value=>value+1);
+    }catch(cause){setActionError(formatApiError(cause,'ثبت تغییر درمان ناموفق بود.'));}
+    finally{setBusy(false);}
+  }
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [page, setPage] = useState(1);
   const [retry, setRetry] = useState(0);
@@ -40,13 +57,19 @@ export function RecordTreatmentHistory({ patientId }: { patientId: string }) {
       .catch(cause=>{ if (current) setError(formatApiError(cause, 'دریافت سوابق درمان ناموفق بود.')); });
     return () => {current=false;};
   }, [patientId, page, retry]);
-  const rows = data?.flatMap(session=>session.items.map(item=>({ date: session.session_date, item }))) ?? [];
+  const rows = data?.flatMap(session=>session.items.map(item=>({ date: session.session_date, item, sessionStatus:session.status }))) ?? [];
   return <section className="record-treatment-history rounded-xl border p-4" aria-label="سوابق درمان">
     <h3 className="mb-3 font-bold">سوابق درمان</h3>
+    {action&&canUpdate&&<form className="mb-4 space-y-3 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] p-4" key={action.item.id+action.kind} onSubmit={saveAction}>
+      <h4 className="font-bold">{action.kind==='edit'?'ویرایش یادداشت درمان':'لغو درمان'} · {action.item.treatment_name_snapshot}</h4>
+      {action.kind==='edit'?<label className="flex flex-col gap-2 text-sm">یادداشت درمان<textarea name="note" rows={3} maxLength={4000} disabled={busy} defaultValue={action.item.note} className="w-full rounded-lg border border-[var(--border)] bg-[var(--surface-1)] p-3 text-[var(--text-primary)]"/></label>:<p className="text-sm">درمان لغو می‌شود و سابقه آن باقی می‌ماند. درمان دارای سند مالی از این مسیر قابل لغو نیست.</p>}
+      {actionError&&<p role="alert">{actionError}</p>}
+      <div className="flex gap-2"><button type="submit" className="record-button record-primary" disabled={busy}>{busy?'در حال ثبت…':action.kind==='edit'?'ذخیره تغییرات':'تأیید لغو'}</button><button type="button" className="record-button" disabled={busy} onClick={()=>{setAction(null);setActionError('');}}>انصراف</button></div>
+    </form>}
     {error ? <p role="alert">{error} <button type="button" className="underline" onClick={()=>setRetry(v=>v+1)}>تلاش دوباره</button></p>
       : !data ? <p role="status">در حال دریافت سوابق درمان…</p>
-      : <div className="overflow-auto"><table className="w-full text-right text-sm"><thead><tr>{columns.map(col=><th key={col} scope="col" className="border-b p-2">{col}</th>)}</tr></thead>
-        <tbody>{rows.length ? rows.map(({ date, item })=><Fragment key={item.id}><tr>
+      : <div className="overflow-auto"><table className="w-full text-right text-sm"><thead><tr>{displayColumns.map(col=><th key={col} scope="col" className="border-b p-2">{col}</th>)}</tr></thead>
+        <tbody>{rows.length ? rows.map(({ date, item, sessionStatus })=><Fragment key={item.id}><tr>
           <td className="border-b p-2 whitespace-nowrap">{jalaliDate(date)}</td>
           <td className="border-b p-2"><button type="button" className="text-right font-medium underline-offset-4 hover:underline" aria-expanded={expandedId === item.id} onClick={()=>setExpandedId(current=>current===item.id?null:item.id)}>{item.treatment_name_snapshot || 'جزئیات خدمت'}</button></td>
           <td className="border-b p-2"><ToothNumberList toothNumbers={item.tooth_links.map(link=>link.fdi_code)} notation={notation}/></td>
@@ -54,8 +77,13 @@ export function RecordTreatmentHistory({ patientId }: { patientId: string }) {
           <td className="border-b p-2 whitespace-nowrap">{displayFee(item.treatment_price_snapshot)}</td>
           <td className="border-b p-2 whitespace-nowrap">{displayFee(item.insurance_share)}</td>
           <td className="border-b p-2 whitespace-nowrap">{displayFee(item.patient_share)}</td>
+          {canUpdate&&<td className="border-b p-2"><div className="flex flex-wrap gap-2">
+            {['open','in_progress'].includes(sessionStatus)&&item.status!=='cancelled'&&<button type="button" className="record-button" disabled={busy} onClick={()=>{setActionError('');setAction({item,kind:'edit'});}}>ویرایش</button>}
+            {['open','in_progress'].includes(sessionStatus)&&['planned','in_progress','needs_correction','stopped'].includes(item.status)&&<button type="button" className="record-button text-rose-500" disabled={busy} onClick={()=>{setActionError('');setAction({item,kind:'cancel'});}}>لغو درمان</button>}
+            {item.status==='cancelled'&&<span className="text-sm">لغوشده</span>}
+          </div></td>}
         </tr>
-          {expandedId === item.id && <tr><td colSpan={columns.length} className="border-b bg-[var(--surface-2)] p-3">
+          {expandedId === item.id && <tr><td colSpan={displayColumns.length} className="border-b bg-[var(--surface-2)] p-3">
             <dl className="grid gap-3 text-xs sm:grid-cols-3">
               <div><dt>نوع ثبت</dt><dd>{item.insurance_only ? 'صرفاً بیمه‌ای' : item.insurance_alternative_tariff_item_id || item.insurance_alternative_id ? 'خدمت جایگزین بیمه' : item.insurance_referral_id || item.insurance_letter_id ? 'بیمه‌ای' : 'تعرفه آزاد'}</dd></div>
               <div><dt>بیمه</dt><dd>{typeof item.insurance_letter_snapshot?.insurer_name === 'string' ? item.insurance_letter_snapshot.insurer_name : '—'}</dd></div>
@@ -65,7 +93,7 @@ export function RecordTreatmentHistory({ patientId }: { patientId: string }) {
             </dl>
             <TreatmentAllocationDetails item={item} expanded/>
           </td></tr>}
-        </Fragment>) : <tr><td className="p-3" colSpan={columns.length}>درمانی برای نمایش نیست.</td></tr>}</tbody>
+        </Fragment>) : <tr><td className="p-3" colSpan={displayColumns.length}>درمانی برای نمایش نیست.</td></tr>}</tbody>
       </table></div>}
     {(page>1 || more) && <nav aria-label="صفحه‌های سوابق درمان" className="mt-3 flex justify-between gap-3">
       <button type="button" disabled={page<=1 || !data} onClick={()=>{setExpandedId(null);setPage(v=>v-1)}}>قبلی</button>
