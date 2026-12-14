@@ -840,3 +840,62 @@ def test_mixed_cash_card_and_transfer_tender_matches_one_receipt() -> None:
     assert tender.bank_account_id == bank.pk
     assert movement is not None
     assert movement.amount_rial == 1_000
+
+
+@pytest.mark.django_db
+def test_cash_receipt_correction_is_atomic_and_preserves_original() -> None:
+    from dr_saadat.apps.finance.application.cashbox import (
+        active_patient_payment_tenders,
+        correct_cash_patient_payment,
+    )
+
+    actor = _actor()
+    patient = _patient(actor)
+    original, _, _ = record_patient_payment(
+        patient_id=patient.pk, cash_amount_rial=7000, card_amount_rial=0,
+        actor=actor, source_key="cash-correction-original",
+    )
+    corrected = correct_cash_patient_payment(
+        ledger_entry_id=original.pk, replacement_amount_rial=3000,
+        reason="Incorrect receipt amount", actor=actor,
+    )
+    assert corrected["replacement_entry_id"]
+    assert PatientAccount.objects.get(patient=patient).balance_rial == -3000
+    assert get_cashbox_balance(actor=actor)["balance_rial"] == 3000
+    assert PatientLedgerEntry.objects.filter(pk=original.pk).exists()
+    assert not active_patient_payment_tenders().filter(ledger_entry_id=original.pk).exists()
+    assert active_patient_payment_tenders().filter(ledger_entry_id=corrected["replacement_entry_id"]).exists()
+
+    with pytest.raises(CashboxDuplicateSource):
+        correct_cash_patient_payment(
+            ledger_entry_id=original.pk, replacement_amount_rial=0,
+            reason="Duplicate correction", actor=actor,
+        )
+    from uuid import UUID
+
+    replacement_id = UUID(corrected["replacement_entry_id"])
+    correct_cash_patient_payment(
+        ledger_entry_id=replacement_id, replacement_amount_rial=0,
+        reason="Incorrect receipt", actor=actor,
+    )
+    assert PatientAccount.objects.get(patient=patient).balance_rial == 0
+    assert get_cashbox_balance(actor=actor)["balance_rial"] == 0
+    assert not active_patient_payment_tenders().exists()
+
+
+@pytest.mark.django_db
+def test_cash_receipt_correction_requires_manager() -> None:
+    from dr_saadat.apps.finance.application.cashbox import correct_cash_patient_payment
+
+    actor = _actor()
+    patient = _patient(actor)
+    original, _, _ = record_patient_payment(
+        patient_id=patient.pk, cash_amount_rial=7000, card_amount_rial=0,
+        actor=actor, source_key="cash-correction-forbidden",
+    )
+    with pytest.raises(PermissionDenied):
+        correct_cash_patient_payment(
+            ledger_entry_id=original.pk, replacement_amount_rial=0,
+            reason="Unauthorized correction", actor=_actor(superuser=False),
+        )
+    assert PatientAccount.objects.get(patient=patient).balance_rial == -7000
