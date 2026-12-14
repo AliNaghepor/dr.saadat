@@ -8,9 +8,9 @@ import { RecordTreatmentHistory } from './RecordTreatmentHistory';
 import { RecordPaymentHistory } from './RecordPaymentHistory';
 import { canReadRecordPayments } from '../utils/recordPaymentPermissions';
 import { medicalTextGroups } from '../utils/patientMedicalText';
-import { ArrowRight, UserRound, Pencil, FileText, Wallet, Coins, CalendarDays, ClipboardList, CreditCard, ShieldCheck, History, Home, Users as UsersIcon, IdCard, Pill, HeartPulse, Image, Phone, BriefcaseMedical } from 'lucide-react';
+import { ArrowRight, UserRound, Pencil, FileText, Wallet, Coins, CalendarDays, ClipboardList, CreditCard, ShieldCheck, History, Home, Users as UsersIcon, IdCard, Pill, HeartPulse, Phone, BriefcaseMedical } from 'lucide-react';
 import { patientsApi, patientOptionsApi, type ApiPatient, type ApiPatientMedical, type PatientChange, type PatientMedicalWriteInput, type PatientOption } from '../api/patients';
-import { appointmentsApi, type ApiAppointment } from '../api/appointments';
+import { appointmentsApi, type ApiAppointment, type ApiAppointmentFollowupStatus } from '../api/appointments';
 import { insuranceApi, insuranceClaimsApi, type ApiInsurer, type ApiInsuranceReferral } from '../api/insurance';
 import { apiRequest, formatApiError } from '../api/client';
 import { formatPatientPhones } from '../utils/patientDisplay';
@@ -221,6 +221,27 @@ export function PatientRecordWorkspace({patient,grants,tab,onTab,onBack,onEdit,n
     if(change)notify({title:'تحویل نسخهٔ فیزیکی ثبت شد',referenceLabel:'شمارهٔ پیگیری',reference:change});
   }
 
+  const [appointmentAction,setAppointmentAction]=useState<{row:ApiAppointment;kind:'edit'|'cancel'}|null>(null);
+  const [appointmentRevision,setAppointmentRevision]=useState(0);
+  const [appointmentBusy,setAppointmentBusy]=useState(false);
+  const [appointmentError,setAppointmentError]=useState('');
+  const followupLabels:Record<ApiAppointmentFollowupStatus,string>={not_contacted:'تماس گرفته نشده',contacted:'تماس گرفته شد',no_answer:'بی‌پاسخ',waiting_patient:'در انتظار بیمار',confirmed:'تأیید شده',needs_follow_up:'نیاز به پیگیری'};
+  async function saveAppointmentAction(event:React.FormEvent<HTMLFormElement>){
+    event.preventDefault();
+    if(!appointmentAction||appointmentBusy||appointmentAction.row.patient_id!==id)return;
+    const {row,kind}=appointmentAction;
+    if(!can(kind==='edit'?'appointments.update':'appointments.cancel'))return;
+    const data=new FormData(event.currentTarget);
+    const reason=String(data.get('reason')??'').trim();
+    if(kind==='cancel'&&!reason){setAppointmentError('علت لغو نوبت را وارد کنید.');return;}
+    setAppointmentBusy(true);setAppointmentError('');
+    try{
+      if(kind==='cancel')await appointmentsApi.cancel(row.id,reason);
+      else await appointmentsApi.update(row.id,{reason,followup_status:String(data.get('followup')) as ApiAppointmentFollowupStatus});
+      setAppointmentAction(null);setAppointmentRevision(v=>v+1);
+    }catch(cause){setAppointmentError(formatApiError(cause,'ثبت تغییر نوبت ناموفق بود.'));}
+    finally{setAppointmentBusy(false);}
+  }
   const loadAppointments=useCallback(async (page:number)=>{const r=await appointmentsApi.list({patient_id:id,page,page_size:20});return {rows:r.results,more:!!r.next};},[id]);
   const loadOrganizationHistory=useCallback(async()=>({rows:await apiRequest<HistoryRow[]>('api/v1/patients/'+encodeURIComponent(id)+'/organization-history/'),more:false}),[id]);
   const loadDoctorHistory=useCallback(async()=>({rows:await apiRequest<HistoryRow[]>('api/v1/patients/'+encodeURIComponent(id)+'/primary-doctor-history/'),more:false}),[id]);
@@ -256,11 +277,8 @@ export function PatientRecordWorkspace({patient,grants,tab,onTab,onBack,onEdit,n
     ['تحصیلات',option('education',patient.education)],['آدرس',patient.address],
     ['منبع معرفی',option('referral_source',patient.referral_source)],['سازمان / بیمهٔ اصلی',patient.organization_name],
     ['پزشک معالج',patient.primary_doctor?.full_name],['تاریخ ایجاد پرونده',dateLabel(patient.created_at)],
-    ['عکس فیزیکی قبل از کار',physical.physical_pre_treatment_photo_received?'تحویل شد':'تحویل ثبت نشده'],
-    ['عکس فیزیکی پایان کار',physical.physical_post_treatment_photo_received?'تحویل شد':'تحویل ثبت نشده'],
-    ['CBCT فیزیکی',physical.physical_cbct_received?'تحویل شد':'تحویل ثبت نشده'],
   ];
-  const fieldIcons=[UserRound,UsersIcon,UserRound,CalendarDays,IdCard,Phone,Phone,UserRound,BriefcaseMedical,ClipboardList,Home,ArrowRight,ShieldCheck,UserRound,CalendarDays,Image,Image,Image];
+  const fieldIcons=[UserRound,UsersIcon,UserRound,CalendarDays,IdCard,Phone,Phone,UserRound,BriefcaseMedical,ClipboardList,Home,ArrowRight,ShieldCheck,UserRound,CalendarDays];
   const tabIcons={summary:Home,medical:HeartPulse,appointments:CalendarDays,treatments:ClipboardList,payments:CreditCard,insurance:ShieldCheck,documents:FileText,history:History,adjustments:Wallet,installments:Coins};
   const credit=finance?(finance.credit_rial ?? Math.max(0,-finance.balance_rial)):0;
   const hasCredit=credit>0;
@@ -298,7 +316,7 @@ export function PatientRecordWorkspace({patient,grants,tab,onTab,onBack,onEdit,n
     {active==='summary'&&<>
       <div className="record-columns" data-medical={can('clinical.confidential.read')}>
         <section className={card+' record-general'}><header><h3><IdCard size={18}/>مشخصات عمومی پرونده</h3></header>
-          <dl>{values.map(([label,value,ltr],index)=>{const Icon=fieldIcons[index];return <div key={label}><dt><Icon aria-hidden="true" size={14}/>{label}</dt><dd className={(label==='عکس فیزیکی قبل از کار'&&physical.physical_pre_treatment_photo_received)||(label==='عکس فیزیکی پایان کار'&&physical.physical_post_treatment_photo_received)||(label==='CBCT فیزیکی'&&physical.physical_cbct_received)?'record-positive':undefined}><bdi dir={ltr?'ltr':undefined}>{value||'—'}</bdi></dd></div>;})}</dl>
+          <dl>{values.map(([label,value,ltr],index)=>{const Icon=fieldIcons[index];return <div key={label}><dt><Icon aria-hidden="true" size={14}/>{label}</dt><dd><bdi dir={ltr?'ltr':undefined}>{value||'—'}</bdi></dd></div>;})}</dl>
         </section>
         {canReadMedical&&<MedicalPanel id={id} medical={visibleMedical} loadError={medicalError}
           onRetry={()=>setMedicalRevision(value=>value+1)} onSaved={saved=>{setMedical(saved);onMaterialSaved(saved,saved.version);}} canEdit={can('patients.update')}/>}
@@ -308,11 +326,20 @@ export function PatientRecordWorkspace({patient,grants,tab,onTab,onBack,onEdit,n
     </>}
     {active==='insurance'&&<PatientReferralsPanel id={id} canPrint={can('insurance.referrals.print')} canUpdate={false} canCreate={false}/>}
     {active==='treatments'&&<RecordTreatmentHistory key={id} patientId={id}/>}
-    {active==='appointments'&&<RecordList<ApiAppointment> columns={['تاریخ','ساعت','پزشک','علت مراجعه','پیگیری','وضعیت',...(can('appointments.print')?['چاپ']:[])]} key={id+'appointments'} load={loadAppointments} renderRow={row=>
+    {active==='appointments'&&<>
+      {appointmentAction&&appointmentAction.row.patient_id===id&&<form key={appointmentAction.row.id+appointmentAction.kind} className={card} onSubmit={saveAppointmentAction}>
+        <h3 className="font-bold">{appointmentAction.kind==='edit'?'ویرایش نوبت':'لغو نوبت'} · {dateLabel(appointmentAction.row.appointment_date)} · {toPersianDigits(appointmentAction.row.start_time.slice(0,5))}</h3>
+        <label className="flex flex-col gap-2 text-sm">{appointmentAction.kind==='edit'?'علت مراجعه':'علت لغو نوبت'}<input name="reason" required={appointmentAction.kind==='cancel'} disabled={appointmentBusy} defaultValue={appointmentAction.kind==='edit'?appointmentAction.row.reason:''} className="min-h-10 rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 text-[var(--text-primary)]"/></label>
+        {appointmentAction.kind==='edit'&&<label className="flex flex-col gap-2 text-sm">وضعیت پیگیری<select name="followup" disabled={appointmentBusy} defaultValue={appointmentAction.row.followup_status} className="min-h-10 rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 text-[var(--text-primary)]">{Object.entries(followupLabels).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>}
+        {appointmentAction.kind==='cancel'&&<p className="text-sm">نوبت لغو می‌شود، اما سابقه آن در پرونده باقی می‌ماند.</p>}
+        {appointmentError&&<p role="alert">{appointmentError}</p>}
+        <div className="flex flex-wrap gap-2"><button type="submit" className="record-button record-primary" disabled={appointmentBusy}>{appointmentBusy?'در حال ذخیره…':appointmentAction.kind==='edit'?'ذخیره تغییرات':'تأیید لغو'}</button><button type="button" className="record-button" disabled={appointmentBusy} onClick={()=>{setAppointmentAction(null);setAppointmentError('');}}>انصراف</button></div>
+      </form>}
+      <RecordList<ApiAppointment> columns={['تاریخ','ساعت','پزشک','علت مراجعه','پیگیری','وضعیت',...(can('appointments.update')||can('appointments.cancel')?['عملیات']:[]),...(can('appointments.print')?['چاپ']:[])]} key={id+'appointments'+appointmentRevision} load={loadAppointments} renderRow={row=>
       <tr key={row.id}><td>{dateLabel(row.appointment_date)}</td><td>{toPersianDigits(row.start_time.slice(0,5))}</td>
       <td>{row.doctor?.full_name||'—'}</td><td>{row.reason||'—'}</td>
       <td>{{not_contacted:'تماس گرفته نشده',contacted:'تماس گرفته شد',no_answer:'بی‌پاسخ',waiting_patient:'در انتظار بیمار',confirmed:'تأیید شده',needs_follow_up:'نیاز به پیگیری'}[row.followup_status]}</td>
-      <td>{{scheduled:'ثبت شده',confirmed:'تأیید شده',attended:'مراجعه کرده',no_show:'عدم مراجعه',cancelled:'لغو شده',rescheduled:'جابجا شده'}[row.status]}</td>{can('appointments.print')&&<td><PatientPrint patientId={id} kind="appointment" id={row.id}/></td>}</tr>}/>}
+      <td>{{scheduled:'ثبت شده',confirmed:'تأیید شده',attended:'مراجعه کرده',no_show:'عدم مراجعه',cancelled:'لغو شده',rescheduled:'جابجا شده'}[row.status]}</td>{(can('appointments.update')||can('appointments.cancel'))&&<td><div className="flex gap-2">{can('appointments.update')&&!['cancelled','rescheduled','attended','no_show'].includes(row.status)&&<button type="button" className="record-button" disabled={appointmentBusy} onClick={()=>{setAppointmentError('');setAppointmentAction({row,kind:'edit'});}}><Pencil size={14}/>ویرایش</button>}{can('appointments.cancel')&&['scheduled','confirmed'].includes(row.status)&&<button type="button" className="record-button text-rose-500" disabled={appointmentBusy} onClick={()=>{setAppointmentError('');setAppointmentAction({row,kind:'cancel'});}}>لغو نوبت</button>}</div></td>}{can('appointments.print')&&<td><PatientPrint patientId={id} kind="appointment" id={row.id}/></td>}</tr>}/></>}
     {active==='payments'&&<RecordPaymentHistory key={id} patientId={id} patientName={fullName} grants={grants}
       ordinaryDebtRial={finance?.non_installment_debt_rial ?? (finance ? Math.max(0,finance.balance_rial-finance.installment_remaining_rial):undefined)}
       onRecorded={()=>{if(finance)void patientsApi.get(id).then(saved=>setRefreshedFinance({data:saved.financial_summary})).catch(()=>{});}}/>}
