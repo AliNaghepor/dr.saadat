@@ -48,6 +48,7 @@ from dr_saadat.apps.treatments.application.commands import (
     create_treatment_session,
     update_patient_tooth_status,
     update_treatment_item,
+    reverse_completed_treatment,
     update_treatment_session,
 )
 from dr_saadat.apps.treatments.models import (
@@ -448,6 +449,48 @@ class TreatmentItemListCreateView(APIView):
 class TreatmentItemDetailView(APIView):
     permission_classes = (IsAuthenticated, HasTreatmentPermission)
     required_permission = "treatments.update"
+
+    def post(self, request: Request, item_id: UUID) -> Response:
+        """Explicit manager-only reversal, separate from ordinary editing."""
+        _require_patient_read(request)
+        items = TreatmentItem.objects.select_related("session")
+        if not _can_view_insurance_only(request):
+            items = items.filter(insurance_only=False)
+        if is_reception(request.user):
+            items = items.filter(hidden_from_reception=False)
+        item = items.filter(pk=item_id).first()
+        if item is None:
+            raise Http404
+        _get_session(
+            item.session_id,
+            include_insurance_only=_can_view_insurance_only(request),
+            include_hidden=not is_reception(request.user),
+        )
+        if not isinstance(request.data, dict) or set(request.data) != {"reason"}:
+            raise ValidationError({"reason": "علت حذف درمان الزامی است."})
+        reason = request.data["reason"]
+        if not isinstance(reason, str):
+            raise ValidationError({"reason": "علت حذف باید متن باشد."})
+        before = _item_audit_data(item)
+        try:
+            with transaction.atomic():
+                updated = reverse_completed_treatment(item_id, reason=reason, actor=request.user)
+                if before["status"] != updated.status:
+                    record_event(
+                        actor=request.user,
+                        action="treatments.item.reversed",
+                        module="treatments",
+                        object_type="treatment_item",
+                        object_id=str(updated.pk),
+                        before_data=before,
+                        after_data={**_item_audit_data(updated), "reversal_reason": reason.strip()},
+                        request=request._request,
+                    )
+        except (TreatmentReferenceUnavailable, TreatmentInputInvalid) as exc:
+            raise ValidationError(str(exc)) from exc
+        except TreatmentStateConflict as exc:
+            raise Conflict(str(exc)) from exc
+        return Response(TreatmentItemReadSerializer(updated, context={"request": request}).data)
 
     @extend_schema(
         operation_id="treatments_update_item",
