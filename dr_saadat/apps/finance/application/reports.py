@@ -7,7 +7,8 @@ from typing import Any
 from django.core.exceptions import PermissionDenied
 from django.db.models import Count, Sum
 
-from dr_saadat.apps.finance.models import PatientLedgerEntry, PatientPaymentTender
+from dr_saadat.apps.finance.models import PatientLedgerEntry
+from dr_saadat.apps.finance.application.cashbox import active_patient_payment_tenders
 from dr_saadat.apps.insurance.models import InsuranceReceipt, InsuranceReceiptAllocation
 from dr_saadat.apps.treatments.models import TreatmentItem
 
@@ -53,7 +54,7 @@ def get_payment_breakdown_report(
     if start_date is not None and end_date is not None and start_date > end_date:
         raise FinanceReportInputInvalid("The start date cannot be after the end date.")
 
-    tenders = PatientPaymentTender.objects.all()
+    tenders = active_patient_payment_tenders()
     ledger_discounts = PatientLedgerEntry.objects.filter(
         entry_type=PatientLedgerEntry.EntryType.DISCOUNT
     )
