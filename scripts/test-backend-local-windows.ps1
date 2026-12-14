@@ -1,10 +1,23 @@
 [CmdletBinding()]
-param([string]$PostgresBin = "", [switch]$SeedUiReview)
+param([string]$PostgresBin = "", [switch]$SeedUiReview, [switch]$LaunchUiReview)
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 Set-Location $repoRoot
+if ($LaunchUiReview) { $SeedUiReview = $true }
+$reviewApiPort = 15318
+$reviewWebPort = 15317
+if ($LaunchUiReview) {
+    foreach ($reviewPort in @($reviewApiPort, $reviewWebPort)) {
+        $probe = New-Object System.Net.Sockets.TcpListener([System.Net.IPAddress]::Loopback, $reviewPort)
+        try { $probe.Start() } finally { $probe.Stop() }
+    }
+    if (-not (Test-Path -LiteralPath (Join-Path $repoRoot 'frontend/node_modules/vite/bin/vite.js') -PathType Leaf)) {
+        throw 'Frontend dependencies missing; run npm ci in frontend first.'
+    }
+    $null = Get-Command node.exe -ErrorAction Stop
+}
 
 function Assert-Native([string]$Step) {
     if ($LASTEXITCODE -ne 0) { throw "$Step failed (exit $LASTEXITCODE)." }
@@ -53,7 +66,7 @@ foreach ($binary in @('initdb.exe','pg_ctl.exe','postgres.exe','psql.exe','pg_du
 
 # Preserve all relevant process-level environment variables and restore them on exit.
 # No machine/user environment settings, services, production credentials or data are changed.
-$pattern = '^(PG|DR_LICENSE_|DR_INITIAL_SETUP_|DJANGO_|BACKUP_|DOCUMENT_|CLAMD_|APPOINTMENT_CALENDAR_)|^(DATABASE_URL|TEST_DATABASE_URL|PATH|SAADAT_UI_REVIEW_CONFIRM|SAADAT_UI_REVIEW_PASSWORD)$'
+$pattern = '^(PG|DR_LICENSE_|DR_INITIAL_SETUP_|DJANGO_|BACKUP_|DOCUMENT_|CLAMD_|APPOINTMENT_CALENDAR_|VITE_)|^(DATABASE_URL|TEST_DATABASE_URL|PATH|SAADAT_UI_REVIEW_CONFIRM|SAADAT_UI_REVIEW_PASSWORD)$'
 $saved = @{}
 Get-ChildItem Env: | Where-Object { $_.Name -match $pattern } | ForEach-Object { $saved[$_.Name] = $_.Value }
 $root = Join-Path $env:LOCALAPPDATA ('Saadat-Settings-Test-' + [Guid]::NewGuid().ToString('N'))
@@ -68,7 +81,7 @@ $startAttempted = $false
 $listener = New-Object System.Net.Sockets.TcpListener([System.Net.IPAddress]::Loopback, 0)
 $listener.Start()
 try { $port = ([System.Net.IPEndPoint]$listener.LocalEndpoint).Port } finally { $listener.Stop() }
-if ($port -eq 5432) { throw 'Refusing default PostgreSQL port.' }
+if ($port -in @(5432, $reviewApiPort, $reviewWebPort)) { throw 'Refusing conflicting PostgreSQL port.' }
 
 try {
     Get-ChildItem Env: | Where-Object { $_.Name -match $pattern -and $_.Name -ne 'PATH' } | ForEach-Object {
@@ -111,6 +124,56 @@ try {
             & py -3.14 -m django shell -c "exec(open('scripts/seed-ui-review.py', encoding='utf-8').read())"
             Assert-Native 'Synthetic review data'
             Write-Host 'ISOLATED SYNTHETIC DATA SEED PASSED' -ForegroundColor Green
+            if ($LaunchUiReview) {
+                $apiProcess = $null
+                $webProcess = $null
+                $env:DJANGO_ALLOWED_HOSTS = '127.0.0.1'
+                $env:DJANGO_ALLOW_INSECURE_LOOPBACK_COOKIES = 'true'
+                $env:DJANGO_SECURE_SSL_REDIRECT = 'false'
+                $env:DJANGO_SECURE_HSTS_SECONDS = '0'
+                $env:DJANGO_CSRF_TRUSTED_ORIGINS = "http://127.0.0.1:$reviewWebPort"
+                $env:VITE_DATA_MODE = 'api'
+                $env:VITE_API_BASE_URL = '/'
+                $env:VITE_API_PROXY_TARGET = "http://127.0.0.1:$reviewApiPort"
+                try {
+                    $apiProcess = Start-Process -FilePath 'py.exe' -ArgumentList @('-3.14', 'scripts/serve-ui-review.py', [string]$reviewApiPort) -WorkingDirectory $repoRoot -PassThru -NoNewWindow
+                    $ready = $false
+                    for ($attempt = 0; $attempt -lt 40; $attempt++) {
+                        if ($apiProcess.HasExited) { throw 'Review API exited before readiness.' }
+                        try {
+                            $response = Invoke-RestMethod -Uri "http://127.0.0.1:$reviewApiPort/api/v1/health/ready/" -TimeoutSec 2
+                            if ($response.status -eq 'ready' -and $response.database -eq 'ok') { $ready = $true; break }
+                        } catch {}
+                        Start-Sleep -Milliseconds 500
+                    }
+                    if (-not $ready) { throw 'Review API did not become ready.' }
+                    $webProcess = Start-Process -FilePath 'node.exe' -ArgumentList @('node_modules/vite/bin/vite.js','--host','127.0.0.1','--port',[string]$reviewWebPort,'--strictPort') -WorkingDirectory (Join-Path $repoRoot 'frontend') -PassThru -NoNewWindow
+                    $ready = $false
+                    for ($attempt = 0; $attempt -lt 40; $attempt++) {
+                        if ($webProcess.HasExited) { throw 'Review frontend exited before readiness.' }
+                        try {
+                            $response = Invoke-RestMethod -Uri "http://127.0.0.1:$reviewWebPort/api/v1/license/status/" -TimeoutSec 2
+                            if ($response.reason -eq 'synthetic_ui_review') { $ready = $true; break }
+                        } catch {}
+                        Start-Sleep -Milliseconds 500
+                    }
+                    if (-not $ready) { throw 'Review frontend proxy did not reach the synthetic API.' }
+                    Write-Host 'ISOLATED UI REVIEW READY' -ForegroundColor Green
+                    Write-Host "URL: http://127.0.0.1:$reviewWebPort"
+                    Write-Host 'Username: review-manager'
+                    Write-Host "Temporary review password: $env:SAADAT_UI_REVIEW_PASSWORD"
+                    Write-Host 'Synthetic data and test license fixture only. Do not enter real patient data.'
+                    Start-Process "http://127.0.0.1:$reviewWebPort"
+                    $null = Read-Host 'Press ENTER here to stop the isolated review'
+                } finally {
+                    foreach ($process in @($webProcess, $apiProcess)) {
+                        if ($null -ne $process -and -not $process.HasExited) {
+                            # Only the child process tree created by this run.
+                            & taskkill.exe /PID $process.Id /T /F | Out-Null
+                        }
+                    }
+                }
+            }
         } finally {
             Remove-Item Env:SAADAT_UI_REVIEW_CONFIRM, Env:SAADAT_UI_REVIEW_PASSWORD -ErrorAction SilentlyContinue
         }
