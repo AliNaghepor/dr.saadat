@@ -975,6 +975,134 @@ def update_treatment_item(
 
 
 @transaction.atomic
+def reverse_completed_treatment(
+    item_id: UUID, *, reason: str, actor: Any
+) -> TreatmentItem:
+    """Reverse an unclaimed, unsettled treatment without deleting immutable evidence."""
+    from dr_saadat.apps.finance.application.ledger import (
+        allocate_patient_credit,
+        post_patient_entry,
+    )
+    from dr_saadat.apps.finance.models import (
+        PatientAccount,
+        PatientInstallmentPlan,
+        PatientLedgerAllocation,
+        PatientLedgerEntry,
+    )
+    from dr_saadat.apps.identity.application_reception import is_reception
+    from dr_saadat.apps.insurance.models import InsuranceClaimLine
+    from dr_saadat.apps.workforce.models import DoctorCommissionAccrual
+
+    profile = getattr(actor, "identity_profile", None)
+    if (
+        not getattr(actor, "is_authenticated", False)
+        or not getattr(actor, "is_active", False)
+        or not actor.has_perm("treatments.update")
+        or is_reception(actor)
+        or (
+            not actor.is_superuser
+            and (
+                profile is None
+                or profile.is_locked
+                or not profile.roles.filter(code="manager", is_active=True).exists()
+            )
+        )
+    ):
+        raise PermissionDenied("Only an authorized manager can reverse a treatment.")
+    reason = reason.strip()
+    if not reason or len(reason) > 500:
+        raise TreatmentInputInvalid("علت حذف درمان الزامی است و حداکثر ۵۰۰ نویسه دارد.")
+
+    original = TreatmentItem.objects.select_related("session").filter(pk=item_id).first()
+    if original is None:
+        raise TreatmentReferenceUnavailable("درمان یافت نشد.")
+    _lock_treatment_and_posting_workdays(original.session.session_date)
+    if not lock_doctor(original.doctor_id) or not lock_patient(original.session.patient_id):
+        raise TreatmentReferenceUnavailable("بیمار یا پزشک یافت نشد.")
+    TreatmentSession.objects.select_for_update().get(pk=original.session_id)
+    referral = None
+    if original.insurance_referral_id:
+        referral = InsuranceReferral.objects.select_for_update().get(
+            pk=original.insurance_referral_id
+        )
+    item = TreatmentItem.objects.select_for_update().get(pk=item_id)
+    if item.updated_at != original.updated_at:
+        raise TreatmentStateConflict("درمان تغییر کرده است؛ دوباره بارگذاری کنید.")
+    if item.status == TreatmentItem.Status.CANCELLED:
+        return item
+    if item.status != TreatmentItem.Status.COMPLETED:
+        raise TreatmentStateConflict("این عملیات فقط برای درمان تکمیل‌شده است.")
+    if (referral and referral.is_sent) or InsuranceClaimLine.objects.filter(
+        treatment_item_id=item.pk
+    ).exists():
+        raise TreatmentStateConflict("ابتدا سند ارسال‌شده بیمه باید اصلاح شود.")
+    if item.insurance_letter_id and not item.insurance_referral_id:
+        raise TreatmentStateConflict("ارجاع بیمه قدیمی نیازمند اصلاح اختصاصی است.")
+    if DoctorCommissionAccrual.objects.filter(treatment_item_id=item.pk).exists():
+        raise TreatmentStateConflict("ابتدا پورسانت ثبت‌شده پزشک باید اصلاح شود.")
+
+    snapshot = TreatmentFinancialSnapshot.objects.filter(treatment_item_id=item.pk).first()
+    if snapshot is None:
+        raise TreatmentStateConflict("سند مالی اصلی درمان یافت نشد.")
+    account = PatientAccount.objects.select_for_update().filter(
+        patient_id=original.session.patient_id
+    ).first()
+    if account and PatientInstallmentPlan.objects.filter(account=account).exists():
+        raise TreatmentStateConflict("ابتدا برنامه اقساط این بیمار باید بررسی و اصلاح شود.")
+    obligation = PatientLedgerEntry.objects.select_for_update().filter(
+        source_key=_obligation_source(item.pk)
+    ).first()
+    if snapshot.patient_share:
+        if (
+            obligation is None
+            or account is None
+            or obligation.account_id != account.pk
+            or obligation.entry_type != PatientLedgerEntry.EntryType.OBLIGATION
+            or obligation.amount_rial != snapshot.patient_share
+        ):
+            raise TreatmentStateConflict("سند بدهی درمان با مبلغ ثبت‌شده سازگار نیست.")
+        if PatientLedgerAllocation.objects.filter(obligation_entry=obligation).exists():
+            raise TreatmentStateConflict("ابتدا تخصیص پرداخت به این بدهی باید اصلاح شود.")
+        credit = post_patient_entry(
+            patient_id=original.session.patient_id,
+            entry_type=PatientLedgerEntry.EntryType.CREDIT,
+            amount_rial=obligation.amount_rial,
+            actor=actor,
+            source_key=f"treatments:reversed:{item.pk}",
+            description="Treatment obligation reversal",
+            reason=reason,
+            metadata={
+                "treatment_item_id": str(item.pk),
+                "reversed_entry_id": str(obligation.pk),
+            },
+        )
+        # Consume the compensating credit against its own obligation, not a new one.
+        allocate_patient_credit(
+            credit_entry_id=credit.pk,
+            obligation_entry_id=obligation.pk,
+            amount_rial=obligation.amount_rial,
+            actor=actor,
+            source_key=f"treatments:reverse-allocation:{item.pk}",
+        )
+    elif obligation is not None:
+        raise TreatmentStateConflict("برای درمان بدون سهم بیمار سند بدهی غیرمنتظره وجود دارد.")
+
+    before = _item_snapshot(item)
+    item.status = TreatmentItem.Status.CANCELLED
+    item.updated_by = actor
+    item.save(update_fields=("status", "updated_by", "updated_at"))
+    TreatmentItemHistory.objects.create(
+        treatment_item=item,
+        change_type=TreatmentItemHistory.ChangeType.STATUS,
+        before_data=before,
+        after_data=_item_snapshot(item),
+        note=reason,
+        changed_by=actor,
+    )
+    return item
+
+
+@transaction.atomic
 def update_patient_tooth_status(
     *,
     patient_id: UUID,
