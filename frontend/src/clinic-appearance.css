@@ -1,0 +1,85 @@
+/* Shared screen appearance. Keep print documents and semantic status colors independent. */
+@media screen {
+  :root[data-theme='cobalt-clinic'][data-dashboard-theme='royal'] {
+    color-scheme:light;
+    --app-bg:#f5f3fa; --sidebar-bg:#eee9f8; --topbar-bg:#eee9f8;
+    --surface-1:#fff; --surface-2:#f6f3fc; --surface-3:#eae4f5;
+    --border:#d8cfe9; --border-subtle:#e9e3f2;
+    --text-primary:#29213f; --text-secondary:#4e425f; --text-muted:#62556f;
+    --primary:#7041b8; --primary-text:#5e329e; --primary-action:#693bb0;
+    --primary-hover:#583099; --primary-pressed:#49257f;
+    --primary-action-hover:#583099; --primary-action-pressed:#49257f;
+    --primary-soft:#eee5fa; --success:#17674d; --warning:#815000;
+    --danger:#af263f; --danger-text:#a81f3b; --info:#5e329e;
+    --shell-paint:linear-gradient(105deg,#f3effa,#e9e2f5);
+    --shell-ink:#34254c; --shell-icon:#69439e; --shell-hover:#e5daf5;
+    --shell-control:#faf8ff; --shell-line:#d8cfe9;
+    --clinic-panel-shadow:0 3px 10px #33205208,0 12px 28px -22px #39246b55;
+  }
+  :root[data-theme='cobalt-clinic'][data-dashboard-theme='midnight'] {
+    color-scheme:dark;
+    --app-bg:#101827; --sidebar-bg:#172337; --topbar-bg:#172337;
+    --surface-1:#192638; --surface-2:#202f43; --surface-3:#2b3c53;
+    --border:#3c4e66; --border-subtle:#304157;
+    --text-primary:#eef3fc; --text-secondary:#c6d2e4; --text-muted:#aabbd2;
+    --primary:#a9b9ff; --primary-text:#b8c6ff; --primary-action:#5149ae;
+    --primary-hover:#7770d3; --primary-pressed:#493e9d;
+    --primary-action-hover:#6259bf; --primary-action-pressed:#493e9d;
+    --primary-soft:#30365b; --success:#91e7c1; --warning:#f4cf81;
+    --danger:#fb9bad; --danger-text:#ffb4c0; --info:#a9b9ff;
+    --shell-paint:linear-gradient(105deg,#1c293f,#152135);
+    --shell-ink:#eef3fc; --shell-icon:#b8c6ff; --shell-hover:#2c3b52;
+    --shell-control:#223249; --shell-line:#3c4e66;
+    --clinic-panel-shadow:0 8px 24px -20px #000b;
+  }
+  :root[data-theme='cobalt-clinic'][data-dashboard-theme] {
+    --md-bg:var(--app-bg); --md-surface:var(--surface-1); --md-border:var(--border);
+    --md-fg:var(--text-primary); --md-muted:var(--text-muted);
+    --md-accent:var(--primary-text); --md-soft:var(--primary-soft);
+  }
+  :root[data-theme='cobalt-clinic'][data-dashboard-theme] .app-shell {
+    --clinic-shell-purple:var(--shell-paint); --record-menu-paint:var(--shell-paint);
+    --rail-surface:var(--shell-paint); --rail-border:var(--shell-line);
+    --rail-ink:var(--shell-ink); --rail-icon:var(--shell-icon); --rail-hover:var(--shell-hover);
+    --rail-active:var(--primary-action); --rail-accent:var(--primary-text); --rail-active-ink:#fff;
+    --rail-exit:var(--shell-control); --rail-exit-border:var(--shell-line); --rail-exit-hover:var(--shell-hover);
+    --frame-line:var(--shell-line); --work-shadow:var(--clinic-panel-shadow);
+    background:var(--app-bg)!important;color:var(--text-primary)!important;
+  }
+  :root[data-theme='cobalt-clinic'][data-dashboard-theme] :is(.app-header,.app-window-frame,.app-footer,.app-shell .app-sidebar.sidebar-purple) {
+    background:var(--shell-paint)!important;color:var(--shell-ink)!important;border-color:var(--shell-line)!important;
+  }
+  :root[data-theme='cobalt-clinic'][data-dashboard-theme] .app-shell .app-sidebar .clinic-nav-group-title {color:var(--text-muted)!important}
+  :root[data-theme='cobalt-clinic'][data-dashboard-theme] .app-shell .app-sidebar .app-nav-item-idle {color:var(--shell-ink)!important}
+  :root[data-theme='cobalt-clinic'][data-dashboard-theme] .app-shell .app-sidebar .app-nav-item-idle:hover {background:var(--shell-hover)!important}
+  :root[data-theme='cobalt-clinic'][data-dashboard-theme] .app-shell .app-sidebar .app-nav-item-active {background:var(--primary-action)!important;color:#fff!important;border-color:transparent!important}
+  :root[data-theme='cobalt-clinic'][data-dashboard-theme] .app-shell .app-sidebar .app-nav-item-active :is(svg,span) {color:#fff!important}
+  :root[data-theme='cobalt-clinic'][data-dashboard-theme] .app-shell .app-sidebar .app-sidebar-logout {background:var(--shell-control)!important;color:var(--shell-ink)!important;border-color:var(--shell-line)!important}
+  :root[data-theme='cobalt-clinic'][data-dashboard-theme] :is(.app-header,.app-window-frame,.app-footer) :is([class~="text-[#F4F3F8]"],[class~="text-[#B9B8C8]"],[class~="text-[#85869A]"]) {color:var(--shell-ink)!important}
+  :root[data-theme='cobalt-clinic'][data-dashboard-theme] :is(.app-header,.app-window-frame,.app-footer) :is([class~="text-[#59A7F5]"],[class~="text-[#4B96E2]"]) {color:var(--shell-icon)!important}
+  :root[data-theme='cobalt-clinic'][data-dashboard-theme] .app-header :is([class~="bg-[#242631]"],[class~="bg-[#2B2D39]"],.clinic-logo-tile) {background:var(--shell-control)!important;border-color:var(--shell-line)!important}
+  :root[data-theme='cobalt-clinic'][data-dashboard-theme] :is(.app-header,.app-window-frame) button:is([class*="border-white/"],[class*="bg-white/"]) {background:var(--shell-control)!important;color:var(--shell-ink)!important;border-color:var(--shell-line)!important}
+  :root[data-theme='cobalt-clinic'][data-dashboard-theme] :is(.app-header,.app-window-frame,.app-footer) button:hover:not(:disabled) {filter:brightness(.98)}
+  :root[data-theme='cobalt-clinic'][data-dashboard-theme] :is(main.app-content,.app-auth-screen) {background:var(--app-bg)!important;color:var(--text-primary)!important}
+  :root[data-theme='cobalt-clinic'][data-dashboard-theme] :is(.app-shell,[role="dialog"],.app-auth-screen) :is([class~="bg-[#242631]"],[class~="bg-[#20212B]"],[class~="bg-[#202431]"]) {background-color:var(--surface-1)!important}
+  :root[data-theme='cobalt-clinic'][data-dashboard-theme] :is(.app-shell,[role="dialog"],.app-auth-screen) :is([class~="bg-[#171821]"],[class~="bg-[#1D1F29]"],[class~="bg-[#2B2D39]"],[class~="bg-[#343644]"],[class~="bg-[#1E202A]"]) {background-color:var(--surface-2)!important}
+  :root[data-theme='cobalt-clinic'][data-dashboard-theme] :is(.app-shell,[role="dialog"],.app-auth-screen) [class~="bg-[#352746]"] {background-color:var(--primary-soft)!important}
+  :root[data-theme='cobalt-clinic'][data-dashboard-theme] :is(.app-shell,[role="dialog"],.app-auth-screen) :is([class~="border-[#3D4050]"],[class~="border-[#30323E]"]) {border-color:var(--border)!important}
+  :root[data-theme='cobalt-clinic'][data-dashboard-theme] :is(main.app-content,[role="dialog"],.app-auth-screen) :is([class~="text-[#F4F3F8]"],[class~="text-[#D2D0DD]"]) {color:var(--text-primary)!important}
+  :root[data-theme='cobalt-clinic'][data-dashboard-theme] :is(main.app-content,[role="dialog"],.app-auth-screen) :is([class~="text-[#B9B8C8]"],[class~="text-[#A6A7B8]"],[class~="text-[#A7A8B8]"],[class~="text-[#85869A]"]) {color:var(--text-secondary)!important}
+  :root[data-theme='cobalt-clinic'][data-dashboard-theme] :is(main.app-content,[role="dialog"],.app-auth-screen) :is([class~="text-[#59A7F5]"],[class~="text-[#4B96E2]"],[class~="text-[#8B5CF6]"]) {color:var(--primary-text)!important}
+  :root[data-theme='cobalt-clinic'][data-dashboard-theme] :is(main.app-content,[role="dialog"],.app-auth-screen) :is(button[class~="bg-[#8B5CF6]"],button[class~="bg-[#7442D8]"],button[class~="bg-[#7652C8]"],button[class~="bg-[#59A7F5]"].text-white) {background:var(--primary-action)!important;color:#fff!important}
+  :root[data-theme='cobalt-clinic'][data-dashboard-theme] :is(.app-auth-screen,[role="dialog"],main.app-content) :is(input:not([type=checkbox]):not([type=radio]),select,textarea) {color:var(--text-primary);border-color:var(--border)}
+  :root[data-theme='cobalt-clinic'][data-dashboard-theme] :is(.app-auth-screen,[role="dialog"],main.app-content) :is(input,textarea)::placeholder {color:var(--text-muted);opacity:1}
+  :root[data-theme='cobalt-clinic'][data-dashboard-theme] :is(.studio-hero,.studio-compact,.desk-welcome,.workspace-header,.payment-receipt-summary,.acct-kpi) {background:linear-gradient(120deg,var(--surface-1),var(--surface-2))!important;color:var(--text-primary)!important}
+  :root[data-theme='cobalt-clinic'][data-dashboard-theme] main.app-content :is(.directory-table-card,.insurance-results,.acct-table,.claim-history-table,.lab-table,.org-installment-table,.patient-installment-schedule,.payment-receipt-history) thead {background:var(--surface-3)!important;color:var(--text-primary)!important}
+  :root[data-theme='cobalt-clinic'][data-dashboard-theme] main.app-content :is(.directory-table-card,.insurance-results,.acct-table,.claim-history-table,.lab-table,.org-installment-table,.patient-installment-schedule,.payment-receipt-history) tbody tr:nth-child(even) {background:var(--surface-2)}
+  :root[data-theme='cobalt-clinic'][data-dashboard-theme] main.app-content :is(.directory-table-card,.insurance-results,.acct-table,.claim-history-table,.lab-table,.org-installment-table,.patient-installment-schedule,.payment-receipt-history) tbody tr:hover {background:var(--primary-soft)}
+  :root[data-theme='cobalt-clinic'][data-dashboard-theme] :is(.lp,.lp-dialog) {--lp-primary:var(--primary-action);--lp-purple:var(--primary-text);--lp-violet:var(--primary-soft)}
+  :root[data-theme='cobalt-clinic'][data-dashboard-theme] .app-header .app-notification-dropdown {background:var(--surface-1)!important}
+  :root[data-theme='cobalt-clinic'][data-dashboard-theme] :is(.app-shell,[role="dialog"],.app-auth-screen) :is(button,input,select,textarea):focus-visible {outline:2px solid var(--primary);outline-offset:3px}
+  .clinic-theme-options {display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}
+  .clinic-theme-options button {display:grid;gap:8px;text-align:start;padding:14px;border:1px solid var(--border);border-radius:12px;background:var(--surface-1);color:var(--text-primary)}
+  .clinic-theme-options button[aria-pressed=true] {border:2px solid var(--primary);background:var(--primary-soft)}
+  .clinic-theme-options small {color:var(--text-secondary)}
+}
