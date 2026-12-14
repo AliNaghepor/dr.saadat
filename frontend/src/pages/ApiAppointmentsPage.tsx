@@ -520,7 +520,7 @@ export const ApiAppointmentsPage: React.FC = () => {
       <header className="appointment-title appointment-live-hero print:hidden">
         <div><h2 className="text-lg font-bold">برنامهٔ نوبت‌ها</h2></div>
         <div className="flex flex-wrap items-center gap-2">
-          {canPrint && <button type="button" disabled={!canPrintList} onClick={() => { if (canPrintList) printElement(".appointment-day-print"); }} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-[#3D4050] bg-[#2B2D39] px-4 text-sm font-bold disabled:opacity-50"><Printer size={16}/> چاپ لیست</button>}
+          {canPrint && <button type="button" disabled={!canPrintList} onClick={() => { if (canPrintList) printElement(".appointment-day-print"); }} className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-[#8B5CF6] px-4 text-sm font-bold text-white focus-visible:outline-2 focus-visible:outline-violet-500 disabled:opacity-50 disabled:cursor-not-allowed"><Printer size={16}/> چاپ لیست</button>}
           {canOpenCreate && <button type="button" onClick={() => { setActionError(null); setPatientMode(canReadPatients?'lookup':'temporary'); setPickedPatient(null); setPatientQuery(''); setDraft({...emptyDraft(selectedDate), doctor_id:selectedDoctor || (doctors.length===1 ? doctors[0].id : '')}); }}
             className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-[#8B5CF6] px-4 text-sm font-bold text-white focus-visible:outline-2 focus-visible:outline-violet-500"><CalendarPlus size={16}/> ثبت نوبت جدید</button>}
         </div>
