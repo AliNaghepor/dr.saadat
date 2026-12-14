@@ -1,4 +1,5 @@
 import React,{useEffect,useState} from 'react';
+import {readClinicAppearance,saveClinicAppearance,type ClinicAppearance} from '../utils/clinicAppearance';
 import {Settings,Building2,ListChecks,Palette,Stethoscope,Plus,Pencil,RefreshCw,Save} from 'lucide-react';
 import {useClinic} from '../context/ClinicContext';
 import {preferencesApi,type Notation} from '../api/preferences';
@@ -117,6 +118,7 @@ function OrganizationsPanel({readOnly}:{readOnly:boolean}){
   </section>;
 }
 function AppearancePanel({readOnly}:{readOnly:boolean}){
+  const [appearance,setAppearance]=useState<ClinicAppearance>(readClinicAppearance);
   const { currentUser, updateOwnToothNumberDisplay }=useClinic();
   const [notation,setNotation]=useState<Notation>();
   const [busy,setBusy]=useState(false);
@@ -138,8 +140,14 @@ function AppearancePanel({readOnly}:{readOnly:boolean}){
     finally{setBusy(false);}
   }
   return <section className={panel} aria-label="ظاهر و تنظیمات شخصی">
-    <div className="clinic-appearance-info"><div><h3 className="font-bold">آبی پررنگ</h3><p className="text-sm text-[var(--text-muted)]">ظاهر یکسان در تمام صفحه‌ها</p></div>
-      <span className="clinic-palette" aria-hidden="true">{['#111D44','#274DCC','#CBD9EE','#EEF3FC','#FFFFFF'].map(color=><i key={color} className="clinic-swatch" style={{background:color}}/>)}</span>
+    <div className="space-y-3">
+      <h3 className="font-bold">پوستهٔ نرم‌افزار</h3>
+      <p className="text-sm text-[var(--text-secondary)]">پوسته روی صفحه ورود، منوها، ماژول‌ها و پنجره‌ها اعمال و روی همین دستگاه ذخیره می‌شود.</p>
+      <div className="clinic-theme-options">
+        {([{id:'royal',label:'بنفش سلطنتی روشن',description:'زمینه روشن، بنفش ملایم و متن خوانا',colors:['#eee9f8','#693bb0','#f5f3fa','#ffffff']},{id:'midnight',label:'سرمه‌ای تیره',description:'زمینه سرمه‌ای، متن روشن و کنتراست بالا',colors:['#172337','#5149ae','#101827','#eef3fc']}] as const).map(item=><button key={item.id} type="button" aria-pressed={appearance===item.id} onClick={()=>{saveClinicAppearance(item.id);setAppearance(item.id);}}>
+          <strong>{item.label}</strong><small>{item.description}</small><span className="clinic-palette" aria-hidden="true">{item.colors.map(color=><i key={color} className="clinic-swatch" style={{background:color}}/>)}</span>
+        </button>)}
+      </div>
     </div>
     <Feedback error={error} notice={notice}/>
     <fieldset disabled={readOnly||busy||!notation} className="flex flex-wrap gap-2">
