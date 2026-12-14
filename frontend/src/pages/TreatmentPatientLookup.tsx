@@ -37,7 +37,7 @@ export function TreatmentPatientLookup({onSelect,disabled=false,title="انتخ�
     if(!term||disabled){setState({status:'idle',page:1});return;}
     setState({status:'loading',page});
     try{
-      const data=await patientsApi.list({q:term,page,page_size:firstMatchOnly?1:pageSize,ordering:'file_number'});
+      const data=await patientsApi.list({q:term,page,page_size:firstMatchOnly?1:pageSize,ordering:'file_number',...(firstMatchOnly?{match:'first' as const}:{})});
       if(generation.current!==current)return;
       const first=data.results[0];
       if(selectExact && first && (firstMatchOnly || data.count===1 && data.results.length===1 && isExact(first,term))){
@@ -79,7 +79,7 @@ export function TreatmentPatientLookup({onSelect,disabled=false,title="انتخ�
               className="grid min-h-16 w-full grid-cols-2 items-center gap-x-4 gap-y-3 rounded-lg px-4 py-3 text-right hover:bg-[var(--surface-2)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] lg:grid-cols-[minmax(0,1.4fr)_repeat(3,minmax(0,1fr))_auto]">
               <span className="col-span-2 min-w-0 text-sm lg:col-span-1"><small className="block text-xs text-[var(--text-muted)]">نام و نام خانوادگی</small><strong>{patient.first_name} {patient.last_name}</strong></span>
               <span><small className="block text-xs text-[var(--text-muted)]">شماره پرونده</small>{toPersianDigits(unpad(patient.file_number))}</span>
-              <span><small className="block text-xs text-[var(--text-muted)]">{identityLabel}</small><bdi dir="ltr">{identity?toPersianDigits(identity):'—'}</bdi></span>
+              <span><small className="block text-xs text-[var(--text-muted)]">{identityLabel}</small><bdi dir="ltr">{identity?toPersianDigits(identity):'ثبت نشده'}</bdi></span>
               <span><small className="block text-xs text-[var(--text-muted)]">شماره تماس</small>{phone?<bdi dir="ltr" className="inline-block break-all text-sm">{phone}</bdi>:'—'}</span>
               <span className="text-sm font-bold text-[var(--primary-text)]">انتخاب پرونده</span>
             </button></li>;
