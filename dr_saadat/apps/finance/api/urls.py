@@ -12,6 +12,7 @@ from dr_saadat.apps.finance.api.views import (
     ClinicExpenseReversalCreateView,
     ClinicReportView,
     PatientPaymentListCreateView,
+    PatientPaymentCorrectionView,
     PaymentBreakdownReportView,
     PaymentChannelDeactivateView,
     PaymentChannelListCreateView,
@@ -55,6 +56,7 @@ urlpatterns = [
         PatientPaymentListCreateView.as_view(),
         name="finance-patient-payment-list-create",
     ),
+    path("patient-payments/<uuid:ledger_entry_id>/correction/", PatientPaymentCorrectionView.as_view(), name="finance-patient-payment-correction"),
     path(
         "cashbox/",
         CashboxSummaryView.as_view(),
