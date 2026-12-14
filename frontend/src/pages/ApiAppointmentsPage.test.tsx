@@ -26,6 +26,7 @@ let lastPatientQuery: string | undefined;
 let lastPatientSize: number | undefined;
 let patientSearchRows: Partial<ApiPatient>[] = [];
 let updateCalls: unknown[][] = [];
+let rescheduleCalls: unknown[][] = [];
 let upcomingCalls: Array<[string, string]> = [];
 let summaryRequests: Array<[string, string, string]> = [];
 let summaryRows: {date: string; count: number}[] = [];
@@ -79,10 +80,13 @@ const appointmentsApi = {
     listRows = listRows.filter((row) => row.id !== id);
     return { id, status: 'cancelled' };
   },
-  reschedule: async () => ({
-    appointment: { id: 'appointment-1', status: 'rescheduled' },
-    replacement: { id: 'appointment-2', status: 'scheduled' },
-  }),
+  reschedule: async (id: string, change: Record<string, unknown>) => {
+    rescheduleCalls.push([id, change]);
+    return {
+      appointment: { id: 'appointment-1', status: 'rescheduled' },
+      replacement: { id: 'appointment-2', status: 'scheduled' },
+    };
+  },
 };
 
 const doctorsApi = {
@@ -145,6 +149,7 @@ afterEach(() => {
   lastPatientQuery = undefined;
   lastPatientSize=undefined;
   updateCalls = [];
+  rescheduleCalls = [];
   upcomingCalls = [];
   summaryRequests = [];
   summaryRows = [];
@@ -555,4 +560,29 @@ test('uses the single first result for national ID and shows each selected phone
   assert.notEqual(within(selected as HTMLElement).getByText('تلفن ثابت').parentElement,
     within(selected as HTMLElement).getByText('تلفن همراه').parentElement);
   assert.equal(createCalls.length,0);
+});
+
+test('reschedule defaults to one minute with a spinner-free numeric text field', async () => {
+  listRows = [{
+    id: 'appointment-1', appointment_number: '1', patient_id: null, patient: null,
+    doctor_id: 'doctor-1', doctor: null, appointment_date: '2027-01-15',
+    start_time: '09:00:00', duration_minutes: 30,
+    temporary_patient_info: { first_name: 'مراجع', last_name: 'آزمایشی' },
+    reason: '', status: 'scheduled', followup_status: 'not_contacted',
+    rescheduled_to_id: null, created_by_id: 1, updated_by_id: 1, created_at: '', updated_at: '',
+  }];
+  render(<ApiAppointmentsPage />);
+  await chooseDoctor();
+  fireEvent.click(await screen.findByRole('button', { name: 'ویرایش نوبت: مراجع آزمایشی' }));
+  fireEvent.click(screen.getByRole('button', { name: 'جابجایی نوبت' }));
+  const duration = screen.getByRole<HTMLInputElement>('textbox', { name: /^مدت \(دقیقه\)/ });
+  assert.equal(duration.value, '۱');
+  assert.equal(duration.type, 'text');
+  assert.equal(duration.inputMode, 'numeric');
+  fireEvent.click(screen.getByRole('button', { name: 'ثبت جابجایی' }));
+  await waitFor(() => assert.equal(rescheduleCalls.length, 1));
+  assert.deepEqual(rescheduleCalls[0], ['appointment-1', {
+    appointment_date: '2027-01-15', start_time: '09:00',
+    doctor_id: 'doctor-1', duration_minutes: 1, note: '',
+  }]);
 });

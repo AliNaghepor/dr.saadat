@@ -18,8 +18,6 @@ import { doctorsApi, type ApiDoctor } from '../api/doctors';
 import { patientsApi, type ApiPatient } from '../api/patients';
 import {
   DEFAULT_APPOINTMENT_DURATION_MINUTES,
-  MAX_APPOINTMENT_DURATION_MINUTES,
-  MIN_APPOINTMENT_DURATION_MINUTES,
   parseOptionalAppointmentDuration,
 } from '../utils/appointmentDuration';
 import { getCurrentJalaliDate, isValidIranianNationalId, toEnglishDigits, toPersianDigits } from '../utils/jalali';
@@ -152,7 +150,7 @@ export const ApiAppointmentsPage: React.FC = () => {
   const [rescheduleDate, setRescheduleDate] = useState('');
   const [rescheduleTime, setRescheduleTime] = useState('09:00');
   const [rescheduleDoctor, setRescheduleDoctor] = useState('');
-  const [rescheduleDuration, setRescheduleDuration] = useState(String(DEFAULT_APPOINTMENT_DURATION_MINUTES));
+  const [rescheduleDuration, setRescheduleDuration] = useState(toPersianDigits(DEFAULT_APPOINTMENT_DURATION_MINUTES));
   const [rescheduleNote, setRescheduleNote] = useState('');
   const [patientMode, setPatientMode] = useState<'lookup'|'temporary'>(canReadPatients?'lookup':'temporary');
   const [pickedPatient, setPickedPatient] = useState<ApiPatient | null>(null);
@@ -459,7 +457,7 @@ export const ApiAppointmentsPage: React.FC = () => {
     setRescheduleDate(appointment.appointment_date);
     setRescheduleTime(appointment.start_time.slice(0, 5));
     setRescheduleDoctor(appointment.doctor_id);
-    setRescheduleDuration(String(appointment.duration_minutes));
+    setRescheduleDuration(toPersianDigits(DEFAULT_APPOINTMENT_DURATION_MINUTES));
     setRescheduleNote('');
   };
 
@@ -763,7 +761,7 @@ export const ApiAppointmentsPage: React.FC = () => {
             <JalaliDateControl label="تاریخ جدید" value={rescheduleDate} onChange={setRescheduleDate}/>
             <label className={labelClass}>ساعت جدید<TimeInput24 required value={rescheduleTime} onValueChange={setRescheduleTime} className={fieldClass} /></label>
             <label className={labelClass}>پزشک جدید<select value={rescheduleDoctor} onChange={(event) => setRescheduleDoctor(event.target.value)} className={fieldClass}><option value="">حفظ پزشک فعلی</option>{doctors.map((doctor) => <option key={doctor.id} value={doctor.id}>{doctor.first_name} {doctor.last_name}</option>)}</select></label>
-            <label className={labelClass}>مدت (دقیقه)<input type="number" min={MIN_APPOINTMENT_DURATION_MINUTES} max={MAX_APPOINTMENT_DURATION_MINUTES} step="1" placeholder="حفظ مدت فعلی" value={rescheduleDuration} onChange={(event) => setRescheduleDuration(event.target.value)} className={fieldClass} /><span className="mt-1 block text-[10px] text-[#85869A]">در صورت خالی‌گذاشتن، مدت فعلی نوبت حفظ می‌شود.</span></label>
+            <label className={labelClass}>مدت (دقیقه)<input type="text" inputMode="numeric" maxLength={3} placeholder="حفظ مدت فعلی" value={rescheduleDuration} onChange={(event) => setRescheduleDuration(event.target.value)} className={fieldClass} /><span className="mt-1 block text-[10px] text-[#85869A]">در صورت خالی‌گذاشتن، مدت فعلی نوبت حفظ می‌شود.</span></label>
             <label className={labelClass + ' sm:col-span-2'}>یادداشت جابجایی<textarea maxLength={250} rows={2} value={rescheduleNote} onChange={(event) => setRescheduleNote(event.target.value)} className="w-full rounded-lg border border-[#3D4050] bg-[#343644] p-3 text-sm text-[#F4F3F8]" /></label>
           </div>
           <ApiRequestState status={actionError?.status ?? 'idle'} message={actionError?.message} />
