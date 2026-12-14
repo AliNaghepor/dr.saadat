@@ -325,7 +325,7 @@ export function PatientRecordWorkspace({patient,grants,tab,onTab,onBack,onEdit,n
       {finance&&(finance.installment_reconciliation_gap_rial ?? Math.max(0,finance.installment_remaining_rial-Math.max(0,finance.balance_rial)))>0&&<p role="alert">اختلاف بدهی و مانده اقساط نیازمند بررسی است.</p>}
     </>}
     {active==='insurance'&&<PatientReferralsPanel id={id} canPrint={can('insurance.referrals.print')} canUpdate={false} canCreate={false}/>}
-    {active==='treatments'&&<RecordTreatmentHistory key={id} patientId={id}/>}
+    {active==='treatments'&&<RecordTreatmentHistory key={id} patientId={id} onChanged={()=>{if(finance)void patientsApi.get(id).then(saved=>setRefreshedFinance({data:saved.financial_summary})).catch(()=>{});}}/>}
     {active==='appointments'&&<>
       {appointmentAction&&appointmentAction.row.patient_id===id&&<form key={appointmentAction.row.id+appointmentAction.kind} className={card} onSubmit={saveAppointmentAction}>
         <h3 className="font-bold">{appointmentAction.kind==='edit'?'ویرایش نوبت':'لغو نوبت'} · {dateLabel(appointmentAction.row.appointment_date)} · {toPersianDigits(appointmentAction.row.start_time.slice(0,5))}</h3>
