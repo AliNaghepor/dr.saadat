@@ -62,10 +62,10 @@ mock.module('../api/identityAdmin',{namedExports:{
 }});
 const {ApiSettingsPage}=await import('./ApiSettingsPage');
 const {CalendarPanel}=await import('./SettingsOperations');
-afterEach(()=>{cleanup();grants=[];readOnly=false;optionRows=[];listCalls=0;writes=0;userReads=0;userWrites=0;retiredScheduleCalls=0;policyWrites=0;withCalendar=false;});
+afterEach(()=>{cleanup();localStorage.removeItem('saadat.clinic.appearance');delete document.documentElement.dataset.dashboardTheme;delete document.documentElement.dataset.theme;document.documentElement.classList.remove('dark');grants=[];readOnly=false;optionRows=[];listCalls=0;writes=0;userReads=0;userWrites=0;retiredScheduleCalls=0;policyWrites=0;withCalendar=false;});
 test('settings does not access catalogs without permission',async()=>{
   render(<ApiSettingsPage/>);
-  assert.ok(await screen.findByText('آبی پررنگ'));
+  assert.ok(await screen.findByText('بنفش سلطنتی روشن'));
   assert.equal(screen.queryByText('مشخصات مطب'),null);
   assert.equal(listCalls,0);
 });
@@ -137,12 +137,16 @@ test('read-only settings never shows account mutation buttons',async()=>{
   assert.equal(userWrites,0);
 });
 
-test('one visible theme preserves stored choices and personal dental notation',async()=>{
+test('global appearance persists locally without changing server preference or dental notation',async()=>{
   theme='dark';
   notation='fdi';
   const page=render(<ApiSettingsPage/>);
-  await screen.findByText('آبی پررنگ');
-  assert.equal(screen.queryByRole('button',{name:'ذغالی'}),null);
+  await screen.findByText('بنفش سلطنتی روشن');
+  const dark=screen.getByRole('button',{name:/سرمه‌ای تیره/});
+  fireEvent.click(dark);
+  assert.equal(document.documentElement.dataset.dashboardTheme,'midnight');
+  assert.equal(document.documentElement.classList.contains('dark'),true);
+  assert.equal(localStorage.getItem('saadat.clinic.appearance'),'midnight');
   const control=await screen.findByRole('button',{name:'Palmer'});
   await waitFor(()=>assert.equal((control as HTMLButtonElement).disabled,false));
   fireEvent.click(control);
@@ -151,6 +155,10 @@ test('one visible theme preserves stored choices and personal dental notation',a
   page.unmount();
   render(<ApiSettingsPage/>);
   await waitFor(()=>assert.equal(screen.getByRole('button',{name:'Palmer'}).getAttribute('aria-pressed'),'true'));
+  assert.equal(screen.getByRole('button',{name:/سرمه‌ای تیره/}).getAttribute('aria-pressed'),'true');
+  fireEvent.click(screen.getByRole('button',{name:/بنفش سلطنتی روشن/}));
+  assert.equal(document.documentElement.dataset.dashboardTheme,'royal');
+  assert.equal(document.documentElement.classList.contains('dark'),false);
   assert.equal(theme,'dark');
 });
 test('doctor-only manager edits inside settings without a modal',async()=>{
