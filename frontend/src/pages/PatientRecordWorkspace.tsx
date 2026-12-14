@@ -8,7 +8,7 @@ import { RecordTreatmentHistory } from './RecordTreatmentHistory';
 import { RecordPaymentHistory } from './RecordPaymentHistory';
 import { canReadRecordPayments } from '../utils/recordPaymentPermissions';
 import { medicalTextGroups } from '../utils/patientMedicalText';
-import { ArrowRight, UserRound, Pencil, FileText, Wallet, Coins, CalendarDays, ClipboardList, CreditCard, ShieldCheck, History, Home, Users as UsersIcon, IdCard, Pill, HeartPulse, Phone, BriefcaseMedical } from 'lucide-react';
+import { ArrowRight, UserRound, Pencil, FileText, Wallet, Coins, CalendarDays, ClipboardList, CreditCard, ShieldCheck, History, Home, Users as UsersIcon, IdCard, Pill, HeartPulse, Phone, BriefcaseMedical, UploadCloud, X } from 'lucide-react';
 import { patientsApi, patientOptionsApi, type ApiPatient, type ApiPatientMedical, type PatientChange, type PatientMedicalWriteInput, type PatientOption } from '../api/patients';
 import { appointmentsApi, type ApiAppointment, type ApiAppointmentFollowupStatus } from '../api/appointments';
 import { insuranceApi, insuranceClaimsApi, type ApiInsurer, type ApiInsuranceReferral } from '../api/insurance';
@@ -102,6 +102,7 @@ export function PatientDocumentsPanel({id,canCreate}:{id:string;canCreate:boolea
   const notify=useOperationNotice();
   const [revision,setRevision]=useState(0);
   const [file,setFile]=useState<File|null>(null);
+  const fileInputRef=React.useRef<HTMLInputElement>(null);
   const [category,setCategory]=useState('other');
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
@@ -112,7 +113,23 @@ export function PatientDocumentsPanel({id,canCreate}:{id:string;canCreate:boolea
     catch(cause){setError(formatApiError(cause,'ثبت سند ناموفق بود.'));}
     finally{setBusy(false);}
   }
-  return <div className="space-y-4">{canCreate&&<section className={card}><h3 className="font-bold">افزودن سند به پرونده</h3><select aria-label="نوع سند" value={category} onChange={event=>setCategory(event.target.value)} disabled={busy} className={field}><option value="other">سایر</option><option value="radiograph">رادیوگرافی</option><option value="clinical_photo">تصویر بالینی</option><option value="consent">رضایت‌نامه</option></select><input key={revision} aria-label="فایل سند" type="file" disabled={busy} onChange={event=>setFile(event.target.files?.[0]||null)}/><button disabled={!file||busy} onClick={()=>void upload()} className={button}>ثبت سند</button>{error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}</section>}
+  return <div className="space-y-4">{canCreate&&<section className={card}><h3 className="font-bold">افزودن سند به پرونده</h3><select aria-label="نوع سند" value={category} onChange={event=>setCategory(event.target.value)} disabled={busy} className={field}><option value="other">سایر</option><option value="radiograph">رادیوگرافی</option><option value="clinical_photo">تصویر بالینی</option><option value="consent">رضایت‌نامه</option></select><div className="space-y-2">
+      <label className="block text-sm font-semibold text-[var(--text-primary)]">فایل پیوست</label>
+      <div className="rounded-xl border border-dashed border-[var(--border)] bg-[var(--surface-2)] p-4 sm:p-5">
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--surface-1)] text-[var(--text-primary)]">{file?<FileText size={21} aria-hidden="true"/>:<UploadCloud size={21} aria-hidden="true"/>}</span>
+          <div className="min-w-0 flex-1">
+            <p className="break-all text-sm font-semibold text-[var(--text-primary)]" aria-live="polite">{file?<bdi>{file.name}</bdi>:'هنوز فایلی انتخاب نشده است'}</p>
+            <p className="mt-1 text-xs text-[var(--text-muted)]">{file?toPersianDigits(new Intl.NumberFormat('fa-IR',{maximumFractionDigits:1}).format(file.size/1024))+' کیلوبایت':'سند یا تصویر موردنظر را از رایانه انتخاب کنید.'}</p>
+          </div>
+          <label className={`relative inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface-1)] px-3 py-2 text-sm font-semibold text-[var(--text-primary)] focus-within:outline focus-within:outline-2 focus-within:outline-[var(--primary)] ${busy?'cursor-not-allowed opacity-50':'cursor-pointer hover:border-[var(--primary)]'}`}>
+            <UploadCloud size={16} aria-hidden="true"/><span>{file?'تغییر فایل':'انتخاب فایل پیوست'}</span>
+            <input ref={fileInputRef} key={revision} aria-label="فایل سند" type="file" disabled={busy} className="sr-only" onChange={event=>{setFile(event.target.files?.[0]||null);setError('');setNotice('');}}/>
+          </label>
+          {file&&<button type="button" disabled={busy} aria-label="پاک کردن فایل انتخاب‌شده" title="پاک کردن انتخاب" className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-[var(--border)] text-[var(--text-muted)] hover:text-rose-500 disabled:opacity-50" onClick={()=>{if(fileInputRef.current)fileInputRef.current.value='';setFile(null);setError('');setNotice('');}}><X size={17} aria-hidden="true"/></button>}
+        </div>
+      </div>
+    </div><button type="button" disabled={!file||busy} onClick={()=>void upload()} className="record-button record-primary">{busy?'در حال ثبت پیوست…':'افزودن سند به پرونده'}</button>{error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}</section>}
   <RecordList<DocumentRow> key={revision} load={loadDocuments} renderRow={row=><div key={row.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-[#3D4050] pb-3"><span><FileText size={15} className="inline ml-2"/>{row.original_filename}</span><span className="text-xs">{dateLabel(row.uploaded_at)} · {toPersianDigits(row.size_bytes)} بایت · {row.scan_status==='clean'?'اسکن پاک':'اسکن نشده'}</span></div>}/></div>;
 }
 function PhysicalDocumentsPanel({values,onSave}:{values:PhysicalReceipts;onSave:(values:PhysicalReceipts)=>Promise<void>}) {
