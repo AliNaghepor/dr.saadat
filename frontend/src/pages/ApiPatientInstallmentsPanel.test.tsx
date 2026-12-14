@@ -82,7 +82,7 @@ test('creates a patient-specific plan with validated chronological Jalali due da
   fireEvent.click(screen.getByRole('button', { name: 'ایجاد برنامه اقساط' }));
   await waitFor(() => assert.equal(eligibleCalls, 1));
   await screen.findByRole('option', { name: /obligati/ });
-  fireEvent.change(screen.getByLabelText('بدهی قابل تقسیط'), { target: { value: 'obligation-a' } });
+  await waitFor(() => assert.equal(screen.queryByLabelText('انتخاب بدهی'), null));
   fireEvent.change(screen.getByLabelText('تعداد اقساط ماهانه'), { target: { value: '3' } });
   const first = screen.getByLabelText('تاریخ سررسید قسط اول (شمسی)');
   fireEvent.change(first, { target: { value: '۱۴۰۵/۱۳/۰۱' } });
