@@ -8,8 +8,14 @@ from django.db import migrations
 def grant_to_builtin_manager(apps: Any, schema_editor: Any) -> None:
     alias = schema_editor.connection.alias
     roles = apps.get_model("identity", "Role").objects.using(alias)
-    permission = apps.get_model("identity", "PermissionCode").objects.using(alias).get(
-        code="patients.assign_primary_doctor"
+    # Permission data may be absent after a legacy schema round trip or flush.
+    # Recreate only the known grant; do not reactivate an existing disabled grant.
+    permission, _ = apps.get_model("identity", "PermissionCode").objects.using(alias).get_or_create(
+        code="patients.assign_primary_doctor",
+        defaults={
+            "description": "Assign or reassign the patient's primary doctor",
+            "is_active": True,
+        },
     )
     for manager in roles.filter(code="manager"):
         manager.permissions.add(permission)
