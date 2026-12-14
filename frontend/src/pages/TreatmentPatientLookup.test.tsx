@@ -58,6 +58,7 @@ test('treatment asks the database for the first similar patient and never shows 
   const result=await screen.findByRole('button',{name:/علی آزمایشی/});
   assert.equal(selected,'');
   assert.equal(lastQuery?.page_size,1);
+  assert.equal(lastQuery?.match,'first');
   assert.equal(lastQuery?.ordering,'file_number');
   assert.match(result.textContent??'',/کد ملی.*۰۱۲۳۴۵۶۷۸۹/);
   assert.equal(screen.queryByRole('button',{name:/بهار|بعدی/}),null);
@@ -72,4 +73,20 @@ test('explicit search can select the first partial match without needing an exac
   fireEvent.change(screen.getByRole('searchbox'),{target:{value:'آزمایش'}});
   fireEvent.click(screen.getByRole('button',{name:'جست‌وجو'}));
   await waitFor(()=>assert.equal(selected,'a'));
+});
+
+
+test('finance first-match shows only one patient and national ID before confirmation',async()=>{
+  count=12;
+  rows=[demo,{...demo,id:'b',first_name:'بهار'}];
+  let selected='';
+  render(<TreatmentPatientLookup inline firstMatchOnly submitText="بارگذاری مالی" onSelect={patient=>{selected=patient.id;}}/>);
+  fireEvent.change(screen.getByRole('searchbox'),{target:{value:'۰۱۲۳۴۵۶۷۸۹'}});
+  const row=await screen.findByRole('button',{name:/علی آزمایشی/});
+  assert.match(row.textContent??'',/کد ملی.*۰۱۲۳۴۵۶۷۸۹/);
+  assert.equal(screen.queryByRole('button',{name:/بهار|بعدی/}),null);
+  assert.equal(lastQuery?.match,'first');
+  assert.equal(selected,'');
+  fireEvent.click(row);
+  assert.equal(selected,'a');
 });
