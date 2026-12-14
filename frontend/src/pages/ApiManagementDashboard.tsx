@@ -71,7 +71,6 @@ export function ApiManagementDashboard(){
   const navigation = useClinicNavigationOptional();
   const [periodKey,setPeriod] = useState<PeriodKey>('week');
   const [chartMode,setChartMode] = useState<'daily'|'weekly'>('weekly');
-  const [theme,setTheme] = useState<'royal'|'midnight'>('royal');
   const [refresh,setRefresh] = useState(0);
   const [resolved,setResolved] = useState<{key:string;data:DashboardResponse|null}|null>(null);
   const today = getCurrentJalaliDate();
@@ -104,12 +103,10 @@ export function ApiManagementDashboard(){
     if(route===7&&tab===6){module='reports';panel='organizations';}
     if(module && canAccessClinicModule(currentUser,module))navigation?.setActiveModule(module,panel);
   }
-  return <section className="md-live" data-dashboard-theme={theme} dir="rtl" aria-label="داشبورد مدیریتی">
+  return <section className="md-live" dir="rtl" aria-label="داشبورد مدیریتی">
     <div className="md-live-head">
       <h2>داشبورد مدیریتی</h2>
       <div className="md-theme-switch">
-        <button type="button" aria-pressed={theme==='royal'} onClick={()=>setTheme('royal')}>بنفش سلطنتی</button>
-        <button type="button" aria-pressed={theme==='midnight'} onClick={()=>setTheme('midnight')}>تیره</button>
         <button type="button" onClick={()=>setRefresh(r=>r+1)}>تازه‌سازی</button>
       </div>
     </div>
