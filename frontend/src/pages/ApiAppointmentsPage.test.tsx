@@ -408,8 +408,11 @@ test('chooses a real patient from search and saves initial follow-up in the same
   const differentDate = picker.getAllByRole('button', { pressed: false }).find((button) => /^\S+\/\S+\/\S+$/.test(button.getAttribute('aria-label') ?? ''));
   assert.ok(differentDate);
   fireEvent.click(differentDate);
-  await waitFor(() => assert.ok(upcomingCalls.length > 1));
-  assert.notEqual(upcomingCalls.at(-1)?.[1], firstDate);
+  // Moving the draft date must not hide existing bookings before that date.
+  assert.equal(upcomingCalls.length, 1);
+  assert.equal(upcomingCalls.at(-1)?.[1], firstDate);
+  assert.ok(upcoming.getByText('۱۰:۲۹'));
+  assert.ok(upcoming.getByText('۱۱:۲۹'));
   fireEvent.change(screen.getByLabelText('پیگیری اولیه'), { target: { value: 'contacted' } });
   fireEvent.click(screen.getByRole('button', { name: /^ثبت نوبت$/ }));
   await waitFor(() => assert.equal(createCalls.length, 1));
