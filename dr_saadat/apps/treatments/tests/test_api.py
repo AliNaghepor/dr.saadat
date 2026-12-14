@@ -2650,3 +2650,57 @@ def test_direct_registration_scopes_catalogue_and_preserves_claim_identity() -> 
     assert lines[b["id"]].service_snapshot["claim_service_code"] == "EQ"
     assert lines[b["id"]].service_snapshot["treatment_code"] == "MAIN"
     assert lines[b["id"]].claimed_amount_rial == 640
+
+
+@pytest.mark.django_db
+def test_manager_reverses_completed_treatment_without_erasing_payment() -> None:
+    from dr_saadat.apps.finance.application.ledger import post_patient_entry
+    from dr_saadat.apps.finance.models import PatientAccount, PatientLedgerEntry
+    from dr_saadat.apps.workdays.models import TreatmentFinancialSnapshot
+
+    actor, client = _admin()
+    patient = _patient(actor)
+    doctor = _doctor(actor)
+    created = client.post(
+        "/api/v1/treatments/sessions/",
+        {
+            "patient_id": str(patient.pk),
+            "initial_item": {
+                "doctor_id": str(doctor.pk),
+                "treatment_name_snapshot": "Reverse test",
+                "treatment_price_snapshot": "1250000.00",
+                "tooth_links": [{"fdi_code": "16"}],
+            },
+        },
+        format="json",
+    )
+    assert created.status_code == 201, created.data
+    item_id = created.data["items"][0]["id"]
+    receipt = post_patient_entry(
+        patient_id=patient.pk,
+        entry_type=PatientLedgerEntry.EntryType.RECEIPT,
+        amount_rial=500_000,
+        actor=actor,
+        source_key="test:reversal:receipt",
+    )
+    url = f"/api/v1/treatments/items/{item_id}/"
+    limited = _limited_client("patients.read", "treatments.read", "treatments.update")
+    forbidden = limited.post(url, {"reason": "Unauthorized"}, format="json")
+    assert forbidden.status_code == 403
+    invalid = client.post(url, {"reason": ""}, format="json")
+    assert invalid.status_code == 400
+
+    result = client.post(url, {"reason": "Duplicate service"}, format="json")
+    assert result.status_code == 200, result.data
+    assert result.data["status"] == TreatmentItem.Status.CANCELLED
+    account = PatientAccount.objects.get(patient=patient)
+    assert account.balance_rial == -500_000
+    assert PatientLedgerEntry.objects.filter(pk=receipt.pk).exists()
+    assert TreatmentFinancialSnapshot.objects.filter(treatment_item_id=item_id).exists()
+    assert PatientLedgerEntry.objects.get(source_key=f"treatments:reversed:{item_id}").balance_delta_rial == -1_250_000
+    assert TreatmentItemHistory.objects.filter(treatment_item_id=item_id, note="Duplicate service").exists()
+    duplicate = client.post(url, {"reason": "Duplicate service"}, format="json")
+    assert duplicate.status_code in (200, 409)
+    account.refresh_from_db()
+    assert account.balance_rial == -500_000
+    assert PatientLedgerEntry.objects.filter(source_key=f"treatments:reversed:{item_id}").count() == 1
