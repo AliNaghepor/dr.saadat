@@ -34,6 +34,8 @@ from dr_saadat.apps.workforce.application.doctors import (
 
 
 class PatientReadSerializer(serializers.ModelSerializer):
+    operation_id = serializers.UUIDField(read_only=True, required=False)
+    tracking_code = serializers.CharField(read_only=True, required=False)
     primary_doctor = serializers.SerializerMethodField()
     primary_doctor_id = serializers.UUIDField(read_only=True)
 
@@ -53,6 +55,8 @@ class PatientReadSerializer(serializers.ModelSerializer):
         fields = [
             "id",
             "file_number",
+            "operation_id",
+            "tracking_code",
             "national_id",
             "alternate_identifier",
             "first_name",
@@ -68,6 +72,9 @@ class PatientReadSerializer(serializers.ModelSerializer):
             "education",
             "marital_status",
             "referral_source",
+            "physical_pre_treatment_photo_received",
+            "physical_post_treatment_photo_received",
+            "physical_cbct_received",
             "organization_id",
             "organization_name",
             "primary_doctor_id",
@@ -106,6 +113,9 @@ class PatientWriteSerializer(StrictModelSerializer):
             "education",
             "marital_status",
             "referral_source",
+            "physical_pre_treatment_photo_received",
+            "physical_post_treatment_photo_received",
+            "physical_cbct_received",
             "organization_id",
             "primary_doctor_id",
         ]
@@ -294,6 +304,9 @@ class PatientMedicalUpdateSerializer(StrictSerializer):
         required=False,
     )
     has_opg = serializers.BooleanField(required=False)
+    physical_pre_treatment_photo_received = serializers.BooleanField(required=False)
+    physical_post_treatment_photo_received = serializers.BooleanField(required=False)
+    physical_cbct_received = serializers.BooleanField(required=False)
     allergies = AllergyInputSerializer(many=True, required=False)
     conditions = ConditionInputSerializer(many=True, required=False)
     medications = MedicationInputSerializer(many=True, required=False)
@@ -317,6 +330,19 @@ class PatientCreateSerializer(PatientWriteSerializer):
 
     class Meta(PatientWriteSerializer.Meta):
         fields = [*PatientWriteSerializer.Meta.fields, "initial_medical"]
+
+
+class PatientUpdateSerializer(PatientWriteSerializer):
+    medical_update = PatientInitialMedicalSerializer(required=False, write_only=True)
+
+    def validate_medical_update(self, value: dict[str, Any]) -> dict[str, Any]:
+        # A partial patient PATCH must not make nested clinical row fields optional.
+        validated = PatientInitialMedicalSerializer(data=self.initial_data["medical_update"])
+        validated.is_valid(raise_exception=True)
+        return dict(validated.validated_data)
+
+    class Meta(PatientWriteSerializer.Meta):
+        fields = [*PatientWriteSerializer.Meta.fields, "medical_update"]
 
 
 class PatientAllergyReadSerializer(serializers.ModelSerializer):

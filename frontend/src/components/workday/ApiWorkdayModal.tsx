@@ -4,7 +4,7 @@ import { useClinic } from '../../context/ClinicContext';
 import { workdaysApi, type ApiWorkday } from '../../api/workdays';
 import { toApiRequestFailure, type ApiRequestFailure } from '../../api/requestState';
 import { ApiRequestState } from '../common/ApiRequestState';
-import { formatRial, gregorianToJalali, toPersianDigits } from '../../utils/jalali';
+import { formatRial, gregorianToJalali, parseRialInput, toPersianDigits } from '../../utils/jalali';
 
 type Props = {
   onClose: () => void;
@@ -16,6 +16,8 @@ const snapshotMetrics = [
   { key: 'patient_payment_amount_rial', label: 'دریافت بیمار', kind: 'rial' },
   { key: 'expense_amount_rial', label: 'هزینه‌ها', kind: 'rial' },
   { key: 'cashbox_closing_balance_rial', label: 'مانده پایانی صندوق', kind: 'rial' },
+  { key: 'cashbox_counted_rial', label: 'وجه نقد شمارش‌شده', kind: 'rial' },
+  { key: 'cashbox_variance_rial', label: 'مغایرت صندوق', kind: 'rial' },
 ] as const;
 
 function formatBusinessDate(value: string): string {
@@ -49,6 +51,9 @@ export const ApiWorkdayModal: React.FC<Props> = ({ onClose }) => {
   const [mutationFailure, setMutationFailure] = useState<ApiRequestFailure | null>(null);
   const [isMutating, setIsMutating] = useState(false);
   const [showCloseConfirmation, setShowCloseConfirmation] = useState(false);
+  const [cashCount, setCashCount] = useState('');
+  const [varianceReason, setVarianceReason] = useState('');
+  const [cashInputError, setCashInputError] = useState('');
   const [reopenReason, setReopenReason] = useState('');
   const [reasonError, setReasonError] = useState('');
   const requestSequence = useRef(0);
@@ -79,10 +84,20 @@ export const ApiWorkdayModal: React.FC<Props> = ({ onClose }) => {
 
   const handleCloseWorkday = async () => {
     if (!canClose || !workday || workday.state !== 'open' || isMutating) return;
+    const counted = cashCount.trim() ? parseRialInput(cashCount) : undefined;
+    const reason = varianceReason.trim();
+    if ((counted !== undefined && !Number.isSafeInteger(counted)) || (reason && (counted === undefined || reason.length < 3))) {
+      setCashInputError('مبلغ را به ریال و به‌صورت عدد صحیح وارد کنید. دلیل مغایرت باید حداقل ۳ نویسه باشد و به مبلغ شمارش‌شده نیاز دارد.');
+      return;
+    }
+    setCashInputError('');
     setIsMutating(true);
     setMutationFailure(null);
     try {
-      await workdaysApi.close();
+      await workdaysApi.close({
+        ...(counted === undefined ? {} : { cash_counted_rial: counted }),
+        ...(reason ? { cash_variance_reason: reason } : {}),
+      });
       await loadWorkday();
     } catch (error) {
       setMutationFailure(toApiRequestFailure(error, 'بستن روز کاری ناموفق بود.'));
@@ -122,7 +137,7 @@ export const ApiWorkdayModal: React.FC<Props> = ({ onClose }) => {
         return [{
           label: metric.label,
           value: metric.kind === 'rial'
-            ? `${formatRial(numericValue)} ریال`
+            ? `${numericValue < 0 ? '−' : ''}${formatRial(Math.abs(numericValue))} ریال`
             : toPersianDigits(numericValue),
         }];
       })
@@ -211,6 +226,7 @@ export const ApiWorkdayModal: React.FC<Props> = ({ onClose }) => {
                     ) : (
                       <p className="text-xs text-[#A6A7B8]">جزئیات قابل نمایش در snapshot موجود نیست.</p>
                     )}
+                    {snapshot.totals.cashbox_variance_reason && <p className="mt-3 text-xs">دلیل مغایرت: {snapshot.totals.cashbox_variance_reason}</p>}
                     <p className="mt-3 break-all text-[10px] text-[#85869A]">SHA-256: {snapshot.sha256}</p>
                   </section>
                 )}
@@ -228,6 +244,13 @@ export const ApiWorkdayModal: React.FC<Props> = ({ onClose }) => {
                     ) : canClose ? (
                       <div className="space-y-3 rounded-xl border border-emerald-400/20 bg-emerald-400/5 p-4">
                         <p className="text-xs leading-6 text-emerald-100">با تأیید نهایی، سرور روز کاری را می‌بندد و snapshot تغییرناپذیر ثبت می‌کند. این عملیات فقط پس از بررسی مجوز و پیش‌شرط‌های مالی سرور انجام می‌شود.</p>
+                        <label className="block text-xs">وجه نقد شمارش‌شده (ریال)
+                          <input inputMode="numeric" value={cashCount} onChange={(event) => setCashCount(event.target.value)} className="mt-1 block w-full rounded-lg bg-[#171821] p-2" />
+                        </label>
+                        <label className="block text-xs">دلیل مغایرت صندوق
+                          <textarea maxLength={500} value={varianceReason} onChange={(event) => setVarianceReason(event.target.value)} className="mt-1 block w-full rounded-lg bg-[#171821] p-2" />
+                        </label>
+                        {cashInputError && <p role="alert" className="text-xs text-rose-300">{cashInputError}</p>}
                         <div className="flex flex-wrap gap-2">
                           <button type="button" disabled={isMutating} onClick={() => void handleCloseWorkday()} className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">
                             {isMutating ? <Loader2 className="animate-spin" size={16} /> : <CheckCircle size={16} />}

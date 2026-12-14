@@ -1,6 +1,9 @@
 from django.urls import include, path
 
+from dr_saadat.apps.finance.api.installment_payment_links import PatientInstallmentPaymentLinksView
 from dr_saadat.apps.finance.api.installment_views import (
+    PatientInstallmentCancelView,
+    PatientInstallmentCapacityView,
     PatientInstallmentEligibleObligationsView,
     PatientInstallmentPlanCreateView,
     PatientInstallmentPlanPaymentView,
@@ -13,6 +16,7 @@ from dr_saadat.apps.finance.api.patient_adjustment_views import (
 from dr_saadat.apps.patients.api.printing import PatientPrintView
 from dr_saadat.apps.patients.api.views import (
     PatientAssignmentDoctorListView,
+    PatientChangeLookupView,
     PatientDetailView,
     PatientListCreateView,
     PatientMedicalView,
@@ -24,6 +28,11 @@ from dr_saadat.apps.patients.api.views import (
 
 urlpatterns = [
     path(
+        "<uuid:patient_id>/installment-payment-links/",
+        PatientInstallmentPaymentLinksView.as_view(),
+        name="patient-installment-payment-links",
+    ),
+    path(
         "<uuid:patient_id>/discounts/",
         PatientDiscountCreateView.as_view(),
         name="patient-discount-create",
@@ -34,6 +43,11 @@ urlpatterns = [
         name="patient-zero-receipts",
     ),
     path(
+        "<uuid:patient_id>/installments/capacity/",
+        PatientInstallmentCapacityView.as_view(),
+        name="patient-installment-capacity",
+    ),
+    path(
         "<uuid:patient_id>/installments/eligible-obligations/",
         PatientInstallmentEligibleObligationsView.as_view(),
         name="patient-installment-eligible-obligations",
@@ -42,6 +56,11 @@ urlpatterns = [
         "<uuid:patient_id>/installments/create/",
         PatientInstallmentPlanCreateView.as_view(),
         name="patient-installment-plan-create",
+    ),
+    path(
+        "<uuid:patient_id>/installments/<uuid:plan_id>/installments/<uuid:installment_id>/cancel/",
+        PatientInstallmentCancelView.as_view(),
+        name="patient-installment-cancel",
     ),
     path(
         "<uuid:patient_id>/installments/<uuid:plan_id>/pay/",
@@ -78,5 +97,10 @@ urlpatterns = [
         name="patient-organization-history",
     ),
     path("<uuid:patient_id>/", PatientDetailView.as_view(), name="patient-detail"),
+    path(
+        "<uuid:patient_id>/changes/<str:operation_id>/",
+        PatientChangeLookupView.as_view(),
+        name="patient-change-lookup",
+    ),
     path("<uuid:patient_id>/medical/", PatientMedicalView.as_view(), name="patient-medical"),
 ]

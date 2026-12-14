@@ -1,3 +1,5 @@
+import { applyClinicAppearance, readClinicAppearance } from './utils/clinicAppearance';
+import { OperationNoticeProvider } from './components/common/OperationNoticeProvider';
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
@@ -28,7 +30,7 @@ import { isApiMode } from './api/config';
 // Load module pages on demand so the initial application bundle stays smaller.
 const ApiLaboratoryPage = lazy(() => import('./pages/ApiLaboratoryPage').then(module => ({ default: module.ApiLaboratoryPage })));
 const ApiAdditionalFeaturesPage = lazy(() => import('./pages/ApiAdditionalFeaturesPage').then(module => ({ default: module.ApiAdditionalFeaturesPage })));
-const ApiDashboardPage = lazy(() => import('./pages/ApiDashboardPage').then(module => ({ default: module.ApiDashboardPage })));
+const ApiManagementDashboard = lazy(() => import('./pages/ApiManagementDashboard').then(module => ({ default: module.ApiManagementDashboard })));
 const DashboardPage = lazy(() => import('./pages/DashboardPage').then((module) => ({ default: module.DashboardPage })));
 const PatientsPage = lazy(() => import('./pages/PatientsPage').then((module) => ({ default: module.PatientsPage })));
 const ApiPatientsPage = lazy(() => import('./pages/ApiPatientsPage').then((module) => ({ default: module.ApiPatientsPage })));
@@ -261,7 +263,7 @@ const AppContent: React.FC = () => {
       case 'additions':
         return <ApiAdditionalFeaturesPage />;
       case 'dashboard':
-        return isApiMode ? <ApiDashboardPage /> : <DashboardPage />;
+        return isApiMode ? <ApiManagementDashboard /> : <DashboardPage />;
       case 'patients':
         return isApiMode ? <ApiPatientsPage /> : <PatientsPage />;
       case 'appointments':
@@ -346,8 +348,7 @@ const AppContent: React.FC = () => {
 
 export default function App() {
   useLayoutEffect(() => {
-    // The clinic currently ships with one appearance. Stored user preferences are not modified.
-    document.documentElement.dataset.theme = 'cobalt-clinic';
+    applyClinicAppearance(readClinicAppearance());
   }, []);
   const ActivationGate = isApiMode ? ApiLicenseActivation : LicenseActivation;
   const SetupGate = isApiMode ? ApiInitialSetup : React.Fragment;
@@ -358,7 +359,7 @@ export default function App() {
         <SetupGate>
         <ConnectionGate>
           <ClinicProvider>
-            <AppContent />
+            <OperationNoticeProvider><AppContent /></OperationNoticeProvider>
           </ClinicProvider>
         </ConnectionGate>
         </SetupGate>

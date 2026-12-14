@@ -1,3 +1,3 @@
-from .event import AuditEvent
+from .event import AuditEvent, AuditTrackingSequence
 
-__all__ = ["AuditEvent"]
+__all__ = ["AuditEvent", "AuditTrackingSequence"]

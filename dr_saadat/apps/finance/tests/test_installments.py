@@ -651,3 +651,307 @@ def test_organization_due_report_returns_only_outstanding_current_rows_and_block
     profile.roles.add(role)
     client.force_authenticate(denied)
     assert client.get(path, params).status_code == 403
+
+
+@pytest.mark.django_db
+def test_partial_installment_plan_preserves_ledger_and_unscheduled_debt() -> None:
+    actor = _actor()
+    patient = _patient(actor)
+    obligation = _entry(
+        actor, patient, PatientLedgerEntry.EntryType.OBLIGATION, 9000, "inst:partial:debt"
+    )
+    post_patient_entry(
+        patient_id=patient.pk,
+        entry_type=PatientLedgerEntry.EntryType.DISCOUNT,
+        amount_rial=2000,
+        source_key="inst:partial:discount",
+        reason="Approved ordinary adjustment",
+        actor=actor,
+    )
+    initial_balance = 7000
+    client = APIClient()
+    client.force_authenticate(actor)
+    base = f"/api/v1/patients/{patient.pk}/installments/"
+    body = {
+        "obligation_entry_id": str(obligation.pk),
+        "due_dates": [day.isoformat() for day in DUE_DATES],
+    }
+
+    eligible = client.get(base + "eligible-obligations/")
+    assert eligible.status_code == 200
+    assert eligible.data["results"][0]["amount_rial"] == 9000
+    assert eligible.data["results"][0]["max_principal_rial"] == initial_balance
+    assert client.post(base + "create/", body, format="json").status_code == 400
+    for invalid in [0, -1, 1, 7001, 9001]:
+        assert (
+            client.post(
+                base + "create/", {**body, "principal_rial": invalid}, format="json"
+            ).status_code
+            == 400
+        )
+    created = client.post(base + "create/", {**body, "principal_rial": 5002}, format="json")
+    assert created.status_code == 201, created.data
+    plan = PatientInstallmentPlan.objects.get(pk=created.data["plan_id"])
+    assert plan.principal_rial == 5002
+    assert plan.account.entries.count() == 2
+    assert plan.account.balance_rial == initial_balance
+    assert client.get(base + "eligible-obligations/").data["count"] == 0
+    assert (
+        client.post(base + "create/", {**body, "principal_rial": 1000}, format="json").status_code
+        == 400
+    )
+    initial = plan.revisions.get(revision_number=1)
+    assert list(initial.installments.values_list("amount_rial", flat=True)) == [1668, 1667, 1667]
+    revision = revise_installment_plan(
+        plan_id=plan.pk,
+        installment_count=2,
+        due_dates=DUE_DATES[:2],
+        actor=actor,
+        reason="Approved schedule change",
+    )
+    assert list(revision.installments.values_list("amount_rial", flat=True)) == [2501, 2501]
+
+    response = client.post(
+        base + f"{plan.pk}/pay/",
+        {
+            "revision_id": str(revision.pk),
+            "cash_amount_rial": 5002,
+            "card_amount_rial": 0,
+            "source_key": "inst:partial:payment",
+        },
+        format="json",
+    )
+    assert response.status_code == 201, response.data
+    plan.account.refresh_from_db()
+    assert plan.account.balance_rial == 1998
+    assert plan.account.entries.count() == 3
+    assert list(revision.installments.values_list("amount_rial", flat=True)) == [2501, 2501]
+
+
+@pytest.mark.django_db
+def test_database_rejects_unbacked_partial_installment_principal() -> None:
+    actor = _actor()
+    patient = _patient(actor)
+    debt = _entry(actor, patient, PatientLedgerEntry.EntryType.OBLIGATION, 9000, "inst:partial:db")
+    with pytest.raises(DatabaseError, match="Chosen principal"), transaction.atomic():
+        PatientInstallmentPlan.objects.create(
+            account=debt.account, obligation_entry=debt, principal_rial=9001, created_by=actor
+        )
+
+
+@pytest.mark.django_db
+def test_cancel_installment_releases_only_unpaid_reservation() -> None:
+    from dr_saadat.apps.finance.application.patient_summary import patient_summary
+    from dr_saadat.apps.organizations.models import Organization
+
+    actor = _actor()
+    patient = _patient(actor)
+    other = _patient(actor)
+    patient.organization = Organization.objects.create(
+        name="Cancellation organization", created_by=actor, updated_by=actor
+    )
+    patient.save(update_fields=["organization"])
+    reporting_range = {"date_from": DUE_DATES[0].isoformat(), "date_to": DUE_DATES[0].isoformat()}
+    obligation = _entry(
+        actor, patient, PatientLedgerEntry.EntryType.OBLIGATION, 9_000, "cancel:obligation"
+    )
+    client = APIClient()
+    client.force_authenticate(user=actor)
+    base = f"/api/v1/patients/{patient.pk}/installments/"
+    response = client.post(
+        base + "create/",
+        {
+            "obligation_entry_id": str(obligation.pk),
+            "due_dates": [d.isoformat() for d in DUE_DATES],
+        },
+        format="json",
+    )
+    assert response.status_code == 201, response.data
+    plan = PatientInstallmentPlan.objects.get(pk=response.data["plan_id"])
+    revision = plan.revisions.get()
+    first = revision.installments.get(sequence=1)
+    pay = f"{base}{plan.pk}/pay/"
+    cancel = f"{base}{plan.pk}/installments/{first.pk}/cancel/"
+    payload = {"revision_id": str(revision.pk), "reason": "Release unpaid reservation"}
+    tender = {"revision_id": str(revision.pk), "cash_amount_rial": 1_000, "card_amount_rial": 0}
+    response = client.post(
+        pay, {**tender, "source_key": "cancel:paid", "installment_id": str(first.pk)}, format="json"
+    )
+    assert response.status_code == 201, response.data
+    first_receipt_id = response.data["ledger_entry_id"]
+    assert (
+        client.post(
+            cancel.replace(str(patient.pk), str(other.pk), 1), payload, format="json"
+        ).status_code
+        == 404
+    )
+    assert (
+        client.post(cancel, {**payload, "revision_id": str(other.pk)}, format="json").status_code
+        == 409
+    )
+    response = client.post(cancel, payload, format="json")
+    assert response.status_code == 201, response.data
+    assert response.data["cancelled_amount_rial"] == 2_000
+    assert client.post(cancel, payload, format="json").data["id"] == response.data["id"]
+    assert (
+        client.post(cancel, {**payload, "reason": "Another reason"}, format="json").status_code
+        == 409
+    )
+    cancelled = client.get(base).data["results"][0]["installments"][0]
+    assert cancelled["status"] == "cancelled"
+    assert cancelled["paid_amount_rial"] == 1_000
+    assert cancelled["remaining_amount_rial"] == 0
+    assert cancelled["has_linked_receipts"]
+    summary = patient_summary(patient.pk)
+    assert summary["installment_remaining_rial"] == 6_000
+    assert summary["non_installment_debt_rial"] == 2_000
+    org_dues = client.get("/api/v1/finance/installments/organization-dues/", reporting_range)
+    assert org_dues.status_code == 200 and org_dues.data["count"] == 0
+    dashboard = client.get("/api/v1/finance/reports/dashboard/", reporting_range)
+    assert dashboard.status_code == 200, dashboard.data
+    assert dashboard.data["cards"]["organization"] == {"count": 0, "amount": 0}
+
+    assert PatientLedgerEntry.objects.filter(pk=first_receipt_id).exists()
+    assert (
+        client.post(
+            pay,
+            {**tender, "source_key": "cancel:blocked", "installment_id": str(first.pk)},
+            format="json",
+        ).status_code
+        == 400
+    )
+    with pytest.raises(InstallmentInputInvalid, match="cannot be rescheduled"):
+        revise_installment_plan(
+            plan_id=plan.pk, installment_count=3, due_dates=DUE_DATES, reason="Reprice", actor=actor
+        )
+    response = client.post(
+        pay, {**tender, "cash_amount_rial": 6_000, "source_key": "cancel:pay-all"}, format="json"
+    )
+    assert response.status_code == 201, response.data
+    assert len(response.data["mapping_ids"]) == 2
+    patient.financial_account.refresh_from_db()
+    assert patient.financial_account.balance_rial == 2_000
+
+
+@pytest.mark.django_db(transaction=True)
+def test_cancel_and_full_payment_serialize_on_the_same_installment() -> None:
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    from django.db import connections
+
+    from dr_saadat.apps.finance.application.installment_operations import (
+        cancel_installment_remainder,
+        pay_patient_installment_plan,
+    )
+
+    actor = _actor()
+    patient = _patient(actor)
+    obligation = _entry(
+        actor, patient, PatientLedgerEntry.EntryType.OBLIGATION, 3_000, "race:obligation"
+    )
+    plan = create_installment_plan(
+        obligation_entry_id=obligation.pk, installment_count=3, due_dates=DUE_DATES, actor=actor
+    )
+    revision = plan.revisions.get()
+    first = revision.installments.get(sequence=1)
+    barrier = Barrier(2)
+    scope = {
+        "patient_id": patient.pk,
+        "plan_id": plan.pk,
+        "revision_id": revision.pk,
+        "installment_id": first.pk,
+    }
+
+    def run(operation: str) -> str:
+        try:
+            local_actor = User.objects.get(pk=actor.pk)
+            barrier.wait(timeout=10)
+            if operation == "cancel":
+                cancel_installment_remainder(
+                    **scope, reason="Release unpaid portion", actor=local_actor
+                )
+            else:
+                pay_patient_installment_plan(
+                    **scope,
+                    actor=local_actor,
+                    payment={
+                        "cash_amount_rial": 1_000,
+                        "card_amount_rial": 0,
+                        "source_key": "race:pay",
+                    },
+                )
+            return operation
+        except InstallmentInputInvalid:
+            return "rejected"
+        finally:
+            connections.close_all()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        outcomes = list(pool.map(run, ("cancel", "pay")))
+    assert outcomes in (["cancel", "rejected"], ["rejected", "pay"])
+    first.refresh_from_db()
+    assert first.remaining_amount_rial == 0
+    assert (first.cancelled_amount_rial, first.paid_amount_rial) in ((1_000, 0), (0, 1_000))
+
+
+@pytest.mark.django_db(transaction=True)
+def test_account_installment_spans_services_without_changing_balance() -> None:
+    from dr_saadat.apps.finance.application.patient_summary import patient_summary
+
+    actor = _actor()
+    patient = _patient(actor)
+    for index in range(10):
+        _entry(
+            actor,
+            patient,
+            PatientLedgerEntry.EntryType.OBLIGATION,
+            10_000_000,
+            f"inst:account:debt:{index}",
+        )
+    client = APIClient()
+    client.force_authenticate(actor)
+    base = f"/api/v1/patients/{patient.pk}/installments/"
+    assert client.get(base + "capacity/").data["non_installment_debt_rial"] == 100_000_000
+    body = {
+        "principal_rial": 60_000_000,
+        "due_dates": [day.isoformat() for day in DUE_DATES],
+        "creation_key": "aggregate-test",
+    }
+    created = client.post(base + "create/", body, format="json")
+    assert created.status_code == 201, created.data
+    plan = PatientInstallmentPlan.objects.get(pk=created.data["plan_id"])
+    assert plan.obligation_entry_id is None
+    assert plan.account.entries.count() == 10
+    assert patient_summary(patient.pk)["balance_rial"] == 100_000_000
+    assert patient_summary(patient.pk)["non_installment_debt_rial"] == 40_000_000
+    assert patient_summary(patient.pk)["installment_remaining_rial"] == 60_000_000
+    retry = client.post(base + "create/", body, format="json")
+    assert retry.status_code == 201, retry.data
+    assert retry.data == created.data
+    invalid = client.post(
+        base + "create/",
+        {**body, "principal_rial": 40_000_001, "creation_key": "too-much"},
+        format="json",
+    )
+    assert invalid.status_code == 400
+    revision = plan.revisions.get(revision_number=1)
+    first = revision.installments.get(sequence=1)
+    paid = client.post(
+        base + f"{plan.pk}/pay/",
+        {
+            "revision_id": str(revision.pk),
+            "installment_id": str(first.pk),
+            "cash_amount_rial": 20_000_000,
+            "card_amount_rial": 0,
+            "source_key": "inst:account:payment",
+        },
+        format="json",
+    )
+    assert paid.status_code == 201, paid.data
+    assert first.remaining_amount_rial == 0
+    assert first.payments.count() == 2
+    assert plan.account.entries.count() == 11
+    assert patient_summary(patient.pk)["balance_rial"] == 80_000_000
+    assert patient_summary(patient.pk)["installment_remaining_rial"] == 40_000_000
+    assert patient_summary(patient.pk)["non_installment_debt_rial"] == 40_000_000

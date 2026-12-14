@@ -204,8 +204,8 @@ def test_patient_payment_api_records_tender_and_cashbox_movement(
 
     from django.utils import timezone
 
-    tomorrow = timezone.localdate() + timedelta(days=1)
-    monkeypatch.setattr(timezone, "localdate", lambda: tomorrow)
+    tomorrow = timezone.now() + timedelta(days=1)
+    monkeypatch.setattr(timezone, "now", lambda: tomorrow)
     assert client.get("/api/v1/finance/patient-payments/").data["count"] == 0
     manager, _ = _client_with_permissions(
         "finance.patient_payment.view", "finance.patient_payment.history"
@@ -638,3 +638,94 @@ def test_reception_global_payment_register_is_bounded_before_filters() -> None:
         ).data["count"]
         == 12
     )
+
+
+@pytest.mark.django_db
+def test_salary_allowed_only_for_installments_without_bank_reference() -> None:
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from dr_saadat.apps.finance.application.ledger import post_patient_entry
+
+    client, actor = _client_with_permissions(
+        "patients.read",
+        "finance.patient_payment.record",
+        "finance.patient_payment.view",
+        "finance.create_installment_plan",
+        "finance.view_installment_plan",
+        "finance.allocate_installment_payment",
+    )
+    patient = _patient(actor)
+    endpoint = "/api/v1/finance/patient-payments/"
+    patient_url = f"/api/v1/patients/{patient.pk}"
+    post_patient_entry(
+        patient_id=patient.pk,
+        entry_type=PatientLedgerEntry.EntryType.OBLIGATION,
+        amount_rial=500,
+        actor=actor,
+        source_key="salary-example-ordinary-charge",
+    )
+    obligation = post_patient_entry(
+        patient_id=patient.pk,
+        entry_type=PatientLedgerEntry.EntryType.OBLIGATION,
+        amount_rial=1_500,
+        actor=actor,
+        source_key="salary-example-charge",
+    )
+    tender = {"cash_amount_rial": 0, "card_amount_rial": 0, "salary_amount_rial": 500}
+    receipt = client.post(
+        endpoint,
+        {**tender, "patient_id": str(patient.pk), "source_key": "salary-one"},
+        format="json",
+    )
+    assert receipt.status_code == 400, receipt.data
+    mixed = client.post(
+        endpoint,
+        {**tender, "cash_amount_rial": 200, "patient_id": str(patient.pk), "source_key": "mixed"},
+        format="json",
+    )
+    assert mixed.status_code == 400, mixed.data
+    assert PatientAccount.objects.get(patient=patient).balance_rial == 2_000
+    assert not PatientPaymentTender.objects.exists()
+    assert not CashboxMovement.objects.exists()
+
+    plan = client.post(
+        f"{patient_url}/installments/create/",
+        {
+            "obligation_entry_id": str(obligation.pk),
+            "due_dates": [
+                (timezone.localdate() + timedelta(days=offset)).isoformat() for offset in (30, 60)
+            ],
+        },
+        format="json",
+    )
+    assert plan.status_code == 201, plan.data
+    schedules = client.get(f"{patient_url}/installments/")
+    assert schedules.status_code == 200, schedules.data
+    revision = schedules.data["results"][0]
+    row = revision["installments"][0]
+    paid = client.post(
+        f"{patient_url}/installments/{plan.data['plan_id']}/pay/",
+        {
+            **tender,
+            "revision_id": revision["id"],
+            "installment_id": row["id"],
+            "source_key": "salary-installment",
+        },
+        format="json",
+    )
+    assert paid.status_code == 201, paid.data
+    assert (
+        PatientPaymentTender.objects.get(
+            ledger_entry_id=paid.data["ledger_entry_id"]
+        ).salary_amount_rial
+        == 500
+    )
+    assert PatientAccount.objects.get(patient=patient).balance_rial == 1_500
+    assert not CashboxMovement.objects.exists()
+    listing = client.get(endpoint, {"patient_id": str(patient.pk), "tender_type": "salary"})
+    assert listing.status_code == 200, listing.data
+    row = listing.data["results"][0]
+    assert row["salary_amount_rial"] == 500
+    assert row["tracking_number"] == row["payment_reference"] == ""

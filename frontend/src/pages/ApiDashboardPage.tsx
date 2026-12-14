@@ -126,6 +126,7 @@ export function ApiDashboardPage({ reportMode = false }: { reportMode?: boolean 
         <Metric label="نقدی بیماران" value={payments.patient_receipts.cash_amount_rial} money/>
         <Metric label="کارت‌خوان بیماران" value={payments.patient_receipts.card_amount_rial} money/>
         <Metric label="واریز بانکی بیماران" value={payments.patient_receipts.bank_transfer_amount_rial} money/>
+        <Metric label="از حقوق بیماران" value={payments.patient_receipts.salary_amount_rial ?? 0} money/>
         <Metric label="تخفیف‌های ثبت‌شده" value={payments.discounts.total_amount_rial} money/>
       </div><p className="text-xs">دریافتی با ارزش خدمات و سود خالص یکسان نیست. هزینه‌ها در این API گزارش نشده‌اند.</p></section>}
       {scope === 'month' && periods.length > 0 && <section className={card + ' space-y-3'}><h3 className="font-bold">دریافتی در چهار بازه ماه</h3>

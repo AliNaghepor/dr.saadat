@@ -140,3 +140,11 @@
     .reference-directory .directory-tools .directory-search {flex-basis:100%;}
   }
 }
+
+@media screen {
+ .reference-directory {gap:16px;min-width:0;align-content:start}
+ .reference-directory .directory-heading {margin:0;min-height:70px;padding:14px 18px;border:1px solid var(--directory-line);border-radius:13px;background:var(--directory-paper)}
+ .reference-directory .directory-tools {margin:0;padding:14px 18px;border:1px solid var(--directory-line);border-radius:13px;min-width:0}
+ .reference-directory .directory-heading h2 {font-size:1.3rem}
+ .reference-directory .directory-tools :is(input,select,.directory-action) {min-height:42px}
+}

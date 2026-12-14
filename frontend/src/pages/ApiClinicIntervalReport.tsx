@@ -41,6 +41,7 @@ export function ApiClinicIntervalReport({daily,grants}:{daily:boolean;grants:rea
         {label:'دریافت نقدی بیماران',value:breakdown.patient_receipts.cash_amount_rial,money:true},
         {label:'دریافت کارت‌خوان بیماران',value:breakdown.patient_receipts.card_amount_rial,money:true},
         {label:'دریافت انتقال بانکی بیماران',value:breakdown.patient_receipts.bank_transfer_amount_rial,money:true},
+        {label:'دریافت از حقوق بیماران',value:breakdown.patient_receipts.salary_amount_rial ?? 0,money:true},
         {label:'دریافت از بیمه',value:breakdown.insurance_receipts.amount_rial,money:true},
         {label:'تخفیف‌های ثبت‌شده',value:breakdown.discounts.total_amount_rial,money:true},
       );

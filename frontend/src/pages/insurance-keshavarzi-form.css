@@ -1,0 +1,30 @@
+.aip-paper.aik-sheet{padding:0;min-width:0;}
+.aik-body{container-type:inline-size;box-sizing:border-box;padding:4.2% 3.2% 4.2%;line-height:1.55;}
+.aik-logo{display:flex;justify-content:center;margin:0 0 1.45%;}
+.aik-logo img{display:block;width:20%;height:auto;}
+.aik-header{display:grid;align-items:end;column-gap:4px;}
+.aik-header-doctor{grid-template-columns:1.55fr 1fr;}
+.aik-header-patient{grid-template-columns:1.56fr 1.4fr .93fr;margin-top:3.05%;}
+.aik-field{display:flex;align-items:baseline;gap:.45cqw;min-width:0;font-size:2cqw;line-height:1.45;}
+.aik-field>span{white-space:nowrap;font-weight:650;}
+.aik-value{display:block;flex:1;min-width:0;min-height:1.35em;border-bottom:1px dotted #222;padding:0 .4cqw;font-size:2.08cqw;font-weight:700;text-align:center;overflow-wrap:anywhere;line-height:1.32;}
+.aik-header-patient .aik-field:first-child .aik-value{font-size:2.28cqw;}
+.aik-services{margin:4.3% 1.2% 0 1.5%;}
+.aik-row{display:grid;grid-template-columns:57.5% 23.8% 18.7%;align-items:stretch;min-height:6.25cqw;}
+.aik-service{display:grid;grid-template-columns:33.5% 1fr;align-items:center;gap:4%;padding-inline-end:3.1%;min-width:0;}
+.aik-service .aik-field{font-size:1.84cqw;}
+.aik-service .aik-field:last-child .aik-value{font-size:2.13cqw;}
+.aik-service .aik-field:first-child .aik-value{white-space:nowrap;font-size:1.91cqw;}
+.aik-box{min-width:0;border-bottom:1px dotted #232323;border-inline:1px solid #222;}
+.aik-box:last-child{border-inline-start:0;}
+.aik-head .aik-box{display:grid;place-items:center;white-space:nowrap;border-top:1px solid #222;border-bottom:1px solid #222;font-size:1.85cqw;font-weight:800;}
+.aik-cost{display:grid;grid-template-columns:1cqw 1fr auto;align-items:center;gap:1cqw;padding:0 .65cqw;font-size:1.92cqw;text-align:center;}
+.aik-cost bdi{white-space:nowrap;font-weight:700;font-size:2.03cqw;}
+.aik-total{min-height:7.8cqw;}
+.aik-total .aik-box{border-top:1px solid #222;border-bottom:1px solid #222;}
+.aik-sum-label{display:flex;align-items:center;justify-content:end;padding-inline-end:1.05cqw;font-size:2.12cqw;font-weight:800;}
+.aik-words{width:88%;margin:5.7% auto 0;}
+.aik-words .aik-value{text-align:start;}
+.aik-doctor-sign{margin:3.2% 0 0 24%;text-align:left;font-size:2.02cqw;font-weight:700;}
+.aik-imprint{margin:7% 0 1.8% 2.6%;text-align:left;font-size:1.68cqw;}
+@media print{.aip-print-portal .aik-sheet .aik-body{padding:3% 2.3% 2.8%;}}

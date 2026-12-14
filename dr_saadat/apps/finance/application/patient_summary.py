@@ -23,7 +23,9 @@ def patient_summary(patient_id: UUID) -> dict[str, int]:
         .values("pk")[:1]
     )
     rows = PatientInstallment.objects.filter(
-        revision__plan__account__patient_id=patient_id, revision_id=Subquery(latest)
+        revision__plan__account__patient_id=patient_id,
+        revision_id=Subquery(latest),
+        cancellation__isnull=True,
     ).annotate(paid=Sum("payments__amount_rial"))
     remaining = sum(
         row.amount_rial - row.carried_paid_amount_rial - (row.paid or 0) for row in rows

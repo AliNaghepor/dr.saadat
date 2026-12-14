@@ -34,6 +34,8 @@ from dr_saadat.apps.treatments.models import (
     DentalNotationPreference,
     PatientToothStatus,
     PatientToothStatusHistory,
+    PatientToothSurfaceStatus,
+    PatientToothSurfaceStatusHistory,
     Tooth,
     TreatmentItem,
     TreatmentItemHistory,
@@ -775,6 +777,111 @@ def test_tooth_chart_status_is_independent_and_has_append_only_history() -> None
     assert history.data[1]["new_status"] == PatientToothStatus.Status.RESTORED
     assert all(entry["changed_by_id"] == admin.pk and entry["changed_at"] for entry in history.data)
     assert PatientToothStatusHistory.objects.filter(patient_id=patient.pk).count() == 2
+
+
+@pytest.mark.django_db
+def test_tooth_surface_status_is_independent_and_has_append_only_history() -> None:
+    admin, client = _admin()
+    patient = _patient(admin)
+
+    first = client.patch(
+        f"/api/v1/treatments/patients/{patient.pk}/teeth/16/surfaces/O/status/",
+        {"status": PatientToothStatus.Status.CARIES, "note": "Occlusal caries"},
+        format="json",
+    )
+    second = client.patch(
+        f"/api/v1/treatments/patients/{patient.pk}/teeth/16/surfaces/O/status/",
+        {"status": PatientToothStatus.Status.RESTORED, "note": "Occlusal restoration"},
+        format="json",
+    )
+
+    assert first.status_code == 200, first.data
+    assert second.status_code == 200, second.data
+    assert second.data["surface_code"] == TreatmentItemTooth.Surface.OCCLUSAL
+    assert second.data["status"] == PatientToothStatus.Status.RESTORED
+    buccal = client.patch(
+        f"/api/v1/treatments/patients/{patient.pk}/teeth/16/surfaces/B/status/",
+        {"status": PatientToothStatus.Status.CARIES, "note": "Buccal caries"},
+        format="json",
+    )
+    assert buccal.status_code == 200, buccal.data
+    assert PatientToothSurfaceStatus.objects.filter(patient_id=patient.pk).count() == 2
+
+    chart = client.get(f"/api/v1/treatments/patients/{patient.pk}/tooth-chart/")
+    assert chart.status_code == 200
+    tooth = {item["fdi_code"]: item for item in chart.data}["16"]
+    assert tooth["status"] == "unrecorded"
+    assert tooth["surfaces"] == [
+        {
+            "surface_code": TreatmentItemTooth.Surface.BUCCAL,
+            "status": PatientToothStatus.Status.CARIES,
+            "recorded_on": buccal.data["recorded_on"],
+            "note": "Buccal caries",
+        },
+        {
+            "surface_code": TreatmentItemTooth.Surface.OCCLUSAL,
+            "status": PatientToothStatus.Status.RESTORED,
+            "recorded_on": second.data["recorded_on"],
+            "note": "Occlusal restoration",
+        },
+    ]
+
+    history = client.get(f"/api/v1/treatments/patients/{patient.pk}/teeth/16/surfaces/O/history/")
+    assert history.status_code == 200
+    assert len(history.data) == 2
+    assert history.data[0]["old_status"] == ""
+    assert history.data[0]["new_status"] == PatientToothStatus.Status.CARIES
+    assert history.data[1]["old_status"] == PatientToothStatus.Status.CARIES
+    assert history.data[1]["new_status"] == PatientToothStatus.Status.RESTORED
+    assert all(item["changed_by_id"] == admin.pk for item in history.data)
+    recorded_surfaces = PatientToothSurfaceStatusHistory.objects.filter(
+        patient_id=patient.pk
+    ).values_list("surface_code", flat=True)
+    assert sorted(recorded_surfaces) == ["B", "O", "O"]
+
+
+@pytest.mark.django_db
+def test_tooth_surface_status_rejects_anatomically_invalid_surface() -> None:
+    admin, client = _admin()
+    patient = _patient(admin)
+    response = client.patch(
+        f"/api/v1/treatments/patients/{patient.pk}/teeth/11/surfaces/O/status/",
+        {"status": PatientToothStatus.Status.CARIES},
+        format="json",
+    )
+    assert response.status_code == 400
+    assert PatientToothSurfaceStatus.objects.filter(patient_id=patient.pk).count() == 0
+
+
+@pytest.mark.django_db
+def test_tooth_surface_status_uses_chart_manage_and_history_permissions() -> None:
+    admin, _ = _admin()
+    patient = _patient(admin)
+    reader = _limited_client("patients.read", "treatments.tooth_chart.read")
+    writer = _limited_client("patients.read", "treatments.tooth_chart.manage")
+    history_reader = _limited_client("patients.read", "treatments.history.read")
+
+    denied_write = reader.patch(
+        f"/api/v1/treatments/patients/{patient.pk}/teeth/16/surfaces/O/status/",
+        {"status": PatientToothStatus.Status.CARIES},
+        format="json",
+    )
+    allowed_write = writer.patch(
+        f"/api/v1/treatments/patients/{patient.pk}/teeth/16/surfaces/O/status/",
+        {"status": PatientToothStatus.Status.CARIES},
+        format="json",
+    )
+    denied_history = reader.get(
+        f"/api/v1/treatments/patients/{patient.pk}/teeth/16/surfaces/O/history/"
+    )
+    allowed_history = history_reader.get(
+        f"/api/v1/treatments/patients/{patient.pk}/teeth/16/surfaces/O/history/"
+    )
+
+    assert denied_write.status_code == 403
+    assert allowed_write.status_code == 200
+    assert denied_history.status_code == 403
+    assert allowed_history.status_code == 200
 
 
 @pytest.mark.django_db
@@ -2086,6 +2193,15 @@ def test_referral_franchise_change_applies_only_to_new_service() -> None:
     referral.save(update_fields=["franchise_percent", "updated_at"])
     new = _post_mode_d_item(client, session["id"], doctor, referral, tariff)
     assert new["insurance_share"] == "500.00"
+    listed = client.get(f"/api/v1/treatments/sessions/?patient_id={patient.pk}")
+    assert listed.status_code == 200, listed.data
+    rates = {
+        str(item["id"]): item["insurance_letter_snapshot"]["franchise_percent"]
+        for session_row in listed.data["results"]
+        for item in session_row["items"]
+    }
+    assert Decimal(rates[str(old["id"])]) == Decimal("20.00")
+    assert Decimal(rates[str(new["id"])]) == Decimal("50.00")
     unchanged = client.patch(
         f"/api/v1/treatments/items/{old['id']}/", {"note": "Historical note"}, format="json"
     )
@@ -2530,6 +2646,27 @@ def test_direct_registration_scopes_catalogue_and_preserves_claim_identity() -> 
 
     referral_values = {"insurance_referral_id": str(referral.pk)}
     primary_values = {"primary_insurer_tariff_item_id": str(main.pk)}
+    for rejected in (
+        register(tariff_reference_id=str(clinic.pk), tooth_links=[]),
+        register(
+            tariff_reference_id=str(clinic.pk),
+            tooth_links=[{"fdi_code": "16"}, {"fdi_code": "26"}],
+        ),
+        client.post(
+            "/api/v1/treatments/sessions/",
+            {
+                "patient_id": str(patient.pk),
+                "session_date": (timezone.localdate() - timedelta(days=1)).isoformat(),
+                "initial_item": {
+                    "doctor_id": str(doctor.pk),
+                    "tariff_reference_id": str(clinic.pk),
+                    "tooth_links": [{"fdi_code": "16"}],
+                },
+            },
+            format="json",
+        ),
+    ):
+        assert rejected.status_code == 400, rejected.data
     for result in (
         register(**referral_values, tariff_reference_id=str(clinic.pk)),
         register(
@@ -2558,6 +2695,8 @@ def test_direct_registration_scopes_catalogue_and_preserves_claim_identity() -> 
     free_insurer = register(primary_insurer_tariff_item_id=str(foreign.pk))
     assert free_clinic.status_code == 201, free_clinic.data
     assert free_insurer.status_code == 201, free_insurer.data
+    assert free_clinic.data["session_date"] == timezone.localdate().isoformat()
+    assert [link["fdi_code"] for link in free_clinic.data["items"][0]["tooth_links"]] == ["16"]
     assert free_clinic.data["items"][0]["patient_share"] == "550.00"
     assert free_insurer.data["items"][0]["patient_share"] == "700.00"
     assert free_insurer.data["items"][0]["insurance_share"] == "0.00"
@@ -2618,3 +2757,66 @@ def test_direct_registration_scopes_catalogue_and_preserves_claim_identity() -> 
     assert lines[b["id"]].service_snapshot["claim_service_code"] == "EQ"
     assert lines[b["id"]].service_snapshot["treatment_code"] == "MAIN"
     assert lines[b["id"]].claimed_amount_rial == 640
+
+
+@pytest.mark.django_db
+def test_manager_reverses_completed_treatment_without_erasing_payment() -> None:
+    from dr_saadat.apps.finance.application.ledger import post_patient_entry
+    from dr_saadat.apps.finance.models import PatientAccount, PatientLedgerEntry
+    from dr_saadat.apps.workdays.models import TreatmentFinancialSnapshot
+
+    actor, client = _admin()
+    patient = _patient(actor)
+    doctor = _doctor(actor)
+    created = client.post(
+        "/api/v1/treatments/sessions/",
+        {
+            "patient_id": str(patient.pk),
+            "initial_item": {
+                "doctor_id": str(doctor.pk),
+                "treatment_name_snapshot": "Reverse test",
+                "treatment_price_snapshot": "1250000.00",
+                "tooth_links": [{"fdi_code": "16"}],
+            },
+        },
+        format="json",
+    )
+    assert created.status_code == 201, created.data
+    item_id = created.data["items"][0]["id"]
+    receipt = post_patient_entry(
+        patient_id=patient.pk,
+        entry_type=PatientLedgerEntry.EntryType.RECEIPT,
+        amount_rial=500_000,
+        actor=actor,
+        source_key="test:reversal:receipt",
+    )
+    url = f"/api/v1/treatments/items/{item_id}/"
+    limited = _limited_client("patients.read", "treatments.read", "treatments.update")
+    forbidden = limited.post(url, {"reason": "Unauthorized"}, format="json")
+    assert forbidden.status_code == 403
+    invalid = client.post(url, {"reason": ""}, format="json")
+    assert invalid.status_code == 400
+
+    result = client.post(url, {"reason": "Duplicate service"}, format="json")
+    assert result.status_code == 200, result.data
+    assert result.data["status"] == TreatmentItem.Status.CANCELLED
+    account = PatientAccount.objects.get(patient=patient)
+    assert account.balance_rial == -500_000
+    assert PatientLedgerEntry.objects.filter(pk=receipt.pk).exists()
+    assert TreatmentFinancialSnapshot.objects.filter(treatment_item_id=item_id).exists()
+    assert (
+        PatientLedgerEntry.objects.get(
+            source_key=f"treatments:reversed:{item_id}"
+        ).balance_delta_rial
+        == -1_250_000
+    )
+    assert TreatmentItemHistory.objects.filter(
+        treatment_item_id=item_id, note="Duplicate service"
+    ).exists()
+    duplicate = client.post(url, {"reason": "Duplicate service"}, format="json")
+    assert duplicate.status_code in (200, 409)
+    account.refresh_from_db()
+    assert account.balance_rial == -500_000
+    assert (
+        PatientLedgerEntry.objects.filter(source_key=f"treatments:reversed:{item_id}").count() == 1
+    )

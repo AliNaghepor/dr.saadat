@@ -94,6 +94,7 @@ class PatientPaymentTender(models.Model):
     cash_amount_rial = models.PositiveBigIntegerField(default=0)
     card_amount_rial = models.PositiveBigIntegerField(default=0)
     transfer_amount_rial = models.PositiveBigIntegerField(default=0)
+    salary_amount_rial = models.PositiveBigIntegerField(default=0)
     payment_channel = models.ForeignKey(
         PaymentChannel,
         null=True,
@@ -125,6 +126,7 @@ class PatientPaymentTender(models.Model):
                     Q(cash_amount_rial__gt=0)
                     | Q(card_amount_rial__gt=0)
                     | Q(transfer_amount_rial__gt=0)
+                    | Q(salary_amount_rial__gt=0)
                 ),
                 name="fin_patient_tender_positive",
             ),

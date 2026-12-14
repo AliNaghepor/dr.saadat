@@ -212,3 +212,31 @@
 @container (min-width: 760px) and (max-width: 820px) {
   .treatment-entry { grid-template-columns: minmax(0,.94fr) minmax(0,1.06fr); }
 }
+
+/* Approved treatment treatment screen: stronger hierarchy without changing the app shell. */
+.treatment-page .treatment-patient-bar,.treatment-page .treatment-service,.treatment-page .treatment-chart,.treatment-page .treatment-billing,.treatment-page .treatment-history-card {
+  border-color:var(--border);color:var(--text-primary);
+}
+.treatment-page .treatment-page-title {padding:10px 12px;border-radius:12px;background:var(--surface-1)}
+.treatment-page .treatment-file-mark span,.treatment-page .treatment-workspace label {font-size:12px;color:var(--text-secondary)}
+.treatment-page .treatment-file-mark strong {font-size:13px;font-weight:800}
+.treatment-switch-confirm,.treatment-empty-patient {display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:12px;border:1px solid var(--border);border-radius:11px;background:var(--surface-1);color:var(--text-primary)}
+.treatment-switch-confirm {flex-basis:100%}
+.treatment-switch-confirm p,.treatment-empty-patient>div {flex:1 1 270px}
+.treatment-empty-patient h3 {font-size:15px;font-weight:800}
+.treatment-empty-patient p,.treatment-switch-confirm p {font-size:12px;color:var(--text-secondary)}
+.treatment-empty-patient svg {color:var(--primary)}
+.treatment-mode-buttons {display:flex;flex-wrap:wrap;gap:5px;margin:0;padding:0;border:0;min-width:0}
+.treatment-mode-buttons legend {font-size:12px;font-weight:650;padding-bottom:4px}
+.treatment-mode-buttons button {border:1px solid var(--border);border-radius:8px;background:var(--surface-1);color:var(--text-primary);padding:5px 8px;min-height:34px;font-size:12px;font-weight:650}
+.treatment-mode-buttons button[aria-pressed=true] {border-color:var(--primary);background:var(--primary);color:var(--primary-foreground,#fff)}
+.treatment-mode-buttons button:disabled {opacity:.55}
+.treatment-live-quote {grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.treatment-live-quote>div {border:1px solid var(--border);padding:8px 10px;display:grid;align-content:start;min-width:0}
+.treatment-live-quote dd {font-size:14px;white-space:nowrap;overflow-x:auto}
+.treatment-live-quote .treatment-live-insurance-share dd {color:var(--success-text,#106746)}
+.treatment-live-quote .treatment-live-patient-share {background:var(--primary);border-color:var(--primary)}
+.treatment-live-quote .treatment-live-patient-share :is(dt,dd) {color:var(--primary-foreground,#fff)}
+.treatment-page .treatment-chart .treatment-quadrant button[aria-pressed=true] {background:var(--primary)!important;color:var(--primary-foreground,#fff)!important}
+.treatment-page .treatment-chart .treatment-quadrant button[aria-pressed=true]>svg {color:var(--primary-foreground,#fff)!important;fill:transparent!important}
+@container(max-width:375px){.treatment-live-quote {grid-template-columns:repeat(2,minmax(0,1fr))}}

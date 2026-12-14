@@ -26,6 +26,7 @@ from dr_saadat.apps.documents.api.permissions import HasDocumentPermissions
 from dr_saadat.apps.documents.api.serializers import (
     PatientDocumentPageSerializer,
     PatientDocumentReadSerializer,
+    PatientDocumentUploadResultSerializer,
     PatientDocumentUploadSerializer,
 )
 from dr_saadat.apps.documents.application.uploads import (
@@ -157,7 +158,7 @@ class PatientDocumentListCreateView(APIView):
     @extend_schema(
         operation_id="patient_documents_create",
         request=PatientDocumentUploadSerializer,
-        responses={status.HTTP_201_CREATED: PatientDocumentReadSerializer},
+        responses={status.HTTP_201_CREATED: PatientDocumentUploadResultSerializer},
     )
     def post(self, request: Request, patient_id: UUID) -> Response:
         patient = get_object_or_404(Patient, pk=patient_id)
@@ -168,7 +169,7 @@ class PatientDocumentListCreateView(APIView):
         _require_source_permission(request.user, source_type)
         _require_reception_source(patient, request.user, source_type, values.get("source_id"))
         try:
-            document = create_patient_document(
+            document, event = create_patient_document(
                 patient=patient,
                 actor=request.user,
                 uploaded_file=values["file"],
@@ -187,7 +188,7 @@ class PatientDocumentListCreateView(APIView):
             raise DocumentScannerUnavailableAPI() from exc
 
         return Response(
-            PatientDocumentReadSerializer(document).data,
+            {**PatientDocumentReadSerializer(document).data, "tracking_code": event.tracking_code},
             status=status.HTTP_201_CREATED,
         )
 

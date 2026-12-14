@@ -7,8 +7,8 @@ from uuid import UUID
 
 from django.db import IntegrityError, transaction
 from django.db.models import Max, Q
-from django.utils import timezone
 
+from dr_saadat.apps.clinic.application.timezone import clinic_localdate
 from dr_saadat.apps.insurance.models import (
     InsuranceContract,
     Insurer,
@@ -39,6 +39,7 @@ def insurer_snapshot(insurer: Insurer) -> dict[str, Any]:
         "phone": insurer.phone,
         "email": insurer.email,
         "is_active": insurer.is_active,
+        "clinic_commitment_cap_rial": insurer.clinic_commitment_cap_rial,
     }
 
 
@@ -67,6 +68,7 @@ def create_insurer(*, values: dict[str, Any], actor: Any) -> Insurer:
                 address=values.get("address", "").strip(),
                 notes=values.get("notes", "").strip(),
                 is_active=values.get("is_active", True),
+                clinic_commitment_cap_rial=values.get("clinic_commitment_cap_rial"),
                 created_by=actor,
                 updated_by=actor,
             )
@@ -167,7 +169,7 @@ def activate_contract(
         raise InsuranceReferenceUnavailable("The contract insurer is missing or inactive.")
     if contract.status != InsuranceContract.Status.DRAFT:
         raise InsuranceStateConflict("Only draft contracts can be activated.")
-    if contract.valid_to is not None and contract.valid_to < timezone.localdate():
+    if contract.valid_to is not None and contract.valid_to < clinic_localdate():
         raise InsuranceStateConflict("An expired contract cannot be activated.")
 
     before = contract_snapshot(contract)

@@ -100,3 +100,39 @@
 .payment-receipt-fields fieldset > * { margin-block:0; }
 .payment-receipt-summary { padding:.75rem; gap:.5rem; }
 .payment-receipt-summary dl > div { padding:.4rem 0; }
+.payment-main-details{display:flex;flex-wrap:wrap;gap:.45rem!important}.payment-main-details>div{display:grid;align-content:center;min-height:3rem;padding:.4rem .8rem;border:1px solid var(--border);border-radius:.5rem}.payment-main-details small{color:var(--text-secondary);display:block}.payment-main-details bdi,.payment-main-details strong{color:var(--text-primary)}.payment-main-details .payment-balance-detail{background:var(--surface-2)}
+.payment-patient-tabs{justify-content:flex-start}.payment-receipt-summary dl>div:nth-child(2){color:var(--success-text,var(--text-primary))}.payment-receipt-summary dl>div:nth-child(3){color:var(--warning-text,var(--text-primary))}
+.installment-payment-overlay{position:fixed;inset:0;display:grid;place-items:center;z-index:85;background:#0b0b16b8;padding:1rem}
+.installment-payment-overlay .patient-installment-payment{width:min(100%,48rem);max-height:92dvh;overflow:auto;padding:1rem;color:var(--text-primary);background:var(--surface-1);border:1px solid var(--border);border-radius:1rem}
+.installment-tender-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) max-content;gap:.65rem;align-items:end;padding:.65rem;border:1px solid var(--border);border-radius:.65rem;color:var(--text-primary)}
+.installment-tender-row>label{display:grid;gap:.3rem;font-size:.81rem}.installment-tender-row>label :is(select,input){min-height:2.4rem;width:100%;border:1px solid var(--border);border-radius:.5rem;background:var(--surface-1);padding:0 .55rem;color:var(--text-primary)}
+.installment-tender-remove{display:inline-flex;align-items:center;justify-content:center;gap:.3rem;min-height:2.4rem;padding:0 .55rem;border:1px solid var(--border);border-radius:.5rem;white-space:nowrap;grid-column:3;grid-row:1;color:#b12441}
+.installment-tender-channel{grid-column:1/-1}.installment-tender-channel:empty{display:none}
+.installment-status{display:inline-flex;padding:.22rem .5rem;border-radius:.4rem;white-space:nowrap;font-weight:700}
+.installment-status-paid{background:#dff4e7;color:#125436}.installment-status-partial{background:#fff0bf;color:#684300}.installment-status-overdue{background:#ffe0e6;color:#8a1836}.installment-status-unpaid{color:var(--text-primary)}
+.patient-installment-schedule tr[data-installment-focused]{background:var(--surface-2);outline:2px solid var(--primary-text);outline-offset:-2px}
+.installment-links-dialog{margin:auto;min-width:0;width:min(51rem,calc(100vw - 2rem));max-height:92dvh;color:var(--text-primary);background:var(--surface-1);border:1px solid var(--border);border-radius:1rem;padding:1.2rem}
+.installment-links-dialog::backdrop{background:#0b0b16b8}.installment-links-dialog>header,.installment-links-dialog>footer{display:flex;align-items:center;justify-content:space-between;gap:.6rem;padding-bottom:.8rem;border-bottom:1px solid var(--border)}.installment-links-dialog>header h3{font-size:1.1rem;font-weight:800}.installment-links-dialog>p{margin:.75rem 0}.installment-links-dialog dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.5rem;margin:.75rem 0 1rem}.installment-links-dialog dl>div{border:1px solid var(--border);border-radius:.55rem;padding:.55rem;background:var(--surface-2)}.installment-links-dialog dt{color:var(--text-secondary);font-size:.76rem}.installment-links-dialog dd{font-weight:750}.installment-links-dialog :is(td,th){padding:.55rem .65rem;border-bottom:1px solid var(--border)}.installment-links-dialog th{background:var(--surface-2)}
+@media(max-width:520px){.installment-tender-row{grid-template-columns:repeat(2,minmax(0,1fr))}.installment-tender-remove{grid-column:1/-1;grid-row:auto;justify-self:start}}
+@media print{
+ body:has(.patient-payment-print)>:not(.patient-payment-print){display:none!important}
+ .patient-payment-print[data-print-active="true"]{position:static!important;width:100%!important;max-width:145mm!important;margin:8mm auto!important;padding:7mm!important;border:1px solid #444!important;break-inside:avoid}
+ .patient-payment-print dl>div{display:grid;grid-template-columns:42mm minmax(0,1fr);gap:3mm;padding:2mm 0}
+ .patient-payment-print dd{overflow-wrap:anywhere}
+}
+.installment-status-cancelled{background:var(--surface-2);color:var(--text-secondary)}
+
+@media screen {
+ .payment-receipt-workspace .payment-receipt-route-heading {display:grid;grid-template-columns:minmax(170px,.7fr) minmax(0,2fr);align-items:start;gap:1.25rem;padding:1.2rem!important}
+ .payment-receipt-route-heading > div:first-child {align-self:start;padding-top:.55rem}
+ .payment-patient-lookup {min-width:0;width:100%;max-width:none}
+ .payment-patient-lookup input[type=search] {min-height:44px;font-size:.9rem}
+ .payment-patient-lookup ul {background:var(--surface-1);max-height:360px;overflow:auto}
+ .payment-patient-lookup li button {min-width:0;white-space:normal;align-items:start;overflow-wrap:anywhere}
+ .payment-receipt-workspace .payment-patient-identity {display:grid;gap:.8rem;flex:1;min-width:0}
+ .payment-receipt-workspace .payment-main-details {display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:.65rem!important}
+ .payment-receipt-workspace .payment-main-details > div {min-width:0;padding:.65rem .8rem;background:var(--surface-2);border-radius:10px;overflow-wrap:anywhere}
+ .payment-receipt-workspace .payment-main-details small {font-size:.74rem;margin-bottom:.3rem}
+ .payment-receipt-workspace .payment-main-details :is(bdi,strong) {font-size:.88rem;font-weight:700}
+ @media(max-width:900px){.payment-receipt-workspace .payment-receipt-route-heading {grid-template-columns:minmax(0,1fr)}}
+}

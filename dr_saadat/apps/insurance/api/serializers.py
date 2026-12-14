@@ -27,6 +27,9 @@ class InsurerWriteSerializer(StrictSerializer):
     address = serializers.CharField(required=False, allow_blank=True, max_length=4000)
     notes = serializers.CharField(required=False, allow_blank=True, max_length=4000)
     is_active = serializers.BooleanField(required=False)
+    clinic_commitment_cap_rial = serializers.IntegerField(
+        required=False, allow_null=True, min_value=1, max_value=999_999_999_999_999
+    )
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         if self.instance is not None and not attrs:
@@ -46,7 +49,7 @@ class InsurerReadSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Insurer
-        fields = (
+        fields: tuple[str, ...] = (
             "id",
             "code",
             "name",
@@ -56,11 +59,19 @@ class InsurerReadSerializer(serializers.ModelSerializer):
             "address",
             "notes",
             "is_active",
+            "clinic_commitment_cap_rial",
             "created_by_id",
             "updated_by_id",
             "created_at",
             "updated_at",
         )
+
+
+class InsurerWriteResultSerializer(InsurerReadSerializer):
+    tracking_code = serializers.CharField(allow_null=True, read_only=True)
+
+    class Meta(InsurerReadSerializer.Meta):
+        fields = (*InsurerReadSerializer.Meta.fields, "tracking_code")
 
 
 class InsuranceContractCreateSerializer(StrictSerializer):

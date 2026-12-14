@@ -1,0 +1,163 @@
+/* Trade Now's blank form is a native table. Only its printed logo is an image. */
+.aip-paper.aip-tejarat-form {
+  container-type:inline-size;
+  background:#fff;
+  color:#141414;
+  padding:0 1.05%;
+  font-family:Vazirmatn,"Vazirmatn Variable",Tahoma,sans-serif;
+  --ait-rule:.65px solid #252525;
+  font-variant-numeric:tabular-nums;
+}
+.aip-tejarat-form .ait-heading {
+  position:relative;
+  display:flex;
+  align-items:center;
+  height:5.95cqw;
+}
+.aip-tejarat-form .ait-heading h2 {
+  width:87.65%;
+  margin:0;
+  padding:0 .4cqw 0 0;
+  font-weight:800;
+  color:#111;
+  font-size:1.84cqw;
+  text-align:center;
+}
+.aip-tejarat-form .ait-logo {
+  display:block;
+  position:absolute;
+  right:1.7%;
+  width:19.2%;
+  height:auto;
+  object-fit:contain;
+}
+.aip-tejarat-form .ait-body {
+  display:grid;
+  grid-template-columns:12% minmax(0,1fr);
+  column-gap:.27cqw;
+  align-items:stretch;
+}
+.aip-tejarat-form .ait-sidebar {
+  display:flex;
+  flex-direction:column;
+  width:auto;
+  padding:0;
+  position:static;
+  background:transparent;
+  border:0;
+  color:#111;
+  min-width:0;
+}
+.aip-tejarat-form .ait-sidebar dl {
+  margin:0;
+  padding:0;
+  border:var(--ait-rule);
+  border-bottom:0;
+}
+.aip-tejarat-form .ait-sidebar dl div {
+  padding:.32cqw .22cqw .1cqw;
+  border-bottom:var(--ait-rule);
+  min-height:5.25cqw;
+  display:flex;
+  flex-direction:column;
+  justify-content:flex-start;
+  align-items:center;
+  text-align:center;
+}
+.aip-tejarat-form .ait-sidebar dl div:first-child {min-height:6.62cqw;}
+.aip-tejarat-form .ait-sidebar dt {
+  color:#111;
+  font-size:1.05cqw;
+  line-height:1.16;
+  font-weight:750;
+}
+.aip-tejarat-form .ait-sidebar dd {
+  margin:0;
+  padding:.35cqw .04cqw 0;
+  font-size:1.05cqw;
+  color:#111;
+  font-weight:650;
+  line-height:1.18;
+  overflow-wrap:anywhere;
+}
+.aip-tejarat-form .ait-approval {
+  border:var(--ait-rule);
+  margin-top:auto;
+  min-height:17.1cqw;
+  padding:.32cqw .18cqw;
+  font-size:.94cqw;
+  text-align:center;
+  line-height:1.37;
+}
+.aip-tejarat-form table.ait-services {
+  table-layout:fixed;
+  border-collapse:collapse;
+  border:var(--ait-rule);
+  width:100%;
+  margin:0;
+  font-size:1cqw;
+  line-height:1.1;
+}
+.aip-tejarat-form table.ait-services :is(th,td) {
+  border:var(--ait-rule);
+  padding:.15cqw .22cqw;
+  background:#fff;
+  color:#111;
+  text-align:center;
+  vertical-align:middle;
+}
+.aip-tejarat-form table.ait-services thead th {
+  height:3.05cqw;
+  font-size:1.04cqw;
+  white-space:nowrap;
+  font-weight:750;
+}
+.aip-tejarat-form table.ait-services tbody td {
+  height:3.53cqw;
+  font-size:1.08cqw;
+}
+.aip-tejarat-form table.ait-services tbody tr {break-inside:avoid;}
+.aip-tejarat-form table.ait-services tbody td.ait-date,
+.aip-tejarat-form table.ait-services .ait-rial {
+  white-space:nowrap;
+  overflow-wrap:normal;
+}
+.aip-tejarat-form table.ait-services tbody td.ait-date {
+  direction:ltr;
+  unicode-bidi:isolate;
+  font-size:1cqw;
+  letter-spacing:-.01em;
+}
+.aip-tejarat-form table.ait-services tbody td.ait-description {
+  text-align:start;
+  font-weight:600;
+}
+.aip-tejarat-form table.ait-services tfoot :is(th,td) {
+  height:2.83cqw;
+  padding:.1cqw .2cqw;
+  font-size:1.05cqw;
+}
+.aip-tejarat-form .ait-paid {
+  display:flex;
+  justify-content:flex-start;
+  align-items:center;
+  gap:1.5cqw;
+  padding-inline-start:11cqw;
+  white-space:nowrap;
+}
+.aip-tejarat-form .ait-notes {margin-top:.25cqw;}
+.aip-tejarat-form .ait-notes p {
+  margin:0;
+  padding-right:1.15cqw;
+  font-size:.84cqw;
+  font-weight:500;
+  color:#111;
+  line-height:1.4;
+}
+@media print {
+  .aip-print-portal .aip-paper.aip-tejarat-form {padding:0 1.05%;margin:0;border:0;}
+  .aip-print-portal .aip-tejarat-form .ait-services thead {display:table-header-group;}
+}
+.aip-tejarat-form :is(th,td,.ait-sidebar dl div,.ait-approval){box-sizing:border-box}
+.aip-tejarat-form .ait-heading h2{margin-inline-start:12.27%}
+.aip-tejarat-form table.ait-services tbody td{height:3.47cqw}

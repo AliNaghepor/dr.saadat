@@ -48,7 +48,7 @@ class InsuranceTariffVersionReadSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = InsuranceTariffVersion
-        fields = (
+        fields: tuple[str, ...] = (
             "id",
             "insurer_id",
             "version_number",
@@ -58,3 +58,21 @@ class InsuranceTariffVersionReadSerializer(serializers.ModelSerializer):
             "created_by_id",
             "created_at",
         )
+
+
+class InsuranceTariffVersionCreatedSerializer(InsuranceTariffVersionReadSerializer):
+    tracking_code = serializers.CharField(read_only=True)
+
+    class Meta(InsuranceTariffVersionReadSerializer.Meta):
+        fields = (*InsuranceTariffVersionReadSerializer.Meta.fields, "tracking_code")
+
+
+class InsuranceTariffVersionStatusInputSerializer(StrictSerializer):
+    is_active = serializers.BooleanField()
+    expected_affected_count = serializers.IntegerField(min_value=0)
+
+
+class InsuranceTariffVersionOperationSerializer(serializers.Serializer):
+    version = InsuranceTariffVersionReadSerializer(read_only=True)
+    affected_count = serializers.IntegerField(read_only=True)
+    tracking_code = serializers.CharField(read_only=True, allow_null=True)

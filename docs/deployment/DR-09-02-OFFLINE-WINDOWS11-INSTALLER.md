@@ -1,8 +1,8 @@
 # DR-09-02 — Fully offline Windows 11 installer contract
 
-**Task:** DRTASK-76  
-**Status:** Implementation contract for the installer workstream  
-**Target:** Windows 11 x64 only (initial release)  
+**Task:** DRTASK-76
+**Status:** Implementation contract for the installer workstream
+**Target:** Windows 11 x64 only (initial release)
 **Install-time network policy:** No internet access or downloads are required or permitted.
 
 ## Product decision

@@ -1,0 +1,15 @@
+.md-live { border-radius:18px; padding:16px; }
+.md-live-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:9px; margin-bottom:13px; }
+.md-live-head h2 { font-size:clamp(20px,2.4vw,27px); font-weight:850; }
+.md-live .md-theme-switch button { background:var(--md-surface); color:var(--md-fg); }
+.md-live .md-theme-switch button[aria-pressed=true] { background:var(--md-soft); color:var(--md-accent); }
+.md-live :is(.md-card header,.md-kpi,.md-ops button,.md-report-link) { display:flex; align-items:center; }
+.md-live :is(.md-ops button,.md-module-link) { border-radius:8px; }
+.md-live .md-ops button { border:1px solid var(--md-border); }
+.md-live .md-ops button small { display:block; }
+.md-live .md-card header small,.md-live .md-kpi small,.md-live .md-ops small { color:var(--md-muted); }
+.md-live .md-card h2,.md-live .md-ops strong { font-weight:750; }
+.md-live .md-range { flex-wrap:wrap; }
+.md-live .md-range select { background:var(--md-surface); color:var(--md-fg); border-radius:6px; padding-inline:5px; font-size:12px; }
+.md-live .md-chart-periods:has(> :nth-child(12)) { display:flex; overflow:auto; }
+.md-live .md-chart-periods:has(> :nth-child(12)) button { flex:1 0 23px; }

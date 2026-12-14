@@ -18,6 +18,7 @@ from rest_framework.views import APIView
 
 from dr_saadat.apps.core.api.exceptions import Conflict
 from dr_saadat.apps.core.api.pagination import BoundedPageNumberPagination
+from dr_saadat.apps.core.application.idempotency import idempotent_command
 from dr_saadat.apps.finance.api.permissions import HasFinancePermissions
 from dr_saadat.apps.finance.api.serializers import (
     CashboxAdjustmentCreateSerializer,
@@ -42,6 +43,7 @@ from dr_saadat.apps.finance.application.cashbox import (
     CashboxDuplicateSource,
     CashboxInputInvalid,
     CashboxReferenceUnavailable,
+    correct_cash_patient_payment,
     create_payment_channel,
     deactivate_payment_channel,
     get_cashbox_balance,
@@ -153,6 +155,7 @@ class PaymentChannelListCreateView(APIView):
         request=PaymentChannelCreateSerializer,
         responses={201: PaymentChannelReadSerializer},
     )
+    @idempotent_command("finance.payment_channel_list_create")
     def post(self, request: Request) -> Response:
         serializer = PaymentChannelCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -184,6 +187,7 @@ class PaymentChannelDeactivateView(APIView):
         operation_id="finance_payment_channels_deactivate",
         responses={200: PaymentChannelReadSerializer},
     )
+    @idempotent_command("finance.payment_channel_deactivate")
     def post(self, request: Request, channel_id: UUID) -> Response:
         if request.data:
             raise ValidationError({"body": "This endpoint does not accept a request body."})
@@ -281,6 +285,7 @@ class PatientPaymentListCreateView(APIView):
         request=PatientReceiptCreateSerializer,
         responses={201: PatientPaymentReadSerializer},
     )
+    @idempotent_command("finance.patient_payment.create")
     def post(self, request: Request) -> Response:
         serializer = PatientReceiptCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -293,6 +298,7 @@ class PatientPaymentListCreateView(APIView):
                 cash_amount_rial=values["cash_amount_rial"],
                 card_amount_rial=values["card_amount_rial"],
                 transfer_amount_rial=values.get("transfer_amount_rial", 0),
+                salary_amount_rial=values.get("salary_amount_rial", 0),
                 payment_channel_id=values.get("payment_channel_id"),
                 tracking_number=values.get("tracking_number", ""),
                 bank_account_channel_id=values.get("bank_account_channel_id"),
@@ -323,6 +329,7 @@ class PatientPaymentListCreateView(APIView):
             "cash_amount_rial": tender.cash_amount_rial if tender else 0,
             "card_amount_rial": tender.card_amount_rial if tender else 0,
             "transfer_amount_rial": tender.transfer_amount_rial if tender else 0,
+            "salary_amount_rial": tender.salary_amount_rial if tender else 0,
             "payment_channel_id": tender.payment_channel_id if tender else None,
             "tracking_number": tender.tracking_number if tender else "",
             "bank_account_channel_id": tender.bank_account_id if tender else None,
@@ -342,6 +349,37 @@ class PatientPaymentListCreateView(APIView):
             PatientPaymentReadSerializer(payload).data,
             status=status.HTTP_201_CREATED,
         )
+
+
+class PatientPaymentCorrectionView(APIView):
+    permission_classes = [IsAuthenticated, HasFinancePermissions]
+    required_permission = "finance.patient_payment.history"
+
+    def post(self, request: Request, ledger_entry_id: UUID) -> Response:
+        from rest_framework import serializers
+
+        class CorrectionInput(serializers.Serializer):
+            replacement_amount_rial = serializers.IntegerField(
+                min_value=0, max_value=9223372036854775807
+            )
+            reason = serializers.CharField(min_length=3, max_length=500)
+
+        serializer = CorrectionInput(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            result = correct_cash_patient_payment(
+                ledger_entry_id=ledger_entry_id,
+                actor=request.user,
+                request=request._request,
+                **serializer.validated_data,
+            )
+        except CashboxReferenceUnavailable as exc:
+            raise Http404 from exc
+        except (CashboxInputInvalid, LedgerInputInvalid) as exc:
+            raise ValidationError({"payment": str(exc)}) from exc
+        except (CashboxDuplicateSource, LedgerDuplicateSource) as exc:
+            raise Conflict(str(exc)) from exc
+        return Response(result)
 
 
 class CashboxSummaryView(APIView):
@@ -425,6 +463,7 @@ class CashboxAdjustmentCreateView(APIView):
         request=CashboxAdjustmentCreateSerializer,
         responses={201: CashboxMovementReadSerializer},
     )
+    @idempotent_command("finance.cashbox.adjustment.create")
     def post(self, request: Request) -> Response:
         serializer = CashboxAdjustmentCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -521,6 +560,7 @@ class ClinicExpenseListCreateView(APIView):
         request=ClinicExpenseCreateSerializer,
         responses={201: ClinicExpenseReadSerializer},
     )
+    @idempotent_command("finance.expense.create")
     def post(self, request: Request) -> Response:
         serializer = ClinicExpenseCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -559,6 +599,7 @@ class ClinicExpenseReversalCreateView(APIView):
         request=ClinicExpenseReversalCreateSerializer,
         responses={201: ClinicExpenseReversalReadSerializer},
     )
+    @idempotent_command("finance.expense.reverse")
     def post(self, request: Request, expense_id: UUID) -> Response:
         if not ClinicExpense.objects.filter(pk=expense_id).exists():
             raise Http404

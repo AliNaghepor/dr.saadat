@@ -16,4 +16,3 @@ export const LicenseStatusContext = createContext<(LicenseStatus & { requestRene
 export function useApiLicenseStatus() {
   return useContext(LicenseStatusContext);
 }
-

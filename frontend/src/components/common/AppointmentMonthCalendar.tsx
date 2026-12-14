@@ -4,12 +4,13 @@ import { appointmentsApi } from '../../api/appointments';
 import { generateJalaliMonthDays, getCurrentJalaliDate, getOfficialHoliday, JALALI_MONTH_NAMES, JALALI_WEEKDAY_NAMES, toEnglishDigits, toPersianDigits } from '../../utils/jalali';
 import { jalaliDateIso, jalaliDateLabel } from '../../utils/jalaliDateIso';
 
-export function AppointmentMonthCalendar({ value, onChange, counts, countError, readOfficialCalendar = false }: {
+export function AppointmentMonthCalendar({ value, onChange, counts, countError, readOfficialCalendar = false, onOccasionChange }: {
   value: string;
   onChange: (day: string) => void;
   counts?: Readonly<Record<string, number>>;
   countError?: boolean;
   readOfficialCalendar?: boolean;
+  onOccasionChange?: (title: string | null) => void;
 }) {
   const selected = jalaliDateLabel(value);
   const [year, month] = selected.split('/').map(Number);
@@ -45,6 +46,12 @@ export function AppointmentMonthCalendar({ value, onChange, counts, countError, 
     return getOfficialHoliday(y, m, d);
   };
   const selectedOccasion = officialOccasion(value, selected);
+  const selectedIsFriday=days.findIndex(day=>day.fullDateJalali===selected)%7===6;
+  useEffect(()=>{
+    onOccasionChange?.(selectedOccasion!==undefined
+      ? 'تعطیل رسمی'+(selectedOccasion ? ': '+selectedOccasion : '')
+      : selectedIsFriday ? 'تعطیلی هفتگی جمعه' : null);
+  },[selectedOccasion,selectedIsFriday,onOccasionChange]);
   const monthStart = (y: number, m: number) => onChange(jalaliDateIso([y,m,1].join('/')));
   const move = (delta: number) => {
     const m = month + delta;
@@ -52,20 +59,22 @@ export function AppointmentMonthCalendar({ value, onChange, counts, countError, 
     else if (m === 13) monthStart(year + 1, 1);
     else monthStart(year, m);
   };
-  const nav = 'inline-flex min-h-9 min-w-9 shrink-0 items-center justify-center rounded-lg border border-[#3D4050] px-2 text-sm focus-visible:outline-2 focus-visible:outline-violet-500';
+  const nav = 'appointment-calendar-control inline-flex min-h-9 min-w-9 shrink-0 items-center justify-center rounded-lg border border-[#3D4050] px-2 text-sm focus-visible:outline-2 focus-visible:outline-violet-500';
   return <section aria-label="تقویم ماهانهٔ نوبت‌ها" className="studio-calendar min-w-0 rounded-2xl border border-[#3D4050] bg-[#242631] p-4">
     <header className="mb-3 flex flex-wrap items-center justify-between gap-3 border-b border-[#3D4050] pb-3">
       <h3 className="flex items-center gap-2 text-sm font-bold text-[#F4F3F8]"><CalendarDays size={18} aria-hidden="true"/> تقویم نوبت‌ها</h3>
-      <div className="flex flex-wrap items-center gap-1.5">
-        <button type="button" className={nav} aria-label="ماه قبل" onClick={() => move(-1)}><ChevronRight size={17}/></button>
-        <select className={nav + ' bg-[#343644]'} aria-label="ماه تقویم" value={month} onChange={e => monthStart(year, Number(e.target.value))}>
+      <div className="appointment-calendar-controls">
+        <label><span>ماه</span><select className={nav} aria-label="ماه تقویم" value={month} onChange={e => monthStart(year, Number(e.target.value))}>
           {JALALI_MONTH_NAMES.map((name,i) => <option key={name} value={i+1}>{name}</option>)}
-        </select>
-        <select className={nav + ' bg-[#343644]'} aria-label="سال تقویم" value={year} onChange={e => monthStart(Number(e.target.value), month)}>
+        </select></label>
+        <label><span>سال</span><select className={nav} aria-label="سال تقویم" value={year} onChange={e => monthStart(Number(e.target.value), month)}>
           {Array.from({length:lastYear-firstYear+1},(_,i)=>i+firstYear).map(y => <option key={y} value={y}>{toPersianDigits(y)}</option>)}
-        </select>
-        <button type="button" className={nav} aria-label="ماه بعد" onClick={() => move(1)}><ChevronLeft size={17}/></button>
-        <button type="button" className={nav} onClick={() => onChange(jalaliDateIso(getCurrentJalaliDate()))}>امروز</button>
+        </select></label>
+        <div className="appointment-calendar-actions">
+          <button type="button" className={nav} onClick={() => onChange(jalaliDateIso(getCurrentJalaliDate()))}>برگشت به امروز</button>
+          <button type="button" className={nav} aria-label="ماه قبل" onClick={() => move(-1)}><ChevronRight size={17}/></button>
+          <button type="button" className={nav} aria-label="ماه بعد" onClick={() => move(1)}><ChevronLeft size={17}/></button>
+        </div>
       </div>
     </header>
     <div className="studio-calendar-grid grid grid-cols-7 gap-1.5 text-center sm:gap-2">
@@ -87,7 +96,7 @@ export function AppointmentMonthCalendar({ value, onChange, counts, countError, 
       })}
     </div>
     <div aria-live="polite">
-      {selectedOccasion !== undefined && <p className="mt-3 rounded-lg border border-[#EF8B96]/30 bg-[#EF8B96]/10 px-3 py-2 text-sm text-[#F4F3F8]">
+      {!onOccasionChange && selectedOccasion !== undefined && <p className="mt-3 rounded-lg border border-[#EF8B96]/30 bg-[#EF8B96]/10 px-3 py-2 text-sm text-[#F4F3F8]">
         <strong className="text-[#EF8B96]">تعطیل رسمی</strong>{selectedOccasion && <>: {selectedOccasion}</>}
       </p>}
     </div>

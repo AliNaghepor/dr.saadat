@@ -1024,3 +1024,226 @@ def test_patient_and_initial_medical_are_created_in_one_permission_checked_trans
     assert [row["name"] for row in saved["conditions"]] == ["Test condition"]
     assert [row["name"] for row in saved["medications"]] == ["Test medication"]
     assert limited.get(p_url + "medical/").status_code == 403
+
+
+@pytest.mark.django_db
+def test_physical_receipts_are_saved_without_upload_or_medical_access() -> None:
+    from dr_saadat.apps.documents.models import PatientDocument
+
+    desk = _client_with_permissions("patients.create", "patients.read", "patients.update")
+    clinician = _client_with_permissions(
+        "patients.read", "patients.update", "clinical.confidential.read"
+    )
+    photo = "physical_pre_treatment_photo_received"
+    final_photo = "physical_post_treatment_photo_received"
+    cbct = "physical_cbct_received"
+    created = desk.post(
+        "/api/v1/patients/",
+        {
+            **_creation_profile(),
+            "alternate_identifier": "PHYSICAL-FLAGS",
+            "first_name": "Test",
+            "last_name": "Patient",
+            photo: True,
+        },
+        format="json",
+    )
+    assert created.status_code == 201, created.data
+    path = f"/api/v1/patients/{created.data['id']}/"
+    before = desk.get(path).data
+    assert before[photo] is True and before[final_photo] is False and before[cbct] is False
+    assert desk.get(path + "medical/").status_code == 403
+    patched = desk.patch(
+        path,
+        {final_photo: True, cbct: True},
+        format="json",
+        HTTP_X_DR_PATIENT_VERSION=before["updated_at"],
+    )
+    assert patched.status_code == 200, patched.data
+    assert patched.data[photo] is True and patched.data[final_photo] is True
+    medical = clinician.get(path + "medical/").data
+    assert medical[photo] is True and medical[final_photo] is True and medical[cbct] is True
+    saved = clinician.put(
+        path + "medical/",
+        {photo: False, cbct: False},
+        format="json",
+        HTTP_X_DR_PATIENT_VERSION=medical["version"],
+    )
+    assert saved.status_code == 200, saved.data
+    detail = desk.get(path).data
+    assert detail[photo] is False and detail[final_photo] is True and detail[cbct] is False
+    assert not PatientDocument.objects.filter(patient_id=created.data["id"]).exists()
+
+
+@pytest.mark.django_db
+def test_change_reference_resolves_exact_edit_and_rejects_empty_required_fields() -> None:
+    acl = ("patients.create", "patients.read", "patients.update")
+    writer = _client_with_permissions(*acl, "audit.read", "clinical.confidential.read")
+    limited = _client_with_permissions(*acl)
+    no_clinical = _client_with_permissions(*acl, "audit.read")
+    created = writer.post(
+        "/api/v1/patients/",
+        {
+            **_creation_profile(),
+            "alternate_identifier": "EDIT-REF-TEST",
+            "first_name": "Test",
+            "last_name": "Patient",
+        },
+        format="json",
+    )
+    assert created.status_code == 201, created.data
+    path = f"/api/v1/patients/{created.data['id']}/"
+    initial = writer.get(path).data
+    for field in (
+        "first_name",
+        "last_name",
+        "birth_date_jalali",
+        "mobile",
+        "landline",
+        "address",
+        "gender",
+        "alternate_identifier",
+    ):
+        invalid = writer.patch(
+            path, {field: " "}, format="json", HTTP_X_DR_PATIENT_VERSION=initial["updated_at"]
+        )
+        assert invalid.status_code == 400, (field, invalid.data)
+        assert writer.get(path).data["updated_at"] == initial["updated_at"]
+
+    profile_edit = writer.patch(
+        path,
+        {"alternate_identifier": "NEW-EDIT-REF"},
+        format="json",
+        HTTP_X_DR_PATIENT_VERSION=initial["updated_at"],
+    )
+    assert profile_edit.status_code == 200, profile_edit.data
+    ref = profile_edit.data["operation_id"]
+    assert profile_edit.data["tracking_code"] == "PAT-1"
+    assert writer.get(path + "changes/PAT-1/").data["operation_id"] == ref
+    assert ref != created.data["id"] and ref != created.data["file_number"]
+    lookup = f"{path}changes/{ref}/"
+    result = writer.get(lookup)
+    assert result.status_code == 200, result.data
+    assert result.data["section"] == "profile" and result.data["fields"] == ["alternate_identifier"]
+    assert "NEW-EDIT-REF" not in str(result.data)
+    assert limited.get(lookup).status_code == 403
+    assert (
+        writer.get(
+            f"/api/v1/patients/00000000-0000-0000-0000-000000000001/changes/{ref}/"
+        ).status_code
+        == 404
+    )
+
+    medical = writer.get(path + "medical/").data
+    medical_edit = writer.put(
+        path + "medical/",
+        {"conditions": [{"name": "Confidential fixture"}]},
+        format="json",
+        HTTP_X_DR_PATIENT_VERSION=medical["version"],
+    )
+    assert medical_edit.status_code == 200, medical_edit.data
+    medical_ref = medical_edit.data["operation_id"]
+    assert medical_edit.data["tracking_code"] == "PAT-2"
+    assert medical_ref != ref
+    medical_lookup = f"{path}changes/{medical_ref}/"
+    found = writer.get(medical_lookup)
+    assert found.status_code == 200, found.data
+    assert found.data["section"] == "medical" and found.data["fields"] == ["conditions"]
+    assert "Confidential fixture" not in str(found.data)
+    assert no_clinical.get(medical_lookup).status_code == 404
+    assert "operation_id" not in writer.get(path).data
+
+
+@pytest.mark.django_db
+def test_shared_patient_form_updates_profile_and_medical_atomically() -> None:
+    acl = ("patients.create", "patients.read", "patients.update")
+    writer = _client_with_permissions(*acl, "audit.read", "clinical.confidential.read")
+    desk = _client_with_permissions(*acl)
+    created = writer.post(
+        "/api/v1/patients/",
+        {
+            **_creation_profile(),
+            "alternate_identifier": "SHARED-FORM",
+            "first_name": "Test",
+            "last_name": "Patient",
+        },
+        format="json",
+    )
+    assert created.status_code == 201, created.data
+    path = f"/api/v1/patients/{created.data['id']}/"
+    before = writer.get(path).data
+    headers = {"HTTP_X_DR_PATIENT_VERSION": before["updated_at"]}
+    payload = {
+        "address": "Synthetic changed address",
+        "medical_update": {"conditions": [{"name": "Test condition"}]},
+    }
+    assert desk.patch(path, payload, format="json", **headers).status_code == 403
+    failed = writer.patch(
+        path, {**payload, "medical_update": {"conditions": [{}]}}, format="json", **headers
+    )
+    assert failed.status_code == 400, failed.data
+    assert writer.get(path).data["address"] == before["address"]
+    assert writer.get(path + "medical/").data["conditions"] == []
+    updated = writer.patch(path, payload, format="json", **headers)
+    assert updated.status_code == 200, updated.data
+    event = writer.get(f"{path}changes/{updated.data['operation_id']}/")
+    assert updated.data["tracking_code"] == "PAT-1"
+    assert event.data["section"] == "profile_and_medical"
+    assert event.data["fields"] == ["address", "conditions"]
+    assert writer.get(path).data["address"] == payload["address"]
+    assert writer.get(path + "medical/").data["conditions"][0]["name"] == "Test condition"
+
+
+@pytest.mark.django_db
+def test_upgraded_builtin_manager_can_reassign_doctor_and_history_tracks_it() -> None:
+    manager = Role.objects.get(code="manager")
+    assert manager.permissions.filter(code="patients.assign_primary_doctor").exists()
+    account = User.objects.create_user(
+        username="doctor-assignment-upgraded-manager", password="Example-test-pass-252"
+    )
+    profile = IdentityProfile.objects.create(user=account)
+    shared = Role.objects.create(code="baseline-patient-editor", name="Baseline patient editor")
+    shared.permissions.set(
+        PermissionCode.objects.filter(
+            code__in=["patients.read", "patients.update", "patients.create"]
+        )
+    )
+    profile.roles.add(manager, shared)
+    client = APIClient()
+    client.force_authenticate(user=account)
+    doctors = [
+        Doctor.objects.create(
+            first_name=name, last_name="Doctor", created_by=account, updated_by=account
+        )
+        for name in ("First", "Second")
+    ]
+    listed = client.get("/api/v1/patients/assignment-doctors/")
+    assert listed.status_code == 200 and str(doctors[1].pk) in {
+        x["id"] for x in listed.data["results"]
+    }
+    created = client.post(
+        "/api/v1/patients/",
+        {
+            **_complete_profile(),
+            "alternate_identifier": "MANAGER-REASSIGN",
+            "first_name": "Test",
+            "last_name": "Patient",
+            "primary_doctor_id": str(doctors[0].pk),
+        },
+        format="json",
+    )
+    assert created.status_code == 201, created.data
+    path = f"/api/v1/patients/{created.data['id']}/"
+    received = client.get(path).data
+    changed = client.patch(
+        path,
+        {"primary_doctor_id": str(doctors[1].pk)},
+        format="json",
+        HTTP_X_DR_PATIENT_VERSION=received["updated_at"],
+    )
+    assert changed.status_code == 200, changed.data
+    assert changed.data["primary_doctor_id"] == str(doctors[1].pk)
+    assert changed.data["tracking_code"].startswith("PAT-")
+    patient = Patient.objects.get(pk=created.data["id"])
+    assert patient.primary_doctor_id == doctors[1].pk
+    assert patient.primary_doctor_history.count() == 2

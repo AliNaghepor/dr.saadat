@@ -37,11 +37,12 @@ from dr_saadat.apps.appointments.application.commands import (
     reschedule_appointment,
     update_appointment,
 )
-from dr_saadat.apps.appointments.application.schedule_rules import AppointmentScheduleConflict
 from dr_saadat.apps.appointments.models import Appointment
 from dr_saadat.apps.audit.application.record import record_event
+from dr_saadat.apps.clinic.application.timezone import clinic_localdate, clinic_localtime
 from dr_saadat.apps.core.api.exceptions import Conflict
 from dr_saadat.apps.core.api.pagination import BoundedPageNumberPagination
+from dr_saadat.apps.core.application.idempotency import idempotent_command
 from dr_saadat.apps.patients.application.appointment_references import patient_exists
 from dr_saadat.apps.workdays.application.commands import WorkdayStateConflict
 
@@ -210,6 +211,7 @@ class AppointmentListCreateView(APIView):
         return paginator.get_paginated_response(serializer.data)
 
     @extend_schema(operation_id="appointments_create", request=AppointmentCreateSerializer)
+    @idempotent_command("appointments.create")
     @transaction.atomic
     def post(self, request: Request) -> Response:
         serializer = AppointmentCreateSerializer(data=request.data)
@@ -222,7 +224,7 @@ class AppointmentListCreateView(APIView):
             appointment = create_appointment(actor=request.user, values=serializer.validated_data)
         except AppointmentReferenceUnavailable as exc:
             raise ValidationError(str(exc)) from exc
-        except (AppointmentTimeConflict, AppointmentScheduleConflict) as exc:
+        except AppointmentTimeConflict as exc:
             raise Conflict(code=exc.public_reason) from exc
         except WorkdayStateConflict as exc:
             raise Conflict(code="appointment_workday_closed") from exc
@@ -278,7 +280,7 @@ class AppointmentDetailView(APIView):
             raise ValidationError(str(exc)) from exc
         except AppointmentStateConflict as exc:
             raise Conflict(str(exc)) from exc
-        except (AppointmentTimeConflict, AppointmentScheduleConflict) as exc:
+        except AppointmentTimeConflict as exc:
             raise Conflict(code=exc.public_reason) from exc
         except WorkdayStateConflict as exc:
             raise Conflict(code="appointment_workday_closed") from exc
@@ -318,6 +320,7 @@ class AppointmentCancelView(APIView):
         responses=AppointmentReadSerializer,
     )
     @transaction.atomic
+    @idempotent_command("appointments.appointment_cancel")
     def post(self, request: Request, appointment_id: UUID) -> Response:
         _get_appointment(appointment_id, request.user)
         serializer = AppointmentCancelSerializer(data=request.data)
@@ -376,6 +379,7 @@ class AppointmentRescheduleView(APIView):
             },
         ),
     )
+    @idempotent_command("appointments.reschedule")
     @transaction.atomic
     def post(self, request: Request, appointment_id: UUID) -> Response:
         if not request.user.has_perm("appointments.read"):
@@ -393,7 +397,7 @@ class AppointmentRescheduleView(APIView):
             raise ValidationError(str(exc)) from exc
         except AppointmentStateConflict as exc:
             raise Conflict(str(exc)) from exc
-        except (AppointmentTimeConflict, AppointmentScheduleConflict) as exc:
+        except AppointmentTimeConflict as exc:
             raise Conflict(code=exc.public_reason) from exc
         except WorkdayStateConflict as exc:
             raise Conflict(code="appointment_workday_closed") from exc
@@ -436,6 +440,7 @@ class AppointmentPatientLinkView(APIView):
         responses=AppointmentReadSerializer,
     )
     @transaction.atomic
+    @idempotent_command("appointments.appointment_patient_link")
     def post(self, request: Request, appointment_id: UUID) -> Response:
         if not request.user.has_perm("appointments.read"):
             raise PermissionDenied("You do not have permission to read appointment details.")
@@ -506,8 +511,8 @@ class PatientUpcomingAppointmentsView(APIView):
             )
         if not patient_exists(patient_id):
             raise Http404
-        today = timezone.localdate()
-        current_time = timezone.localtime().replace(tzinfo=None).time()
+        today = clinic_localdate()
+        current_time = clinic_localtime().replace(tzinfo=None).time()
         appointments = (
             _visible_appointments()
             .filter(

@@ -17,9 +17,10 @@ mock.module('./ApiPatientAdjustmentsPanel',{namedExports:{ApiPatientAdjustmentsP
 mock.module('./ApiOrganizationInstallmentDues',{namedExports:{ApiOrganizationInstallmentDues:()=><h3>سررسیدهای آزمایشی</h3>}});
 const {ApiFinanceOperationsPage}=await import('./ApiFinanceOperationsPage');
 
-test('payment selection mounts all allowed sections in one view without workflow tabs', async()=>{
+test('payment selection keeps the receipt form and switches the lower panel to installments', async()=>{
   render(<ApiFinanceOperationsPage initialSection="receipts" allowedSections={['receipts']}/>);
   fireEvent.click(screen.getByRole('button',{name:'انتخاب نمونه'}));
+  fireEvent.click(screen.getByRole('button',{name:'اقساط بیمار'}));
   for (const title of ['فرم پرداخت آزمایشی','اقساط آزمایشی'])
     assert.ok(await screen.findByRole('heading',{name:title}));
   assert.equal(screen.queryByRole('heading',{name:'تخفیف و رسید آزمایشی'}),null);
@@ -30,6 +31,7 @@ test('one-page finance still omits forbidden operations', async()=>{
   grants=['patients.read','finance.view_installment_plan'];
   render(<ApiFinanceOperationsPage initialSection="receipts" allowedSections={['receipts']}/>);
   fireEvent.click(screen.getByRole('button',{name:'انتخاب نمونه'}));
+  fireEvent.click(screen.getByRole('button',{name:'اقساط بیمار'}));
   assert.ok(await screen.findByRole('heading',{name:'اقساط آزمایشی'}));
   assert.equal(screen.queryByRole('heading',{name:'فرم پرداخت آزمایشی'}),null);
   assert.equal(screen.queryByRole('heading',{name:'تخفیف و رسید آزمایشی'}),null);

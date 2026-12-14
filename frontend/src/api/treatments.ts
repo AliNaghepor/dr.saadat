@@ -82,6 +82,7 @@ export type ApiTreatmentItem = {
 };
 
 export type ApiTreatmentSession = {
+  tracking_code?: string|null;
   id: string;
   session_number: string;
   patient_id: string;
@@ -125,6 +126,9 @@ export type ApiTreatmentItemCreateInput = {
   insurance_only?: boolean;
   hidden_from_reception?: boolean;
   tooth_links?: Array<{ fdi_code: string }>;
+  assistant_user_id?: number;
+  discount_amount?: string;
+  discount_reason?: string;
 } & (
   | { tariff_reference_id: string }
   | { primary_insurer_tariff_item_id: string }

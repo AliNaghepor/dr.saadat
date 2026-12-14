@@ -51,26 +51,24 @@ export function formatRial(amount: number | undefined | null): string {
   return toPersianDigits(parts);
 }
 
-// Check leap year in Solar Hijri
+const persianUtcFormatter = new Intl.DateTimeFormat('en-u-ca-persian-nu-latn', {
+  timeZone: 'UTC', year: 'numeric', month: 'numeric', day: 'numeric',
+});
+
+function jalaliParts(date: Date): [number, number, number] {
+  const values = Object.fromEntries(persianUtcFormatter.formatToParts(date)
+    .filter(part => part.type === 'year' || part.type === 'month' || part.type === 'day')
+    .map(part => [part.type, Number(part.value)]));
+  return [values.year, values.month, values.day];
+}
+
+// Use the same calendar as the date converter for historical leap days.
 export function isJalaliLeapYear(jy: number): boolean {
-  const breaks = [-61, 9, 38, 199, 426, 686, 756, 818, 1111, 1181, 1210, 1635, 2060, 2097, 2192, 2262, 2324, 2394, 2456, 3178];
-  let jp = breaks[0];
-  let jump = 0;
-  if (jy < jp || jy >= breaks[breaks.length - 1]) {
-    const d = jy - 474;
-    return (((d % 2820) + 474 + 38) * 682) % 2816 < 682;
-  }
-  for (let i = 1; i < breaks.length; i++) {
-    const jm = breaks[i];
-    jump = jm - jp;
-    if (jy < jm) break;
-    jp = jm;
-  }
-  let n = jy - jp;
-  if (jump - n < 6) n = n - jump + ((jump + 4) >> 2) * 33;
-  let leap = ((n + 1) % 33) - 1;
-  if (leap === -1) leap = 4;
-  return leap % 4 === 0;
+  if (!Number.isInteger(jy)) return false;
+  return Array.from({length: 7}, (_, i) => 16 + i).some(day => {
+    const [year, month, date] = jalaliParts(new Date(Date.UTC(jy + 622, 2, day)));
+    return year === jy && month === 12 && date === 30;
+  });
 }
 
 export function getDaysInJalaliMonth(year: number, month: number): number {
@@ -81,34 +79,7 @@ export function getDaysInJalaliMonth(year: number, month: number): number {
 
 // Convert Gregorian to Jalali
 export function gregorianToJalali(gy: number, gm: number, gd: number): [number, number, number] {
-  const g_d_m = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
-  const gy2 = gm > 2 ? gy + 1 : gy;
-  let days =
-    355666 +
-    (365 * gy) +
-    Math.floor((gy2 + 3) / 4) -
-    Math.floor((gy2 + 99) / 100) +
-    Math.floor((gy2 + 399) / 400) +
-    gd +
-    g_d_m[gm - 1];
-  let jy = -1595 + (33 * Math.floor(days / 12053));
-  days %= 12053;
-  jy += 4 * Math.floor(days / 1461);
-  days %= 1461;
-  if (days > 365) {
-    jy += Math.floor((days - 1) / 365);
-    days = (days - 1) % 365;
-  }
-  let jm: number;
-  let jd: number;
-  if (days < 186) {
-    jm = 1 + Math.floor(days / 31);
-    jd = 1 + (days % 31);
-  } else {
-    jm = 7 + Math.floor((days - 186) / 30);
-    jd = 1 + ((days - 186) % 30);
-  }
-  return [jy, jm, jd];
+  return jalaliParts(new Date(Date.UTC(gy, gm - 1, gd)));
 }
 
 // Convert Jalali to Gregorian
@@ -123,15 +94,10 @@ export function jalaliToGregorian(jy: number, jm: number, jd: number): [number, 
   const gregorianYear = jy + 621 + (jm >= 10 ? 1 : 0);
   const gregorianMonth = (jm + 2) % 12;
   const anchor = new Date(Date.UTC(gregorianYear, gregorianMonth, 15));
-  const formatter = new Intl.DateTimeFormat('en-u-ca-persian-nu-latn', {
-    timeZone: 'UTC', year: 'numeric', month: 'numeric', day: 'numeric',
-  });
   for (let offset = -45; offset <= 45; offset += 1) {
     const candidate = new Date(anchor.getTime() + offset * 86400000);
-    const parts = Object.fromEntries(formatter.formatToParts(candidate)
-      .filter((part) => part.type !== 'literal')
-      .map((part) => [part.type, Number(part.value)]));
-    if (parts.year === jy && parts.month === jm && parts.day === jd) {
+    const [year, month, day] = jalaliParts(candidate);
+    if (year === jy && month === jm && day === jd) {
       return [candidate.getUTCFullYear(), candidate.getUTCMonth() + 1, candidate.getUTCDate()];
     }
   }

@@ -60,6 +60,7 @@ for (const manager of [false, true]) {
     await screen.findByRole('option', { name: /REF-A/ });
     fireEvent.change(screen.getByLabelText('معرفی‌نامه بیمه'), { target: { value: 'ref-a' } });
     assert.equal(screen.queryByText(/خدمت انتخاب‌شده:/), null);
+    fireEvent.click(screen.getByRole('button',{name:'بیمه با خدمت جایگزین'}));
     fireEvent.change(screen.getByLabelText('جستجوی کد یا نام خدمت'), {target:{value:'MAIN'}});
     fireEvent.click(await screen.findByRole('button',{name:/MAIN/}));
     const equivalentSearch = screen.getByRole('searchbox', {name:'جستجوی خدمت معادل بیمه'});
@@ -74,10 +75,10 @@ for (const manager of [false, true]) {
     assert.ok(insurerSearches.some(query => query.q === 'equiv' && query.insurer_id === 'insurer-a' && query.max_price_rial === 10000));
     if (manager) {
       fireEvent.click(screen.getByRole('checkbox', { name: 'مخفی از منشی' }));
-      fireEvent.click(screen.getByRole('checkbox', { name: /فقط بیمه‌ای/ }));
+      fireEvent.click(screen.getByRole('button', { name: 'صرفاً بیمه‌ای' }));
     } else {
       assert.equal(screen.queryByRole('checkbox', { name: 'مخفی از منشی' }), null);
-      assert.equal(screen.queryByRole('checkbox', { name: /فقط بیمه‌ای/ }), null);
+      assert.equal(screen.queryByRole('button', { name: 'صرفاً بیمه‌ای' }), null);
     }
     fireEvent.click(screen.getByTitle('دندان 26'));
     const submit = screen.getByRole('button', { name: 'ثبت درمان' }) as HTMLButtonElement;
@@ -159,6 +160,8 @@ test('patient opens on history and registration is explicit; permanent tooth sur
   assert.ok(screen.getByRole('button',{name:'برداشتن انتخاب دندان ۱۶'}));
   fireEvent.click(screen.getByRole('button',{name:'دائم'}));
   assert.equal(screen.getByTitle('دندان 16').getAttribute('aria-pressed'),'true');
+  assert.equal(screen.queryByRole('table',{name:'فهرست درمان‌های بیمار'}),null);
+  fireEvent.click(screen.getByRole('button',{name:'انصراف'}));
   assert.ok(screen.getByRole('table',{name:'فهرست درمان‌های بیمار'}));
 });
 
@@ -210,11 +213,14 @@ test('uses the same isolated Palmer glyph in list and treatment details', async 
     canCreateItem={false} canUpdate={false} canReadHistory={false} canUseTariffs={false} canUseReferrals={false} canUseInsurerTariffItems={false}/>);
   const table = await screen.findByRole('table',{name:'فهرست درمان‌های بیمار'});
   const displayed = within(table).getAllByTitle(/Palmer upper-right.*FDI 16/)[0];
-  assert.equal(displayed.textContent, '۶┘');
+  assert.equal(displayed.textContent, '۶');
+  assert.equal(displayed.querySelector('path')?.getAttribute('d'), 'M1 15H15V1');
   assert.equal(displayed.getAttribute('dir'), 'ltr');
   fireEvent.click(within(table).getAllByRole('button',{name:/جزئیات درمان/})[0]);
   const dialog = screen.getByRole('dialog',{name:'جزئیات درمان'});
-  assert.equal(within(dialog).getByTitle(/Palmer upper-right.*FDI 16/).textContent,'۶┘');
+  const detailTooth = within(dialog).getByTitle(/Palmer upper-right.*FDI 16/);
+  assert.equal(detailTooth.textContent, '۶');
+  assert.equal(detailTooth.querySelector('path')?.getAttribute('d'), 'M1 15H15V1');
 });
 
 test('draws readable Palmer corners in the adult and primary treatment picker and still selects canonical FDI', async () => {
@@ -224,15 +230,15 @@ test('draws readable Palmer corners in the adult and primary treatment picker an
   fireEvent.click(screen.getByRole('button', { name: 'ثبت خدمت جدید' }));
   const chart = container.querySelector<HTMLElement>('.treatment-chart');
   assert.ok(chart);
-  for (const [notation, expected, vertical, side] of [
-    ['16', '۶┘', 'border-b-', 'border-r-'], ['26', '└۶', 'border-b-', 'border-l-'],
-    ['36', '┌۶', 'border-t-', 'border-l-'], ['46', '۶┐', 'border-t-', 'border-r-'],
+  for (const [notation, quadrant, path] of [
+    ['16', 'upper-right', 'M1 15H15V1'], ['26', 'upper-left', 'M1 1V15H15'],
+    ['36', 'lower-left', 'M1 15V1H15'], ['46', 'lower-right', 'M1 1H15V15'],
   ]) {
     const display: HTMLElement = within(chart).getByTitle(new RegExp('FDI '+notation+'$'));
-    assert.equal(display.textContent, expected);
-    const mark = display.querySelector('[aria-hidden="true"]');
-    assert.ok(mark?.className.includes(vertical));
-    assert.ok(mark?.className.includes(side));
+    assert.equal(display.textContent, '۶');
+    assert.equal(display.getAttribute('dir'), 'ltr');
+    assert.equal(display.querySelector('[data-quadrant]')?.getAttribute('data-quadrant'), quadrant);
+    assert.equal(display.querySelector('path')?.getAttribute('d'), path);
   }
   const adultTooth = within(chart).getByTitle(/FDI 16$/).closest('button');
   assert.ok(adultTooth);
@@ -240,8 +246,9 @@ test('draws readable Palmer corners in the adult and primary treatment picker an
   assert.equal(adultTooth.getAttribute('aria-pressed'), 'true');
   fireEvent.click(within(chart).getByRole('button', { name: 'شیری' }));
   const primaryTooth = within(chart).getByTitle(/FDI 55$/);
-  assert.equal(primaryTooth.textContent, 'E┘');
-  assert.equal(primaryTooth.querySelector('[aria-hidden="true"]')?.getAttribute('data-label'), 'E');
+  assert.equal(primaryTooth.textContent, 'E');
+  assert.equal(primaryTooth.querySelector('[data-label]')?.getAttribute('data-label'), 'E');
+  assert.equal(primaryTooth.querySelector('path')?.getAttribute('d'), 'M1 15H15V1');
   fireEvent.click(within(chart).getByRole('button', { name: 'دائم' }));
   assert.equal(adultTooth.getAttribute('aria-pressed'), 'true');
 });

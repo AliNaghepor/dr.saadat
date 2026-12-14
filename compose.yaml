@@ -29,12 +29,14 @@ services:
       DATABASE_URL: postgresql://dr_saadat:local-dev-only@db:5432/dr_saadat
       TEST_DATABASE_URL: postgresql://dr_saadat:local-dev-only@db:5432/dr_saadat_test_runner
       DOCUMENT_STORAGE_ROOT: /var/lib/dr-saadat/documents
+      BACKUP_STORAGE_ROOT: /var/lib/dr-saadat/backups
       CLAMD_HOST: clamav
     ports:
       - "127.0.0.1:8000:8000"
     volumes:
       - .:/workspace
       - dr_saadat_documents:/var/lib/dr-saadat/documents
+      - dr_saadat_backups:/var/lib/dr-saadat/backups
     depends_on:
       db:
         condition: service_healthy
@@ -42,6 +44,31 @@ services:
     command: ["python", "manage.py", "runserver", "0.0.0.0:8000"]
     restart: unless-stopped
 
+  backup-scheduler:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    env_file:
+      - .env.docker
+    environment:
+      DATABASE_URL: postgresql://dr_saadat:local-dev-only@db:5432/dr_saadat
+      TEST_DATABASE_URL: postgresql://dr_saadat:local-dev-only@db:5432/dr_saadat_test_runner
+      DOCUMENT_STORAGE_ROOT: /var/lib/dr-saadat/documents
+      BACKUP_STORAGE_ROOT: /var/lib/dr-saadat/backups
+      CLAMD_HOST: clamav
+    volumes:
+      - .:/workspace
+      - dr_saadat_documents:/var/lib/dr-saadat/documents
+      - dr_saadat_backups:/var/lib/dr-saadat/backups
+    depends_on:
+      db:
+        condition: service_healthy
+    init: true
+    command: ["python", "manage.py", "backup_scheduler"]
+    restart: unless-stopped
+    profiles: ["scheduled-backups"]
+
 volumes:
   dr_saadat_postgres_data:
   dr_saadat_documents:
+  dr_saadat_backups:

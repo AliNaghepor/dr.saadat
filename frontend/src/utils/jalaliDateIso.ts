@@ -12,4 +12,3 @@ export function jalaliDateIso(jalali: string): string {
   const [gy, gm, gd] = jalaliToGregorian(y, m, d);
   return [gy, two(gm), two(gd)].join('-');
 }
-

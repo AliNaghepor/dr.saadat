@@ -1,4 +1,6 @@
 @import "tailwindcss";
+@import "./components/common/patient-intake-layout.css";
+@import "./appointment-live.css";
 @custom-variant dark (&:where(.dark, .dark *));
 
 @layer base {
@@ -1607,4 +1609,44 @@ button:is(
   .appointment-day-print .appointment-print-header p { margin: 0; }
   .appointment-day-print :is(th, td) { border: 1px solid #777; padding: 2mm 2.5mm; text-align: start; }
   .appointment-day-print th { font-weight: 700; }
+}
+
+/* Light workspaces use the approved white / violet navigation; dark shell is unchanged. */
+:root:is([data-theme='royal-navy'],[data-theme='cream-silver'],[data-theme='arctic-silver'],[data-theme='graphite'],[data-theme='sage'],[data-theme='lavender'],[data-theme='rose']) .app-sidebar.sidebar-purple {
+  background: #fff !important;
+  border-color: #e6e2fc !important;
+  color: #201738;
+  & .clinic-nav-group-title { color: #645875 !important; }
+  & .app-nav-item-idle { color: #423757 !important; }
+  & .app-nav-item-idle svg { color: #57496d !important; }
+  & .app-nav-item-idle:hover { background: #f3edfd !important; }
+  & .app-nav-item-locked { color: #645875 !important; background: #f7f5fc !important; }
+  & .app-nav-item-active {
+    background: linear-gradient(90deg, #5d34de, #854cf8) !important;
+    border-color: transparent !important;
+    color: #fff !important;
+    box-shadow: 0 7px 18px #5831b326;
+  }
+  & .app-nav-item-active :is(span,svg) { color: #fff !important; }
+  & .app-sidebar-logout { background: #f3edfd !important; color: #4a2d84 !important; box-shadow: none; }
+  & .app-sidebar-logout:hover { background: #eae0fc !important; }
+  & .app-nav-item:focus-visible, & .app-sidebar-logout:focus-visible { outline-color: #6039df; }
+  & > div:last-child { border-color: #efebfb !important; }
+}
+:root:is([data-theme='royal-navy'],[data-theme='cream-silver'],[data-theme='arctic-silver'],[data-theme='graphite'],[data-theme='sage'],[data-theme='lavender'],[data-theme='rose'])
+main.app-content :is([class~="text-[#F5B544]"],[class~="text-[#F5D58C]"],[class~="text-[#F7CA72]"],[class*="text-amber-"],[class*="text-yellow-"]) {
+  color: #694000 !important;
+  font-weight: 750;
+}
+.patient-record-edit-grid { display:grid; gap: .75rem; align-items:start; }
+.patient-record-edit-mode > header { border-block-end: 1px solid var(--border); padding-block-end:.875rem; }
+.patient-record-edit-grid > section { min-width:0; }
+.patient-record-editor .patient-form-fields {
+  grid-template-columns:minmax(0,1fr);
+  max-width:38rem;
+}
+.patient-record-editor .physical-receipts { max-width:760px; }
+.reference-record dd.record-positive { color:#b0f3d9; background:#153d31; border-radius:6px; padding:2px 6px; }
+:root:is([data-theme='cobalt-clinic'],[data-theme='royal-navy'],[data-theme='cream-silver'],[data-theme='arctic-silver'],[data-theme='graphite'],[data-theme='sage'],[data-theme='lavender'],[data-theme='rose']) .reference-record dd.record-positive {
+  color:#15563e; background:#e2f5e9;
 }

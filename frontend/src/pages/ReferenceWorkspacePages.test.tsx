@@ -1,6 +1,7 @@
 import test,{afterEach,mock} from 'node:test';
 import assert from 'node:assert/strict';
 import {cleanup,fireEvent,render,screen} from '@testing-library/react';
+import { ApiError } from '../api/client';
 
 let grants:string[]=[];
 let role='manager';
@@ -18,6 +19,7 @@ mock.module('./ApiFinanceOperationsPage',{namedExports:{ApiFinanceOperationsPage
 mock.module('./ApiDoctorReportsPanel',{namedExports:{ApiDoctorReportsPanel:()=>null}});
 mock.module('./ApiStaffPayrollPage',{namedExports:{ApiStaffPayrollPage:()=>null}});
 mock.module('../api/client',{namedExports:{
+  ApiError,
   formatApiError:(_cause:unknown,fallback:string)=>fallback,
   apiRequest:async (path:string)=>{
     requests.push(path);

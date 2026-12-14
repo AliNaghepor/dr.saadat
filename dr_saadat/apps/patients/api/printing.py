@@ -101,9 +101,9 @@ class PatientPrintView(APIView):
                 }
             )
         else:
-            payments = PatientPaymentTender.objects.filter(
-                ledger_entry__account__patient_id=patient_id
-            )
+            payments = PatientPaymentTender.objects.select_related(
+                "ledger_entry", "created_by"
+            ).filter(ledger_entry__account__patient_id=patient_id)
             if is_reception(request.user) or not request.user.has_perm(
                 "finance.patient_payment.history"
             ):
@@ -112,13 +112,15 @@ class PatientPrintView(APIView):
             local = timezone.localtime(tender.created_at)
             rows.update(
                 {
-                    "شماره رسید": str(tender.tracking_serial),
+                    "شماره رسید": f"PAY-{tender.tracking_serial}" if tender.tracking_serial else "",
+                    "ثبت‌کننده": tender.created_by.get_full_name(),
                     "تاریخ": str(JalaliDate(local.date())),
                     "ساعت": local.strftime("%H:%M"),
                     "مبلغ پرداختی (ریال)": f"{tender.ledger_entry.amount_rial:,}",
                     "نقدی (ریال)": f"{tender.cash_amount_rial:,}",
                     "کارت (ریال)": f"{tender.card_amount_rial:,}",
                     "واریز بانکی (ریال)": f"{tender.transfer_amount_rial:,}",
+                    "از حقوق (ریال)": f"{tender.salary_amount_rial:,}",
                     "پیگیری کارت": tender.tracking_number,
                     "پیگیری واریز": tender.payment_reference,
                 }

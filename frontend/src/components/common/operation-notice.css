@@ -1,0 +1,15 @@
+dialog.operation-notice {
+  position:fixed; inset:0; margin:auto; width:min(390px,calc(100vw - 32px)); max-width:none;
+  padding:24px 20px 20px; border:1px solid #ded5f5; border-radius:17px; text-align:center;
+  background:#fff; color:#211733; box-shadow:0 20px 70px #1c102940;
+}
+dialog.operation-notice::backdrop{background:#1a102969}
+.operation-notice h2{margin:8px 0;font-size:17px;font-weight:800}
+.operation-notice p{margin:8px 0 16px;padding:8px;background:#f4efff;border-radius:8px;color:#31234d;font-size:13px;overflow-wrap:anywhere;line-height:1.55}
+.operation-notice-icon{display:inline-block;color:#147554}
+.operation-notice button{cursor:pointer}
+.operation-notice-close{position:absolute;inset-block-start:10px;inset-inline-end:10px;display:grid;place-items:center;min-height:36px;min-width:36px;color:#433353;background:transparent;border:0;border-radius:8px}
+.operation-notice-close:hover{background:#f4efff}
+.operation-notice-confirm{min-height:40px;padding:7px 25px;border:0;border-radius:8px;background:#6237d7;color:#fff;font-weight:750}
+.operation-notice-confirm:hover{background:#4f2db3}
+.operation-notice button:focus-visible{outline:2px solid #6237d7;outline-offset:3px}

@@ -1,12 +1,19 @@
+import "./pages/api-insurance-print-panel.css";
+import './pages/insurance-tejarat-form.css';
+import './pages/insurance-keshavarzi-form.css';
 import './pages/treatment-workspace.css';
 import {createRoot} from 'react-dom/client';
 import App from './App.tsx';
 import './index.css';
 import './pages/PaymentReceiptWorkspace.css';
 import './pages/insurance-workspace.css';
+import './pages/insurance-claim-history.css';
+import './pages/ApiInsuranceCompaniesWorkspace.css';
+import './pages/insurance-deductions-workspace.css';
 import './pages/claim-history.css';
 import './pages/inventory-movement-workspace.css';
 import './pages/lab-workspace.css';
+import './pages/laboratory-workspace.css';
 import './pages/organization-installments.css';
 import './pages/accounting-workspace.css';
 import './pages/personnel-workspace.css';
@@ -18,5 +25,6 @@ import './components/layout/Sidebar.css';
 import '@fontsource-variable/vazirmatn';
 import './cobalt-theme.css';
 import './cobalt-workspace.css';
+import './clinic-appearance.css';
 
 createRoot(document.getElementById('root')!).render(<App />);

@@ -9,6 +9,7 @@ from django.db import transaction
 
 from dr_saadat.apps.appointments.models import Appointment
 from dr_saadat.apps.audit.application.record import record_event
+from dr_saadat.apps.audit.models import AuditEvent
 from dr_saadat.apps.documents.models import PatientDocument
 from dr_saadat.apps.documents.storage import (
     build_storage_key,
@@ -56,7 +57,7 @@ def create_patient_document(
     source_type: str,
     source_id: UUID | None,
     request: Any = None,
-) -> PatientDocument:
+) -> tuple[PatientDocument, AuditEvent]:
     validate_source(patient=patient, source_type=source_type, source_id=source_id)
     original_name, content_type, size_bytes, digest = inspect_upload(
         uploaded_file, uploaded_file.name
@@ -81,7 +82,8 @@ def create_patient_document(
                 scan_status=scan_status,
                 uploaded_by=actor,
             )
-            record_event(
+            event = record_event(
+                tracking_prefix="DOC",
                 actor=actor,
                 action="documents.patient_document.uploaded",
                 module="documents",
@@ -101,4 +103,4 @@ def create_patient_document(
         storage.delete(saved_key)
         raise
 
-    return document
+    return document, event

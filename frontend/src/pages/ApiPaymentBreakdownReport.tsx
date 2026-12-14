@@ -29,6 +29,7 @@ function breakdownRows({ patient_receipts: patients, discounts, insurance_only_w
     { group: receipts, label: 'نقدی', amount: patients.cash_amount_rial },
     { group: receipts, label: 'کارت‌خوان', amount: patients.card_amount_rial },
     { group: receipts, label: 'انتقال بانکی', amount: patients.bank_transfer_amount_rial },
+    { group: receipts, label: 'از حقوق', amount: patients.salary_amount_rial ?? 0 },
     { group: receipts, label: 'روش نامشخص', amount: patients.unclassified_amount_rial, count: patients.unclassified_count },
     { group: discount, label: 'مجموع تخفیف', amount: discounts.total_amount_rial },
     { group: discount, label: 'تخفیف اقلام درمان', amount: discounts.treatment_amount_rial, count: discounts.treatment_item_count },
@@ -134,6 +135,7 @@ export const ApiPaymentBreakdownReport: React.FC = () => {
               <Metric label="نقدی" value={report.patient_receipts.cash_amount_rial} />
               <Metric label="کارت‌خوان" value={report.patient_receipts.card_amount_rial} />
               <Metric label="انتقال بانکی" value={report.patient_receipts.bank_transfer_amount_rial} />
+              <Metric label="از حقوق" value={report.patient_receipts.salary_amount_rial ?? 0} />
             </div>
             {report.patient_receipts.unclassified_count > 0 && (
               <p className="mt-2 text-xs text-amber-200">دریافتی‌های با روش نامشخص: {toPersianDigits(report.patient_receipts.unclassified_count)} سند، {formatRial(report.patient_receipts.unclassified_amount_rial)} ریال</p>

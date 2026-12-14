@@ -49,7 +49,9 @@ def record_patient_receipt(
         raise PermissionDenied("You do not have permission to record a patient payment.")
     if not actor.has_perm("patients.read") or not actor.has_perm("finance.apply_patient_discount"):
         raise PermissionDenied("You do not have permission to discount patient debt.")
-    total = sum(payment.get(f"{method}_amount_rial", 0) for method in ("cash", "card", "transfer"))
+    total = sum(
+        payment.get(f"{method}_amount_rial", 0) for method in ("cash", "card", "transfer", "salary")
+    )
     if total == 0 and not actor.has_perm("finance.create_zero_receipt"):
         raise PermissionDenied("You do not have permission to create a zero receipt.")
     if PatientLedgerEntry.objects.filter(source_key=source_key).exists():

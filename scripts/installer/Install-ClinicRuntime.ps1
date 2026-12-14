@@ -1079,7 +1079,7 @@ try {
         throw "Private Python runtime cannot start pip; inspect $pythonInstallerLog and repair or remove the incomplete runtime before retrying."
     }
     Write-Host "Private CPython runtime verified: $installedPythonVersion; standard modules and pip are ready."
-    
+
     Write-Host "[4/8] Preparing private PostgreSQL 18.7 runtime."
     $null = New-Item -ItemType Directory -Path $postgresRoot -Force
     $pgCtl = Get-ChildItem -LiteralPath $postgresRoot -Filter "pg_ctl.exe" -File -Recurse | Select-Object -First 1
