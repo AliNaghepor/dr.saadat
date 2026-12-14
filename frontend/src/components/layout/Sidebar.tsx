@@ -18,13 +18,11 @@ import {
   Settings,
   LogOut,
   Lock,
-  Blocks,
-  FlaskConical,
+    FlaskConical,
 } from 'lucide-react';
 import { useClinic } from '../../context/ClinicContext';
 import { useClinicNavigation } from '../../context/ClinicNavigationContext';
 import { canAccessClinicModule } from '../../utils/authorization';
-import { additionalClinicFeatures } from '../../utils/additionalClinicFeatures';
 
 interface SidebarItem {
   id: string;
@@ -146,15 +144,14 @@ export const Sidebar: React.FC = () => {
     { title: 'مدیریت کلینیک', ids: ['staff', 'inventory', 'reports', 'documents', 'settings'] },
   ];
 
-  const showAdditions = currentUser?.authorizationSource === 'api' && additionalClinicFeatures(currentUser.apiPermissionCodes ?? []).includes('warehouses');
 
   // If current activeModule is not in visibleNavItems, fallback to first visible item
   React.useEffect(() => {
-    if (activeModule === 'additions' && showAdditions) return;
+    if (activeModule === 'change-password' && canAccessClinicModule(currentUser, activeModule)) return;
     if (visibleNavItems.length > 0 && !visibleNavItems.some((item) => item.id === activeModule)) {
       setActiveModule(visibleNavItems[0].id);
     }
-  }, [visibleNavItems, activeModule, setActiveModule, showAdditions]);
+  }, [visibleNavItems, activeModule, setActiveModule, currentUser]);
 
   return (
     <aside className="app-sidebar sidebar-purple w-[196px] min-[1180px]:w-[240px] shrink-0 bg-[#20212B] border-l border-[#30323E] flex flex-col justify-between py-4 select-none h-full overflow-y-auto">
@@ -206,11 +203,6 @@ export const Sidebar: React.FC = () => {
             })}
           </div>;
         })}
-        {showAdditions&&<div className="mt-3 border-t border-[#533c76] pt-2">
-          <button type="button" aria-current={activeModule==='additions'?'page':undefined}
-            className={'app-nav-item flex min-h-10 w-full items-center gap-2 rounded-xl px-3 text-xs font-semibold '+(activeModule==='additions'?'app-nav-item-active':'app-nav-item-idle')}
-            onClick={()=>setActiveModule('additions')}><Blocks size={17} aria-hidden="true"/> افزوده‌ها برای جانمایی</button>
-        </div>}
       </nav>
 
       {/* Bottom Logout Button matching Screenshot */}
