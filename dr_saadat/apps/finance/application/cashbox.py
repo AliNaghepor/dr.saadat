@@ -3,26 +3,34 @@
 from __future__ import annotations
 
 from datetime import date, datetime
-from typing import Any
+from typing import Any, cast
 from uuid import UUID
 
 from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
-from django.db.models import Q, QuerySet, Sum
+from django.db.models import CharField, Exists, OuterRef, Q, QuerySet, Sum, Value
+from django.db.models.functions import Cast, Concat, TruncDate
 
 from dr_saadat.apps.audit.application.record import record_event
+from dr_saadat.apps.clinic.application.timezone import clinic_localdate, clinic_timezone
 from dr_saadat.apps.finance.application.ledger import (
     LedgerDuplicateSource,
     post_patient_entry,
 )
+from dr_saadat.apps.finance.application.patient_summary import patient_summary
 from dr_saadat.apps.finance.models import (
     CashboxMovement,
     ClinicExpense,
     ClinicExpenseReversal,
+    PatientAccount,
+    PatientInstallmentPayment,
+    PatientInstallmentPlan,
+    PatientLedgerAllocation,
     PatientLedgerEntry,
     PatientPaymentTender,
     PaymentChannel,
 )
+from dr_saadat.apps.identity.application_reception import is_reception
 from dr_saadat.apps.identity.models import IdentityProfile
 from dr_saadat.apps.workdays.application.commands import assert_workday_open
 
@@ -234,12 +242,14 @@ def record_patient_payment(
     actor: Any,
     source_key: str,
     transfer_amount_rial: int = 0,
+    salary_amount_rial: int = 0,
     payment_channel_id: UUID | None = None,
     tracking_number: str = "",
     bank_account_channel_id: UUID | None = None,
     payment_reference: str = "",
     description: str = "Patient payment",
     request: Any = None,
+    installment_payment: bool = False,
 ) -> tuple[PatientLedgerEntry, PatientPaymentTender, CashboxMovement | None]:
     """Post one patient receipt and its tender/cashbox facts in the same transaction."""
     _require_permission(actor, "finance.patient_payment.record")
@@ -247,14 +257,19 @@ def record_patient_payment(
     card_amount = _nonnegative_rial(card_amount_rial)
     transfer_amount = _nonnegative_rial(transfer_amount_rial)
     assert_workday_open()
-    total_amount = cash_amount + card_amount + transfer_amount
+    salary_amount = _nonnegative_rial(salary_amount_rial)
+    if salary_amount and not installment_payment:
+        raise CashboxInputInvalid("پرداخت از حقوق فقط برای اقساط مجاز است.")
+    total_amount = cash_amount + card_amount + transfer_amount + salary_amount
     if total_amount > MAX_RIAL:
         raise CashboxInputInvalid("The combined patient payment exceeds the maximum Rial amount.")
     if total_amount <= 0:
         raise CashboxInputInvalid(
-            "A patient payment must contain a positive cash, card or transfer amount."
+            "A patient payment must contain a positive cash, card, bank transfer or salary amount."
         )
     normalized_source = _source_key(source_key)
+    if normalized_source.startswith("patient-payment:reversed:"):
+        raise CashboxInputInvalid("Reserved payment correction source key.")
     normalized_description = _required_text(
         description, minimum=1, maximum=250, label="Payment description"
     )
@@ -302,6 +317,14 @@ def record_patient_payment(
     if PatientLedgerEntry.objects.filter(source_key=normalized_source).exists():
         raise LedgerDuplicateSource("This patient payment source has already been posted.")
 
+    # Ordinary receipts must not silently settle debt reserved for installments.
+    # The installment command posts and maps its receipt in one outer transaction.
+    account = PatientAccount.objects.select_for_update().filter(patient_id=patient_id).first()
+    if account is not None and not installment_payment:
+        reserved = patient_summary(patient_id)["installment_remaining_rial"]
+        if reserved and total_amount > max(0, account.balance_rial - reserved):
+            raise CashboxInputInvalid("Use the installment payment workflow for scheduled debt.")
+
     entry = post_patient_entry(
         patient_id=patient_id,
         entry_type=PatientLedgerEntry.EntryType.RECEIPT,
@@ -313,6 +336,7 @@ def record_patient_payment(
             "cash_amount_rial": cash_amount,
             "card_amount_rial": card_amount,
             "transfer_amount_rial": transfer_amount,
+            "salary_amount_rial": salary_amount,
             "payment_channel_id": str(channel.pk) if channel else None,
             "bank_account_id": str(bank_account.pk) if bank_account else None,
         },
@@ -323,6 +347,7 @@ def record_patient_payment(
             cash_amount_rial=cash_amount,
             card_amount_rial=card_amount,
             transfer_amount_rial=transfer_amount,
+            salary_amount_rial=salary_amount,
             payment_channel=channel,
             tracking_number=normalized_tracking,
             bank_account=bank_account,
@@ -358,6 +383,7 @@ def record_patient_payment(
             "cash_amount_rial": cash_amount,
             "card_amount_rial": card_amount,
             "transfer_amount_rial": transfer_amount,
+            "salary_amount_rial": salary_amount,
             "payment_channel_id": str(channel.pk) if channel else None,
             "bank_account_id": str(bank_account.pk) if bank_account else None,
             "total_amount_rial": total_amount,
@@ -366,9 +392,152 @@ def record_patient_payment(
     return entry, tender, movement
 
 
+def active_patient_payment_tenders() -> QuerySet[PatientPaymentTender]:
+    """Receipts not superseded by an immutable payment correction."""
+    reversed_entries = PatientLedgerEntry.objects.filter(
+        entry_type=PatientLedgerEntry.EntryType.OBLIGATION,
+        source_key=Concat(
+            Value("patient-payment:reversed:"),
+            Cast(OuterRef("ledger_entry_id"), output_field=CharField()),
+        ),
+    )
+    return PatientPaymentTender.objects.filter(~Exists(reversed_entries))
+
+
+def can_correct_patient_payments(actor: Any) -> bool:
+    if is_reception(actor) or not all(
+        actor.has_perm(code)
+        for code in (
+            "patients.read",
+            "finance.patient_payment.view",
+            "finance.patient_payment.history",
+            "finance.patient_payment.record",
+            "finance.cashbox.adjust",
+        )
+    ):
+        return False
+    try:
+        _require_manager(actor)
+    except PermissionDenied:
+        return False
+    return True
+
+
+@transaction.atomic
+def correct_cash_patient_payment(
+    *,
+    ledger_entry_id: UUID,
+    replacement_amount_rial: int,
+    reason: str,
+    actor: Any,
+    request: Any = None,
+) -> dict[str, Any]:
+    """Void a same-day, ordinary cash receipt; optionally replace it atomically."""
+    if not can_correct_patient_payments(actor):
+        raise PermissionDenied("Only an authorized manager may correct patient receipts.")
+    replacement_amount = _nonnegative_rial(replacement_amount_rial)
+    normalized_reason = _required_text(reason, minimum=3, maximum=500, label="Correction reason")
+    assert_workday_open()
+    tender = (
+        PatientPaymentTender.objects.select_related("ledger_entry")
+        .filter(ledger_entry_id=ledger_entry_id)
+        .first()
+    )
+    if tender is None:
+        raise CashboxReferenceUnavailable("رسید یافت نشد.")
+    account = PatientAccount.objects.select_for_update().get(pk=tender.ledger_entry.account_id)
+    original = PatientLedgerEntry.objects.select_for_update().get(pk=ledger_entry_id)
+    tender = PatientPaymentTender.objects.select_for_update().get(ledger_entry_id=ledger_entry_id)
+    reversal_key = f"patient-payment:reversed:{original.pk}"
+    if PatientLedgerEntry.objects.filter(source_key=reversal_key).exists():
+        raise CashboxDuplicateSource("این رسید قبلاً اصلاح یا حذف شده است.")
+    if clinic_localdate(tender.created_at) != clinic_localdate():
+        raise CashboxInputInvalid("اصلاح فعلاً فقط برای رسیدهای نقدی امروز مجاز است.")
+    if (
+        original.entry_type != PatientLedgerEntry.EntryType.RECEIPT
+        or tender.cash_amount_rial != original.amount_rial
+        or tender.card_amount_rial
+        or tender.transfer_amount_rial
+        or tender.salary_amount_rial
+    ):
+        raise CashboxInputInvalid("اصلاح پرداخت غیرنقدی نیازمند گردش اختصاصی است.")
+    if not CashboxMovement.objects.filter(
+        patient_payment=tender,
+        direction=CashboxMovement.Direction.IN,
+        movement_type=CashboxMovement.MovementType.PATIENT_RECEIPT,
+        amount_rial=original.amount_rial,
+    ).exists():
+        raise CashboxInputInvalid("گردش صندوق رسید با مبلغ اصلی مطابقت ندارد.")
+    if (
+        PatientLedgerAllocation.objects.filter(credit_entry=original).exists()
+        or PatientInstallmentPlan.objects.filter(account=account).exists()
+        or PatientLedgerEntry.objects.filter(
+            account=account,
+            entry_type=PatientLedgerEntry.EntryType.DISCOUNT,
+            metadata__payment_ledger_entry_id=str(original.pk),
+        ).exists()
+    ):
+        raise CashboxInputInvalid(
+            "رسید وابسته به اقساط، تخفیف یا تخصیص مالی قابل اصلاح مستقیم نیست."
+        )
+    if replacement_amount == original.amount_rial:
+        raise CashboxInputInvalid("مبلغ جدید با مبلغ قبلی برابر است.")
+    if account.balance_rial + original.amount_rial > MAX_RIAL:
+        raise CashboxInputInvalid("مانده حساب خارج از محدوده مجاز است.")
+    reversal = post_patient_entry(
+        patient_id=account.patient_id,
+        entry_type=PatientLedgerEntry.EntryType.OBLIGATION,
+        amount_rial=original.amount_rial,
+        actor=actor,
+        source_key=reversal_key,
+        description="Patient receipt reversal",
+        reason=normalized_reason,
+        metadata={"reversed_payment_id": str(original.pk)},
+    )
+    record_cashbox_adjustment(
+        direction=CashboxMovement.Direction.OUT,
+        amount_rial=original.amount_rial,
+        source_key=f"patient-payment:cash-reversal:{original.pk}",
+        reason=normalized_reason,
+        actor=actor,
+        request=request,
+    )
+    replacement = None
+    if replacement_amount:
+        replacement, _, _ = record_patient_payment(
+            patient_id=account.patient_id,
+            cash_amount_rial=replacement_amount,
+            card_amount_rial=0,
+            actor=actor,
+            source_key=f"patient-payment:replacement:{original.pk}",
+            description="Corrected patient payment",
+            request=request,
+        )
+    record_event(
+        action="patient_payment.corrected" if replacement else "patient_payment.reversed",
+        module="finance",
+        actor=actor,
+        object_type="patient_payment",
+        object_id=str(original.pk),
+        request=request,
+        before_data={"amount_rial": original.amount_rial},
+        after_data={
+            "amount_rial": replacement_amount,
+            "reversal_entry_id": str(reversal.pk),
+            "replacement_entry_id": str(replacement.pk) if replacement else None,
+            "reason": normalized_reason,
+        },
+    )
+    return {
+        "reversal_entry_id": str(reversal.pk),
+        "replacement_entry_id": str(replacement.pk) if replacement else None,
+    }
+
+
 def list_patient_payment_tenders(
     *,
     actor: Any,
+    patient_id: UUID | None = None,
     date_from: date | None = None,
     date_to: date | None = None,
     tender_type: str | None = None,
@@ -390,16 +559,30 @@ def list_patient_payment_tenders(
     if date_from and date_to and date_from > date_to:
         raise CashboxInputInvalid("Patient payment date range is invalid.")
 
-    queryset = PatientPaymentTender.objects.select_related(
+    queryset = active_patient_payment_tenders().select_related(
         "ledger_entry__account__patient",
         "payment_channel",
         "bank_account",
         "created_by",
     )
+    reception = is_reception(actor)
+    if reception or not actor.has_perm("finance.patient_payment.history"):
+        queryset = queryset.filter(created_at__date=clinic_localdate())
+    if reception and patient_id is None:
+        # Freeze the visible universe before filtering or pagination.
+        recent = queryset.order_by("-created_at", "-pk").values("pk")[:10]
+        queryset = queryset.filter(pk__in=recent)
+    if patient_id is not None:
+        _require_permission(actor, "patients.read")
+        queryset = queryset.filter(ledger_entry__account__patient_id=patient_id)
+    if date_from is not None or date_to is not None:
+        queryset = queryset.annotate(
+            clinic_created_date=TruncDate("created_at", tzinfo=clinic_timezone())
+        )
     if date_from is not None:
-        queryset = queryset.filter(created_at__date__gte=date_from)
+        queryset = cast(Any, queryset).filter(clinic_created_date__gte=date_from)
     if date_to is not None:
-        queryset = queryset.filter(created_at__date__lte=date_to)
+        queryset = cast(Any, queryset).filter(clinic_created_date__lte=date_to)
     if tender_type is not None:
         if tender_type == "cash":
             queryset = queryset.filter(cash_amount_rial__gt=0)
@@ -407,11 +590,21 @@ def list_patient_payment_tenders(
             queryset = queryset.filter(card_amount_rial__gt=0)
         elif tender_type == "transfer":
             queryset = queryset.filter(transfer_amount_rial__gt=0)
+        elif tender_type == "salary":
+            queryset = queryset.filter(salary_amount_rial__gt=0)
         elif tender_type == "mixed":
             queryset = queryset.filter(
                 Q(cash_amount_rial__gt=0, card_amount_rial__gt=0)
                 | Q(cash_amount_rial__gt=0, transfer_amount_rial__gt=0)
                 | Q(card_amount_rial__gt=0, transfer_amount_rial__gt=0)
+                | (
+                    Q(salary_amount_rial__gt=0)
+                    & (
+                        Q(cash_amount_rial__gt=0)
+                        | Q(card_amount_rial__gt=0)
+                        | Q(transfer_amount_rial__gt=0)
+                    )
+                )
             )
         else:
             raise CashboxInputInvalid("Unsupported patient payment tender filter.")
@@ -420,17 +613,58 @@ def list_patient_payment_tenders(
     if bank_account_channel_id is not None:
         queryset = queryset.filter(bank_account_id=bank_account_channel_id)
 
+    can_show_patient_name = actor.has_perm("patients.read")
+    if can_show_patient_name and actor.has_perm("finance.view_installment_plan"):
+        queryset = queryset.annotate(
+            has_installment_allocations=Exists(
+                PatientInstallmentPayment.objects.filter(
+                    ledger_allocation__credit_entry_id=OuterRef("ledger_entry_id"),
+                    installment__revision__plan__account_id=OuterRef("ledger_entry__account_id"),
+                )
+            )
+        )
     total_count = queryset.count()
     rows = list(queryset.order_by("-created_at", "-pk")[offset : offset + limit])
+    discounts = {}
+    if rows and actor.has_perm("finance.apply_patient_discount"):
+        ledger_ids = [str(row.ledger_entry_id) for row in rows]
+        linked_discounts = PatientLedgerEntry.objects.filter(
+            account_id__in={row.ledger_entry.account_id for row in rows},
+            entry_type=PatientLedgerEntry.EntryType.DISCOUNT,
+            metadata__payment_ledger_entry_id__in=ledger_ids,
+        ).values("account_id", "amount_rial", "reason", "metadata")
+        discounts = {
+            (row["account_id"], row["metadata"]["payment_ledger_entry_id"]): row
+            for row in linked_discounts
+        }
+    can_correct = can_correct_patient_payments(actor)
     entries = [
         {
+            "can_correct": can_correct
+            and clinic_localdate(tender.created_at) == clinic_localdate()
+            and tender.cash_amount_rial == tender.ledger_entry.amount_rial
+            and not (
+                tender.card_amount_rial or tender.transfer_amount_rial or tender.salary_amount_rial
+            ),
             "ledger_entry_id": str(tender.ledger_entry_id),
+            "tracking_serial": tender.tracking_serial,
+            "has_installment_allocations": getattr(tender, "has_installment_allocations", False),
             "patient_id": str(tender.ledger_entry.account.patient_id),
             "patient_file_number": tender.ledger_entry.account.patient.file_number,
+            "patient_name": (
+                f"{tender.ledger_entry.account.patient.first_name} "
+                f"{tender.ledger_entry.account.patient.last_name}".strip()
+                if can_show_patient_name
+                else None
+            ),
             "amount_rial": tender.ledger_entry.amount_rial,
+            "receipt_discount": discounts.get(
+                (tender.ledger_entry.account_id, str(tender.ledger_entry_id))
+            ),
             "cash_amount_rial": tender.cash_amount_rial,
             "card_amount_rial": tender.card_amount_rial,
             "transfer_amount_rial": tender.transfer_amount_rial,
+            "salary_amount_rial": tender.salary_amount_rial,
             "payment_channel_id": (
                 str(tender.payment_channel_id) if tender.payment_channel_id else None
             ),
@@ -445,7 +679,7 @@ def list_patient_payment_tenders(
                 tender.bank_account.name if tender.bank_account is not None else None
             ),
             "payment_reference": tender.payment_reference,
-            "created_by": tender.created_by.get_username(),
+            "created_by": tender.created_by.get_full_name(),
             "created_at": tender.created_at,
         }
         for tender in rows
@@ -676,6 +910,7 @@ def reverse_clinic_expense(
     actor: Any,
     source_key: str,
     request: Any = None,
+    commission_reversal: bool = False,
 ) -> tuple[ClinicExpenseReversal, CashboxMovement | None]:
     """Record a permission-controlled partial/full reversal without mutating the expense."""
     _require_manager(actor)
@@ -690,6 +925,12 @@ def reverse_clinic_expense(
     expense = ClinicExpense.objects.select_for_update().filter(pk=expense_id).first()
     if expense is None:
         raise CashboxReferenceUnavailable("The clinic expense does not exist.")
+    if expense.source_key.startswith(("staff-advance:", "staff-payroll-payment:")):
+        raise CashboxInputInvalid(
+            "Workforce-linked expenses require their own correction workflow."
+        )
+    if expense.source_key.startswith("doctor-commission-payment:") and not commission_reversal:
+        raise CashboxInputInvalid("Use the doctor commission reversal workflow.")
     if normalized_date < expense.expense_date:
         raise CashboxInputInvalid("An expense reversal date cannot precede the original expense.")
 
@@ -867,10 +1108,14 @@ def list_cashbox_movements(
             raise CashboxInputInvalid("Unsupported cashbox movement-type filter.") from exc
 
     queryset = CashboxMovement.objects.all()
+    if date_from is not None or date_to is not None:
+        queryset = queryset.annotate(
+            clinic_created_date=TruncDate("created_at", tzinfo=clinic_timezone())
+        )
     if date_from is not None:
-        queryset = queryset.filter(created_at__date__gte=date_from)
+        queryset = cast(Any, queryset).filter(clinic_created_date__gte=date_from)
     if date_to is not None:
-        queryset = queryset.filter(created_at__date__lte=date_to)
+        queryset = cast(Any, queryset).filter(clinic_created_date__lte=date_to)
     if normalized_direction is not None:
         queryset = queryset.filter(direction=normalized_direction)
     if normalized_type is not None:

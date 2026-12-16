@@ -2,6 +2,7 @@
 
 from django.urls import path
 
+from dr_saadat.apps.identity.api.preferences import PreferencesView
 from dr_saadat.apps.identity.api.views import (
     CSRFTokenView,
     CurrentPermissionsView,
@@ -12,6 +13,7 @@ from dr_saadat.apps.identity.api.views import (
 )
 
 urlpatterns = [
+    path("preferences/", PreferencesView.as_view(), name="identity-preferences"),
     path("csrf/", CSRFTokenView.as_view(), name="identity-csrf"),
     path("login/", LoginView.as_view(), name="identity-login"),
     path("password/change/", PasswordChangeView.as_view(), name="identity-password-change"),

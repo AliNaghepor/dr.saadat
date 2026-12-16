@@ -1,9 +1,11 @@
 from django.urls import path
 
+from dr_saadat.apps.insurance.api.claim_queue_views import InsuranceClaimQueueView
 from dr_saadat.apps.insurance.api.claim_views import (
     InsuranceClaimBatchDetailView,
     InsuranceClaimBatchListCreateView,
     InsuranceClaimBatchReviewView,
+    InsuranceClaimPrintPatientView,
     InsuranceReceiptListCreateView,
 )
 from dr_saadat.apps.insurance.api.mapping_views import (
@@ -19,9 +21,11 @@ from dr_saadat.apps.insurance.api.service_views import (
     InsuranceServiceDetailView,
     InsuranceServiceListCreateView,
 )
+from dr_saadat.apps.insurance.api.tariff_item_search import InsuranceTariffItemSearchView
 from dr_saadat.apps.insurance.api.tariff_version_views import (
     InsuranceTariffVersionDetailView,
     InsuranceTariffVersionListCreateView,
+    InsuranceTariffVersionStatusView,
 )
 from dr_saadat.apps.insurance.api.views import (
     InsuranceContractActivateView,
@@ -38,6 +42,12 @@ from dr_saadat.apps.insurance.api.views import (
 )
 
 urlpatterns = [
+    path("claims/queue/", InsuranceClaimQueueView.as_view(), name="insurance-claim-queue"),
+    path(
+        "tariff-items/",
+        InsuranceTariffItemSearchView.as_view(),
+        name="insurance-tariff-item-search",
+    ),
     path(
         "claims/batches/",
         InsuranceClaimBatchListCreateView.as_view(),
@@ -54,6 +64,11 @@ urlpatterns = [
         name="insurance-claim-batch-review",
     ),
     path(
+        "claims/batches/<uuid:batch_id>/referrals/<uuid:referral_id>/print-patient/",
+        InsuranceClaimPrintPatientView.as_view(),
+        name="insurance-claim-print-patient",
+    ),
+    path(
         "receipts/",
         InsuranceReceiptListCreateView.as_view(),
         name="insurance-receipt-list-create",
@@ -62,6 +77,11 @@ urlpatterns = [
         "insurers/<uuid:insurer_id>/tariff-versions/",
         InsuranceTariffVersionListCreateView.as_view(),
         name="insurance-insurer-tariff-version-list-create",
+    ),
+    path(
+        "insurers/<uuid:insurer_id>/tariff-versions/<uuid:version_id>/status/",
+        InsuranceTariffVersionStatusView.as_view(),
+        name="insurance-insurer-tariff-version-status",
     ),
     path(
         "insurers/<uuid:insurer_id>/tariff-versions/<uuid:version_id>/",

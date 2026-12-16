@@ -141,7 +141,7 @@ export async function encryptClinicBackup(backupJson: string, password: string):
   if (!backupJson || new TextEncoder().encode(backupJson).byteLength > MAX_BACKUP_TEXT_LENGTH) {
     throw new Error('حجم فایل پشتیبان معتبر نیست.');
   }
-  let parsedBackup = parseClinicBackup(backupJson);
+  const parsedBackup = parseClinicBackup(backupJson);
   if (!parsedBackup) {
     // Distinguish a structurally valid legacy backup with no unit marker from
     // malformed input. The temporary marker is applied only to a parsed copy;

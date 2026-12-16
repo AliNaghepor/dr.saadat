@@ -7,8 +7,11 @@ from typing import Any
 from uuid import UUID
 
 from django.db import IntegrityError, transaction
+from django.db.models import Exists, OuterRef
+from django.db.models.functions import Floor
 from django.utils import timezone
 
+from dr_saadat.apps.identity.application_reception import is_reception
 from dr_saadat.apps.insurance.models import (
     InsuranceClaimBatch,
     InsuranceClaimBatchSequence,
@@ -20,6 +23,7 @@ from dr_saadat.apps.insurance.models import (
     Insurer,
 )
 from dr_saadat.apps.workdays.application.commands import assert_workday_open
+from dr_saadat.apps.workforce.application.doctors import get_claim_doctor_labels
 
 
 class ClaimReferenceUnavailable(Exception):
@@ -76,6 +80,16 @@ def _refresh_batch_status(batch: InsuranceClaimBatch) -> None:
     batch.save(update_fields=["status"])
 
 
+def unclaimed_insurance_items() -> Any:
+    from dr_saadat.apps.treatments.models import TreatmentItem
+
+    return TreatmentItem.objects.filter(
+        status=TreatmentItem.Status.COMPLETED,
+        insurance_share__gt=0,
+        insurance_share=Floor("insurance_share"),
+    ).filter(~Exists(InsuranceClaimLine.objects.filter(treatment_item_id=OuterRef("pk"))))
+
+
 @transaction.atomic
 def create_claim_batch(*, values: dict[str, Any], actor: Any) -> InsuranceClaimBatch:
     from dr_saadat.apps.treatments.models import TreatmentItem
@@ -94,8 +108,12 @@ def create_claim_batch(*, values: dict[str, Any], actor: Any) -> InsuranceClaimB
     if any(not referral.is_sent for referral in referrals):
         raise ClaimStateConflict("Only submitted insurance referrals can be claimed.")
 
+    unclaimed_only = values.get("unclaimed_only", False)
+    if unclaimed_only and (is_reception(actor) or not actor.has_perm("insurance.claims.read")):
+        raise ClaimStateConflict("The staff member cannot submit from the claim queue.")
+    source = unclaimed_insurance_items() if unclaimed_only else TreatmentItem.objects.all()
     items = list(
-        TreatmentItem.objects.select_for_update()
+        source.select_for_update()
         .filter(
             insurance_referral_id__in=referral_ids,
             status=TreatmentItem.Status.COMPLETED,
@@ -110,6 +128,10 @@ def create_claim_batch(*, values: dict[str, Any], actor: Any) -> InsuranceClaimB
             "No completed, non-zero insurer-share treatment items are available "
             "for these referrals."
         )
+    if unclaimed_only and {item.insurance_referral_id for item in items} != set(referral_ids):
+        raise ClaimStateConflict(
+            "At least one selected referral has no unclaimed eligible services."
+        )
     item_ids = [item.pk for item in items]
     if InsuranceClaimLine.objects.filter(treatment_item_id__in=item_ids).exists():
         raise ClaimDuplicate("One or more treatment items have already been submitted in a claim.")
@@ -120,11 +142,13 @@ def create_claim_batch(*, values: dict[str, Any], actor: Any) -> InsuranceClaimB
         insurer=insurer,
         status=InsuranceClaimBatch.Status.SUBMITTED,
         submitted_at=timezone.now(),
+        sent_on=values.get("sent_on", timezone.localdate()),
         submitted_by=actor,
         created_by=actor,
         note=values.get("note", ""),
     )
     lines = []
+    doctors = get_claim_doctor_labels({item.doctor_id for item in items})
     for item in items:
         referral_id = item.insurance_referral_id
         if referral_id is None:
@@ -139,6 +163,18 @@ def create_claim_batch(*, values: dict[str, Any], actor: Any) -> InsuranceClaimB
             }
             for link in item.tooth_links.all()
         ]
+        # Claim codes come from the historical replacement snapshot, never the
+        # insurer's current tariff. Keep the actual treatment identity separately.
+        claim_code = item.treatment_code_snapshot
+        claim_name = item.treatment_name_snapshot
+        claim_price = str(item.treatment_price_snapshot)
+        replacement = item.insurance_alternative_tariff_snapshot
+        if item.insurance_alternative_tariff_item_id is not None or replacement:
+            if not isinstance(replacement, dict) or not replacement.get("code"):
+                raise ClaimInputInvalid("The historical replacement tariff code is unavailable.")
+            claim_code = replacement["code"]
+            claim_name = str(replacement.get("description", claim_code))
+            claim_price = str(replacement.get("price_rial", ""))
         lines.append(
             InsuranceClaimLine(
                 batch=batch,
@@ -149,8 +185,13 @@ def create_claim_batch(*, values: dict[str, Any], actor: Any) -> InsuranceClaimB
                 service_snapshot={
                     "treatment_name": item.treatment_name_snapshot,
                     "treatment_code": item.treatment_code_snapshot,
+                    "claim_service_code": claim_code,
+                    "claim_service_name": claim_name,
+                    "claim_service_price_rial": claim_price,
                     "treatment_price_rial": str(item.treatment_price_snapshot),
                     "insurance_share_rial": str(item.insurance_share),
+                    "patient_share_rial": str(item.patient_share),
+                    **doctors.get(item.doctor_id, {}),
                     "insurance_only": item.insurance_only,
                     "teeth": teeth,
                 },

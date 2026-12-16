@@ -34,6 +34,8 @@ export type ApiWorkdayReopenResult = {
 
 export type WorkdayCloseInput = {
   business_date?: string;
+  cash_counted_rial?: number;
+  cash_variance_reason?: string;
 };
 
 export type WorkdayReopenInput = {

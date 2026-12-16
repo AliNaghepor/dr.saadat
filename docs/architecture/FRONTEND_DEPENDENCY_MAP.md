@@ -114,3 +114,12 @@ The active module selection is now owned by `src/context/ClinicNavigationContext
 `App.tsx`, `layout/Sidebar.tsx` and `layout/Header.tsx` now read navigation state directly from `useClinicNavigation`. Existing feature consumers can continue using `useClinic` while they are migrated incrementally. This extraction changes ownership of the UI state only: it does not change module identifiers, permission policy, authentication/session behavior, domain records, API calls or persistence.
 
 A focused component test verifies the default dashboard selection and a transition to the patients module. ClinicContext remains a compatibility/application boundary; this slice does not claim that the broader context has been decomposed.
+
+
+## 9. Patient selection domain hook (DR-04-01)
+
+Active-patient selection and its patient-scoped installment projection are now owned by `src/context/useClinicPatientSelection.ts`. The hook receives current authorization/data visibility, the current patient collection, state setters, and explicit storage access callbacks. It does not import ClinicContext, API adapters, or UI components.
+
+The compatibility context still exposes `setActivePatient`, but delegates selection behavior to the hook. This keeps the existing consumer contract while moving patient-selection policy, stale asynchronous response protection, and restricted installment cleanup into a bounded domain hook. Desktop IPC is supplied as injected callbacks rather than accessed by the hook directly.
+
+Focused component tests cover active-patient membership, denial before clinic data is exposed, denial without patient-record permissions, referral selection reset, and restricted installment selection cleanup. This is another incremental extraction; ClinicContext still owns the underlying record collections and broader domain commands.

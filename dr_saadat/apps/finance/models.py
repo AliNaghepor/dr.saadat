@@ -7,6 +7,7 @@ from django.conf import settings
 from django.db import models
 from django.db.models import F, Q
 
+from dr_saadat.apps.clinic.application.timezone import clinic_localdate
 from dr_saadat.apps.finance.extra_models import CashboxMovement as CashboxMovement
 from dr_saadat.apps.finance.extra_models import ClinicExpense as ClinicExpense
 from dr_saadat.apps.finance.extra_models import ClinicExpenseReversal as ClinicExpenseReversal
@@ -240,11 +241,17 @@ class PatientInstallmentPlan(models.Model):
         on_delete=models.PROTECT,
         related_name="installment_plans",
     )
+    # Historical plans keep their original obligation; new plans reserve account debt.
     obligation_entry = models.ForeignKey(
         PatientLedgerEntry,
         on_delete=models.PROTECT,
         related_name="installment_plans",
+        null=True,
+        blank=True,
     )
+    creation_key = models.CharField(max_length=128, blank=True, default="")
+    # NULL preserves the full-obligation principal of historical plans.
+    principal_rial = models.PositiveBigIntegerField(null=True, blank=True)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
@@ -255,9 +262,23 @@ class PatientInstallmentPlan(models.Model):
     class Meta:
         ordering = ("created_at", "pk")
         constraints = [
+            models.CheckConstraint(
+                condition=Q(principal_rial__isnull=True) | Q(principal_rial__gt=0),
+                name="fin_installment_plan_principal_positive",
+            ),
             models.UniqueConstraint(
                 fields=("obligation_entry",),
                 name="fin_installment_plan_obligation_uniq",
+            ),
+            models.CheckConstraint(
+                condition=Q(obligation_entry__isnull=False)
+                | (Q(principal_rial__isnull=False) & ~Q(creation_key="")),
+                name="fin_account_plan_has_principal_key",
+            ),
+            models.UniqueConstraint(
+                fields=("account", "creation_key"),
+                condition=~Q(creation_key=""),
+                name="fin_account_plan_creation_key_uniq",
             ),
         ]
         permissions = [
@@ -268,7 +289,7 @@ class PatientInstallmentPlan(models.Model):
         ]
 
     def __str__(self) -> str:
-        return f"Installment plan for {self.obligation_entry_id}"
+        return f"Installment plan for {self.obligation_entry_id or self.account_id}"
 
     def save(self, *args: Any, **kwargs: Any) -> None:
         if not self._state.adding:
@@ -384,20 +405,52 @@ class PatientInstallment(models.Model):
         return self.carried_paid_amount_rial + allocated
 
     @property
+    def cancelled_amount_rial(self) -> int:
+        try:
+            return self.cancellation.cancelled_amount_rial
+        except PatientInstallmentCancellation.DoesNotExist:
+            return 0
+
+    @property
     def remaining_amount_rial(self) -> int:
-        return self.amount_rial - self.paid_amount_rial
+        return 0 if self.cancelled_amount_rial else self.amount_rial - self.paid_amount_rial
 
     @property
     def status(self) -> str:
-        from django.utils import timezone
-
+        if self.cancelled_amount_rial:
+            return "cancelled"
         if self.remaining_amount_rial == 0:
             return "paid"
         if self.paid_amount_rial:
             return "partial"
-        if self.due_date < timezone.localdate():
+        if self.due_date < clinic_localdate():
             return "overdue"
         return "unpaid"
+
+
+class PatientInstallmentCancellation(models.Model):
+    """Release the unpaid reservation without changing the schedule or ledger."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    installment = models.OneToOneField(
+        PatientInstallment, on_delete=models.PROTECT, related_name="cancellation"
+    )
+    cancelled_amount_rial = models.PositiveBigIntegerField()
+    reason = models.CharField(max_length=500)
+    cancelled_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(cancelled_amount_rial__gt=0) & ~Q(reason=""),
+                name="fin_installment_cancellation_valid",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return (
+            f"Cancellation of installment {self.installment_id}: {self.cancelled_amount_rial} Rial"
+        )
 
 
 class PatientInstallmentPayment(models.Model):

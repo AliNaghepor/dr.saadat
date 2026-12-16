@@ -1,5 +1,9 @@
 from django.urls import path
 
+from dr_saadat.apps.workforce.api.payroll_printing import (
+    DoctorCommissionPrintView,
+    PayrollStatementPrintView,
+)
 from dr_saadat.apps.workforce.api.payroll_views import (
     DoctorCommissionAccrualGenerateView,
     DoctorCommissionPaymentCreateView,
@@ -23,6 +27,16 @@ from dr_saadat.apps.workforce.api.staff_views import (
 )
 
 urlpatterns = [
+    path(
+        "payroll/statements/<uuid:statement_id>/print/",
+        PayrollStatementPrintView.as_view(),
+        name="payroll-statement-print",
+    ),
+    path(
+        "payroll/doctor-commission/<uuid:doctor_id>/print/",
+        DoctorCommissionPrintView.as_view(),
+        name="doctor-commission-print",
+    ),
     path(
         "compensation-terms/",
         StaffCompensationTermListCreateView.as_view(),

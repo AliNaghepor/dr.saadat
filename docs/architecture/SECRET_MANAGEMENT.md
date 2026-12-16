@@ -48,6 +48,13 @@ Fallback keys remain sensitive secrets. Keep the list as short as possible and n
 - Do not log environment dictionaries, Django settings, database URLs, or secret values during diagnostics.
 - The current implementation validates values at startup but does not provide a secret manager, encrypted-at-rest store, or automatic rotation scheduler. Those are deployment/installation responsibilities and must be designed for the Windows offline/LAN release topology before production rollout.
 
+## Repository and image scanning
+
+- Install Gitleaks 8.19.0 or newer, then run `.\scripts\scan-secrets.ps1` before a release review. It scans all reachable Git history and a temporary copy of tracked/non-ignored working-tree files with Gitleaks; output is redacted.
+- After building a candidate container image, pass its exact local tag with `-ImageName`. The script saves the image, extracts every layer, and scans the image configuration and layer contents; deleted lower-layer files are still inspected.
+- `.gitignore` and `.dockerignore` exclude local environment files, private key formats, credentials directories, and generated artifacts. `Dockerfile.dev` uses an explicit COPY allowlist rather than copying the repository root.
+- A clean scan is evidence only for the refs, working tree, and image actually scanned. It does not prove that unscanned remote forks, clones, backups, or previously published images contain no secrets.
+
 ## Verification
 
-Automated tests cover missing, short, placeholder, low-diversity, malformed fallback, duplicate fallback, and current-key reuse cases. CI generates a unique ephemeral signing key for each run and does not keep a fixed Django signing key in the workflow source.
+Automated tests cover missing, short, placeholder, low-diversity, malformed fallback, duplicate fallback, current-key reuse, production security defaults, allowed-host rejection, and Docker/Git secret-file exclusions. CI generates a unique ephemeral signing key for each run and does not keep a fixed Django signing key in the workflow source.

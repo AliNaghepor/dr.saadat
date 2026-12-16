@@ -121,6 +121,7 @@ def test_temporary_appointment_links_to_patient_and_preserves_original_snapshot(
             "start_time": "09:00:00",
             "temporary_patient_info": {
                 "first_name": "Temporary",
+                "alternate_identifier": "TEST-FOREIGN-ID",
                 "last_name": "Person",
                 "mobile": "09120000000",
                 "landline": "02112345678",
@@ -168,7 +169,11 @@ def test_temporary_appointment_cannot_link_to_missing_patient() -> None:
             "doctor_id": str(doctor.pk),
             "appointment_date": day.isoformat(),
             "start_time": "09:00:00",
-            "temporary_patient_info": {"first_name": "Temp", "last_name": "Patient"},
+            "temporary_patient_info": {
+                "first_name": "Temp",
+                "last_name": "Patient",
+                "alternate_identifier": "TEST-FOREIGN-ID",
+            },
         },
         format="json",
     )
@@ -364,6 +369,16 @@ def test_patient_upcoming_endpoint_excludes_past_cancelled_and_rescheduled_origi
     assert past["id"] not in result_ids
     assert cancelled["id"] not in result_ids
     assert moved["id"] not in result_ids
+
+    url = f"/api/v1/appointments/patients/{patient.pk}/upcoming/"
+    cutoff = (today + timedelta(days=2)).isoformat()
+    inclusive = client.get(
+        url, {key: str(value) for key, value in ({"from_date": cutoff, "page_size": 1}).items()}
+    )
+    assert inclusive.status_code == 200
+    assert inclusive.data["count"] == 2
+    assert [item["id"] for item in inclusive.data["results"]] == [confirmed["id"]]
+    assert client.get(url, {"from_date": "2027-02-31"}).status_code == 400
 
 
 @pytest.mark.django_db

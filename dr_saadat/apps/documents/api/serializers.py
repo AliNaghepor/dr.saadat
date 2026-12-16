@@ -15,7 +15,7 @@ class PatientDocumentReadSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = PatientDocument
-        fields = (
+        fields: tuple[str, ...] = (
             "id",
             "source_type",
             "source_id",
@@ -29,6 +29,13 @@ class PatientDocumentReadSerializer(serializers.ModelSerializer):
             "uploaded_at",
         )
         read_only_fields = fields
+
+
+class PatientDocumentUploadResultSerializer(PatientDocumentReadSerializer):
+    tracking_code = serializers.CharField(read_only=True)
+
+    class Meta(PatientDocumentReadSerializer.Meta):
+        fields: tuple[str, ...] = (*PatientDocumentReadSerializer.Meta.fields, "tracking_code")
 
 
 class PatientDocumentPageSerializer(serializers.Serializer):

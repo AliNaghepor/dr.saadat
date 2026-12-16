@@ -13,6 +13,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
 from rest_framework.test import APIClient
 
+from dr_saadat.apps.audit.models import AuditEvent
 from dr_saadat.apps.documents.models import PatientDocument
 from dr_saadat.apps.documents.storage import InfectedDocument
 from dr_saadat.apps.identity.models import IdentityProfile, PermissionCode, Role
@@ -95,6 +96,22 @@ def test_upload_list_and_download_are_private_and_audited(private_document_stora
 
     assert uploaded.status_code == 201
     document = PatientDocument.objects.get(pk=uploaded.data["id"])
+    tracking_code = uploaded.data["tracking_code"]
+    assert tracking_code == "DOC-1"
+    assert AuditEvent.objects.get(tracking_code=tracking_code).object_id == str(document.pk)
+    physical = client.patch(
+        f"/api/v1/patients/{patient.pk}/",
+        {"physical_cbct_received": True},
+        format="json",
+        HTTP_X_DR_PATIENT_VERSION=patient.updated_at.isoformat(),
+    )
+    assert physical.status_code == 200
+    assert physical.data["tracking_code"] == "DOC-2"
+    assert Patient.objects.get(pk=patient.pk).physical_cbct_received
+    for reference in (tracking_code, physical.data["tracking_code"]):
+        change = client.get(f"/api/v1/patients/{patient.pk}/changes/{reference}/")
+        assert change.status_code == 200
+        assert change.data["section"] == "documents"
     assert document.patient_id == patient.pk
     assert document.original_filename == "consent.pdf"
     assert document.content_type == "application/pdf"

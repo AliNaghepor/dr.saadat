@@ -28,3 +28,18 @@ export const getPalmerToothPosition = (toothNumber: number): PalmerToothPosition
     ? { quadrant, position }
     : null;
 };
+
+const primaryLetters = ['A', 'B', 'C', 'D', 'E'] as const;
+
+/** Palmer bracket text in visual left-to-right order, with no whitespace. */
+export function formatPalmerCode(toothNumber: number, formatDigit: (position: number) => string = String): string | null {
+  const tooth = getPalmerToothPosition(toothNumber);
+  if (!tooth) return null;
+  const label = toothNumber >= 51 ? primaryLetters[tooth.position - 1] : formatDigit(tooth.position);
+  switch (tooth.quadrant) {
+    case 'upper-right': return label + '┘';
+    case 'upper-left': return '└' + label;
+    case 'lower-left': return '┌' + label;
+    case 'lower-right': return label + '┐';
+  }
+}

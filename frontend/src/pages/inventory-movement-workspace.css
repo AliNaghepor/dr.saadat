@@ -1,0 +1,81 @@
+/* Inventory circulation only; configuration, accounting and other tables are unaffected. */
+.warehouse-movement-workspace .warehouse-movement-heading {
+  background: var(--surface-1);
+  border-color: var(--border);
+  color: var(--text-primary);
+}
+.warehouse-movement-icon {
+  display: grid;
+  place-items: center;
+  inline-size: 2.5rem;
+  block-size: 2.5rem;
+  flex: 0 0 auto;
+  border-radius: .75rem;
+  background: var(--primary-soft);
+  color: var(--primary-text);
+}
+.warehouse-movement-workspace .warehouse-movement-switch {
+  width: fit-content;
+  max-width: 100%;
+  gap: .3rem;
+  padding: .3rem;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: .8rem;
+}
+.warehouse-movement-workspace .warehouse-movement-switch button { border-color: transparent; padding: .45rem .8rem; }
+.warehouse-movement-workspace .warehouse-movement-switch button[aria-current=page] {
+  background: var(--primary-action) !important;
+  color: white !important;
+}
+.warehouse-movement-controls {
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: .8rem;
+  padding: .85rem;
+}
+.warehouse-movement-controls :is(input, select) {
+  border-color: var(--border);
+  background: var(--surface-1);
+  color: var(--text-primary);
+}
+.warehouse-movement-workspace .warehouse-movement-table { background: var(--surface-1); border-color: var(--border); }
+.warehouse-movement-workspace .warehouse-movement-table table { min-width: 700px; }
+.warehouse-movement-workspace .warehouse-movement-table :is(th,td) { padding: .6rem .8rem; }
+.warehouse-movement-workspace .warehouse-movement-table th { background: var(--surface-2); color: var(--text-secondary); }
+.warehouse-movement-workspace .warehouse-movement-table tr { border-color: var(--border-subtle); }
+.warehouse-movement-workspace .warehouse-movement-table tbody tr:hover { background: var(--surface-2); }
+.warehouse-movement-pill {
+  display: inline-flex;
+  border-radius: 999px;
+  padding: .2rem .55rem;
+  background: var(--surface-2);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+.warehouse-movement-pill.is-inbound, .warehouse-movement-quantity.is-inbound { color: #15803d; }
+.warehouse-movement-pill.is-outbound, .warehouse-movement-quantity.is-outbound { color: #be123c; }
+.warehouse-movement-pill.is-inbound { background: color-mix(in srgb,#22c55e 13%,var(--surface-1)); }
+.warehouse-movement-pill.is-outbound { background: color-mix(in srgb,#fb7185 14%,var(--surface-1)); }
+.warehouse-movement-quantity { white-space: nowrap; font-weight: 700; font-variant-numeric: tabular-nums; }
+:root:not([data-theme]) .warehouse-movement-pill.is-inbound,
+:root:not([data-theme]) .warehouse-movement-quantity.is-inbound,
+:root[data-theme='dark'] .warehouse-movement-pill.is-inbound,
+:root[data-theme='dark'] .warehouse-movement-quantity.is-inbound { color: #86efac; }
+:root:not([data-theme]) .warehouse-movement-pill.is-outbound,
+:root:not([data-theme]) .warehouse-movement-quantity.is-outbound,
+:root[data-theme='dark'] .warehouse-movement-pill.is-outbound,
+:root[data-theme='dark'] .warehouse-movement-quantity.is-outbound { color: #fda4af; }
+
+.warehouse-module-header {display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:6px 0 12px;border-bottom:1px solid var(--border)}
+.warehouse-breadcrumb {margin:0 0 6px;font-size:.73rem;color:var(--text-muted)}
+.warehouse-workspace-body {display:grid;grid-template-columns:minmax(0,1fr);gap:14px;align-items:start}
+.warehouse-main-column {min-width:0;display:grid;gap:12px}
+.warehouse-item-filters {display:flex;align-items:center;gap:12px;flex-wrap:wrap;border:1px solid var(--border);border-radius:12px;padding:8px 12px;background:var(--surface-1)}
+.warehouse-item-filters > label:first-child {flex:1;display:flex;align-items:center;gap:6px}
+.warehouse-item-filters input[type=search] {flex:1;min-width:8rem;margin:0}
+.warehouse-editor-column {min-width:0}
+.warehouse-editor-column section {min-width:0}
+@media(min-width:1050px) {.warehouse-workspace-split{grid-template-columns:minmax(0,1fr) minmax(290px,32%)}}
+
+@media(max-width:1049px){.warehouse-editor-column{grid-row:1}}

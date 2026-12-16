@@ -1,0 +1,33 @@
+.insurance-workspace { display:grid; gap: .85rem; min-width:0; }
+.insurance-page-header { display:flex; flex-wrap:wrap; align-items:end; justify-content:space-between; gap:.75rem; }
+.insurance-page-header h2 { display:flex; align-items:center; gap:.6rem; font-size:clamp(1.05rem,2vw,1.35rem); font-weight:850; }
+.insurance-page-header h2 svg { color:var(--primary); }
+.insurance-breadcrumb { opacity:.76; font-size:.72rem; margin-block-end:.35rem; }
+.insurance-tabs { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,8.6rem),1fr)); gap:.4rem; }
+.insurance-tab { display:flex; justify-content:center; align-items:center; gap:.5rem; min-height:2.55rem; padding:.45rem; border:1px solid var(--border); border-radius:.65rem; background:var(--surface-2); font-size:.8rem; font-weight:750; }
+.insurance-tab:hover { background:var(--primary-soft); }
+.insurance-tab[aria-pressed=true] { background:var(--primary-action, #5C38BB); border-color:var(--primary-action, #5C38BB); color:#fff; box-shadow:0 2px 6px color-mix(in srgb, var(--primary-action, #5C38BB) 27%, transparent); }
+.insurance-workspace :is(button,input,select,summary):focus-visible { outline:2px solid var(--primary); outline-offset:2px; }
+.insurance-filters { display:flex; flex-wrap:wrap; align-items:end; gap:.75rem; padding:.75rem; border:1px solid var(--border); border-radius:.7rem; }
+.insurance-results { overflow:auto; border:1px solid var(--border); border-radius:.65rem; }
+.insurance-results table { width:100%; min-width:42rem; text-align:start; border-collapse:collapse; font-size:.76rem; }
+.insurance-results th,.insurance-results td { padding:.65rem .55rem; text-align:start; border-bottom:1px solid var(--border-subtle); }
+.insurance-results th { background:var(--primary-soft); font-weight:800; }
+.insurance-results tr:nth-child(even) td { background:var(--surface-2); }
+.insurance-results :is(label,input) { cursor:pointer; }
+.insurance-results label { display:flex; align-items:center; gap:.35rem; white-space:nowrap; }
+.insurance-results input { accent-color:var(--primary-action, #5C38BB); }
+.insurance-results p { padding:1rem; text-align:center; font-size:.8rem; }
+.insurance-refresh { background:var(--surface-1); border:1px solid var(--border); color:var(--primary-text); }
+.insurance-refresh:hover { background:var(--primary-soft); }
+
+.insurance-data-table{width:100%;border-collapse:collapse;min-width:680px;text-align:start;font-size:.82rem}
+.insurance-data-table :is(th,td){padding:9px 10px;border-bottom:1px solid var(--border);text-align:start;font-variant-numeric:tabular-nums}
+.insurance-data-table thead{background:var(--surface-2);white-space:nowrap}
+.insurance-data-table tbody tr:last-child :is(th,td){border-bottom:0}
+.insurance-data-table details summary {cursor:pointer;color:var(--primary-text)}
+.insurance-catalog-split{display:grid;gap:12px;align-items:start}
+.insurance-catalog-editor{order:1}
+.insurance-catalog-editor fieldset{grid-template-columns:minmax(0,1fr)}
+@media(min-width:1050px){.insurance-catalog-editing{grid-template-columns:minmax(0,1fr) minmax(280px,32%)}}
+.insurance-register form[role=search]{max-width:none}

@@ -1365,9 +1365,49 @@ test('receptionist can see all payment history only for the currently opened pat
     { id: 'old-patient-1', fileNumber: 1, dateJalali: '1405/07/01' },
     { id: 'today-patient-1', fileNumber: 1, dateJalali: '1405/08/20' },
     { id: 'today-patient-2', fileNumber: 2, dateJalali: '1405/08/20' },
-  ] as any[];
+  ].map((row, index): import('../types').PaymentRecord => ({
+    ...row, receiptNumber: index + 1, patientName: 'Test patient', grossAmount: 100,
+    discount: 0, netAmount: 100, cashAmount: 100, cardAmount: 0,
+    paymentMethod: 'cash', time: '10:00', createdBy: 'test',
+  }));
   const receptionist = { role: 'receptionist', permissions: ['view_payments', 'view_patient_payment_balance'] };
   assert.deepEqual(projectPaymentRecordsForPermission(receptionist, rows, '1405/08/20').map(item => item.id), []);
   assert.deepEqual(projectPaymentRecordsForPermission({ role: 'receptionist', permissions: ['view_payments'] }, rows, '1405/08/20', 1), []);
   assert.deepEqual(projectPaymentRecordsForPermission(receptionist, rows, '1405/08/20', 1).map(item => item.id), ['old-patient-1', 'today-patient-1']);
+});
+
+
+test('live dashboard entry requires report permission and excludes all reception aliases', () => {
+  for (const role of ['receptionist', 'reception', 'secretary']) {
+    const user = toClinicUser({ username: 'test', is_superuser: false, account_status: 'active', roles: [role], permissions: ['finance.reports', 'patients.read'] });
+    assert.equal(canAccessClinicModule(user, 'dashboard'), false);
+    assert.equal(canAccessClinicModule(user, 'reports'), false);
+  }
+  const manager = toClinicUser({ username: 'test', is_superuser: false, account_status: 'active', roles: ['manager'], permissions: ['finance.reports'] });
+  assert.equal(canAccessClinicModule(manager, 'dashboard'), true);
+  assert.equal(canAccessClinicModule(manager, 'reports'), true);
+});
+
+
+test('live documents entry requires both patient access and a complete document grant', () => {
+  const subject = (permissions: string[]) => toClinicUser({
+    username: 'test', is_superuser: false, account_status: 'active',
+    roles: ['receptionist'], permissions,
+  });
+  assert.equal(canAccessClinicModule(subject(['patients.print']), 'documents'), false);
+  assert.equal(canAccessClinicModule(subject(['patients.read', 'finance.patient_payment.print']), 'documents'), false);
+  assert.equal(canAccessClinicModule(subject(['patients.read', 'finance.patient_payment.view', 'finance.patient_payment.print']), 'documents'), true);
+  assert.equal(canAccessClinicModule(subject(['patients.read', 'appointments.read', 'appointments.print']), 'documents'), true);
+});
+
+
+test('live reception aliases take precedence over other UI roles', () => {
+  for (const role of ['receptionist', 'reception', 'secretary']) {
+    const user = toClinicUser({
+      username: 'mixed-role', is_superuser: false, account_status: 'active',
+      roles: ['doctor', role], permissions: ['patients.read'],
+    });
+    assert.equal(user.role, 'receptionist');
+    assert.equal(canAccessClinicModule(user, 'patients'), true);
+  }
 });

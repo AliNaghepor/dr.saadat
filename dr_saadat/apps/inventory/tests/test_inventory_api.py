@@ -286,6 +286,12 @@ def test_low_stock_filter_and_deactivation_guard() -> None:
     assert len(low.data["results"]) == 1
     assert low.data["results"][0]["below_reorder_threshold"] is True
 
+    low_distinct = client.get("/api/v1/inventory/balances/?stock_state=low")
+    assert low_distinct.status_code == 200
+    assert low_distinct.data["count"] == 1
+    assert client.get("/api/v1/inventory/balances/?stock_state=depleted").data["count"] == 0
+    assert client.get("/api/v1/inventory/balances/?stock_state=invalid").status_code == 400
+
     blocked = client.post(f"/api/v1/inventory/items/{item['id']}/", {}, format="json")
     assert blocked.status_code == 409
 
@@ -303,6 +309,11 @@ def test_low_stock_filter_and_deactivation_guard() -> None:
         format="json",
     )
     assert movement.status_code == 201
+    assert client.get("/api/v1/inventory/balances/?stock_state=low").data["count"] == 0
+    depleted = client.get("/api/v1/inventory/balances/?stock_state=depleted")
+    assert depleted.status_code == 200
+    assert depleted.data["count"] == 1
+    assert depleted.data["results"][0]["item"] == item["id"]
     deactivated = client.post(f"/api/v1/inventory/items/{item['id']}/", {}, format="json")
     assert deactivated.status_code == 200
     assert deactivated.data["is_active"] is False
@@ -745,3 +756,51 @@ def test_concurrent_transfers_cannot_overdraw_one_source_balance() -> None:
     assert source_balance.current_quantity == Decimal("3.000")
     assert InventoryTransfer.objects.count() == 1
     assert InventoryMovement.objects.filter(kind__startswith="transfer_").count() == 2
+
+
+@pytest.mark.django_db
+def test_reception_cannot_consume_or_list_hidden_treatment_movements() -> None:
+    actor, admin = _admin()
+    _, warehouse, item = _catalog(admin, opening="4.000")
+    treatment = _completed_treatment(actor)
+    treatment.hidden_from_reception = True
+    treatment.save(update_fields=["hidden_from_reception"])
+    payload = {
+        "treatment_item_id": str(treatment.pk),
+        "item_id": item["id"],
+        "warehouse_id": warehouse["id"],
+        "quantity": "1.000",
+        "movement_date": date.today().isoformat(),
+        "reason": "Material usage",
+        "idempotency_key": str(uuid4()),
+    }
+    created = admin.post("/api/v1/inventory/treatment-consumptions/", payload, format="json")
+    assert created.status_code == 201, created.data
+    reception = User.objects.create_user(username="inventory-hidden-reception")
+    profile = IdentityProfile.objects.create(user=reception)
+    role, _ = Role.objects.get_or_create(code="receptionist", defaults={"name": "Receptionist"})
+    role.permissions.add(
+        *PermissionCode.objects.filter(
+            code__in=(
+                "patients.read",
+                "treatments.read",
+                "inventory.stock.consume_for_treatment",
+                "inventory.stock.view",
+            )
+        )
+    )
+    profile.roles.add(role)
+    client = APIClient()
+    client.force_authenticate(user=reception)
+    payload["idempotency_key"] = str(uuid4())
+    assert (
+        client.post("/api/v1/inventory/treatment-consumptions/", payload, format="json").status_code
+        == 404
+    )
+    listed = client.get("/api/v1/inventory/movements/")
+    assert listed.status_code == 200, listed.data
+    assert listed.data["count"] == 1
+    assert all(row["treatment_item_id"] != str(treatment.pk) for row in listed.data["results"])
+    assert InventoryBalance.objects.get(
+        item_id=item["id"], warehouse_id=warehouse["id"]
+    ).current_quantity == Decimal("3.000")

@@ -1,4 +1,4 @@
-import { ApiError } from './client';
+import { ApiError, formatApiError } from './client';
 
 export type ApiRequestStatus =
   | 'idle'
@@ -24,6 +24,6 @@ export function toApiRequestFailure(cause: unknown, fallbackMessage: string): Ap
 
   return {
     status: 'error',
-    message: cause instanceof Error && cause.message ? cause.message : fallbackMessage,
+    message: formatApiError(cause, fallbackMessage),
   };
 }

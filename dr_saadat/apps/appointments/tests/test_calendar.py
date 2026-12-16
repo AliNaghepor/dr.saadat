@@ -5,7 +5,7 @@ import hashlib
 import io
 import json
 import zipfile
-from datetime import date, time, timedelta
+from datetime import timedelta
 from typing import Any
 from unittest.mock import patch
 
@@ -21,8 +21,6 @@ from rest_framework.test import APIClient
 from dr_saadat.apps.appointments.models import (
     CalendarDay,
     CalendarPackage,
-    DoctorScheduleException,
-    DoctorWeeklySchedule,
 )
 from dr_saadat.apps.audit.models import AuditEvent
 from dr_saadat.apps.workforce.models import Doctor
@@ -244,7 +242,7 @@ def test_calendar_package_import_requires_a_provisioned_trust_anchor() -> None:
 
 
 @pytest.mark.django_db
-def test_official_holiday_blocks_booking_until_date_exception_opens_it() -> None:
+def test_official_holiday_allows_booking_and_reschedule_without_override() -> None:
     client, admin = _client()
     private_key = Ed25519PrivateKey.generate()
     public_key = private_key.public_key().public_bytes(
@@ -275,41 +273,25 @@ def test_official_holiday_blocks_booking_until_date_exception_opens_it() -> None
         created_by=admin,
         updated_by=admin,
     )
-    DoctorWeeklySchedule.objects.bulk_create(
-        [
-            DoctorWeeklySchedule(
-                doctor_id=doctor.pk,
-                weekday=weekday,
-                is_working=True,
-                start_time="00:00",
-                end_time="23:59",
-                updated_by=admin,
-            )
-            for weekday in range(7)
-        ]
-    )
     payload = {
         "doctor_id": str(doctor.pk),
         "appointment_date": holiday.date.isoformat(),
         "start_time": "09:00:00",
-        "temporary_patient_info": {"first_name": "Holiday", "last_name": "Visitor"},
+        "temporary_patient_info": {
+            "first_name": "Holiday",
+            "last_name": "Visitor",
+            "alternate_identifier": "TEST-FOREIGN-ID",
+        },
     }
 
-    blocked = client.post("/api/v1/appointments/", payload, format="json")
-    assert blocked.status_code == 409
-
-    DoctorScheduleException.objects.create(
-        doctor_id=doctor.pk,
-        exception_date=holiday.date,
-        is_working=True,
-        start_time="09:00",
-        end_time="17:00",
-        created_by=admin,
-        updated_by=admin,
-        reason="Special opening",
+    booked = client.post("/api/v1/appointments/", payload, format="json")
+    assert booked.status_code == 201
+    moved = client.post(
+        f"/api/v1/appointments/{booked.data['id']}/reschedule/",
+        {"appointment_date": holiday.date.isoformat(), "start_time": "11:00"},
+        format="json",
     )
-    opened = client.post("/api/v1/appointments/", payload, format="json")
-    assert opened.status_code == 201
+    assert moved.status_code == 201
 
 
 @pytest.mark.django_db
@@ -392,37 +374,16 @@ def test_invalid_configured_public_key_is_reported_as_service_unavailable() -> N
 
 
 @pytest.mark.django_db
-def test_booking_serializes_with_calendar_package_activation() -> None:
-    from dr_saadat.apps.appointments.application.schedule_rules import (
-        assert_within_doctor_schedule,
-    )
+def test_official_1406_nowruz_boundary_round_trips_without_timezone_shift() -> None:
+    client, _ = _client()
 
-    _, admin = _client()
-    doctor = Doctor.objects.create(
-        first_name="Calendar",
-        last_name="Lock",
-        is_active=True,
-        created_by=admin,
-        updated_by=admin,
-    )
-    appointment_date = date(2026, 12, 15)
-    DoctorWeeklySchedule.objects.create(
-        doctor_id=doctor.pk,
-        weekday=appointment_date.weekday(),
-        is_working=True,
-        start_time=time(9, 0),
-        end_time=time(17, 0),
-        updated_by=admin,
-    )
+    first_day = client.get("/api/v1/appointments/calendar/convert/?jalali_date=1406-01-01")
+    assert first_day.status_code == 200
+    assert first_day.data == {
+        "jalali_date": "1406-01-01",
+        "gregorian_date": "2027-03-21",
+    }
 
-    with patch(
-        "dr_saadat.apps.appointments.application.schedule_rules.lock_calendar_year"
-    ) as calendar_lock:
-        assert_within_doctor_schedule(
-            doctor_id=doctor.pk,
-            appointment_date=appointment_date,
-            start_time=time(10, 0),
-            duration_minutes=30,
-        )
-
-    calendar_lock.assert_called_once_with(1405)
+    previous_day = client.get("/api/v1/appointments/calendar/convert/?gregorian_date=2027-03-20")
+    assert previous_day.status_code == 200
+    assert previous_day.data["jalali_date"] == "1405-12-29"

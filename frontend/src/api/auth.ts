@@ -5,6 +5,7 @@ export type AuthenticatedUser = {
   username: string;
   is_superuser: boolean;
   account_status: 'active' | 'inactive' | 'locked';
+  must_change_password?: boolean;
   roles: string[];
   permissions: string[];
 };
@@ -50,7 +51,18 @@ const DJANGO_PERMISSION_MAP: Record<string, Permission[]> = {
   'workforce.manage': ['access_staff_page'],
   // The financial report grant opens the reports module; its API screen checks
   // this raw grant again before issuing the read-only request.
-  'finance.reports': ['access_reports_page'],
+  'finance.reports': ['access_reports_page', 'access_dashboard_page'],
+  'treatments.read': ['access_treatments_page'],
+  'treatments.lab.read': ['access_treatments_page'],
+  'inventory.catalog.view': ['access_inventory_page'],
+  'inventory.stock.view': ['access_inventory_page'],
+  'inventory.unit.view': ['access_inventory_page'],
+  'inventory.warehouse.view': ['access_inventory_page'],
+  'settings.manage': ['access_settings_page'],
+  'organizations.manage': ['access_settings_page'],
+  'users.manage': ['access_settings_page'],
+  'roles.manage': ['access_settings_page'],
+  'audit.read': ['access_settings_page'],
   // Finance module entry is derived only from a relevant finance capability.
   // Every data request and write remains gated by its raw Django permission.
   'finance.patient_payment.view': ['access_payments_page'],
@@ -78,22 +90,39 @@ const FRONTEND_ROLES = new Set<UserRole>([
 export function toClinicUser(user: AuthenticatedUser): User {
   // The legacy manager role bypasses all client-side checks. Represent it as a
   // neutral UI role and rely exclusively on explicitly mapped API permissions.
-  const role = user.roles.find((candidate): candidate is UserRole =>
+  const reception = user.roles.some(code => ['receptionist', 'reception', 'secretary'].includes(code));
+  const role = reception ? 'receptionist' : user.roles.find((candidate): candidate is UserRole =>
     FRONTEND_ROLES.has(candidate as UserRole) && candidate !== 'manager',
   ) || 'tech_admin';
   const permissions = [...new Set(
     user.permissions.flatMap((code) => DJANGO_PERMISSION_MAP[code] || []),
-  )];
+  )].filter(permission => !reception || (permission !== 'access_dashboard_page' && permission !== 'access_reports_page'));
+
+  const raw = new Set(user.permissions);
+  if (raw.has('patients.read') && (['finance.patient_payment.record','finance.view_installment_plan','finance.create_installment_plan','finance.view_zero_receipt','finance.create_zero_receipt','finance.apply_patient_discount'].some(code=>raw.has(code))) &&
+      !permissions.includes('access_payments_page')) permissions.push('access_payments_page');
+  const printRequirements = [
+    ['patients.print'],
+    ['finance.patient_payment.view', 'finance.patient_payment.print'],
+    ['finance.view_zero_receipt', 'finance.patient_payment.print'],
+    ['appointments.read', 'appointments.print'],
+    ['insurance.referrals.read', 'insurance.referrals.print'],
+  ];
+  if (raw.has('patients.read') && (raw.has('documents.read') || printRequirements.some(codes => codes.every(code => raw.has(code))))) {
+    permissions.push('access_documents_page');
+  }
+
+  if (raw.has('patients.read') && raw.has('insurance.referrals.read') && !permissions.includes('access_insurance_page')) permissions.push('access_insurance_page');
 
   return {
     id: user.username,
     username: user.username,
     fullName: user.username,
     role,
-    roleTitle: user.roles.length ? user.roles.join('، ') : 'کاربر مطب',
+    roleTitle: user.roles.length ? user.roles.map(code=>code==='manager'?'مدیر مطب':code).join('، ') : 'کاربر مطب',
     permissions,
     isActive: user.account_status === 'active',
-    mustChangePassword: false,
+    mustChangePassword: user.must_change_password === true,
     authorizationSource: 'api',
     apiPermissionCodes: [...user.permissions],
   };
@@ -130,4 +159,10 @@ export async function bootstrapSession(): Promise<AuthenticatedUser | null> {
     }
     throw error;
   }
+}
+
+export async function changeServerPassword(currentPassword:string,newPassword:string):Promise<AuthenticatedUser> {
+  await apiRequest<void>('api/v1/auth/password/change/',{method:'POST',body:JSON.stringify({current_password:currentPassword,new_password:newPassword})});
+  clearCsrfToken();
+  return getCurrentUser();
 }

@@ -64,7 +64,11 @@ class Patient(models.Model):
         blank=True,
         related_name="patients",
     )
+    confirmed_absent = models.JSONField(default=list, blank=True)
     has_opg = models.BooleanField(default=False)
+    physical_pre_treatment_photo_received = models.BooleanField(default=False)
+    physical_post_treatment_photo_received = models.BooleanField(default=False)
+    physical_cbct_received = models.BooleanField(default=False)
     search_document = models.TextField(blank=True, editable=False)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,

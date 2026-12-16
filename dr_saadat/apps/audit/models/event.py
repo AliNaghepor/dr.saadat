@@ -13,6 +13,8 @@ class AuditEvent(models.Model):
         FAILURE = "failure", "Failure"
 
     event_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    # Most audit events do not need a unique tracking code; NULL allows multiple untracked events.
+    tracking_code = models.CharField(max_length=24, unique=True, null=True, editable=False)  # noqa: DJ001
     actor = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
@@ -44,3 +46,11 @@ class AuditEvent(models.Model):
 
     def __str__(self) -> str:
         return f"{self.action} ({self.event_id})"
+
+
+class AuditTrackingSequence(models.Model):
+    prefix = models.CharField(max_length=3, primary_key=True)
+    last_number = models.PositiveBigIntegerField(default=0)
+
+    def __str__(self) -> str:
+        return f"{self.prefix}: {self.last_number}"

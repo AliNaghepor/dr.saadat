@@ -9,7 +9,8 @@ from django.conf import settings
 from django.db import models
 from django.db.models import F, Q
 from django.db.models.functions import Lower
-from django.utils import timezone
+
+from dr_saadat.apps.clinic.application.timezone import clinic_localdate
 
 
 class Insurer(models.Model):
@@ -24,6 +25,7 @@ class Insurer(models.Model):
     address = models.TextField(blank=True, default="")
     notes = models.TextField(blank=True, default="")
     is_active = models.BooleanField(default=True)
+    clinic_commitment_cap_rial = models.PositiveBigIntegerField(null=True, blank=True)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
@@ -41,6 +43,14 @@ class Insurer(models.Model):
         ordering = ("name", "pk")
         constraints = [
             models.UniqueConstraint(Lower("name"), name="insurance_insurer_name_ci_uniq"),
+            models.CheckConstraint(
+                condition=Q(clinic_commitment_cap_rial__isnull=True)
+                | Q(
+                    clinic_commitment_cap_rial__gte=1,
+                    clinic_commitment_cap_rial__lte=999_999_999_999_999,
+                ),
+                name="insurer_clinic_cap_range",
+            ),
         ]
         indexes = [
             models.Index(fields=("is_active", "name"), name="insurance_insurer_active_idx"),
@@ -116,7 +126,7 @@ class InsuranceContract(models.Model):
         return f"{self.insurer.code}/{self.contract_number} — {self.name}"
 
     def is_valid_on(self, on_date: date | None = None) -> bool:
-        effective_date = on_date or timezone.localdate()
+        effective_date = on_date or clinic_localdate()
         return (
             self.status == self.Status.ACTIVE
             and self.insurer.is_active
@@ -255,7 +265,7 @@ class TariffVersion(models.Model):
         return f"{self.tariff.code} v{self.version_number}"
 
     def is_valid_on(self, on_date: date | None = None) -> bool:
-        effective_date = on_date or timezone.localdate()
+        effective_date = on_date or clinic_localdate()
         return self.valid_from <= effective_date and (
             self.valid_to is None or self.valid_to >= effective_date
         )
@@ -461,6 +471,7 @@ class InsuranceReferral(models.Model):
         null=True,
         blank=True,
     )
+    issued_on = models.DateField(null=True, blank=True)
     expires_at = models.DateField(null=True, blank=True)
     referral_number = models.CharField(max_length=64)
     policy_number = models.CharField(max_length=64, blank=True, default="")
@@ -541,9 +552,9 @@ class InsuranceReferral(models.Model):
         """Informational alerts shown only until this referral is sent."""
         if self.is_sent:
             return []
-        today = on_date or timezone.localdate()
+        today = on_date or clinic_localdate()
         result = []
-        created_date = timezone.localdate(self.created_at)
+        created_date = clinic_localdate(self.created_at)
         if (today - created_date).days >= 20:
             result.append("created_20_days")
         if self.expires_at is not None:
@@ -614,6 +625,8 @@ class InsuranceClaimBatch(models.Model):
     insurer = models.ForeignKey(Insurer, on_delete=models.PROTECT, related_name="claim_batches")
     status = models.CharField(max_length=24, choices=Status.choices, default=Status.SUBMITTED)
     submitted_at = models.DateTimeField()
+    sent_on = models.DateField(null=True, blank=True)
+    documents_delivered_on = models.DateField(null=True, blank=True)
     submitted_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,

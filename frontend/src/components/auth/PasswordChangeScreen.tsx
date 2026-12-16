@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { KeyRound, ShieldCheck } from 'lucide-react';
 import { useClinic } from '../../context/ClinicContext';
+import { isApiMode } from '../../api/config';
 
 interface PasswordChangeScreenProps { onCancel?: () => void; }
 
@@ -15,6 +16,7 @@ export const PasswordChangeScreen: React.FC<PasswordChangeScreenProps> = ({ onCa
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (saving) return;
     setError('');
     setSuccess('');
     setSaving(true);
@@ -43,18 +45,18 @@ export const PasswordChangeScreen: React.FC<PasswordChangeScreenProps> = ({ onCa
         </p>
         {error && <div role="alert" className="mt-5 rounded-xl border border-[#EF5B6B]/40 bg-[#EF5B6B]/10 p-3 text-sm text-[#EF8B96]">{error}</div>}
         {success && <div role="status" className="mt-5 rounded-xl border border-[#2EC4A6]/40 bg-[#2EC4A6]/10 p-3 text-sm text-[#2EC4A6]">{success}</div>}
-        <form onSubmit={submit} className="mt-6 space-y-4">
+        <form noValidate onSubmit={submit} className="mt-6 space-y-4">
           <label className="block text-xs font-semibold text-[#B9B8C8]">رمز فعلی
             <input autoComplete="current-password" type="password" required value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} className="mt-2 h-11 w-full rounded-xl border border-[#3D4050] bg-[#343644] px-4 text-sm text-[#F4F3F8] text-left outline-none focus:border-[#8B5CF6]" dir="ltr" />
           </label>
-          <label className="block text-xs font-semibold text-[#B9B8C8]">رمز جدید (حداقل ۵ نویسه)
-            <input autoComplete="new-password" type="password" minLength={5} maxLength={128} required value={newPassword} onChange={(e) => setNewPassword(e.target.value)} className="mt-2 h-11 w-full rounded-xl border border-[#3D4050] bg-[#343644] px-4 text-sm text-[#F4F3F8] text-left outline-none focus:border-[#8B5CF6]" dir="ltr" />
+          <label className="block text-xs font-semibold text-[#B9B8C8]">رمز جدید (حداقل {isApiMode ? '۸' : '۵'} نویسه)
+            <input autoComplete="new-password" type="password" minLength={isApiMode ? 8 : 5} maxLength={128} required value={newPassword} onChange={(e) => setNewPassword(e.target.value)} className="mt-2 h-11 w-full rounded-xl border border-[#3D4050] bg-[#343644] px-4 text-sm text-[#F4F3F8] text-left outline-none focus:border-[#8B5CF6]" dir="ltr" />
           </label>
           <label className="block text-xs font-semibold text-[#B9B8C8]">تکرار رمز جدید
-            <input autoComplete="new-password" type="password" minLength={5} maxLength={128} required value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} className="mt-2 h-11 w-full rounded-xl border border-[#3D4050] bg-[#343644] px-4 text-sm text-[#F4F3F8] text-left outline-none focus:border-[#8B5CF6]" dir="ltr" />
+            <input autoComplete="new-password" type="password" minLength={isApiMode ? 8 : 5} maxLength={128} required value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} className="mt-2 h-11 w-full rounded-xl border border-[#3D4050] bg-[#343644] px-4 text-sm text-[#F4F3F8] text-left outline-none focus:border-[#8B5CF6]" dir="ltr" />
           </label>
           <div className="rounded-xl bg-[#1E202A] p-3 text-xs leading-6 text-[#A7A8B8]">
-            رمز جدید فقط به صورت هش‌شده ذخیره می‌شود. رمز خود را با دیگران به اشتراک نگذارید.
+            {isApiMode && 'رمز نباید کاملاً عددی، رایج یا شبیه مشخصات حساب باشد. '}رمز جدید فقط به صورت هش‌شده ذخیره می‌شود. رمز خود را با دیگران به اشتراک نگذارید.
           </div>
           <div className="flex flex-col sm:flex-row gap-2">
             {onCancel && !currentUser?.mustChangePassword && (

@@ -100,6 +100,7 @@ class ShiftVoidSerializer(StrictInputSerializer):
 
 
 class AdjustmentInputSerializer(StrictInputSerializer):
+    request_id = serializers.UUIDField(required=False)
     staff_id = serializers.UUIDField()
     period_key = serializers.RegexField(r"^\d{4}-(0[1-9]|1[0-2])$")
     direction = serializers.ChoiceField(choices=PayrollAdjustment.Direction.choices)
@@ -115,6 +116,7 @@ class PeriodInputSerializer(StrictInputSerializer):
 
 
 class PaymentInputSerializer(StrictInputSerializer):
+    request_id = serializers.UUIDField(required=False)
     amount_rial = serializers.IntegerField(min_value=1)
     payment_method = serializers.ChoiceField(choices=PayrollPayment.Method.choices)
     payment_date = serializers.DateField()
@@ -125,6 +127,12 @@ class PaymentInputSerializer(StrictInputSerializer):
 
 
 class AdvanceInputSerializer(StrictInputSerializer):
+    request_id = serializers.UUIDField(required=False)
+    payment_method = serializers.ChoiceField(choices=PayrollPayment.Method.choices, default="cash")
+    payment_channel_id = serializers.UUIDField(required=False, allow_null=True, default=None)
+    tracking_reference = serializers.CharField(
+        required=False, allow_blank=True, max_length=120, default=""
+    )
     staff_id = serializers.UUIDField()
     amount_rial = serializers.IntegerField(min_value=1)
     reason = serializers.CharField(min_length=3, max_length=500)
@@ -132,6 +140,7 @@ class AdvanceInputSerializer(StrictInputSerializer):
 
 
 class AdvanceRepaymentInputSerializer(StrictInputSerializer):
+    request_id = serializers.UUIDField(required=False)
     amount_rial = serializers.IntegerField(min_value=1)
     period_key = serializers.RegexField(r"^\d{4}-(0[1-9]|1[0-2])$")
     repayment_date = serializers.DateField()
@@ -681,7 +690,9 @@ class StaffAdvanceListCreateView(APIView):
     permission_code = "payroll.advance.manage"
 
     def get(self, request: Request) -> Response:
-        queryset = StaffAdvance.objects.select_related("staff").prefetch_related("repayments")
+        queryset = StaffAdvance.objects.select_related("staff", "expense").prefetch_related(
+            "repayments"
+        )
         result = []
         for advance in queryset[:100]:
             repaid = sum(x.amount_rial for x in advance.repayments.all())
@@ -695,6 +706,10 @@ class StaffAdvanceListCreateView(APIView):
                     "outstanding_amount_rial": advance.amount_rial - repaid,
                     "reason": advance.reason,
                     "issued_date": advance.issued_date,
+                    "expense_id": str(advance.expense_id) if advance.expense_id else None,
+                    "payment_method": advance.expense.payment_method
+                    if advance.expense is not None
+                    else None,
                     "repayments": [
                         {
                             "id": repayment.pk,
@@ -726,6 +741,7 @@ class StaffAdvanceListCreateView(APIView):
                 "amount_rial": advance.amount_rial,
                 "reason": advance.reason,
                 "issued_date": advance.issued_date.isoformat(),
+                "expense_id": str(advance.expense_id),
             },
         )
         return Response(
@@ -911,7 +927,7 @@ class DoctorCommissionRateListCreateView(APIView):
 
 
 class DoctorCommissionAccrualGenerateSerializer(StrictInputSerializer):
-    period_key = serializers.RegexField(r"^\d{4}-(0[1-9]|1[0-2])$")
+    period_key = serializers.RegexField(r"^J\d{4}-(0[1-9]|1[0-2])$")
     doctor_id = serializers.UUIDField(required=False)
 
 
@@ -955,7 +971,7 @@ class DoctorCommissionAccrualGenerateView(APIView):
             except ValueError as exc:
                 raise ValidationError({"doctor_id": "Invalid UUID."}) from exc
         if period_key:
-            if not re.fullmatch(r"^\d{4}-(0[1-9]|1[0-2])$", period_key):
+            if not re.fullmatch(r"^J?\d{4}-(0[1-9]|1[0-2])$", period_key):
                 raise ValidationError({"period_key": "Invalid period key."})
             queryset = queryset.filter(period_key=period_key)
         if bucket:
@@ -1007,6 +1023,7 @@ class DoctorCommissionAccrualGenerateView(APIView):
                 "period_key": serializers.CharField(),
                 "inserted_count": serializers.IntegerField(),
                 "already_generated_count": serializers.IntegerField(),
+                "missing_rate_count": serializers.IntegerField(),
                 "totals_rial": inline_serializer(
                     name="DoctorCommissionAccrualTotals",
                     fields={
@@ -1039,8 +1056,9 @@ class DoctorCommissionAccrualGenerateView(APIView):
 
 
 class DoctorCommissionPaymentInputSerializer(StrictInputSerializer):
+    request_id = serializers.UUIDField()
     doctor_id = serializers.UUIDField()
-    period_key = serializers.RegexField(r"^\d{4}-(0[1-9]|1[0-2])$")
+    period_key = serializers.RegexField(r"^J\d{4}-(0[1-9]|1[0-2])$")
     payment_date = serializers.DateField()
     amount_rial = serializers.IntegerField(min_value=1)
     payment_method = serializers.ChoiceField(choices=DoctorCommissionPayment.Method.choices)
@@ -1094,7 +1112,7 @@ class DoctorCommissionPaymentCreateView(APIView):
             except ValueError as exc:
                 raise ValidationError({"doctor_id": "Invalid UUID."}) from exc
         if period_key:
-            if not re.fullmatch(r"^\d{4}-(0[1-9]|1[0-2])$", period_key):
+            if not re.fullmatch(r"^J?\d{4}-(0[1-9]|1[0-2])$", period_key):
                 raise ValidationError({"period_key": "Invalid period key."})
             queryset = queryset.filter(period_key=period_key)
         paginator = BoundedPageNumberPagination()
@@ -1126,6 +1144,17 @@ class DoctorCommissionPaymentCreateView(APIView):
                             else None,
                             "bucket": allocation.bucket,
                             "amount_rial": allocation.amount_rial,
+                            "remaining_reversible_amount_rial": (
+                                allocation.amount_rial
+                                - (
+                                    allocation.reversal_allocations.aggregate(
+                                        total=Sum("amount_rial")
+                                    )["total"]
+                                    or 0
+                                )
+                                if allocation.reverses_allocation_id is None
+                                else 0
+                            ),
                             "reverses_allocation_id": str(allocation.reverses_allocation_id)
                             if allocation.reverses_allocation_id
                             else None,
@@ -1178,12 +1207,14 @@ class DoctorCommissionPaymentCreateView(APIView):
                 "id": str(payment.pk),
                 "expense_id": str(payment.expense_id),
                 "amount_rial": payment.amount_rial,
+                "outstanding_amount_rial": outstanding,
             },
             status=status.HTTP_201_CREATED,
         )
 
 
 class DoctorCommissionReversalInputSerializer(StrictInputSerializer):
+    request_id = serializers.UUIDField()
     reversal_date = serializers.DateField()
     amount_rial = serializers.IntegerField(min_value=1)
     reason = serializers.CharField(min_length=3, max_length=500)

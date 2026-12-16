@@ -1,11 +1,12 @@
 """Payroll, shift attendance, adjustments and staged payment workflows."""
 
-from datetime import date, time
+from datetime import UTC, date, datetime, time
 from typing import Any
 
 import pytest
 from django.db import IntegrityError, transaction
 
+from dr_saadat.apps.clinic.models import ClinicProfile, Installation
 from dr_saadat.apps.core.api.exceptions import Conflict
 from dr_saadat.apps.finance.models import CashboxMovement, ClinicExpense, PaymentChannel
 from dr_saadat.apps.workforce.application.payroll import (
@@ -207,7 +208,10 @@ def test_adjustments_are_included_in_issued_payroll_snapshot(
 def test_payroll_statement_accepts_multiple_partial_payments_and_rejects_overpayment(
     payroll_context: tuple[Any, StaffMember], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr("django.utils.timezone.localdate", lambda: date(2027, 6, 25))
+    monkeypatch.setattr(
+        "dr_saadat.apps.workdays.application.commands.clinic_localdate",
+        lambda: date(2027, 6, 25),
+    )
     user, staff = payroll_context
     StaffCompensationTerm.objects.create(
         staff=staff,
@@ -279,13 +283,39 @@ def test_advance_repayment_creates_period_deduction_and_preserves_outstanding_ba
     payroll_context: tuple[Any, StaffMember],
 ) -> None:
     user, staff = payroll_context
+    from uuid import uuid4
+
+    advance_request_id = uuid4()
+    deduction_request_id = uuid4()
     advance = issue_advance(
         actor=user,
         staff_id=staff.pk,
         amount_rial=50_000,
         reason="Emergency staff advance",
         issued_date=date(2026, 7, 2),
+        request_id=advance_request_id,
     )
+    assert advance.pk == advance_request_id
+    assert advance.expense is not None
+    assert advance.expense.amount_rial == 50_000
+    assert advance.expense is not None
+    assert advance.expense.category_label == "Staff advance"
+    assert (
+        CashboxMovement.objects.filter(
+            expense=advance.expense, direction="out", amount_rial=50_000
+        ).count()
+        == 1
+    )
+    with pytest.raises(Conflict, match="already recorded"):
+        issue_advance(
+            actor=user,
+            staff_id=staff.pk,
+            amount_rial=50_000,
+            reason="Emergency staff advance",
+            issued_date=date(2026, 7, 2),
+            request_id=advance_request_id,
+        )
+    assert ClinicExpense.objects.filter(source_key=f"staff-advance:{advance.pk}").count() == 1
     period = create_period(
         actor=user,
         period_key="2026-07",
@@ -299,8 +329,18 @@ def test_advance_repayment_creates_period_deduction_and_preserves_outstanding_ba
         amount_rial=20_000,
         period_key=period.period_key,
         repayment_date=date(2026, 7, 20),
+        request_id=deduction_request_id,
     )
 
+    with pytest.raises(Conflict, match="already recorded"):
+        repay_advance(
+            actor=user,
+            advance_id=advance.pk,
+            amount_rial=20_000,
+            period_key=period.period_key,
+            repayment_date=date(2026, 7, 20),
+            request_id=deduction_request_id,
+        )
     assert remaining == 30_000
     assert first.period_key == period.period_key
     assert StaffAdvanceRepayment.objects.filter(advance=advance).count() == 1
@@ -442,7 +482,10 @@ def test_shift_cannot_be_recorded_or_corrected_after_payroll_issue(
 def test_staff_shift_insert_rejects_overlapping_intervals(
     payroll_context: tuple[Any, StaffMember], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr("django.utils.timezone.localdate", lambda: date(2026, 12, 10))
+    monkeypatch.setattr(
+        "dr_saadat.apps.workdays.application.commands.clinic_localdate",
+        lambda: date(2026, 12, 10),
+    )
     user, staff = payroll_context
     record_shift(
         actor=user,
@@ -518,3 +561,47 @@ def test_payroll_period_definition_is_immutable(
         type(period).objects.filter(pk=period.pk).update(end_date=date(2027, 2, 1))
     with pytest.raises(IntegrityError), transaction.atomic():
         period.delete()
+
+
+@pytest.mark.django_db
+def test_payroll_payment_guard_uses_clinic_local_statement_issue_date(
+    payroll_context: tuple[Any, StaffMember],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    user, staff = payroll_context
+    installation = Installation.objects.create()
+    ClinicProfile.objects.create(
+        installation=installation,
+        name="Los Angeles payroll clinic",
+        timezone="America/Los_Angeles",
+    )
+    issued_at = datetime(2026, 12, 6, 2, 0, tzinfo=UTC)
+    monkeypatch.setattr("django.utils.timezone.now", lambda: issued_at)
+    StaffCompensationTerm.objects.create(
+        staff=staff,
+        effective_from=date(2026, 1, 1),
+        compensation_model=StaffCompensationTerm.CompensationModel.FIXED,
+        base_amount_rial=30_000,
+        reason="Monthly compensation",
+        created_by=user,
+    )
+    period = create_period(
+        actor=user,
+        period_key="2026-12",
+        start_date=date(2026, 12, 1),
+        end_date=date(2026, 12, 31),
+    )
+    statement = issue_period(actor=user, period_id=period.pk)[0]
+    statement.refresh_from_db()
+    assert statement.issued_at == issued_at
+
+    payment, remaining = record_payment(
+        actor=user,
+        statement_id=statement.pk,
+        amount_rial=1_000,
+        payment_method=PayrollPayment.Method.CASH,
+        payment_date=date(2026, 12, 5),
+    )
+
+    assert payment.payment_date == date(2026, 12, 5)
+    assert remaining == statement.net_amount_rial - 1_000

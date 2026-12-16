@@ -15,6 +15,7 @@ class IdentityProfile(models.Model):
         on_delete=models.CASCADE,
         related_name="identity_profile",
     )
+    theme = models.CharField(max_length=24, default="royal-navy")
     is_locked = models.BooleanField(default=False)
     locked_at = models.DateTimeField(null=True, blank=True)
     must_change_password = models.BooleanField(default=False)

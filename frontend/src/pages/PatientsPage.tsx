@@ -11,8 +11,6 @@ import {
   Search,
   UserPlus,
   User,
-  Phone,
-  Calendar,
   Shield,
   AlertTriangle,
   FileText,
@@ -20,9 +18,6 @@ import {
   RotateCcw,
   Pencil,
   Trash2,
-  Check,
-  ChevronDown,
-  Lock,
   Printer,
 } from 'lucide-react';
 import { useClinic } from '../context/ClinicContext';
@@ -48,7 +43,7 @@ const normalizePatientSearchText = (value: string) =>
 // clinical record. Do not copy national_id into the legacy Patient state model.
 const toDirectoryPatient = (patient: ApiPatient): Patient => ({
   id: patient.id,
-  fileNumber: patient.file_number,
+  fileNumber: Number(patient.file_number),
   nationalId: '',
   firstName: patient.first_name,
   lastName: patient.last_name,
@@ -75,7 +70,6 @@ export const PatientsPage: React.FC = () => {
   const {
     activePatient,
     setActivePatient,
-    searchPatient,
     searchPatients,
     patients,
     addPatient,
@@ -1638,7 +1632,7 @@ export const PatientsPage: React.FC = () => {
                 <label className="block text-[#B9B8C8] mb-1 font-medium">جنسیت *</label>
                 <select
                   value={formData.gender}
-                  onChange={(e) => setFormData({ ...formData, gender: e.target.value as any })}
+                  onChange={(e) => setFormData({ ...formData, gender: e.target.value as typeof formData.gender })}
                   className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
                   required
                 >

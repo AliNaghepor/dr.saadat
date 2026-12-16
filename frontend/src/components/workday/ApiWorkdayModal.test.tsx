@@ -1,6 +1,7 @@
 import test, { afterEach, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import type { WorkdayCloseInput } from '../../api/workdays';
 import { ApiError } from '../../api/client';
 
 let permissions: string[] = ['workday.date.view'];
@@ -28,6 +29,7 @@ let workday: Record<string, unknown> = {
 };
 let currentCalls = 0;
 let closeCalls = 0;
+let closeInput: WorkdayCloseInput | undefined;
 let closeError: Error | null = null;
 let reopenCalls: Array<{ business_date: string; reason: string }> = [];
 
@@ -37,7 +39,8 @@ const workdaysApi = {
     return workday;
   },
   byDate: async () => workday,
-  close: async () => {
+  close: async (input: WorkdayCloseInput) => {
+    closeInput = input;
     closeCalls += 1;
     if (closeError) throw closeError;
     const snapshot = {
@@ -185,4 +188,16 @@ test('keeps manager authorization authoritative when the server rejects a close 
   assert.match((await screen.findByRole('alert')).textContent || '', /فقط برای مدیر مجاز است/);
   assert.ok(screen.getByText('روز باز'));
   assert.equal(screen.queryByRole('button', { name: /تلاش مجدد/ }), null);
+});
+
+test('sends an explicitly counted zero and a variance reason from the close form', async () => {
+  reset();
+  permissions.push('workday.close');
+  workday = { ...workday, state: 'open' };
+  render(<ApiWorkdayModal onClose={() => {}} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'درخواست بستن روز کاری' }));
+  fireEvent.change(screen.getByLabelText('وجه نقد شمارش‌شده (ریال)'), { target: { value: '۰' } });
+  fireEvent.change(screen.getByLabelText('دلیل مغایرت صندوق'), { target: { value: 'کسری صندوق' } });
+  fireEvent.click(screen.getByRole('button', { name: 'تأیید نهایی بستن روز کاری' }));
+  await waitFor(() => assert.deepEqual(closeInput, { cash_counted_rial: 0, cash_variance_reason: 'کسری صندوق' }));
 });

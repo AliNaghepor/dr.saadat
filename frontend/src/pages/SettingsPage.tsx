@@ -14,12 +14,9 @@ import {
   Lock,
   Unlock,
   CheckCircle,
-  AlertTriangle,
   Download,
   Upload,
   Plus,
-  Edit2,
-  Trash2,
   Calendar,
 } from 'lucide-react';
 import { useClinic } from '../context/ClinicContext';
@@ -52,31 +49,6 @@ export const SettingsPage: React.FC = () => {
   } = useClinic();
 
   const [activeTab, setActiveTab] = useState<'identity' | 'options' | 'features' | 'calendar' | 'users' | 'backup' | 'baseData' | 'audit' | 'appearance'>('features');
-
-  type AppearanceTheme = 'royal-navy' | 'graphite' | 'dark' | 'cream-silver' | 'arctic-silver' | 'sage' | 'lavender' | 'rose';
-  const appearanceThemes: { id: AppearanceTheme; name: string; description: string; colors: [string, string, string, string]; sidebarColor?: string; topbarColor?: string }[] = [
-    { id: 'royal-navy', name: 'سرمه‌ای سلطنتی', description: 'سرمه‌ای عمیق با جزئیات طلایی و کنتراست مناسب کار طولانی', colors: ['#0B1424', '#142239', '#D1B06A', '#3A506D'], sidebarColor: '#08101E', topbarColor: '#14233B' },
-    { id: 'graphite', name: 'خاکستری گرافیتی', description: 'خاکستری خنثی، مینیمال و خوانا برای کار روزانه', colors: ['#ECEFF2', '#FAFBFC', '#45596E', '#C9D0D7'], sidebarColor: '#E1E5E9' },
-    { id: 'dark', name: 'ذغالی و بنفش', description: 'رسمی، مدرن و کم‌نور با کنتراست بهتر', colors: ['#171821', '#242631', '#7449C8', '#A5A7B9'] },
-    { id: 'cream-silver', name: 'کرمی و نقره‌ای', description: 'گرم، آرام و کلاسیک', colors: ['#F3F0E8', '#FBFAF6', '#705C40', '#D4D1C8'] },
-    { id: 'arctic-silver', name: 'سفید یخی و آبی', description: 'تمیز، روشن و پزشکی', colors: ['#EEF3F7', '#FFFFFF', '#2F6894', '#C9D5DF'] },
-    { id: 'sage', name: 'سبز مریم‌گلی', description: 'طبیعی، ملایم و متعادل', colors: ['#EEF1EA', '#FAFCF7', '#566D50', '#CFD8C9'] },
-    { id: 'lavender', name: 'یاسی و نقره‌ای', description: 'ظریف، لطیف و امروزی', colors: ['#F1EFF6', '#FCFBFF', '#6D5B91', '#D8D1E3'] },
-    { id: 'rose', name: 'صورتی چرک و صدفی', description: 'گرم، شیک و متفاوت', colors: ['#F5EFED', '#FFFCFA', '#895B5B', '#E1D2CD'] },
-  ];
-  const readAppearanceTheme = (): AppearanceTheme => {
-    const saved = localStorage.getItem('saadat_ui_theme');
-    if (saved === 'light') return 'cream-silver';
-    if (saved === 'midnight-lavender' || saved === 'soft-slate') return 'royal-navy';
-    return appearanceThemes.some((theme) => theme.id === saved) ? saved as AppearanceTheme : 'royal-navy';
-  };
-  const [selectedTheme, setSelectedTheme] = useState<AppearanceTheme>(readAppearanceTheme);
-  const applyTheme = (theme: AppearanceTheme) => {
-    setSelectedTheme(theme);
-    localStorage.setItem('saadat_ui_theme', theme);
-    document.documentElement.dataset.theme = theme;
-    window.dispatchEvent(new Event('saadat-theme-change'));
-  };
 
   // Clinic Identity form
   const [clinicName, setClinicName] = useState(clinicIdentity.name);
@@ -615,44 +587,9 @@ export const SettingsPage: React.FC = () => {
       </div>
 
       {activeTab === 'appearance' && (
-        <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-6 space-y-5">
-          <div>
-            <h3 className="text-sm font-bold text-[#F4F3F8]">انتخاب ظاهر دلخواه نرم‌افزار</h3>
-            <p className="text-xs text-[#B9B8C8] mt-1">از بین هفت ترکیب رنگی انتخاب کنید. تغییر پوسته فوراً اعمال می‌شود و برای دفعات بعدی نیز ذخیره خواهد شد.</p>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
-            {appearanceThemes.map((theme) => (
-              <button key={theme.id} type="button" onClick={() => applyTheme(theme.id)} aria-pressed={selectedTheme === theme.id}
-                className={`text-right rounded-2xl border-2 p-3 transition-all hover:-translate-y-0.5 ${selectedTheme === theme.id ? 'border-[#59A7F5] shadow-lg' : 'border-[#3D4050]'}`}>
-                <div className="h-28 rounded-xl overflow-hidden border mb-3 flex gap-1.5 p-1.5 shadow-inner" style={{ backgroundColor: theme.colors[0], borderColor: theme.colors[3] }}>
-                  <div className="w-[22%] rounded-lg p-1.5 flex flex-col gap-1.5" style={{ backgroundColor: theme.sidebarColor || theme.colors[1] }}>
-                    <div className="h-2 w-3/4 rounded-full" style={{ backgroundColor: theme.colors[2] }} />
-                    <div className="h-1 w-full rounded-full bg-white/35 mt-1" />
-                    <div className="h-1 w-4/5 rounded-full bg-white/20" />
-                    <div className="h-1 w-full rounded-full bg-white/20" />
-                    <div className="h-1 w-3/4 rounded-full bg-white/20" />
-                  </div>
-                  <div className="min-w-0 flex-1 flex flex-col gap-1.5">
-                    <div className="h-3 rounded-md shadow-sm" style={{ backgroundColor: theme.topbarColor || theme.sidebarColor || theme.colors[1] }} />
-                    <div className="grid grid-cols-3 gap-1.5 flex-1">
-                      {[0, 1, 2].map((index) => <div key={index} className="rounded-lg border shadow-sm" style={{ background: `linear-gradient(145deg, ${theme.colors[1]}, ${theme.colors[0]})`, borderColor: theme.colors[3] }}>
-                        <div className="h-1.5 w-1/2 rounded-full m-1.5" style={{ backgroundColor: theme.colors[2] }} />
-                        <div className="h-1 w-3/4 rounded-full mx-1.5 opacity-70" style={{ backgroundColor: theme.colors[3] }} />
-                        <div className="h-1 w-1/2 rounded-full mx-1.5 mt-1 opacity-70" style={{ backgroundColor: theme.colors[3] }} />
-                      </div>)}
-                    </div>
-                  </div>
-                </div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm font-bold text-[#F4F3F8]">{theme.name}</span>
-                  {selectedTheme === theme.id && <CheckCircle size={16} className="text-[#59A7F5] shrink-0" />}
-                </div>
-                <span className="block text-xs text-[#B9B8C8] mt-1">{theme.description}</span>
-              </button>
-            ))}
-          </div>
-          <p className="text-xs text-[#B9B8C8]">پوسته فقط ظاهر برنامه را تغییر می‌دهد؛ اطلاعات بیماران، حساب‌های کاربری، تنظیمات مطب و لایسنس دست‌نخورده می‌مانند.</p>
-        </div>
+        <section className="clinic-appearance-info" aria-label="ظاهر برنامه"><div><h3 className="font-bold">آبی پررنگ</h3><p className="text-sm text-[var(--text-muted)]">ظاهر یکسان در تمام صفحه‌ها</p></div>
+          <span className="clinic-palette" aria-hidden="true">{['#111D44','#274DCC','#CBD9EE','#EEF3FC','#FFFFFF'].map(color=><i key={color} className="clinic-swatch" style={{background:color}}/>)}</span>
+        </section>
       )}
 
       {/* ===================== TAB 1: FEATURE FLAGS (Section 13.4) ===================== */}
@@ -771,7 +708,7 @@ export const SettingsPage: React.FC = () => {
             ].map((cat) => (
               <button
                 key={cat.key}
-                onClick={() => setSelectedOptionCategory(cat.key as any)}
+                onClick={() => setSelectedOptionCategory(cat.key as ConfigurableOption['categoryKey'])}
                 className={`px-3 py-1.5 rounded-xl transition-colors ${
                   selectedOptionCategory === cat.key
                     ? 'bg-[#59A7F5] text-white font-bold'

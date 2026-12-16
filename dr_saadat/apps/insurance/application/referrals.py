@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Any
 from uuid import UUID
 
 from django.db import transaction
-from django.db.models import Sum
+from django.db.models import OuterRef, Q, QuerySet, Subquery, Sum
 from django.utils import timezone
 
 from dr_saadat.apps.insurance.models import (
@@ -17,6 +18,45 @@ from dr_saadat.apps.insurance.models import (
     Insurer,
 )
 from dr_saadat.apps.patients.application.references import lock_patient
+
+
+def _usable_latest_referrals(today: date) -> QuerySet[InsuranceReferral]:
+    # Pick the newest letter before testing eligibility. An older valid letter
+    # must not become selectable again if the latest was sent or has expired.
+    newest = (
+        InsuranceReferral.objects.filter(patient_id=OuterRef("patient_id"))
+        .order_by(
+            "-created_at",
+            "-pk",
+        )
+        .values("pk")[:1]
+    )
+    active_contract = Q(contract__isnull=True) | (
+        Q(contract__status=InsuranceContract.Status.ACTIVE, contract__valid_from__lte=today)
+        & (Q(contract__valid_to__isnull=True) | Q(contract__valid_to__gte=today))
+    )
+    return InsuranceReferral.objects.filter(
+        Q(issued_on__isnull=True) | Q(issued_on__lte=today),
+        Q(expires_at__isnull=True) | Q(expires_at__gte=today),
+        active_contract,
+        pk=Subquery(newest),
+        sent_at__isnull=True,
+        insurer__is_active=True,
+    )
+
+
+def latest_valid_referral(patient_id: UUID, today: date) -> InsuranceReferral | None:
+    return _usable_latest_referrals(today).filter(patient_id=patient_id).first()
+
+
+def current_insurer_names(patient_ids: list[UUID], today: date) -> dict[UUID, str]:
+    """Usable latest letter per patient, under the same rule as treatment registration."""
+    return dict(
+        _usable_latest_referrals(today)
+        .filter(patient_id__in=patient_ids)
+        .order_by()
+        .values_list("patient_id", "insurer__name")
+    )
 
 
 class ReferralReferenceUnavailable(Exception):
@@ -103,7 +143,11 @@ def create_referral(*, values: dict[str, Any], actor: Any) -> InsuranceReferral:
                 "The legacy insurance contract is not active and valid today."
             )
 
+    expiry = values.get("expires_at", contract.valid_to if contract else None)
+    if values.get("issued_on") and expiry and expiry < values["issued_on"]:
+        raise ReferralReferenceUnavailable("پایان اعتبار پیش از تاریخ صدور است.")
     referral = InsuranceReferral.objects.create(
+        issued_on=values.get("issued_on"),
         patient_id=values["patient_id"],
         insurer=insurer,
         contract=contract,

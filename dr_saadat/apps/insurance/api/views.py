@@ -5,19 +5,20 @@ from typing import Any
 from uuid import UUID
 
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Func, Q, Value
 from django.http import Http404
-from django.utils import timezone
 from django.utils.dateparse import parse_date
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from dr_saadat.apps.audit.application.record import record_event
+from dr_saadat.apps.audit.models import AuditEvent
+from dr_saadat.apps.clinic.application.timezone import clinic_localdate
 from dr_saadat.apps.core.api.exceptions import Conflict
 from dr_saadat.apps.core.api.pagination import BoundedPageNumberPagination
 from dr_saadat.apps.insurance.api.permissions import HasInsurancePermissions
@@ -26,6 +27,7 @@ from dr_saadat.apps.insurance.api.serializers import (
     InsuranceContractReadSerializer,
     InsuranceContractUpdateSerializer,
     InsurerReadSerializer,
+    InsurerWriteResultSerializer,
     InsurerWriteSerializer,
     TariffCategoryCreateSerializer,
     TariffCategoryReadSerializer,
@@ -90,8 +92,8 @@ def _record_insurer_event(
     action: str,
     insurer: Insurer,
     before: dict[str, Any] | None = None,
-) -> None:
-    record_event(
+) -> AuditEvent:
+    return record_event(
         actor=request.user,
         action=action,
         module="insurance",
@@ -100,6 +102,7 @@ def _record_insurer_event(
         before_data=before,
         after_data=insurer_snapshot(insurer),
         request=request._request,
+        tracking_prefix="INS",
     )
 
 
@@ -162,7 +165,7 @@ class InsurerListCreateView(APIView):
     @extend_schema(
         operation_id="insurance_insurers_create",
         request=InsurerWriteSerializer,
-        responses={201: InsurerReadSerializer},
+        responses={201: InsurerWriteResultSerializer},
     )
     @transaction.atomic
     def post(self, request: Request) -> Response:
@@ -172,8 +175,11 @@ class InsurerListCreateView(APIView):
             insurer = create_insurer(values=serializer.validated_data, actor=request.user)
         except InsuranceDuplicate as exc:
             raise Conflict(str(exc)) from exc
-        _record_insurer_event(request, action="insurance.insurer.created", insurer=insurer)
-        return Response(InsurerReadSerializer(insurer).data, status=status.HTTP_201_CREATED)
+        event = _record_insurer_event(request, action="insurance.insurer.created", insurer=insurer)
+        return Response(
+            {**InsurerReadSerializer(insurer).data, "tracking_code": event.tracking_code},
+            status=status.HTTP_201_CREATED,
+        )
 
 
 class InsurerDetailView(APIView):
@@ -199,7 +205,7 @@ class InsurerDetailView(APIView):
     @extend_schema(
         operation_id="insurance_insurers_update",
         request=InsurerWriteSerializer,
-        responses={200: InsurerReadSerializer},
+        responses={200: InsurerWriteResultSerializer},
     )
     @transaction.atomic
     def patch(self, request: Request, insurer_id: UUID) -> Response:
@@ -219,13 +225,15 @@ class InsurerDetailView(APIView):
         if result is None:
             raise Http404
         insurer, before = result
-        _record_insurer_event(
+        event = _record_insurer_event(
             request,
             action="insurance.insurer.updated",
             insurer=insurer,
             before=before,
         )
-        return Response(InsurerReadSerializer(insurer).data)
+        return Response(
+            {**InsurerReadSerializer(insurer).data, "tracking_code": event.tracking_code}
+        )
 
 
 class InsuranceContractListCreateView(APIView):
@@ -596,14 +604,29 @@ class TariffListCreateView(APIView):
         responses={200: TariffReadSerializer(many=True)},
     )
     def get(self, request: Request) -> Response:
-        allowed = {"q", "category_id", "is_active", "page", "page_size"}
+        allowed = {"q", "category_id", "is_active", "page", "page_size", "include_current_version"}
         unknown = set(request.query_params) - allowed
         if unknown:
             raise ValidationError({"query": f"Unsupported filters: {', '.join(sorted(unknown))}."})
         queryset = Tariff.objects.select_related("category").all()
         query = request.query_params.get("q", "").strip()
         if query:
-            queryset = queryset.filter(Q(code__icontains=query) | Q(name__icontains=query))
+            variants = "٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹كيىآأإة\u200c\u200d"
+            standard = "01234567890123456789کییاااه  "
+            tokens = query[:120].translate(str.maketrans(variants, standard)).split()[:8]
+            if tokens:
+                queryset = queryset.alias(
+                    search_code=Func(
+                        "code", Value(variants), Value(standard), function="TRANSLATE"
+                    ),
+                    search_name=Func(
+                        "name", Value(variants), Value(standard), function="TRANSLATE"
+                    ),
+                )
+                for token in tokens:
+                    queryset = queryset.filter(
+                        Q(search_code__icontains=token) | Q(search_name__icontains=token)
+                    )
         category_id = request.query_params.get("category_id")
         if category_id:
             try:
@@ -617,7 +640,30 @@ class TariffListCreateView(APIView):
             queryset = queryset.filter(is_active=active == "true")
         paginator = BoundedPageNumberPagination()
         page = paginator.paginate_queryset(queryset, request, view=self)
-        return paginator.get_paginated_response(TariffReadSerializer(page, many=True).data)
+        assert page is not None  # The bounded paginator always provides a page.
+        rows = TariffReadSerializer(page, many=True).data
+        include_version = request.query_params.get("include_current_version")
+        if include_version not in (None, "true", "false"):
+            raise ValidationError({"include_current_version": "Use true or false."})
+        if include_version == "true":
+            if not request.user.has_perm("insurance.tariff_versions.read"):
+                raise PermissionDenied("Tariff version read permission is required.")
+            today = clinic_localdate()
+            effective = (
+                TariffVersion.objects.select_related("tariff")
+                .filter(tariff_id__in=[tariff.pk for tariff in page], valid_from__lte=today)
+                .filter(Q(valid_to__isnull=True) | Q(valid_to__gte=today))
+                .order_by("tariff_id", "-version_number")
+            )
+            by_tariff: dict[str, Any] = {}
+            for version in effective:
+                key = str(version.tariff_id)
+                if key in by_tariff:
+                    raise Conflict("More than one tariff version is valid on the current date.")
+                by_tariff[key] = TariffVersionReadSerializer(version).data
+            for row in rows:
+                row["current_version"] = by_tariff.get(str(row["id"]))
+        return paginator.get_paginated_response(rows)
 
     @extend_schema(
         operation_id="insurance_tariffs_create",
@@ -769,7 +815,7 @@ class TariffVersionResolveView(APIView):
             raise ValidationError({"query": f"Unsupported filters: {', '.join(sorted(unknown))}."})
         _tariff_or_404(tariff_id)
         date_value = request.query_params.get("on")
-        effective_date = parse_date(date_value) if date_value else timezone.localdate()
+        effective_date = parse_date(date_value) if date_value else clinic_localdate()
         if effective_date is None:
             raise ValidationError({"on": "Enter a valid ISO date."})
         try:

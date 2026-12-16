@@ -275,6 +275,11 @@ def allocate_patient_credit(
     }
     credit = locked[credit_entry_id]
     obligation = locked[obligation_entry_id]
+    if PatientLedgerEntry.objects.filter(
+        entry_type=PatientLedgerEntry.EntryType.OBLIGATION,
+        source_key=f"patient-payment:reversed:{credit.pk}",
+    ).exists():
+        raise LedgerInputInvalid("A reversed patient receipt cannot be allocated.")
     allocated_credit = (
         PatientLedgerAllocation.objects.filter(credit_entry=credit).aggregate(
             total=Sum("amount_rial")

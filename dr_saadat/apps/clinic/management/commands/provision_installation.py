@@ -1,5 +1,6 @@
 from typing import Any
 
+from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.core.management.base import BaseCommand, CommandError, CommandParser
 from django.db import IntegrityError, transaction
@@ -18,11 +19,18 @@ class Command(BaseCommand):
         parser.add_argument("--address", default="")
         parser.add_argument("--phone-number", default="")
         parser.add_argument("--timezone", default="Asia/Tehran")
+        parser.add_argument("--enable-initial-setup", action="store_true")
 
     def handle(self, *args: Any, **options: Any) -> None:
         try:
             with transaction.atomic():
                 installation = Installation.objects.order_by("pk").first()
+                if options["enable_initial_setup"] and (
+                    installation is not None or get_user_model().objects.exists()
+                ):
+                    raise CommandError(
+                        "Initial setup can only be enabled for a fresh installation."
+                    )
                 if installation is not None:
                     if ClinicProfile.objects.filter(installation=installation).exists():
                         raise CommandError("This database is already provisioned for a clinic.")
@@ -30,7 +38,9 @@ class Command(BaseCommand):
                         self.style.WARNING("Completing provisioning for the existing installation.")
                     )
                 else:
-                    installation = Installation.objects.create()
+                    installation = Installation.objects.create(
+                        setup_state="pending" if options["enable_initial_setup"] else "disabled"
+                    )
 
                 profile = ClinicProfile(
                     installation=installation,

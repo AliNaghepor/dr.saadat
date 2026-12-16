@@ -1,0 +1,8 @@
+.insurance-history-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:.5rem}
+.insurance-history-stat{display:grid;gap:.2rem;text-align:start;padding:.65rem .8rem;border:1px solid var(--border,#78839570);border-radius:.7rem;background:var(--surface-1,#fafbff);color:var(--text-primary,#192c44);cursor:pointer}
+.insurance-history-stat strong{font-size:1.02rem}
+.insurance-history-stat[data-tone=pending]{border-inline-start:4px solid #3475bf}
+.insurance-history-stat[data-tone=accepted]{border-inline-start:4px solid #228148}
+.insurance-history-stat[data-tone=rejected]{border-inline-start:4px solid #b52e4c}
+.insurance-history-stat:hover,.insurance-history-stat[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--primary,#5269b4)}
+.insurance-history-stat:focus-visible{outline:2px solid var(--primary,#5269b4);outline-offset:2px}

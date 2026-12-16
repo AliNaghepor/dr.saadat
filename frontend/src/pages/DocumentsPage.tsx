@@ -8,11 +8,6 @@ import { printElement } from '../utils/printing';
 import {
   Printer,
   FileText,
-  FileCheck,
-  Calendar,
-  Search,
-  Check,
-  RotateCcw,
 } from 'lucide-react';
 import { useClinic } from '../context/ClinicContext';
 import { ToothNumberDisplay } from '../components/dental/ToothNumberDisplay';

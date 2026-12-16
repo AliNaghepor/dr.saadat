@@ -1,0 +1,49 @@
+/* Only organization dues and scoped installment-payment panels. */
+.org-installment-workspace,
+.patient-installment-workspace,
+.patient-installment-payment { color: var(--text-primary); }
+.org-installment-heading { list-style: none; display:flex; align-items:center; gap:.7rem; }
+.org-installment-heading::-webkit-details-marker { display:none; }
+.org-installment-heading::after {
+  content: '';
+  border-inline-end: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  width: .45rem;
+  height: .45rem;
+  margin-inline-start:auto;
+  transform:rotate(45deg);
+}
+.org-installment-workspace[open] > .org-installment-heading::after { transform:rotate(225deg); }
+.org-installment-heading svg { color:var(--primary-text); }
+.org-installment-heading span { color:var(--text-muted); font-size:.75rem; }
+.org-installment-filters {
+  background:var(--surface-2);
+  border:1px solid var(--border);
+  border-radius:.7rem;
+  padding:.75rem;
+}
+.org-installment-primary { min-height:2.4rem; background:var(--primary-action,#5C38BB); color:white; }
+.org-installment-table { border:1px solid var(--border); border-radius:.7rem; background:var(--surface-1); }
+.org-installment-table :is(td,th), .patient-installment-schedule :is(td,th) { padding:.65rem .8rem; }
+.org-installment-table thead, .patient-installment-schedule thead { color:var(--text-secondary); background:var(--surface-2); }
+.org-installment-selected { background:var(--primary-soft); color:var(--primary-text); }
+.org-installment-detail { background:var(--surface-2); }
+.patient-installment-schedule { overflow:hidden; }
+.patient-installment-plan-heading { padding:.8rem; border-bottom:1px solid var(--border); }
+.patient-installment-row-action {
+  border:1px solid var(--border);
+  color:var(--primary-text);
+  padding:.35rem .7rem;
+  border-radius:.45rem;
+  white-space:nowrap;
+}
+.patient-installment-row-action:hover { background:var(--primary-soft); }
+.patient-installment-overdue { color:var(--danger, #be123c); font-weight:700; }
+.patient-installment-paid { color:var(--success, #15803d); font-weight:700; }
+.patient-installment-payment-heading {
+  background:var(--primary-soft);
+  color:var(--primary-text);
+  border:1px solid var(--border);
+  border-radius:.7rem;
+  padding:.75rem .9rem;
+}

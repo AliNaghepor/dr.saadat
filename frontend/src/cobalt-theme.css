@@ -1,0 +1,66 @@
+/* Cobalt Clinic: dark navy frame and a cool, light workspace. Only this theme is affected. */
+:root[data-theme='cobalt-clinic'] {
+  color-scheme:light;
+  --app-bg:#eef3fc; --sidebar-bg:#111d44; --topbar-bg:#162654;
+  --surface-1:#fff; --surface-2:#f0f5ff; --surface-3:#e3edff;
+  --border:#cbd9ee; --border-subtle:#e0e9f6;
+  --text-primary:#182747; --text-secondary:#394d71; --text-muted:#4f6384;
+  --primary:#315ce8; --primary-text:#234ab6; --primary-action:#274dcc;
+  --primary-hover:#2143b6; --primary-pressed:#1b389e;
+  --primary-action-hover:#2143b6; --primary-action-pressed:#1b389e; --primary-soft:#e0eaff;
+  --success:#17674d; --warning:#815000; --danger:#af263f; --danger-text:#a81f3b; --info:#315ce8;
+}
+@media screen {
+  :root[data-theme='cobalt-clinic'] body {background:var(--app-bg)!important;color:var(--text-primary)!important}
+  :root[data-theme='cobalt-clinic'] .app-shell{
+    --clinic-shell-purple:linear-gradient(104deg,#101d44,#1c3169);
+    --record-menu-paint:linear-gradient(164deg,#121f48 0%,#152550 56%,#1e3674 100%);
+    --rail-surface:var(--record-menu-paint); --rail-border:#384e82; --rail-ink:#edf3ff;
+    --rail-hover:#263e76; --rail-icon:#c2d2f3;
+    --rail-active:linear-gradient(108deg,#2c52d4,#2546bd);
+    --rail-accent:#98b3ff; --rail-active-ink:#fff;
+    --rail-exit:#284bc8; --rail-exit-border:#829bed; --rail-exit-hover:#1e3ba8;
+  }
+  :root[data-theme='cobalt-clinic'] :is(.app-header,.app-window-frame,.app-footer) {
+    background:var(--clinic-shell-purple, #162654)!important;
+    color:var(--rail-ink,#edf3ff)!important;
+    border-color:var(--rail-border,#384e82)!important;
+  }
+  :root[data-theme='cobalt-clinic'] :is(.app-header,.app-window-frame) button:is([class*="border-white/"],[class*="bg-white/"]) {
+    color:#edf3ff!important;background:#263a6c!important;border-color:#516aab!important;
+  }
+  :root[data-theme='cobalt-clinic'] main.app-content {
+    background:radial-gradient(ellipse at 92% 0%,#deeaff 0%,transparent 55%),var(--app-bg)!important;
+    color:var(--text-primary)!important;
+  }
+  :root[data-theme='cobalt-clinic'] :is(main.app-content,.app-auth-screen,.app-notification-dropdown)
+  :is([class~="bg-[#242631]"],[class~="bg-[#20212B]"],[class~="bg-[#202431]"]) {background-color:var(--surface-1)!important}
+  :root[data-theme='cobalt-clinic'] :is(main.app-content,.app-auth-screen,.app-notification-dropdown)
+  :is([class~="bg-[#171821]"],[class~="bg-[#1D1F29]"],[class~="bg-[#2B2D39]"],[class~="bg-[#343644]"]) {background-color:var(--surface-2)!important}
+  :root[data-theme='cobalt-clinic'] :is(main.app-content,.app-auth-screen)
+  :is([class~="border-[#3D4050]"],[class~="border-[#30323E]"]) {border-color:var(--border)!important}
+  :root[data-theme='cobalt-clinic'] :is(main.app-content,.app-notification-dropdown,.app-auth-screen)
+  :is([class~="text-[#F4F3F8]"],[class~="text-[#B9B8C8]"],[class~="text-[#A6A7B8]"],[class~="text-[#85869A]"]) {color:var(--text-primary)!important}
+  :root[data-theme='cobalt-clinic'] :is(main.app-content,.app-auth-screen)
+  :is([class*="text-rose-"],[class*="text-red-"]):not(button):not(button *) {color:var(--danger-text)!important}
+  :root[data-theme='cobalt-clinic'] :is(main.app-content,.app-auth-screen)
+  :is([class*="text-emerald-"],[class*="text-green-"]):not(button):not(button *) {color:var(--success)!important}
+  :root[data-theme='cobalt-clinic'] :is(main.app-content,.app-auth-screen)
+  :is([class*="text-amber-"],[class*="text-yellow-"]):not(button):not(button *) {color:var(--warning)!important}
+  :root[data-theme='cobalt-clinic'] :is(.app-content,.app-auth-screen)
+  :is([class~="bg-[#8B5CF6]"],[class~="bg-[#7442D8]"],[class~="bg-[#7652C8]"],.text-white[class~="bg-[#59A7F5]"]) {color:#fff!important;background:var(--primary-action)!important}
+  :root[data-theme='cobalt-clinic'] :is(.acct-tabs,.personnel-tabs,.insurance-tabs) button[aria-pressed='true'] {
+    color:#fff!important;background:var(--primary-action)!important;border-color:var(--primary-action)!important;
+  }
+  :root[data-theme='cobalt-clinic'] :is(.acct-tabs,.personnel-tabs,.insurance-tabs) button[aria-pressed='false'] {
+    background:var(--surface-2)!important;border-color:var(--border)!important;
+  }
+  :root[data-theme='cobalt-clinic'] :is(.acct-header,.personnel-header,.insurance-page-header) h2 svg {color:var(--primary-text)!important}
+  :root[data-theme='cobalt-clinic'] .royal-desk {
+    --desk-paper:var(--surface-1);--desk-line:var(--border);--desk-ink:var(--text-primary);
+    --desk-quiet:var(--text-secondary);--desk-accent:var(--primary-text);--desk-back:var(--app-bg);
+  }
+  :root[data-theme='cobalt-clinic'] .desk-welcome {background:linear-gradient(108deg,#d7e6ff,#f1f6ff 78%)}
+  :root[data-theme='cobalt-clinic'] :is(.studio-hero,.studio-compact) {border-color:var(--border)!important;background:linear-gradient(100deg,#fff,#eaf2ff)!important}
+  :root[data-theme='cobalt-clinic'] .app-notification-dropdown {background:var(--surface-1)!important;color:var(--text-primary)!important}
+}

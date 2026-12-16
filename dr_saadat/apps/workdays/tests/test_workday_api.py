@@ -1,10 +1,11 @@
 """Workday lifecycle, immutable snapshots and closed-day write guards."""
 
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from threading import Barrier
 from typing import Any
+from unittest.mock import patch
 from uuid import uuid4
 
 import pytest
@@ -13,13 +14,18 @@ from django.db import close_old_connections
 from django.utils import timezone
 from rest_framework.test import APIClient
 
+from dr_saadat.apps.clinic.models import ClinicProfile, Installation
+from dr_saadat.apps.finance.extra_models import CashboxMovement, PatientPaymentTender
+from dr_saadat.apps.finance.models import PatientAccount, PatientLedgerEntry
 from dr_saadat.apps.identity.models import IdentityProfile, PermissionCode, Role
 from dr_saadat.apps.inventory.models import InventoryMovement
+from dr_saadat.apps.patients.models import Patient
 from dr_saadat.apps.treatments.models import TreatmentItem, TreatmentSession
 from dr_saadat.apps.workdays.application.commands import (
     WorkdayStateConflict,
     assert_workday_open,
     capture_treatment_financial_snapshot,
+    capture_workday_totals,
     close_workday,
     get_or_create_workday,
 )
@@ -421,3 +427,164 @@ def test_workday_close_rolls_back_state_and_snapshot_when_final_event_write_fail
     assert WorkdayCloseSnapshot.objects.filter(workday=workday).count() == 0
     assert set(workday.events.values_list("pk", flat=True)) == original_event_ids
     assert workday.events.filter(event_kind=WorkdayEvent.Kind.CLOSED).count() == 0
+
+
+@pytest.mark.django_db
+def test_close_reconciles_physical_cash_and_records_balanced_count() -> None:
+    actor, client = _admin()
+    response = client.post(
+        "/api/v1/workdays/close/",
+        {"cash_counted_rial": 0},
+        format="json",
+    )
+    assert response.status_code == 200, response.data
+    snapshot = WorkdayCloseSnapshot.objects.get(
+        workday__business_date=timezone.localdate(), version=1
+    )
+    assert snapshot.totals["cashbox_counted_rial"] == 0
+    assert snapshot.totals["cashbox_variance_rial"] == 0
+    assert snapshot.totals["cashbox_reconciliation_status"] == "balanced"
+    assert snapshot.totals["cashbox_variance_reason"] == ""
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("counted", "reason", "expected_status", "expected_variance"),
+    [
+        (900, "Physical shortage verified", "short", -100),
+        (1_100, "Unrecorded cash found", "over", 100),
+    ],
+)
+def test_close_records_cash_variance_and_requires_reason(
+    counted: int, reason: str, expected_status: str, expected_variance: int
+) -> None:
+    _, client = _admin()
+    opening_balance = client.post(
+        "/api/v1/finance/cashbox/adjustments/",
+        {
+            "direction": "in",
+            "amount_rial": 1_000,
+            "reason": "Synthetic opening float",
+            "source_key": "test:workday:opening-float",
+            "opening_balance": True,
+        },
+        format="json",
+    )
+    assert opening_balance.status_code == 201, opening_balance.data
+    invalid = client.post("/api/v1/workdays/close/", {"cash_counted_rial": counted}, format="json")
+    assert invalid.status_code == 400
+    assert WorkdayCloseSnapshot.objects.count() == 0
+    assert Workday.objects.get(business_date=timezone.localdate()).state == Workday.State.OPEN
+
+    response = client.post(
+        "/api/v1/workdays/close/",
+        {"cash_counted_rial": counted, "cash_variance_reason": reason},
+        format="json",
+    )
+    assert response.status_code == 200, response.data
+    snapshot = WorkdayCloseSnapshot.objects.get(
+        workday__business_date=timezone.localdate(), version=1
+    )
+    assert snapshot.totals["cashbox_counted_rial"] == counted
+    assert snapshot.totals["cashbox_variance_rial"] == expected_variance
+    assert snapshot.totals["cashbox_reconciliation_status"] == expected_status
+    assert snapshot.totals["cashbox_variance_reason"] == reason
+
+
+@pytest.mark.django_db
+def test_close_rejects_cash_variance_reason_without_count_and_invalid_count() -> None:
+    _, client = _admin()
+    no_count = client.post(
+        "/api/v1/workdays/close/",
+        {"cash_variance_reason": "Cash is missing"},
+        format="json",
+    )
+    assert no_count.status_code == 400
+    invalid_count = client.post(
+        "/api/v1/workdays/close/",
+        {"cash_counted_rial": -1},
+        format="json",
+    )
+    assert invalid_count.status_code == 400
+    assert not WorkdayCloseSnapshot.objects.exists()
+
+
+@pytest.mark.django_db
+def test_workday_financial_totals_use_clinic_date_across_utc_midnight() -> None:
+    actor, _ = _admin()
+    installation = Installation.objects.create()
+    ClinicProfile.objects.create(
+        installation=installation,
+        name="Timezone finance test clinic",
+        timezone="Europe/Berlin",
+    )
+    patient_count = Patient.objects.count() + 1
+    patient = Patient.objects.create(
+        file_number=f"{patient_count:08d}",
+        alternate_identifier=f"WD-TZ-{patient_count}",
+        first_name="Timezone",
+        last_name="Finance",
+        created_by=actor,
+        updated_by=actor,
+    )
+    account = PatientAccount.objects.create(patient=patient)
+    with patch(
+        "django.utils.timezone.now",
+        return_value=datetime(2026, 12, 5, 23, 30, tzinfo=UTC),
+    ):
+        ledger_entry = PatientLedgerEntry.objects.create(
+            account=account,
+            entry_type=PatientLedgerEntry.EntryType.RECEIPT,
+            amount_rial=1_000,
+            balance_delta_rial=-1_000,
+            created_by=actor,
+        )
+        PatientPaymentTender.objects.create(
+            ledger_entry=ledger_entry,
+            cash_amount_rial=1_000,
+            created_by=actor,
+        )
+    with patch(
+        "django.utils.timezone.now",
+        return_value=datetime(2026, 12, 5, 22, 30, tzinfo=UTC),
+    ):
+        CashboxMovement.objects.create(
+            direction=CashboxMovement.Direction.IN,
+            movement_type=CashboxMovement.MovementType.ADJUSTMENT,
+            amount_rial=500,
+            source_key="wd-tz-before-local-day",
+            reason="Opening balance before clinic day",
+            created_by=actor,
+        )
+    with patch("django.utils.timezone.now", return_value=datetime(2026, 12, 5, 23, 30, tzinfo=UTC)):
+        CashboxMovement.objects.create(
+            direction=CashboxMovement.Direction.IN,
+            movement_type=CashboxMovement.MovementType.ADJUSTMENT,
+            amount_rial=1_000,
+            source_key="wd-tz-first-clinic-day",
+            reason="Cash movement after UTC midnight",
+            created_by=actor,
+        )
+    with patch(
+        "django.utils.timezone.now",
+        return_value=datetime(2026, 12, 6, 22, 30, tzinfo=UTC),
+    ):
+        CashboxMovement.objects.create(
+            direction=CashboxMovement.Direction.IN,
+            movement_type=CashboxMovement.MovementType.ADJUSTMENT,
+            amount_rial=2_000,
+            source_key="wd-tz-last-clinic-day",
+            reason="Cash movement before clinic midnight",
+            created_by=actor,
+        )
+
+    totals = capture_workday_totals(date(2026, 12, 6))
+
+    assert totals["patient_ledger_entry_count"] == 1
+    assert totals["patient_receipt_count"] == 1
+    assert totals["patient_receipt_amount_rial"] == 1_000
+    assert totals["patient_payment_count"] == 1
+    assert totals["patient_payment_cash_rial"] == 1_000
+    assert totals["cashbox_in_rial"] == 3_000
+    assert totals["cashbox_opening_balance_rial"] == 500
+    assert totals["cashbox_closing_balance_rial"] == 3_500

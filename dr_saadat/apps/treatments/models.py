@@ -5,8 +5,8 @@ import uuid
 from django.conf import settings
 from django.db import models
 from django.db.models import F, Q
-from django.utils import timezone
 
+from dr_saadat.apps.clinic.application.timezone import clinic_localdate
 from dr_saadat.apps.insurance.models import (
     InsuranceReferral,
     InsuranceTariffItem,
@@ -127,7 +127,7 @@ class TreatmentSession(models.Model):
     session_number = models.CharField(max_length=12, unique=True)
     patient_id = models.UUIDField(db_index=True)
     appointment_id = models.UUIDField(null=True, blank=True, db_index=True)
-    session_date = models.DateField(default=timezone.localdate, db_index=True)
+    session_date = models.DateField(default=clinic_localdate, db_index=True)
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.OPEN)
     note = models.TextField(blank=True, default="")
     created_by = models.ForeignKey(
@@ -232,6 +232,7 @@ class TreatmentItem(models.Model):
     )
     insurance_letter_snapshot = models.JSONField(default=dict, blank=True)
     insurance_only = models.BooleanField(default=False)
+    hidden_from_reception = models.BooleanField(default=False)
     insurance_only_waiver_amount = models.DecimalField(max_digits=14, decimal_places=2, default=0)
     doctor_id = models.UUIDField(db_index=True)
     assistant_user_id = models.PositiveBigIntegerField(null=True, blank=True, db_index=True)
@@ -305,8 +306,21 @@ class TreatmentItem(models.Model):
         return self.treatment_name_snapshot
 
     @property
+    def primary_insurer_tariff_item_id(self) -> str | None:
+        if (
+            isinstance(self.tariff_snapshot, dict)
+            and self.tariff_snapshot.get("source") == "insurer_catalogue"
+        ):
+            return self.tariff_snapshot.get("id")
+        return None
+
+    @property
     def is_manual(self) -> bool:
-        return self.tariff_reference_id is None and self.tariff_id is None
+        return (
+            self.tariff_reference_id is None
+            and self.tariff_id is None
+            and self.primary_insurer_tariff_item_id is None
+        )
 
 
 class TreatmentItemTooth(models.Model):
@@ -397,7 +411,7 @@ class PatientToothStatus(models.Model):
     patient_id = models.UUIDField(db_index=True)
     tooth = models.ForeignKey(Tooth, on_delete=models.PROTECT, related_name="patient_statuses")
     status = models.CharField(max_length=24, choices=Status.choices)
-    recorded_on = models.DateField(default=timezone.localdate)
+    recorded_on = models.DateField(default=clinic_localdate)
     note = models.TextField(blank=True, default="")
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -453,6 +467,81 @@ class PatientToothStatusHistory(models.Model):
         return f"{self.patient_id}: {self.tooth.fdi_code} ({self.old_status} → {self.new_status})"
 
 
+class PatientToothSurfaceStatus(models.Model):
+    """Current clinical status for one anatomical surface of a patient's tooth."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    patient_id = models.UUIDField(db_index=True)
+    tooth = models.ForeignKey(
+        Tooth, on_delete=models.PROTECT, related_name="patient_surface_statuses"
+    )
+    surface_code = models.CharField(max_length=1, choices=TreatmentItemTooth.Surface.choices)
+    status = models.CharField(max_length=24, choices=PatientToothStatus.Status.choices)
+    recorded_on = models.DateField(default=clinic_localdate)
+    note = models.TextField(blank=True, default="")
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="created_patient_tooth_surface_statuses",
+    )
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="updated_patient_tooth_surface_statuses",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=("patient_id", "tooth", "surface_code"),
+                name="trm_pt_surf_status_uniq",
+            )
+        ]
+        indexes = [models.Index(fields=("patient_id", "tooth"), name="trm_pt_surface_idx")]
+
+    def __str__(self) -> str:
+        return f"{self.patient_id}: {self.tooth.fdi_code} {self.surface_code} ({self.status})"
+
+
+class PatientToothSurfaceStatusHistory(models.Model):
+    """Append-only history for patient-specific anatomical surface status changes."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    patient_id = models.UUIDField(db_index=True)
+    tooth = models.ForeignKey(
+        Tooth, on_delete=models.PROTECT, related_name="surface_status_history"
+    )
+    surface_code = models.CharField(max_length=1, choices=TreatmentItemTooth.Surface.choices)
+    old_status = models.CharField(max_length=24, blank=True, default="")
+    new_status = models.CharField(max_length=24, choices=PatientToothStatus.Status.choices)
+    before_data = models.JSONField(null=True, blank=True)
+    after_data = models.JSONField(default=dict)
+    note = models.CharField(max_length=250, blank=True, default="")
+    changed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="patient_tooth_surface_status_history",
+    )
+    changed_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("changed_at", "id")
+        indexes = [
+            models.Index(
+                fields=("patient_id", "tooth", "surface_code", "changed_at"),
+                name="trm_pt_surface_hist_idx",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return (
+            f"{self.patient_id}: {self.tooth.fdi_code} {self.surface_code} "
+            f"({self.old_status} → {self.new_status})"
+        )
+
+
 class DentalNotationPreference(models.Model):
     class Notation(models.TextChoices):
         FDI = "fdi", "FDI"
@@ -469,3 +558,60 @@ class DentalNotationPreference(models.Model):
 
     def __str__(self) -> str:
         return f"{self.user_id}: {self.notation}"
+
+
+class LaboratoryOrder(models.Model):
+    """Patient-linked external laboratory work, without financial postings."""
+
+    class Status(models.TextChoices):
+        SENT = "sent", "Sent"
+        RECEIVED = "received", "Received"
+        CANCELLED = "cancelled", "Cancelled"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    patient_id = models.UUIDField(db_index=True)
+    laboratory_name = models.CharField(max_length=200)
+    work_description = models.CharField(max_length=250)
+    work_types = models.JSONField(default=list, blank=True)
+    tooth_numbers = models.JSONField(default=list, blank=True)
+    shade = models.CharField(max_length=30, blank=True, default="")
+    sent_on = models.DateField()
+    expected_on = models.DateField()
+    received_on = models.DateField(null=True, blank=True)
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.SENT)
+    note = models.TextField(blank=True, default="")
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="created_lab_orders",
+    )
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="updated_lab_orders",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("expected_on", "pk")
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(expected_on__gte=F("sent_on")),
+                name="trm_lab_expected_after_sent",
+            ),
+            models.CheckConstraint(
+                condition=Q(
+                    status="received", received_on__gte=F("sent_on"), received_on__isnull=False
+                )
+                | Q(status__in=("sent", "cancelled"), received_on__isnull=True),
+                name="trm_lab_received_state",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=("status", "expected_on"), name="trm_lab_state_due_idx"),
+            models.Index(fields=("patient_id", "expected_on"), name="trm_lab_patient_due_idx"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.laboratory_name}: {self.work_description}"

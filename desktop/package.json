@@ -1,0 +1,102 @@
+{
+  "name": "dr-saadat-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Windows desktop shell for the Dr. Saadat API-backed clinic application",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "dist:win": "powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File ./scripts/Prepare-BrandingAssets.ps1 && node ./assert-release-ready.cjs && electron-builder --win nsis --x64 --publish never",
+    "test:security": "node --test ./request-origin.test.cjs ./build-path-security.test.cjs"
+  },
+  "devDependencies": {
+    "electron": "45.7.0",
+    "electron-builder": "26.18.1"
+  },
+  "build": {
+    "appId": "ir.saadat.clinic",
+    "productName": "مدیریت مطب دکتر سعادت",
+    "directories": {
+      "output": "../artifacts/desktop"
+    },
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "request-origin.cjs",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "../frontend/dist",
+        "to": "app",
+        "filter": [
+          "**/*"
+        ]
+      },
+      {
+        "from": "../artifacts/offline",
+        "to": "offline",
+        "filter": [
+          "license-policy.json",
+          "offline-prerequisites.manifest.json",
+          "python-3.14.10-amd64.exe",
+          "postgresql-18.7-1-windows-x64-binaries.zip",
+          "WinSW-x64.exe",
+          "vc_redist.x64.exe",
+          "wheelhouse/*.whl"
+        ]
+      },
+      {
+        "from": "../scripts/installer",
+        "to": "installer",
+        "filter": [
+          "ClinicRuntime.Common.psm1",
+          "Install-ClinicRuntime.ps1",
+          "Remove-ClinicRuntime.ps1",
+          "Test-OfflinePrerequisiteBundle.ps1",
+          "Invoke-ClinicRuntimeInstaller.ps1",
+          "Read-ClinicSetupAuthorization.ps1",
+          "Prepare-LegacyLicenseMigration.ps1",
+          "Import-ClinicRevocations.ps1",
+          "Invoke-ClinicBackup.ps1",
+          "Enable-ClinicLan.ps1",
+          "Disable-ClinicLan.ps1",
+          "Set-ClinicClientTrust.ps1",
+          "Set-ClinicLanDevice.ps1",
+          "Set-ClinicClientDevice.ps1"
+        ]
+      }
+    ],
+    "asar": true,
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "assets/branding/generated/saadat.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": true,
+      "allowToChangeInstallationDirectory": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "مدیریت مطب دکتر سعادت",
+      "include": "installer.nsh",
+      "deleteAppDataOnUninstall": false,
+      "installerIcon": "assets/branding/generated/saadat.ico",
+      "uninstallerIcon": "assets/branding/generated/saadat.ico",
+      "installerHeader": "assets/branding/generated/installer-header.bmp",
+      "installerSidebar": "assets/branding/generated/installer-sidebar.bmp",
+      "uninstallerSidebar": "assets/branding/generated/installer-sidebar.bmp"
+    }
+  },
+  "overrides": {
+    "minimatch@>=7.0.0 <11.0.8": "^11.0.8",
+    "tar": "^8.1.4"
+  }
+}

@@ -8,6 +8,7 @@ from django.core.exceptions import ImproperlyConfigured
 
 from .settings import *  # noqa: F403
 from .settings import DATABASES as _BASE_DATABASES
+from .settings import MIDDLEWARE as _BASE_MIDDLEWARE
 from .settings import _database_config
 
 
@@ -61,3 +62,12 @@ DATABASES = {
 # SecurityMiddleware tests in tests/test_security_policy.py.
 SECURE_SSL_REDIRECT = False
 SECURE_HSTS_SECONDS = 0
+
+
+# Existing isolated domain tests cover business permissions independently.
+# Dedicated license integration tests explicitly restore the production gate.
+MIDDLEWARE = [
+    item
+    for item in _BASE_MIDDLEWARE
+    if item != "dr_saadat.apps.clinic.license_middleware.LicenseGateMiddleware"
+]

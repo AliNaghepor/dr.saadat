@@ -1,0 +1,97 @@
+/* Approved appointment layout, scoped to the production API workspace. */
+.appointment-live-design {
+  --apt-paper:var(--surface-1,#fff);--apt-bg:var(--surface-2,#f4f0fa);
+  --apt-edge:var(--border-subtle,var(--border,#e6def0));--apt-ink:var(--text-primary,#271c43);
+  --apt-muted:var(--text-muted,#695c76);--apt-accent:var(--accent,#7344d5);
+  --apt-tint:color-mix(in srgb,var(--apt-accent) 9%,var(--apt-paper));
+}
+.appointment-live-design .appointment-live-hero {
+  display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+  padding:13px 18px;border-radius:15px;background:linear-gradient(110deg,#301a57,#542b86);color:#fff;
+}
+.appointment-live-design .appointment-live-hero h2,.appointment-live-design .appointment-live-hero button {color:#fff}
+.appointment-live-design .appointment-live-hero button {background:#ffffff18;border:1px solid #ffffff69;border-radius:9px}
+.appointment-live-design .appointment-live-hero button:last-child:not(:disabled) {background:#fff;color:#3e2264}
+.appointment-live-desk {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;gap:14px}
+.appointment-live-design :is(.appointment-live-summary,.studio-calendar,.appointment-day-list) {
+  border:1px solid var(--apt-edge);border-radius:16px;background:var(--apt-paper);color:var(--apt-ink)
+}
+.appointment-live-design .appointment-live-summary {align-self:stretch!important;padding:0!important;overflow:hidden}
+.appointment-live-summary>header {display:flex;align-items:center;justify-content:space-between;gap:8px;padding:14px 16px;border-bottom:1px solid var(--apt-edge)}
+.appointment-live-summary>header small,.appointment-live-count small {font-size:11px;color:var(--apt-muted)}
+.appointment-live-summary>header svg,.appointment-live-count strong {color:var(--apt-accent)}
+.appointment-live-summary-body {display:grid;gap:13px;padding:15px 16px}
+.appointment-live-count {display:grid;gap:5px;padding:13px 14px;border-radius:12px;background:var(--apt-tint)}
+.appointment-live-count span {display:flex;align-items:center;gap:7px;font-size:12px;font-weight:700}
+.appointment-live-count strong {font-size:31px;line-height:1.15}
+.appointment-live-holiday {margin:0;padding:7px 10px;border-radius:8px;background:#ffe8ef;color:#902c4a;font-size:12px}
+.appointment-live-design .studio-calendar {padding:12px 14px}
+.appointment-live-design .studio-calendar>header {padding:0 0 10px;margin-bottom:8px;border-color:var(--apt-edge)}
+.appointment-calendar-controls {display:flex;flex-wrap:wrap;align-items:end;gap:6px;max-width:100%}
+.appointment-calendar-controls label {display:grid;grid-template-rows:auto 36px;gap:3px;font-size:10px;color:var(--text-muted,inherit)}
+.appointment-calendar-actions {display:flex;gap:5px;height:36px}
+.appointment-calendar-controls :is(select,button).appointment-calendar-control {height:36px;min-height:36px;margin:0;padding-block:0;align-self:stretch;box-sizing:border-box}
+.appointment-live-design .appointment-calendar-controls :is(button,select).appointment-calendar-control {
+  background:var(--apt-paper);color:var(--apt-ink);border-color:var(--apt-edge)
+}
+.appointment-live-design .appointment-calendar-controls button.appointment-calendar-control:hover {background:var(--apt-tint)}
+.appointment-live-design .studio-calendar-grid {gap:4px}
+.appointment-live-design .studio-calendar-grid>button {min-height:42px}
+.appointment-live-list {min-width:1000px}
+.appointment-live-list :is(td,th) {padding-inline:7px}
+.appointment-live-list td:nth-child(3),.appointment-live-list td:nth-child(4),.appointment-live-list td:nth-child(5),.appointment-live-list td:nth-child(9),.appointment-live-list td:nth-child(10){white-space:nowrap}
+.appointment-live-list td:nth-child(6) {min-width:112px}
+.appointment-live-list td:nth-child(7),.appointment-live-list td:nth-child(8) {min-width:105px}
+.appointment-live-modal {max-height:92vh;overflow:auto;border:1px solid var(--apt-edge);border-radius:16px;background:var(--apt-paper);color:var(--apt-ink);box-shadow:0 24px 70px -18px #24123880}
+.appointment-live-modal>h3 {font-size:18px;font-weight:800;padding:15px 19px;border-bottom:1px solid var(--apt-edge)}
+.appointment-live-form-body {display:grid;gap:15px;min-width:0;padding:15px 19px}
+.appointment-live-fields {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;align-items:start;min-width:0}
+.appointment-live-reason {grid-column:span 3}
+.appointment-live-modal :is(input,select) {border:1px solid var(--apt-edge);background:var(--apt-paper);color:var(--apt-ink)}
+.appointment-live-modal :is(label,small) {color:var(--apt-muted)}
+.appointment-live-modal :is(button,input,select):focus-visible,.appointment-calendar-control:focus-visible {outline:2px solid var(--apt-accent);outline-offset:2px}
+.appointment-live-patient {display:grid;gap:9px;border:1px solid var(--apt-edge);border-radius:11px;background:var(--apt-bg);padding:10px}
+.appointment-live-patient button,.appointment-live-modal footer button {border:1px solid var(--apt-edge);background:var(--apt-paper);color:var(--apt-ink);padding:7px 10px;border-radius:8px;font-size:12px}
+.appointment-live-patient button[aria-pressed=true] {background:var(--apt-tint);color:var(--apt-accent);font-weight:750}
+.appointment-live-match {display:flex;width:100%;justify-content:space-between}
+.appointment-live-patient-details {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:8px}
+.appointment-live-patient-details>div {min-width:0;overflow-wrap:anywhere;border:1px solid var(--apt-edge);border-radius:8px;background:var(--apt-paper);padding:7px 9px}
+.appointment-live-patient-details dt {font-size:11px;color:var(--apt-muted)}
+.appointment-live-patient-details dd {margin:3px 0 0;font-size:13px;font-weight:650}
+.appointment-live-upcoming {min-width:0;border:1px solid var(--apt-edge);border-radius:11px;overflow:hidden}
+.appointment-live-upcoming>header {display:flex;justify-content:space-between;gap:8px;padding:12px 14px}
+.appointment-live-upcoming h4 {font-size:13px;font-weight:800}
+.appointment-live-upcoming>header small {font-size:11px}
+.appointment-live-upcoming>header span,.appointment-live-time {align-self:center;white-space:nowrap;padding:4px 8px;border-radius:7px;background:var(--apt-tint);color:var(--apt-accent);font-size:11px;font-weight:750}
+.appointment-live-upcoming-scroll {overflow:auto;max-height:185px}
+.appointment-live-upcoming table {width:100%;min-width:530px;font-size:12px}
+.appointment-live-upcoming :is(th,td) {text-align:start;border-top:1px solid var(--apt-edge);padding:9px 13px}
+.appointment-live-upcoming th {background:var(--apt-bg)}
+.appointment-live-upcoming>p {font-size:12px;padding:0 14px 12px}
+.appointment-live-modal footer {display:flex;justify-content:end;gap:8px;padding:12px 19px;border-top:1px solid var(--apt-edge)}
+.appointment-live-modal footer .appointment-live-primary {background:#6d41ca;color:#fff}
+.appointment-live-modal :disabled {opacity:.55}
+@media(max-width:1060px) {.appointment-live-desk {grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px) {
+  .appointment-live-fields,.appointment-live-patient-details {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .appointment-live-reason {grid-column:1/-1}
+  .appointment-live-form-body {padding:12px}
+}
+/* Replace legacy dark-table utility colors inside the redesigned page only. */
+.appointment-live-design :is(.studio-calendar h3,.appointment-day-list h3,.appointment-live-summary h3,.appointment-live-list tbody tr,.appointment-live-list td:nth-child(3)) {color:var(--apt-ink)!important}
+.appointment-live-design .appointment-live-summary h3 {font-weight:800}
+.appointment-live-design :is(.studio-calendar-grid>div,.appointment-live-form-body [id$="-label"],.appointment-live-summary-body label) {color:var(--apt-muted)!important}
+.appointment-live-design .studio-calendar-grid>button:not([aria-pressed=true]):enabled {background:var(--apt-bg)!important;color:var(--apt-ink)!important;border-color:transparent!important}
+.appointment-live-design .studio-calendar-grid>button:nth-child(7n):not([aria-pressed=true]):enabled,
+.appointment-live-design .studio-calendar-grid>button[aria-description*="تعطیل"]:not([aria-pressed=true]):enabled {color:#b53458!important}
+.appointment-live-design .studio-calendar-grid>button:not([aria-pressed=true]):enabled:hover {border-color:var(--apt-accent)!important}
+.appointment-live-design .studio-calendar-grid>button[data-today=true]:not([aria-pressed=true]):enabled {border-color:var(--apt-accent)!important}
+.appointment-live-design .studio-calendar-grid>button:disabled {background:var(--apt-bg);color:var(--apt-muted)}
+.appointment-live-design .appointment-day-list>div:first-child,.appointment-live-list tbody tr {border-color:var(--apt-edge)!important}
+.appointment-live-design .appointment-live-list thead {background:var(--apt-bg)!important;color:var(--apt-muted)!important}
+.appointment-live-design .appointment-live-list tbody td:first-child {color:var(--apt-accent)!important}
+.appointment-live-design .appointment-live-list :is(select,input),.appointment-live-design .appointment-live-summary select,
+.appointment-live-design .appointment-live-modal button[aria-expanded] {
+  border-color:var(--apt-edge)!important;background:var(--apt-paper)!important;color:var(--apt-ink)!important
+}
+.appointment-live-modal [aria-label^="تقویم تاریخ"] {background:var(--apt-paper)!important;color:var(--apt-ink)!important;border-color:var(--apt-edge)!important}

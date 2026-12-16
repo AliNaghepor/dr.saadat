@@ -6,6 +6,7 @@ from django.core.exceptions import ObjectDoesNotExist
 from rest_framework import serializers
 
 from dr_saadat.apps.core.api.serializers import StrictSerializer
+from dr_saadat.apps.finance.application.cashbox import MAX_RIAL
 from dr_saadat.apps.finance.models import ClinicExpense, PaymentChannel
 
 
@@ -79,6 +80,7 @@ class PatientPaymentCreateSerializer(StrictSerializer):
     cash_amount_rial = serializers.IntegerField(min_value=0)
     card_amount_rial = serializers.IntegerField(min_value=0)
     transfer_amount_rial = serializers.IntegerField(min_value=0, required=False, default=0)
+    salary_amount_rial = serializers.IntegerField(min_value=0, required=False, default=0)
     payment_channel_id = serializers.UUIDField(required=False, allow_null=True)
     tracking_number = serializers.CharField(required=False, allow_blank=True, max_length=120)
     bank_account_channel_id = serializers.UUIDField(required=False, allow_null=True)
@@ -90,17 +92,24 @@ class PatientPaymentCreateSerializer(StrictSerializer):
     source_key = serializers.CharField(min_length=1, max_length=128)
     description = serializers.CharField(required=False, default="Patient payment", max_length=250)
 
+    def _allow_zero_tender(self, attrs: dict[str, object]) -> bool:
+        return False
+
     def validate(self, attrs: dict[str, object]) -> dict[str, object]:
         cash_amount = cast(int, attrs["cash_amount_rial"])
         card_amount = cast(int, attrs["card_amount_rial"])
         transfer_amount = cast(int, attrs.get("transfer_amount_rial", 0))
+        salary_amount = cast(int, attrs.get("salary_amount_rial", 0))
         channel_id = attrs.get("payment_channel_id")
         tracking_number = str(attrs.get("tracking_number", "")).strip()
         bank_account_id = attrs.get("bank_account_channel_id")
         payment_reference = str(attrs.get("payment_reference", "")).strip()
-        if cash_amount + card_amount + transfer_amount <= 0:
+        if (
+            cash_amount + card_amount + transfer_amount + salary_amount <= 0
+            and not self._allow_zero_tender(attrs)
+        ):
             raise serializers.ValidationError(
-                "A patient payment must contain a positive cash, card or transfer amount."
+                "A patient payment must contain a positive cash, card, bank transfer or salary amount."
             )
         if card_amount > 0 and (channel_id is None or not tracking_number):
             raise serializers.ValidationError(
@@ -135,6 +144,27 @@ class PatientPaymentCreateSerializer(StrictSerializer):
                 }
             )
         return attrs
+
+
+class PatientReceiptCreateSerializer(PatientPaymentCreateSerializer):
+    discount_amount_rial = serializers.IntegerField(min_value=0, max_value=MAX_RIAL, default=0)
+    discount_reason = serializers.CharField(required=False, allow_blank=True, max_length=500)
+
+    def _allow_zero_tender(self, attrs: dict[str, object]) -> bool:
+        return bool(attrs.get("discount_amount_rial"))
+
+    def validate(self, attrs: dict[str, object]) -> dict[str, object]:
+        if attrs.get("salary_amount_rial"):
+            raise serializers.ValidationError(
+                {"salary_amount_rial": "پرداخت از حقوق فقط برای اقساط مجاز است."}
+            )
+        if bool(attrs.get("discount_amount_rial")) != bool(attrs.get("discount_reason")):
+            raise serializers.ValidationError(
+                {
+                    "discount_reason": "A reason and positive amount are both required for a discount."
+                }
+            )
+        return super().validate(attrs)
 
 
 class ClinicExpenseCreateSerializer(StrictSerializer):
@@ -272,12 +302,17 @@ class CashboxMovementReadSerializer(serializers.Serializer):
 
 
 class PatientPaymentReadSerializer(serializers.Serializer):
-    ledger_entry_id = serializers.UUIDField()
+    tracking_serial = serializers.IntegerField(allow_null=True)
+    ledger_entry_id = serializers.UUIDField(allow_null=True)
+    discount_ledger_entry_id = serializers.UUIDField(required=False)
+    discount_amount_rial = serializers.IntegerField(required=False)
+    zero_receipt_id = serializers.UUIDField(required=False)
     patient_id = serializers.UUIDField()
     amount_rial = serializers.IntegerField()
     cash_amount_rial = serializers.IntegerField()
     card_amount_rial = serializers.IntegerField()
     transfer_amount_rial = serializers.IntegerField()
+    salary_amount_rial = serializers.IntegerField()
     payment_channel_id = serializers.UUIDField(allow_null=True)
     tracking_number = serializers.CharField(allow_blank=True)
     bank_account_channel_id = serializers.UUIDField(allow_null=True)
@@ -348,14 +383,25 @@ class ClinicExpenseReversalReadSerializer(serializers.Serializer):
     created_at = serializers.DateTimeField()
 
 
+class ReceiptDiscountSummarySerializer(serializers.Serializer):
+    amount_rial = serializers.IntegerField()
+    reason = serializers.CharField()
+
+
 class PatientPaymentListEntrySerializer(serializers.Serializer):
+    can_correct = serializers.BooleanField(default=False)
+    has_installment_allocations = serializers.BooleanField()
+    tracking_serial = serializers.IntegerField()
     ledger_entry_id = serializers.UUIDField()
     patient_id = serializers.UUIDField()
     patient_file_number = serializers.CharField()
+    patient_name = serializers.CharField(allow_null=True, allow_blank=True)
+    receipt_discount = ReceiptDiscountSummarySerializer(allow_null=True)
     amount_rial = serializers.IntegerField()
     cash_amount_rial = serializers.IntegerField()
     card_amount_rial = serializers.IntegerField()
     transfer_amount_rial = serializers.IntegerField()
+    salary_amount_rial = serializers.IntegerField()
     payment_channel_id = serializers.UUIDField(allow_null=True)
     payment_channel_name = serializers.CharField(allow_null=True)
     tracking_number = serializers.CharField(allow_blank=True)
@@ -379,6 +425,7 @@ class PaymentBreakdownPatientReceiptsSerializer(serializers.Serializer):
     cash_amount_rial = serializers.IntegerField()
     card_amount_rial = serializers.IntegerField()
     bank_transfer_amount_rial = serializers.IntegerField()
+    salary_amount_rial = serializers.IntegerField()
     unclassified_count = serializers.IntegerField()
     unclassified_amount_rial = serializers.IntegerField()
     total_amount_rial = serializers.IntegerField()

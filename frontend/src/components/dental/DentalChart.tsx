@@ -6,6 +6,7 @@
 import React from 'react';
 import { Printer } from 'lucide-react';
 import { printElement } from '../../utils/printing';
+import { ToothShapeArt } from './ToothShapeArt';
 import { ToothNumberDisplay } from './ToothNumberDisplay';
 import type { ToothNumberDisplay as ToothNumberDisplayMode } from '../../types';
 
@@ -73,9 +74,7 @@ export const DentalChart: React.FC<DentalChartProps> = ({
       >
         <ToothNumberDisplay toothNumber={num} notation={notation} compact className="text-current" />
         {/* Stylized Tooth SVG shape */}
-        <svg className={primary ? 'w-3.5 h-4' : 'w-4 h-5'} viewBox="0 0 24 24" fill={isSelected ? '#FFFFFF' : hasHistory ? '#59A7F5' : 'currentColor'} opacity={isSelected ? 1 : 0.7}>
-          <path d="M12 2C8 2 5 4.5 5 8c0 3 1.5 6 2.5 9 1 3 2 5 3.5 5 1.5 0 1.5-3 2-5 .5 2 .5 5 2 5 1.5 0 2.5-2 3.5-5 1-3 2.5-6 2.5-9 0-3.5-3.5-6-7-6z" />
-        </svg>
+        <ToothShapeArt className={primary ? 'w-3.5 h-4' : 'w-4 h-5'} fill={isSelected ? '#FFFFFF' : hasHistory ? '#59A7F5' : 'currentColor'} opacity={isSelected ? 1 : 0.7}/>
       </button>
     );
   };

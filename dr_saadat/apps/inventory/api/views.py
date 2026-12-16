@@ -15,6 +15,7 @@ from rest_framework.views import APIView
 
 from dr_saadat.apps.core.api.exceptions import Conflict
 from dr_saadat.apps.core.api.pagination import BoundedPageNumberPagination
+from dr_saadat.apps.identity.application_reception import is_reception
 from dr_saadat.apps.inventory.api.serializers import (
     InventoryAdjustmentCreateSerializer,
     InventoryBalanceSerializer,
@@ -286,17 +287,21 @@ class InventoryBalanceListView(APIView):
         operation_id="inventory_balances_list", responses=InventoryBalanceSerializer(many=True)
     )
     def get(self, request: Request) -> Response:
-        allowed = {"item_id", "warehouse_id", "low_stock_only", "page", "page_size"}
+        allowed = {"item_id", "warehouse_id", "low_stock_only", "stock_state", "page", "page_size"}
         unknown = set(request.query_params) - allowed
         if unknown:
             raise ValidationError({"query": f"Unsupported filters: {', '.join(sorted(unknown))}."})
         low_stock = request.query_params.get("low_stock_only", "false")
         if low_stock not in {"true", "false"}:
             raise ValidationError({"low_stock_only": "Use true or false."})
+        stock_state = request.query_params.get("stock_state")
+        if stock_state not in {None, "low", "depleted"}:
+            raise ValidationError({"stock_state": "Use low or depleted."})
         queryset = list_inventory_balances(
             item_id=_int_filter(request, "item_id"),
             warehouse_id=_int_filter(request, "warehouse_id"),
             low_stock_only=low_stock == "true",
+            stock_state=stock_state,
         )
         paginator = BoundedPageNumberPagination()
         page = paginator.paginate_queryset(queryset, request, view=self)
@@ -336,6 +341,11 @@ class InventoryMovementListCreateView(APIView):
             warehouse_id=_int_filter(request, "warehouse_id"),
             kind=kind,
         )
+        if is_reception(request.user):
+            queryset = queryset.exclude(
+                Q(treatment_item__hidden_from_reception=True)
+                | Q(treatment_item__insurance_only=True)
+            )
         paginator = BoundedPageNumberPagination()
         page = paginator.paginate_queryset(queryset, request, view=self)
         return paginator.get_paginated_response(

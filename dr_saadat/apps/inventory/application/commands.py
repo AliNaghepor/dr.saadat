@@ -9,6 +9,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import F, QuerySet
 
 from dr_saadat.apps.audit.application.record import record_event
+from dr_saadat.apps.identity.application_reception import is_reception
 from dr_saadat.apps.inventory.models import (
     InventoryBalance,
     InventoryItem,
@@ -573,6 +574,8 @@ def consume_material_for_treatment(
     treatment = TreatmentItem.objects.select_for_update().filter(pk=treatment_item_id).first()
     if treatment is None:
         raise InventoryReferenceUnavailable("Treatment item was not found.")
+    if is_reception(actor) and treatment.hidden_from_reception:
+        raise InventoryReferenceUnavailable("Treatment item was not found.")
     if not is_visible_patient(treatment.session.patient_id):
         raise InventoryReferenceUnavailable("Treatment patient was not found.")
     assert_workday_open(movement_date)
@@ -598,6 +601,7 @@ def list_inventory_balances(
     item_id: int | None = None,
     warehouse_id: int | None = None,
     low_stock_only: bool = False,
+    stock_state: str | None = None,
 ) -> QuerySet[InventoryBalance]:
     balances = InventoryBalance.objects.select_related("item", "item__unit", "warehouse").filter(
         item__is_active=True,
@@ -612,6 +616,14 @@ def list_inventory_balances(
             item__reorder_threshold__gt=0,
             current_quantity__lte=F("item__reorder_threshold"),
         )
+    if stock_state == "low":
+        balances = balances.filter(
+            current_quantity__gt=0,
+            item__reorder_threshold__gt=0,
+            current_quantity__lte=F("item__reorder_threshold"),
+        )
+    elif stock_state == "depleted":
+        balances = balances.filter(current_quantity=0)
     return balances.order_by("warehouse__code", "item__name", "pk")
 
 

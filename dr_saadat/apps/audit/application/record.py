@@ -2,9 +2,10 @@ import json
 from typing import Any
 
 from django.core.serializers.json import DjangoJSONEncoder
+from django.db import transaction
 from django.http import HttpRequest
 
-from dr_saadat.apps.audit.models import AuditEvent
+from dr_saadat.apps.audit.models import AuditEvent, AuditTrackingSequence
 
 
 def _json_compatible(data: dict[str, Any] | None) -> dict[str, Any] | None:
@@ -26,6 +27,7 @@ def record_event(
     description: str = "",
     outcome: str = AuditEvent.Outcome.SUCCESS,
     request: HttpRequest | None = None,
+    tracking_prefix: str | None = None,
 ) -> AuditEvent:
     """Persist a structured audit event without copying request bodies or secrets."""
     request_id = ""
@@ -34,7 +36,7 @@ def record_event(
             getattr(request, "request_id", "") or request.META.get("HTTP_X_REQUEST_ID", "")
         )[:64]
 
-    return AuditEvent.objects.create(
+    data = dict(
         actor=actor,
         action=action,
         module=module,
@@ -46,3 +48,17 @@ def record_event(
         outcome=outcome,
         request_id=request_id,
     )
+
+    if tracking_prefix is None:
+        return AuditEvent.objects.create(**data)
+    if tracking_prefix not in {"PAT", "TRT", "LAB", "DSC", "APT", "DOC", "INS"}:
+        raise ValueError("Unsupported operation tracking prefix.")
+    with transaction.atomic():
+        sequence, _ = AuditTrackingSequence.objects.select_for_update().get_or_create(
+            prefix=tracking_prefix
+        )
+        sequence.last_number += 1
+        sequence.save(update_fields=["last_number"])
+        return AuditEvent.objects.create(
+            **data, tracking_code=f"{tracking_prefix}-{sequence.last_number}"
+        )

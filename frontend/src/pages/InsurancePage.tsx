@@ -9,15 +9,12 @@ import {
   ShieldCheck,
   FileText,
   Plus,
-  CheckCircle2,
   AlertTriangle,
   X,
   Edit2,
   Printer,
   Clock,
   Send,
-  Camera,
-  Image,
 } from 'lucide-react';
 import { useClinic } from '../context/ClinicContext';
 import { formatRial, toPersianDigits, formatCurrencyWithCommas, parseRialInput, getCurrentJalaliDate, jalaliToGregorian } from '../utils/jalali';
@@ -216,15 +213,6 @@ export const InsurancePage: React.FC = () => {
     setActivePatient(patient);
     setActiveReferralLetterId(referralLetterId);
     setActiveModule('documents');
-  };
-
-  // Toggle claim selection for batch submission
-  const handleToggleClaimSelect = (id: string) => {
-    if (selectedClaimIds.includes(id)) {
-      setSelectedClaimIds(selectedClaimIds.filter((cid) => cid !== id));
-    } else {
-      setSelectedClaimIds([...selectedClaimIds, id]);
-    }
   };
 
   const handleSelectAllUnsubmitted = () => {
@@ -596,7 +584,7 @@ export const InsurancePage: React.FC = () => {
               ].map((f) => (
                 <button
                   key={f.key}
-                  onClick={() => setClaimsSubFilter(f.key as any)}
+                  onClick={() => setClaimsSubFilter(f.key as typeof claimsSubFilter)}
                   className={`px-3 py-1.5 rounded-xl font-medium transition-colors cursor-pointer ${
                     claimsSubFilter === f.key
                       ? f.key === 'overdue_20'
