@@ -115,6 +115,7 @@ export type ApiTreatmentSessionUpdateInput = {
 export type ApiTreatmentItemCreateInput = {
   doctor_id: string;
   note?: string;
+  tooth_links?: Array<{ fdi_code: string; surfaces?: string[]; note?: string }>;
   insurance_referral_id?: string;
   insurance_alternative_tariff_item_id?: string;
   confirm_referral_cap_overflow?: boolean;
